@@ -155,7 +155,7 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
     class Ready(val t: Long, val pic: java.util.concurrent.Future<Bitmap>, val st: EngineState?)
     /** Arremesso que a análise já resolveu e que ainda vai aparecer: arco em larguras de aro a partir do aro. */
     class Fly(val shot: Shot, val hoop: Hoop, val arc: List<ArcPoint>, val rim: Long, val cuts: Int, val place: Pt?)
-    val reel = remember { object { val ready = java.util.concurrent.LinkedBlockingQueue<Ready>(); val flies = java.util.concurrent.ConcurrentLinkedQueue<Fly>()
+    val reel = remember { object { @Volatile var state: EngineState? = null; val ready = java.util.concurrent.LinkedBlockingQueue<Ready>(); val flies = java.util.concurrent.ConcurrentLinkedQueue<Fly>()
         /** Relógio do aparelho em que o primeiro quadro aparece e a hora desse quadro. */ @Volatile var due = 0L; @Volatile var t0 = -1L; @Volatile var ended = false
         fun lead(t: Long) = due + (t - t0) - SystemClock.elapsedRealtime() } }
     val lens = remember { FloatArray(1) }
@@ -207,7 +207,7 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
         st.finished?.let { fly(it, st.hoop, st.cuts) }
         if (!show) return
         eyes.offer(f, st.busy, st.hoop.takeIf { st.hoopSeen })
-        reel.ready += Ready(f.tMs, draw.submit(java.util.concurrent.Callable { f.toBitmap(null) }), st)
+        reel.state = st.copy(finished = null); reel.ready += Ready(f.tMs, draw.submit(java.util.concurrent.Callable { f.toBitmap(null) }), st)
         // Com a bola no ar e folga de sobra, espera o modelo terminar esta olhada: nenhum quadro do lance fica sem conferir.
         val spare = reel.lead(f.tMs) - Looks.MIN; if (st.busy && spare > 0) eyes.catchUp(f, spare)
     }
@@ -266,8 +266,10 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
             reel.due = SystemClock.elapsedRealtime() + Looks.MAX + 150; reel.ended = false
             val draw = java.util.concurrent.Executors.newSingleThreadExecutor()
             try {
-                var end: Frame? = null
-                VideoFrames(ctx, video).read(realTime = false, late = { t -> reel.lead(t) < 60 }) { f -> ahead(f, draw); end = f
+                var end: Frame? = null; var skipped = 0
+                VideoFrames(ctx, video).read(realTime = false, late = { t -> reel.lead(t) < if (box.wantRec) -400 else 60 }) { f ->
+                    // Gravando com a análise atrasada: este quadro só é mostrado e gravado, sem passar pela contagem. Assim o vídeo salvo não picota.
+                    val st = reel.state; if (box.wantRec && st != null && reel.lead(f.tMs) < 60 && skipped < 3) { skipped++; reel.ready += Ready(f.tMs, draw.submit(java.util.concurrent.Callable { f.toBitmap(null) }), st) } else { skipped = 0; ahead(f, draw) }; end = f
                     while (isActive && game?.finished != true && (reel.lead(f.tMs) > Looks.MAX || reel.ready.size > 100)) Thread.sleep(5)
                     isActive && game?.finished != true }
                 // Vídeo cortado logo depois da cesta: segue parado no último quadro para o lance ser decidido.

@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class Eyes(ctx: Context, private val onCourt: () -> Unit) {
     private val vision = Vision(ctx); private val ready = ConcurrentLinkedQueue<Sight>()
     private val fitter = Executors.newSingleThreadExecutor { Thread(it).apply { priority = 4 } }; private val fitting = AtomicBoolean(false)
-    @Volatile private var closed = false; @Volatile private var fitAt = 0L; @Volatile private var viewAt = 0L; @Volatile private var era = 0
+    @Volatile private var closed = false; @Volatile private var fitAt = 0L; /** Descanso entre buscas das linhas: num celular lento elas não podem roubar o tempo da contagem. */ @Volatile private var rest = 1200L; @Volatile private var viewAt = 0L; @Volatile private var era = 0
     private val looks = Looks(); private var auto = AutoHoop(); private var steady: Hoop? = null; private var since = 0L
     var sight by mutableStateOf<Sight?>(null); private set
     /** Onde a câmera está em relação à quadra; nulo até as linhas serem reconhecidas com segurança. */
@@ -44,7 +44,7 @@ class Eyes(ctx: Context, private val onCourt: () -> Unit) {
     @Synchronized fun reset() { era++; best = null; ready.clear(); auto = AutoHoop(); steady = null; court = null; sight = null; looks.reset(); fitAt = 0L }
 
     /** Corte no vídeo: a câmera está em outro lugar, então as linhas da cena anterior não servem mais. */
-    @Synchronized fun cut() { era++; best = null; court = null; fitAt = 0L }
+    @Synchronized fun cut() { era++; best = null; court = null }
 
     /** Enquanto espera a vez, guarda o quadro mais nítido: com a câmera virando, as linhas borram. */
     private var best: Sight? = null; private var bestClear = 0f
@@ -54,13 +54,13 @@ class Eyes(ctx: Context, private val onCourt: () -> Unit) {
         if (now.rim == null) return; val q = clear(now.f); if (best == null || q > bestClear) { best = now; bestClear = q }
         val s = best!!; val rim = s.rim!!; val t = SystemClock.elapsedRealtime(); val c = court
         // Depois de bem reconhecida, confere de vez em quando se o celular não foi mudado de lugar.
-        if (closed || t - fitAt < (if (c != null && c.score >= .8f) 20_000 else 1200) || !fitting.compareAndSet(false, true)) return
+        if (closed || t - fitAt < (if (c != null && c.score >= .8f) 20_000L else rest) || !fitting.compareAndSet(false, true)) return
         val e = era; best = null
         fitter.execute { try {
             val v = Courts.fit(s.f, s.players, rim.hoop()) { !closed && e == era }; val b = court
             if (BuildConfig.TEST) android.util.Log.d("Chua", "quadra ${v?.score} em ${SystemClock.elapsedRealtime() - t} ms")
             if (v != null && !closed && e == era && v.score >= Courts.GOOD && (b == null || v.score > b.score - if (SystemClock.elapsedRealtime() - viewAt > 15_000) .08f else 0f)) { court = v; viewAt = SystemClock.elapsedRealtime(); onCourt() }
-        } catch (_: Exception) { } finally { fitAt = SystemClock.elapsedRealtime(); fitting.set(false) } }
+        } catch (_: Exception) { } finally { fitAt = SystemClock.elapsedRealtime(); rest = ((fitAt - t) * 4).coerceIn(1200, 30_000); fitting.set(false) } }
     }
     fun settle(ms: Long) { val end = SystemClock.elapsedRealtime() + ms; while (fitting.get() && !closed && SystemClock.elapsedRealtime() < end) Thread.sleep(20) }
     fun close() { closed = true; vision.close(); fitter.shutdown() }

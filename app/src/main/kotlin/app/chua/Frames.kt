@@ -25,23 +25,18 @@ object FrameMaker {
         val turn = rotation == 90 || rotation == 270
         val w = if (turn) sh else sw; val h = if (turn) sw else sh
         val y = ByteArray(w * h); val u = ByteArray(w * h); val v = ByteArray(w * h)
-        val (py, pu, pv) = planes
+        val (py, pu, pv) = planes; val yp = py.px; val up = pu.px; val vp = pv.px
         // Copia linhas inteiras de uma vez: ler byte a byte do buffer da câmera é lento demais no celular.
         val l0 = ByteArray(py.row); val l1 = ByteArray(py.row); val lu = ByteArray(pu.row); val lv = ByteArray(pv.row)
         fun row(p: Plane, r: Int, o: ByteArray) { val b = p.b.duplicate(); val at = r * p.row; if (at >= b.limit()) return; b.position(at); b.get(o, 0, minOf(o.size, b.limit() - at)) }
         for (j in 0 until sh) {
             val r = crop.top + j * step; row(py, r, l0); if (step > 1) row(py, r + 1, l1); row(pu, r / 2, lu); row(pv, r / 2, lv)
-            for (i in 0 until sw) {
-                val sx = crop.left + i * step
-                val o = when (rotation) {
-                    90 -> i * w + (w - 1 - j)
-                    180 -> (h - 1 - j) * w + (w - 1 - i)
-                    270 -> (h - 1 - i) * w + j
-                    else -> j * w + i
-                }
-                y[o] = if (step == 1) l0[sx * py.px] else (((l0[sx * py.px].toInt() and 255) + (l1[(sx + 1) * py.px].toInt() and 255)) shr 1).toByte()
-                u[o] = lu[sx / 2 * pu.px]; v[o] = lv[sx / 2 * pv.px]
-            }
+            // Onde esta linha começa na imagem em pé e quanto anda a cada ponto.
+            var o = when (rotation) { 90 -> w - 1 - j; 180 -> (h - j) * w - 1; 270 -> (h - 1) * w + j; else -> j * w }
+            val go = when (rotation) { 90 -> w; 180 -> -1; 270 -> -w; else -> 1 }
+            var sx = crop.left
+            if (step == 1) for (i in 0 until sw) { y[o] = l0[sx * yp]; val c = sx shr 1; u[o] = lu[c * up]; v[o] = lv[c * vp]; o += go; sx++ }
+            else for (i in 0 until sw) { y[o] = (((l0[sx * yp].toInt() and 255) + (l1[(sx + 1) * yp].toInt() and 255)) shr 1).toByte(); val c = sx shr 1; u[o] = lu[c * up]; v[o] = lv[c * vp]; o += go; sx += step }
         }
         return Frame(w, h, y, u, v, tMs)
     }
