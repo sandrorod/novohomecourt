@@ -1,0 +1,211 @@
+package app.chua
+
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.DashPathEffect
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaFormat
+import android.media.MediaMuxer
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import android.provider.MediaStore
+import android.view.Surface
+import app.chua.core.EngineState
+import app.chua.core.Frame
+import app.chua.core.smoothArc
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Grava o treino num MP4 da galeria: a imagem da câmera com o placar, o aro e o arco por cima.
+ * Tudo roda na thread que recebe os quadros; o placar chega da thread principal pelos campos voláteis.
+ */
+class Recorder(private val ctx: Context, fw: Int, fh: Int) {
+    // Até 1280 no lado maior, sempre par (exigência do codificador).
+    private val k = minOf(1f, 1280f / maxOf(fw, fh))
+    val w = (fw * k).toInt() and 1.inv(); val h = (fh * k).toInt() and 1.inv()
+    private val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+    private val surface: Surface
+    private var muxer: MediaMuxer? = null; private var track = -1
+    private var pfd: ParcelFileDescriptor? = null; private var uri: Uri? = null; private var file: File? = null
+    private val info = MediaCodec.BufferInfo()
+    private var bmp: Bitmap? = null
+    private val t0 = SystemClock.elapsedRealtime()
+    val seconds get() = ((SystemClock.elapsedRealtime() - t0) / 1000).toInt()
+
+    /** Três ou mais cestas seguidas: a bola do vídeo aparece em chamas. */
+    @Volatile var fire = false
+    @Volatile var made = 0; @Volatile var total = 0; @Volatile var goal: Int? = null; @Volatile var spot: String? = null
+    /** Último arremesso: arco em larguras de aro a partir do aro, se entrou e quando (relógio do aparelho). */
+    @Volatile var last: Triple<List<Pair<Float, Float>>, Boolean, Long>? = null
+    /** Arcos de todos os arremessos (histórico ligado) ou nulo. */
+    @Volatile var history: List<Pair<List<Pair<Float, Float>>, Boolean>>? = null
+    /** Lugar de cada arremesso no mapa, em frações do desenho da meia quadra, e se entrou. */
+    @Volatile var dots: List<Triple<Float, Float, Boolean>> = emptyList()
+
+    init {
+        val fmt = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h).apply {
+            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+            setInteger(MediaFormat.KEY_BIT_RATE, (w * h * 30 * .14f).toInt().coerceIn(2_000_000, 8_000_000))
+            setInteger(MediaFormat.KEY_FRAME_RATE, 30); setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+        }
+        codec.configure(fmt, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        surface = codec.createInputSurface(); codec.start()
+        val name = "Chua_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".mp4"
+        if (Build.VERSION.SDK_INT >= 29) {
+            val v = ContentValues().apply { put(MediaStore.Video.Media.DISPLAY_NAME, name); put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/Chuá"); put(MediaStore.Video.Media.IS_PENDING, 1) }
+            uri = ctx.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, v) ?: error("sem galeria")
+            pfd = ctx.contentResolver.openFileDescriptor(uri!!, "rw") ?: error("sem galeria")
+            muxer = MediaMuxer(pfd!!.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        } else {
+            file = File(ctx.getExternalFilesDir(Environment.DIRECTORY_MOVIES), name).also { it.parentFile?.mkdirs() }
+            muxer = MediaMuxer(file!!.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        }
+    }
+
+    /** Onde o vídeo foi parar, para avisar a pessoa. */
+    val place get() = if (file != null) file!!.path else "Galeria, pasta Filmes/Chuá"
+
+    // Desenhar e codificar roda numa linha própria, para não atrasar a contagem; se ela ainda estiver ocupada, o quadro é pulado.
+    private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val busy = java.util.concurrent.atomic.AtomicBoolean(false)
+    @Volatile var failed = false; private set
+    fun frame(f: Frame, st: EngineState?) {
+        if (failed || !busy.compareAndSet(false, true)) return
+        worker.execute { try { draw(f, st) } catch (_: Throwable) { failed = true } finally { busy.set(false) } }
+    }
+    private fun draw(f: Frame, st: EngineState?) {
+        val b = f.toBitmap(bmp).also { bmp = it }
+        val c = surface.lockHardwareCanvas()
+        try { c.save(); c.scale(w / f.w.toFloat(), h / f.h.toFloat()); c.drawBitmap(b, 0f, 0f, null); st?.let { scene(c, it) }; c.restore(); hud(c) }
+        finally { surface.unlockCanvasAndPost(c) }
+        drain(false)
+    }
+
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD); color = 0xFFFFFFFF.toInt() }
+    private val orange = 0xFFFF7A3D.toInt(); private val green = 0xFF3DD68C.toInt()
+
+    /** Desenho em coordenadas do quadro da câmera. */
+    private fun scene(c: Canvas, st: EngineState) {
+        val hp = st.hoop; val u = hp.w
+        history?.let { all -> stroke.strokeWidth = u * .05f
+            for ((pts, ok) in all) if (pts.size > 1 && st.hoopSeen) { val p = Path(); pts.forEachIndexed { i, (x, y) -> val px = hp.cx + x * u; val py = hp.cy + y * u; if (i == 0) p.moveTo(px, py) else p.lineTo(px, py) }
+                stroke.color = if (ok) green else orange; stroke.alpha = 150; stroke.pathEffect = if (ok) null else DashPathEffect(floatArrayOf(u * .2f, u * .16f), 0f); c.drawPath(p, stroke) }
+            stroke.pathEffect = null; stroke.alpha = 255 }
+        if (st.inFlight || st.flying) last = last?.takeIf { SystemClock.elapsedRealtime() - it.third < 1600 }?.copy(first = emptyList())
+        val arc = last?.takeIf { SystemClock.elapsedRealtime() - it.third < ARC_MS && !st.inFlight && !st.flying }
+        if (arc != null && arc.first.size > 1 && st.hoopSeen) {
+            val p = Path(); arc.first.forEachIndexed { i, (x, y) -> val px = hp.cx + x * u; val py = hp.cy + y * u; if (i == 0) p.moveTo(px, py) else p.lineTo(px, py) }
+            stroke.color = if (arc.second) green else orange; stroke.alpha = 70; stroke.strokeWidth = u * .28f; stroke.pathEffect = null; c.drawPath(p, stroke)
+            stroke.alpha = 255; stroke.strokeWidth = u * .1f; stroke.pathEffect = if (arc.second) null else DashPathEffect(floatArrayOf(u * .3f, u * .22f), 0f); c.drawPath(p, stroke)
+            stroke.pathEffect = null
+        }
+        if ((st.inFlight || st.flying) && st.trail.size > 2) {
+            val q = smoothArc(st.trail, u * .35f); val p = Path(); q.forEachIndexed { i, a -> if (i == 0) p.moveTo(a.x, a.y) else p.lineTo(a.x, a.y) }
+            if (fire) { stroke.color = 0xFFE0381C.toInt(); stroke.alpha = 90; stroke.strokeWidth = u * .32f; c.drawPath(p, stroke); stroke.color = 0xFFFF7A1A.toInt(); stroke.alpha = 210; stroke.strokeWidth = u * .16f; c.drawPath(p, stroke); stroke.color = 0xFFFFE08A.toInt(); stroke.alpha = 255; stroke.strokeWidth = u * .06f; c.drawPath(p, stroke) }
+            else { stroke.color = orange; stroke.alpha = 70; stroke.strokeWidth = u * .28f; c.drawPath(p, stroke); stroke.alpha = 255; stroke.strokeWidth = u * .1f; c.drawPath(p, stroke) }
+        }
+        if (fire && (st.inFlight || st.flying)) st.ball?.let { b -> val t = st.trail; val dx = if (t.size > 1) t[t.size - 1].x - t[t.size - 2].x else 0f; val dy = if (t.size > 1) t[t.size - 1].y - t[t.size - 2].y else -1f; val r = maxOf(u * .27f, 5f)
+            fill.color = 0xFFFF7A1A.toInt(); fill.alpha = 56; c.drawCircle(b.x, b.y, r * 2.3f, fill); fill.color = 0xFFFFC233.toInt(); fill.alpha = 77; c.drawCircle(b.x, b.y, r * 1.5f, fill)
+            for (f in Fire.flames(b.x, b.y, r, dx, dy, SystemClock.uptimeMillis())) { fill.color = f.color; fill.alpha = (f.alpha * 255).toInt(); c.drawCircle(f.x, f.y, f.r, fill) }
+            fill.alpha = 255 }
+        if (st.hoopSeen) { val on = last?.let { it.second && SystemClock.elapsedRealtime() - it.third < 1600 } == true
+            stroke.color = if (on) green else orange; stroke.strokeWidth = maxOf(3f, u * .06f); c.drawOval(RectF(hp.cx - u / 2, hp.cy - u * .13f, hp.cx + u / 2, hp.cy + u * .13f), stroke) }
+    }
+
+    /** Placar, relógio e o aviso de cesta, em coordenadas do vídeo. */
+    private fun hud(c: Canvas) {
+        val s = minOf(w, h) / 360f; val m = 14 * s
+        // Placar compacto no canto, no mesmo estilo da tela.
+        val big = "$made"; val small = "/${goal ?: total}"; val pct = if (total == 0) "–" else "${made * 100 / total}%"
+        val note = if (fire) "Em chamas" else (spot?.let { "$it · " } ?: "") + "${total - made} ${if (total - made == 1) "erro" else "erros"}"
+        text.textSize = 30 * s; val bw = text.measureText(big); text.textSize = 18 * s; val sw = text.measureText(small)
+        val left = bw + sw + 2 * s; text.textSize = 15 * s; val pw = text.measureText(pct); text.textSize = 11 * s; val nw = text.measureText(note)
+        val boxW = m + left + 24 * s + maxOf(pw, nw) + m; val boxH = 50 * s
+        fill.color = 0xB80A0B0D.toInt(); c.drawRoundRect(RectF(m, m, m + boxW, m + boxH), 12 * s, 12 * s, fill)
+        text.textSize = 30 * s; text.color = green; c.drawText(big, 2 * m, m + 36 * s, text)
+        text.textSize = 18 * s; text.color = 0xB8FFFFFF.toInt(); c.drawText(small, 2 * m + bw + 2 * s, m + 36 * s, text)
+        fill.color = 0x29FFFFFF; c.drawRect(2 * m + left + 11 * s, m + 11 * s, 2 * m + left + 12 * s, m + 39 * s, fill)
+        val tx = 2 * m + left + 24 * s
+        text.textSize = 15 * s; text.color = 0xFFFFFFFF.toInt(); c.drawText(pct, tx, m + 24 * s, text)
+        text.textSize = 11 * s; text.color = if (fire) 0xFFFF7A1A.toInt() else 0xFF959CA5.toInt(); c.drawText(note, tx, m + 39 * s, text)
+        map(c, s, m)
+        // Marca e tempo de gravação no canto oposto.
+        val tag = "CHUÁ  %d:%02d".format(seconds / 60, seconds % 60); text.textSize = 15 * s; val tw = text.measureText(tag)
+        fill.color = 0xB80A0B0D.toInt(); c.drawRoundRect(RectF(w - m - tw - 34 * s, m, w - m, m + 30 * s), 15 * s, 15 * s, fill)
+        fill.color = 0xFFFF3B30.toInt(); c.drawCircle(w - m - tw - 19 * s, m + 15 * s, 5 * s, fill)
+        text.color = 0xFFFFFFFF.toInt(); c.drawText(tag, w - m - tw - 9 * s, m + 20.5f * s, text)
+        last?.takeIf { SystemClock.elapsedRealtime() - it.third < 1600 }?.let { (_, ok, _) ->
+            val word = if (ok) "CESTA!" else "ERROU"; text.textSize = 52 * s; val ww = text.measureText(word)
+            val r = RectF(w / 2f - ww / 2 - 22 * s, h * .62f - 44 * s, w / 2f + ww / 2 + 22 * s, h * .62f + 18 * s)
+            fill.color = if (ok) green else 0xD80D0E10.toInt(); c.drawRoundRect(r, 14 * s, 14 * s, fill)
+            text.color = if (ok) 0xFF0D0E10.toInt() else 0xFFFFFFFF.toInt(); c.drawText(word, w / 2f - ww / 2, h * .62f + 3 * s, text)
+        }
+    }
+
+    /** Mapa da meia quadra no canto de baixo, com um ponto por arremesso (mesmas linhas da tela de resultado). */
+    private fun map(c: Canvas, s: Float, m: Float) {
+        val mw = 118 * s; val mh = mw / 1.15f; val x0 = w - m - mw; val y0 = h - m - mh
+        fill.color = 0xB80A0B0D.toInt(); c.drawRoundRect(RectF(x0, y0, x0 + mw, y0 + mh), 10 * s, 10 * s, fill)
+        c.save(); c.clipRect(x0, y0, x0 + mw, y0 + mh)
+        val k = mw / 15
+        fun px(x: Float) = x0 + (7.5f + x) * k
+        fun py(y: Float) = y0 + y * k
+        stroke.color = 0x8CFFFFFF.toInt(); stroke.strokeWidth = 1.3f * s; stroke.pathEffect = null
+        c.drawRect(px(-2.45f), py(0f), px(2.45f), py(5.8f), stroke)
+        c.drawArc(RectF(px(-1.8f), py(4f), px(1.8f), py(7.6f)), 0f, 180f, false, stroke)
+        c.drawLine(px(-6.6f), py(0f), px(-6.6f), py(2.99f), stroke); c.drawLine(px(6.6f), py(0f), px(6.6f), py(2.99f), stroke)
+        c.drawArc(RectF(px(-6.75f), py(1.575f - 6.75f), px(6.75f), py(1.575f + 6.75f)), 12.1f, 155.8f, false, stroke)
+        stroke.color = 0xFFFFFFFF.toInt(); c.drawLine(px(-.9f), py(1.2f), px(.9f), py(1.2f), stroke); c.drawCircle(px(0f), py(1.575f), .3f * k, stroke)
+        val r = 3.6f * s
+        for ((fx, fy, ok) in dots) { val cx = x0 + fx * mw; val cy = y0 + fy * mh
+            if (ok) { fill.color = green; c.drawCircle(cx, cy, r, fill) } else { stroke.color = orange; stroke.strokeWidth = r * .45f; c.drawCircle(cx, cy, r * .8f, stroke) } }
+        c.restore()
+    }
+
+    private fun drain(end: Boolean) {
+        val mx = muxer ?: return
+        while (true) {
+            val i = codec.dequeueOutputBuffer(info, if (end) 10_000 else 0)
+            when {
+                i == MediaCodec.INFO_TRY_AGAIN_LATER -> if (end) continue else return
+                i == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> { track = mx.addTrack(codec.outputFormat); mx.start() }
+                i >= 0 -> {
+                    val buf = codec.getOutputBuffer(i)!!
+                    if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) info.size = 0
+                    if (info.size > 0 && track >= 0) { buf.position(info.offset); buf.limit(info.offset + info.size); mx.writeSampleData(track, buf, info) }
+                    codec.releaseOutputBuffer(i, false)
+                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return
+                }
+            }
+        }
+    }
+
+    /** Fecha o arquivo. Devolve falso se nada chegou a ser gravado. */
+    fun finish(): Boolean = runCatching { worker.submit<Boolean> { close() }.get() }.getOrDefault(false).also { worker.shutdown() }
+    private fun close(): Boolean {
+        var ok = false
+        try { codec.signalEndOfInputStream(); drain(true); ok = track >= 0 } catch (_: Throwable) {}
+        runCatching { codec.stop() }; runCatching { codec.release() }; runCatching { surface.release() }
+        runCatching { if (track >= 0) muxer?.stop() }; runCatching { muxer?.release() }; muxer = null
+        runCatching { pfd?.close() }
+        uri?.let { u -> if (ok) ctx.contentResolver.update(u, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null) else ctx.contentResolver.delete(u, null, null) }
+        if (!ok) file?.delete()
+        return ok
+    }
+}

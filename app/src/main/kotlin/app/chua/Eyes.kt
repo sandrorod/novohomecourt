@@ -1,0 +1,64 @@
+package app.chua
+
+import android.content.Context
+import android.os.SystemClock
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.chua.core.AutoHoop
+import app.chua.core.CourtView
+import app.chua.core.Courts
+import app.chua.core.Frame
+import app.chua.core.Hoop
+import app.chua.core.Sight
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+
+/** Olha a cena em segundo plano: aro, bola e jogadores várias vezes por segundo e, com calma, as linhas da quadra. */
+class Eyes(ctx: Context, private val onCourt: () -> Unit) {
+    private val vision = Vision(ctx); private val ready = ConcurrentLinkedQueue<Sight>()
+    private val fitter = Executors.newSingleThreadExecutor { Thread(it).apply { priority = 4 } }; private val fitting = AtomicBoolean(false)
+    @Volatile private var closed = false; @Volatile private var fitAt = 0L; @Volatile private var viewAt = 0L; @Volatile private var asked = -1000L; @Volatile private var era = 0
+    private var auto = AutoHoop(); private var steady: Hoop? = null; private var since = 0L
+    var sight by mutableStateOf<Sight?>(null); private set
+    /** Onde a câmera está em relação à quadra; nulo até as linhas serem reconhecidas com segurança. */
+    var court by mutableStateOf<CourtView?>(null); private set
+    val broken get() = vision.broken
+
+    /** Manda um quadro para análise: uns cinco por segundo poupam bateria; com a bola no ar, o dobro, para responder logo. */
+    fun offer(f: Frame, busy: Boolean = false) { if (f.tMs - asked in 0..if (busy) 89 else 189) return; if (vision.offer(f) { ready += it; sight = it; fit(it) }) asked = f.tMs }
+    /** Num vídeo dá para esperar um pouco: a análise não fica muito para trás da contagem, sem deixar o vídeo lento. */
+    fun catchUp(f: Frame, maxMs: Long = 3000) { val end = SystemClock.elapsedRealtime() + maxMs; while (vision.busy && f.tMs - asked >= 160 && !closed && SystemClock.elapsedRealtime() < end) Thread.sleep(4) }
+    fun now(f: Frame): Sight? = vision.see(f)?.also { sight = it; fit(it) }
+    fun drain(each: (Sight) -> Unit) { while (true) each(ready.poll() ?: return) }
+
+    /** Aro confiável neste quadro e há quanto tempo ele está no mesmo lugar. */
+    fun hoop(s: Sight): Pair<Hoop, Long>? { val h = auto.see(s) ?: return null; val b = steady
+        if (b == null || kotlin.math.hypot(b.cx - h.cx, b.cy - h.cy) > .7f * h.w || h.w / b.w !in .7f..1.4f) { steady = h; since = s.f.tMs }
+        return h to s.f.tMs - since }
+    /** A imagem mudou de forma ou de aproximação: tudo o que se sabia da cena deixa de valer. */
+    @Synchronized fun reset() { era++; best = null; ready.clear(); auto = AutoHoop(); steady = null; court = null; sight = null; asked = -1000L; fitAt = 0L }
+
+    /** Corte no vídeo: a câmera está em outro lugar, então as linhas da cena anterior não servem mais. */
+    @Synchronized fun cut() { era++; best = null; court = null; fitAt = 0L }
+
+    /** Enquanto espera a vez, guarda o quadro mais nítido: com a câmera virando, as linhas borram. */
+    private var best: Sight? = null; private var bestClear = 0f
+    private fun clear(f: Frame): Float { var n = 0; var m = 0L; var y = f.h / 3; while (y < f.h) { var x = 2; val o = y * f.w; while (x < f.w - 2) { m += kotlin.math.abs((f.y[o + x + 1].toInt() and 255) - (f.y[o + x - 1].toInt() and 255)); n++; x += 3 }; y += 3 }; return m / n.toFloat() }
+
+    @Synchronized private fun fit(now: Sight) {
+        if (now.rim == null) return; val q = clear(now.f); if (best == null || q > bestClear) { best = now; bestClear = q }
+        val s = best!!; val rim = s.rim!!; val t = SystemClock.elapsedRealtime(); val c = court
+        // Depois de bem reconhecida, confere de vez em quando se o celular não foi mudado de lugar.
+        if (closed || t - fitAt < (if (c != null && c.score >= .8f) 20_000 else 1200) || !fitting.compareAndSet(false, true)) return
+        val e = era; best = null
+        fitter.execute { try {
+            val v = Courts.fit(s.f, s.players, rim.hoop()) { !closed && e == era }; val b = court
+            if (BuildConfig.TEST) android.util.Log.d("Chua", "quadra ${v?.score} em ${SystemClock.elapsedRealtime() - t} ms")
+            if (v != null && !closed && e == era && v.score >= Courts.GOOD && (b == null || v.score > b.score - if (SystemClock.elapsedRealtime() - viewAt > 15_000) .08f else 0f)) { court = v; viewAt = SystemClock.elapsedRealtime(); onCourt() }
+        } catch (_: Exception) { } finally { fitAt = SystemClock.elapsedRealtime(); fitting.set(false) } }
+    }
+    fun settle(ms: Long) { val end = SystemClock.elapsedRealtime() + ms; while (fitting.get() && !closed && SystemClock.elapsedRealtime() < end) Thread.sleep(20) }
+    fun close() { closed = true; vision.close(); fitter.shutdown() }
+}

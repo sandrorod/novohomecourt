@@ -1,0 +1,163 @@
+package app.chua
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.chua.core.Ratings
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+data class Player(val id: Long, val name: String, val heightCm: Int)
+data class SavedShot(
+    val id: Long, val tMs: Long, val made: Boolean, val spot: Spot?, val release: Float?, val entry: Float?,
+    val peak: Float?, /** Pontos x,y em larguras de aro, com o aro na origem. */ val arc: List<Pair<Float, Float>>,
+    /** De onde saiu, em metros a partir do aro: x para a esquerda de quem olha a cesta, y para dentro da quadra. */ val x: Float? = null, val y: Float? = null,
+)
+data class Session(val id: Long, val player: Long, val drill: String, val start: Long, val seconds: Int, val score: Float?, val made: Int, val total: Int, val detail: String = "") {
+    val day: LocalDate get() = Instant.ofEpochMilli(start).atZone(ZoneId.systemDefault()).toLocalDate()
+}
+
+/** Tudo fica no aparelho. Cada arremesso é gravado na hora, então fechar o app não perde o treino. */
+class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 3) {
+    private val prefs = ctx.getSharedPreferences("ajustes", Context.MODE_PRIVATE)
+    /** Muda a cada gravação, para as telas relerem. */
+    var version by mutableIntStateOf(0)
+        private set
+
+    private fun flag(key: String, def: Boolean) = object {
+        var v by mutableStateOf(prefs.getBoolean(key, def))
+        fun set(n: Boolean) { v = n; prefs.edit().putBoolean(key, n).apply() }
+    }
+    private val arcP = flag("arco", true); private val skelP = flag("esqueleto", false); private val histP = flag("historico_arcos", false)
+    private val voiceP = flag("voz", true); private val soundP = flag("som", true); private val sideP = flag("lado", true)
+    var showArc get() = arcP.v; set(v) = arcP.set(v)
+    var showSkeleton get() = skelP.v; set(v) = skelP.set(v)
+    /** Mostra juntos os arcos de todos os arremessos do treino. */
+    var arcHistory get() = histP.v; set(v) = histP.set(v)
+    var voice get() = voiceP.v; set(v) = voiceP.set(v)
+    var sound get() = soundP.v; set(v) = soundP.set(v)
+    /** Câmera de lado para o arremesso: só assim os ângulos medidos na imagem valem. */
+    var sideView get() = sideP.v; set(v) = sideP.set(v)
+    private var currentId by mutableStateOf(prefs.getLong("jogador", 1L))
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE player(id INTEGER PRIMARY KEY, name TEXT NOT NULL, height INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE session(id INTEGER PRIMARY KEY, player INTEGER NOT NULL, drill TEXT NOT NULL, start INTEGER NOT NULL, seconds INTEGER NOT NULL DEFAULT 0, score REAL, detail TEXT)")
+        db.execSQL("CREATE TABLE shot(id INTEGER PRIMARY KEY, session INTEGER NOT NULL, t INTEGER NOT NULL, made INTEGER NOT NULL, spot TEXT, release REAL, entry REAL, peak REAL, arc TEXT, x REAL, y REAL)")
+        db.execSQL("CREATE INDEX shot_session ON shot(session)")
+        db.execSQL("INSERT INTO player VALUES(1,'Jogador 1',170)")
+    }
+    override fun onUpgrade(db: SQLiteDatabase, o: Int, n: Int) { if (o < 2) db.execSQL("ALTER TABLE session ADD COLUMN detail TEXT"); if (o < 3) { db.execSQL("ALTER TABLE shot ADD COLUMN x REAL"); db.execSQL("ALTER TABLE shot ADD COLUMN y REAL") } }
+
+    // ---- jogadores
+    fun players(): List<Player> { version; return query("SELECT id,name,height FROM player ORDER BY id") { Player(it.getLong(0), it.getString(1), it.getInt(2)) } }
+    val player: Player get() = players().let { l -> l.firstOrNull { it.id == currentId } ?: l.first() }
+    fun select(p: Player) { currentId = p.id; prefs.edit().putLong("jogador", p.id).apply() }
+    fun addPlayer(name: String, height: Int): Player {
+        val id = writableDatabase.insertOrThrow("player", null, ContentValues().apply { put("name", name); put("height", height) })
+        version++; return Player(id, name, height)
+    }
+    fun savePlayer(p: Player) { writableDatabase.update("player", ContentValues().apply { put("name", p.name); put("height", p.heightCm) }, "id=${p.id}", null); version++ }
+
+    // ---- treinos
+    fun startSession(player: Long, drill: String): Long = writableDatabase.insertOrThrow("session", null,
+        ContentValues().apply { put("player", player); put("drill", drill); put("start", System.currentTimeMillis()) })
+    /** Fecha o treino. Sem arremesso nem pontuação, não guarda nada. */
+    fun endSession(id: Long, seconds: Int, score: Float? = null, detail: String = "") {
+        val n = query("SELECT COUNT(*) FROM shot WHERE session=$id") { it.getInt(0) }.first()
+        if (n == 0 && score == null) writableDatabase.delete("session", "id=$id", null)
+        else writableDatabase.update("session", ContentValues().apply { put("seconds", seconds); put("score", score); put("detail", detail) }, "id=$id", null)
+        version++
+    }
+    fun deleteSession(id: Long) { writableDatabase.delete("shot", "session=$id", null); writableDatabase.delete("session", "id=$id", null); version++ }
+    fun addShot(session: Long, s: SavedShot): Long = writableDatabase.insertOrThrow("shot", null, ContentValues().apply {
+        put("session", session); put("t", s.tMs); put("made", if (s.made) 1 else 0); put("spot", s.spot?.name)
+        put("release", s.release); put("entry", s.entry); put("peak", s.peak)
+        put("arc", s.arc.joinToString(";") { "%.2f,%.2f".format(java.util.Locale.US, it.first, it.second) })
+    })
+    fun setPlace(shot: Long, spot: Spot?, x: Float, y: Float) { writableDatabase.update("shot", ContentValues().apply { put("spot", spot?.name); put("x", x); put("y", y) }, "id=$shot", null) }
+    fun setMade(shot: Long, made: Boolean) { writableDatabase.update("shot", ContentValues().apply { put("made", if (made) 1 else 0) }, "id=$shot", null) }
+    fun deleteShot(id: Long) { writableDatabase.delete("shot", "id=$id", null) }
+
+    fun sessions(player: Long): List<Session> {
+        version
+        return query("SELECT s.id,s.player,s.drill,s.start,s.seconds,s.score,(SELECT COUNT(*) FROM shot WHERE session=s.id AND made=1),(SELECT COUNT(*) FROM shot WHERE session=s.id) n,s.detail " +
+            "FROM session s WHERE s.player=$player AND (n>0 OR s.score IS NOT NULL) ORDER BY s.start DESC") {
+            Session(it.getLong(0), it.getLong(1), it.getString(2), it.getLong(3), it.getInt(4), if (it.isNull(5)) null else it.getFloat(5), it.getInt(6), it.getInt(7), it.getString(8).orEmpty())
+        }
+    }
+    fun shots(session: Long) = readShots("session=$session ORDER BY id")
+    fun recentShots(player: Long, limit: Int) = readShots("session IN (SELECT id FROM session WHERE player=$player) ORDER BY id DESC LIMIT $limit")
+    private fun readShots(where: String): List<SavedShot> {
+        version
+        return query("SELECT id,t,made,spot,release,entry,peak,arc,x,y FROM shot WHERE $where") { c ->
+            fun f(i: Int) = if (c.isNull(i)) null else c.getFloat(i)
+            SavedShot(c.getLong(0), c.getLong(1), c.getInt(2) == 1, Spot.entries.firstOrNull { it.name == c.getString(3) }, f(4), f(5), f(6),
+                c.getString(7).orEmpty().split(";").mapNotNull { p -> p.split(",").takeIf { it.size == 2 }?.let { it[0].toFloat() to it[1].toFloat() } }, f(8), f(9))
+        }
+    }
+    private fun <T> query(sql: String, map: (Cursor) -> T): List<T> = readableDatabase.rawQuery(sql, null).use { c -> buildList { while (c.moveToNext()) add(map(c)) } }
+}
+
+/** Resumo calculado do histórico de um jogador. */
+class Progress(store: Store, player: Player) {
+    val sessions = store.sessions(player.id)
+    val recent = store.recentShots(player.id, 200)
+    private val today: LocalDate = LocalDate.now()
+    val made = sessions.sumOf { it.made }
+    val total = sessions.sumOf { it.total }
+    val week = sessions.filter { it.day > today.minusDays(7) }
+    val todayShots = sessions.filter { it.day == today }.sumOf { it.total }
+    val doneToday = sessions.filter { it.day == today }.map { it.drill }.toSet()
+    val dayStreak: Int = run {
+        val days = sessions.map { it.day }.toSet()
+        var d = if (today in days) today else today.minusDays(1); var n = 0
+        while (d in days) { n++; d = d.minusDays(1) }
+        n
+    }
+    val bestRun: Int = run {
+        var best = 0
+        for (s in sessions.filter { it.made > best }) { var r = 0; for (x in store.shots(s.id)) { r = if (x.made) r + 1 else 0; best = maxOf(best, r) } }
+        best
+    }
+    /** Melhor marca de cada treino: pontos, ou cestas no arremesso. */
+    private val bests: Map<String, Float> = sessions.groupBy { it.drill }.mapValues { e -> e.value.maxOf { it.score ?: it.made.toFloat() } }
+    fun best(d: Drill): Float? = bests[d.id]
+    fun stars(d: Drill) = best(d)?.let { d.starsFor(it) } ?: 0
+    val bestJump = bests["salto"]
+    val allStars = Drills.all.sumOf { stars(it) }
+    /** Nota de 0 a 99: média das 3 melhores marcas do grupo; três estrelas valem 85. */
+    private fun skill(vararg g: Group): Int? = Drills.body.filter { it.group in g }.mapNotNull { d -> best(d)?.let { (it / d.stars.last() * 85f).coerceAtMost(99f) } }.sortedDescending().take(3).let { l -> if (l.isEmpty()) null else (l.sum() / l.size).toInt().coerceAtLeast(1) }
+    val ratings: List<Pair<String, Int?>> = listOf(
+        "Pontaria" to Ratings.aim(recent.take(100).count { it.made }, recent.take(100).size),
+        "Constância do arco" to Ratings.consistency(recent.mapNotNull { it.release }.take(30)),
+        "Drible" to skill(Group.BALL), "Agilidade" to skill(Group.MOVE, Group.FALL), "Mente rápida" to skill(Group.MIND),
+        "Volume na semana" to Ratings.volume(week.sumOf { it.total }),
+    )
+    /** Treino do dia: um drible, um de agilidade ou mente e um arremesso, mudando com a data. */
+    val daily: List<Drill> = run {
+        val k = today.toEpochDay().toInt(); fun of(vararg g: Group) = Drills.body.filter { it.group in g }
+        val shoot = Drills.shooting.filter { it.id in setOf("minuto", "lance_livre", "volta", "meia", "vinte") }
+        listOf(of(Group.BALL), of(Group.FALL, Group.MOVE, Group.MIND), shoot).map { it[(k * 5 + 2) % it.size] }
+    }
+    val medals: List<Triple<String, String, Boolean>> = listOf(
+        Triple("Primeira cesta", "Faça 1 cesta", made >= 1),
+        Triple("Mão quente", "5 cestas seguidas", bestRun >= 5),
+        Triple("Imparável", "10 cestas seguidas", bestRun >= 10),
+        Triple("Cem bolas", "100 arremessos", total >= 100),
+        Triple("Mil bolas", "1.000 arremessos", total >= 1000),
+        Triple("Semana cheia", "7 dias seguidos treinando", dayStreak >= 7),
+        Triple("Linha perfeita", "10 de 10 em lances livres", sessions.any { it.drill == "lance_livre" && it.made >= 10 }),
+        Triple("Voo", "Salto de 50 cm", (bestJump ?: 0f) >= 50f),
+        Triple("Mãos rápidas", "150 dribles em Ritmo máximo", (bests["ritmo"] ?: 0f) >= 150f),
+        Triple("Cabeça erguida", "3 estrelas em Alvo único", (bests["drible_alvo"] ?: 0f) >= 420f),
+        Triple("Colecionador", "Junte 20 estrelas", allStars >= 20),
+    )
+}
