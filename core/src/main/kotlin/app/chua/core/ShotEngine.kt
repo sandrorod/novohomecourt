@@ -252,7 +252,7 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
         val log = if (say) log else null
         val l = spots.filter { it.t in a..b }.map { Triple(it.t, (it.x - hx) / w, (it.y - hy) / w) }
         log?.invoke("bolas $a..$b: " + l.joinToString(" ") { "%d:%.1f,%.1f".format(it.first, it.second, it.third) })
-        val i0 = l.indexOfFirst { it.third in -4f..-.15f && abs(it.second) < 1.4f }; if (i0 < 0) return 0
+        val i0 = l.indexOfFirst { it.third in -4.5f..-.15f && abs(it.second) < 1.4f }; if (i0 < 0) return 0
         // Só o que a bola consegue alcançar: de um ponto ao outro ela não anda de lado mais que ~4 m/s depois do aro.
         val after = reach(l, i0)
         val inside = after.any { it.third in -.1f..1.3f && abs(it.second) < .55f }
@@ -341,15 +341,17 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
         if (final) log?.invoke("fim: at=${attempt != null} q=$quietUntil " + l.joinToString(" ") { "%d:%.1f,%.1f".format(it.t, (it.x - hx) / w, (it.y - hy) / w) })
         for ((i, p) in l.withIndex()) {
             val pdx = (p.x - hx) / w; val pdy = (p.y - hy) / w
-            if (pdy !in -4f..-.25f || abs(pdx) > 2.5f) continue
-            val q = l.drop(i + 1).firstOrNull { it.t - p.t in 100..650 } ?: continue
+            if (pdy !in -4.5f..-.25f || abs(pdx) > 2.5f) continue
+            // A mesma bola: de um ponto ao outro ela não anda de lado mais do que isto (há outras em quadra).
+            val q = l.drop(i + 1).firstOrNull { it.t - p.t in 100..650 && abs(it.x - p.x) / w <= .6f + 9f * (it.t - p.t) / 1000f } ?: continue
             val qdx = (q.x - hx) / w; val qdy = (q.y - hy) / w
             val drop = qdy >= pdy + .25f && abs(qdx) <= 1.6f && abs(qdx) <= abs(pdx) + if (qdy > 1f) .65f else .3f
             // Bateu no aro e espirrou para o lado.
             val kick = abs(pdx) < 1.2f && pdy > -1.2f && abs(qdx) in 1.2f..3f && abs(qdx) > abs(pdx) + .5f && qdy > pdy - .1f
             if (!drop && !kick) continue
             // Logo depois a bola aparece muito mais alta do que qualquer rebote: isto ainda era ela na mão, na frente do aro.
-            val next = l.drop(i + 1).filter { it.t - p.t < 1100 }
+            // Só vale a mesma bola: outra parada no canto da quadra não conta.
+            val next = l.drop(i + 1).filter { it.t - p.t < 1100 && abs(it.x - hx) < 4 * w }
             if (next.indices.any { a -> (next[a].y - hy) / w > -1.4f && next.drop(a + 1).any { it.y < next[a].y - 2.5f * w && it.y < hy - .8f * w } }) continue
             // Entrou sem dúvida: responde já. Senão espera ver o fim.
             if (!final && sightAt < q.t + 650 && now - q.t < 1200 && verdict(p.t - 1, q.t + 900, false) != 2) return null

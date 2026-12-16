@@ -58,9 +58,9 @@ class Placer(/** Vídeo da galeria pode ter sido cortado ou aproximado; a câmer
     fun trusts(v: CourtView, hoopW: Float, w: Int, h: Int, zoom: Float) =
         v.score >= Courts.GOOD && hypot(hypot(v.x, v.y), RIM - v.z) / (focal(w, h, zoom) * WIDE / hoopW) in .75f..1.35f
 
-    /** Melhor palpite do lugar, juntando as linhas da quadra com a geometria. [behind]: câmera atrás de quem arremessa. */
+    /** Melhor palpite do lugar, juntando as linhas da quadra com a geometria. [behind]: câmera atrás de quem arremessa; falso = ao lado da quadra. */
     fun where(q: Feet, w: Int, h: Int, zoom: Float, v: CourtView?, behind: Boolean = true): Pt? {
-        val est = if (behind) locate(q, w, h, zoom, v) else null
+        val est = locate(q, w, h, zoom, v, behind)
         val c = v?.takeIf { q.h > 0f && trusts(it, q.hoop.w, w, h, zoom) }?.ground(q.x, q.y, q.hoop)?.takeIf { abs(it.x) < 8.2f && it.y in 0f..12f }
             ?.takeIf { est == null || (abs(it.x - est.x) < 2.2f && abs(it.y - est.y) < 2.5f) }
         // As duas medidas concordam: fica no meio delas, o que corta o erro de cada uma.
@@ -68,7 +68,7 @@ class Placer(/** Vídeo da galeria pode ter sido cortado ou aproximado; a câmer
     }
 
     /** [view]: câmera em relação à quadra, se as linhas foram reconhecidas. */
-    @Synchronized fun locate(q: Feet, w: Int, h: Int, zoom: Float, view: CourtView?): Pt? {
+    @Synchronized fun locate(q: Feet, w: Int, h: Int, zoom: Float, view: CourtView?, behind: Boolean = true): Pt? {
         if (w <= 0 || q.hoop.w < 5f) return null
         val f = focal(w, h, zoom); val c = eye()
         val far = f * WIDE / q.hoop.w; val turn = atan((q.x - w / 2f) / f) - atan((q.hoop.cx - w / 2f) / f)
@@ -80,14 +80,16 @@ class Placer(/** Vídeo da galeria pode ter sido cortado ou aproximado; a câmer
         if (near != null && air != null && far - near > .8f) { val l = near * sin(turn); if (air > abs(l) + .5f) lens += (sqrt(air * air - l * l) / (far - near)).coerceIn(.5f, 2.6f) }
         val k = scale(); val dR = far * k
         // Jogador mais longe do que a cesta: a câmera está embaixo dela, filmando de frente.
-        if (near != null && near * k * cos(turn) > dR + .4f) { val l = near * k * sin(turn); val y = near * k * cos(turn) - dR
+        if (behind && near != null && near * k * cos(turn) > dR + .4f) { val l = near * k * sin(turn); val y = near * k * cos(turn) - dR
             return settle(l, if (air != null && air > abs(l)) (y + sqrt(air * air - l * l)) / 2 else y) }
         val (a, l) = if (near != null) dR - near * k * cos(turn) to near * sin(turn)
             // Pés fora da imagem: anda na direção em que o jogador aparece até ficar à distância que o voo diz.
             else if (air != null) { val s = air * air - dR * dR * sin(turn) * sin(turn); val d = (dR * cos(turn) - sqrt(max(0f, s))).coerceAtLeast(.5f); dR - d * cos(turn) to d * sin(turn) }
             // Nem o tamanho nem o voo: perto do lance livre, na direção em que a bola subiu.
             else 4.2f to (dR - 4.2f).coerceAtLeast(1f) * sin(turn)
-        val t = (view?.takeIf { trusts(it, q.hoop.w, w, h, zoom) }?.let { atan2(it.x, it.y) } ?: 0f).coerceIn(-1.2f, 1.2f)
+        val t = (view?.takeIf { trusts(it, q.hoop.w, w, h, zoom) }?.let { atan2(it.x, it.y) }
+            // Câmera ao lado: o jogador à direita da cesta diz que ela está do lado direito da quadra, e vice-versa.
+            ?: if (behind) 0f else if (l >= 0) SIDE else -SIDE).coerceIn(-SIDE, SIDE)
         // Longe da cesta o tempo de voo também mede a distância: puxa um pouco para ele. Perto, a altura do arco engana.
         val d0 = hypot(a, l); val fix = if (near == null || air == null) 1f else if (air / d0 in .5f..2f) { if (d0 > 2.5f) (air / d0).pow(.4f) else 1f } else (air / d0).pow(.75f)
         val x = (a * sin(t) - l * cos(t)) * fix; val y = (a * cos(t) + l * sin(t)) * fix
@@ -99,5 +101,5 @@ class Placer(/** Vídeo da galeria pode ter sido cortado ou aproximado; a câmer
     private fun scale(): Float { if (lens.isEmpty()) return 1f
         val l = lens.map { ln(it) }.sorted(); val m = l[l.size / 2] / 2 + l[(l.size - 1) / 2] / 2; val n = l.size / .12f
         return exp(m * n / (n + 1f / if (video) .06f else .0064f)) }
-    private companion object { const val RIM = 3.05f; const val WIDE = .457f; const val TALL = 1.8f; const val DROP = .85f; val ANGLE = Math.toRadians(52.0).toFloat() }
+    private companion object { const val RIM = 3.05f; const val WIDE = .457f; const val TALL = 1.8f; const val DROP = .85f; val ANGLE = Math.toRadians(52.0).toFloat(); const val SIDE = 1.2f }
 }

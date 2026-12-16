@@ -36,7 +36,7 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 3) {
         fun set(n: Boolean) { v = n; prefs.edit().putBoolean(key, n).apply() }
     }
     private val arcP = flag("arco", true); private val skelP = flag("esqueleto", false); private val histP = flag("historico_arcos", false)
-    private val voiceP = flag("voz", true); private val soundP = flag("som", true); private val sideP = flag("lado", true)
+    private val voiceP = flag("voz", true); private val soundP = flag("som", true); private val sideP = flag("camera_lado", false)
     var showArc get() = arcP.v; set(v) = arcP.set(v)
     var showSkeleton get() = skelP.v; set(v) = skelP.set(v)
     /** Mostra juntos os arcos de todos os arremessos do treino. */

@@ -137,7 +137,7 @@ class MainActivity : ComponentActivity() {
             Row(Modifier.border(1.dp, Rule, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.spacedBy(14.dp)) { Mini("${p.dayStreak}", if (p.dayStreak == 1) "dia seguido" else "dias seguidos"); Mini("${p.allStars}", "estrelas") }
         }
         val side = wide(); val hero = @Composable { m: Modifier -> Box(m.clip(RoundedCornerShape(20.dp))) {
-            Scene(free, Modifier.fillMaxSize(), run = true, foot = .56f, scale = .46f)
+            Scene(free, Modifier.fillMaxSize(), run = true, foot = if (side) .48f else .49f, scale = .42f)
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.45f to Color.Transparent, .62f to Card.copy(alpha = .85f), 1f to Card)))
             Column(Modifier.align(Alignment.BottomStart).padding(18.dp)) {
                 Text("Arremesso livre", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 26.sp, letterSpacing = (-.3).sp)
@@ -155,8 +155,8 @@ class MainActivity : ComponentActivity() {
                 Canvas(Modifier.size(30.dp).semantics { contentDescription = if (ok) "Feito" else "A fazer" }) { val st = androidx.compose.ui.graphics.drawscope.Stroke(2.5.dp.toPx()); if (ok) { drawCircle(Lime); drawLine(Dark, Offset(size.width * .28f, size.height * .52f), Offset(size.width * .44f, size.height * .68f), st.width); drawLine(Dark, Offset(size.width * .44f, size.height * .68f), Offset(size.width * .73f, size.height * .34f), st.width) } else drawCircle(Rule, size.width / 2 - st.width, style = st) }
             } } }
         // Deitado, o destaque e o treino do dia dividem a largura.
-        if (side) Row(Modifier.padding(start = 18.dp)) { hero(Modifier.weight(1f).height(224.dp)); Column(Modifier.weight(1f)) { daily() } }
-        else { hero(Modifier.padding(horizontal = 18.dp).fillMaxWidth().height(330.dp)); daily() }
+        if (side) Row(Modifier.padding(start = 18.dp)) { hero(Modifier.weight(1f).height(262.dp)); Column(Modifier.weight(1f)) { daily() } }
+        else { hero(Modifier.padding(horizontal = 18.dp).fillMaxWidth().height(384.dp)); daily() }
         for (g in Group.entries) {
             Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 28.dp, bottom = 12.dp)) { Text(g.title, style = MaterialTheme.typography.titleLarge); Text(g.about, color = Soft, fontSize = 14.sp) }
             LazyRow(contentPadding = PaddingValues(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(Drills.all.filter { it.group == g && it.id != free.id }, { it.id }) { d -> Poster(d, p.stars(d)) { open(d) } } }
@@ -238,7 +238,7 @@ private fun Session.headline() = when { total > 0 -> "$made/$total"; drill == "s
     val spots = shots.filter { it.spot != null }.groupBy { it.spot!! }.mapValues { e -> e.value.count { it.made } to e.value.size }
     val dots = shots.filter { it.x != null && it.y != null }
     if (spots.isNotEmpty() || dots.isNotEmpty()) { H("Mapa de arremessos"); CourtMap(if (dots.isEmpty()) spots else emptyMap(), null, dots = dots)
-        if (dots.isNotEmpty()) { Legend(); Text("Lugares calculados pela câmera (linhas da quadra ou tamanho do jogador). Margem de cerca de meio metro a um metro.", Modifier.padding(top = 6.dp), color = Soft, fontSize = 13.sp); Facts(spots.entries.sortedByDescending { it.value.second }.map { it.key.label to "${it.value.first}/${it.value.second}" }, Modifier.padding(top = 12.dp).widthIn(max = 440.dp)) } }
+        if (dots.isNotEmpty()) { Legend(); Text("Lugares estimados pela câmera. A margem costuma ser de meio metro a um metro e meio.", Modifier.padding(top = 6.dp), color = Soft, fontSize = 13.sp); Facts(spots.entries.sortedByDescending { it.value.second }.map { it.key.label to "${it.value.first}/${it.value.second}" }, Modifier.padding(top = 12.dp).widthIn(max = 440.dp)) } }
 }
 
 @Composable private fun ProgressTab(store: Store) {
@@ -288,7 +288,7 @@ private fun Session.headline() = when { total > 0 -> "$made/$total"; drill == "s
         H("Durante o treino")
         Toggle("Arco da bola", store.showArc, { store.showArc = it }, "Desenha a trajetória na tela"); Toggle("Histórico de arcos", store.arcHistory, { store.arcHistory = it }, "Deixa na tela o arco de todos os arremessos do treino"); Toggle("Esqueleto do jogador", store.showSkeleton, { store.showSkeleton = it }, "Linhas sobre o corpo. Gasta mais bateria")
         Toggle("Voz", store.voice, { store.voice = it }, "Fala o placar a cada arremesso"); Toggle("Sons", store.sound, { store.sound = it })
-        Toggle("Câmera de lado", store.sideView, { store.sideView = it }, "Necessário para medir ângulos. Desligue se o celular fica atrás de você.")
+        Toggle("Câmera de lado", store.sideView, { store.sideView = it }, "Ligue se o celular filma da lateral da quadra. O mapa usa isso para calcular o lugar, e só assim dá para medir ângulos.")
         H("Como posicionar o celular"); Text("Use um tripé ou apoie firme. O aro, a tabela e o arremessador precisam aparecer, com espaço acima do aro para o arco. Quanto maior o aro na imagem, melhor a contagem. Evite sol direto na lente.", color = Soft)
         H("Privacidade"); Text("As imagens são analisadas no celular e não são enviadas para lugar nenhum. Só ficam guardadas se você tocar em Gravar treino: aí o vídeo vai para a galeria do próprio celular. O app não usa internet.", color = Soft)
     }

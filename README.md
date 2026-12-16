@@ -15,11 +15,19 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 
 ## Como sabe de onde foi o arremesso
 Com o aro no lugar, testa posições de câmera até as linhas FIBA desenhadas caírem sobre as linhas da imagem. Só aceita encaixe bom (`Courts.GOOD`).
-O lugar é o dos pés de quem soltou a bola. Sem linhas visíveis, ou sem o aro e o arremessador na imagem na hora do arremesso, fica sem posição.
+O lugar é o dos pés de quem soltou a bola. Sem linhas visíveis, `Placer` estima pela altura do jogador, pelos pés, pela lente da câmera e pelo tempo de voo. Todo arremesso ganha uma marca: se nem o jogador foi visto, ela sai da direção e da duração do voo e é só aproximada.
 
 ## Gravar treino
-O botão Gravar treino grava a imagem com o placar, o aro, o arco e o aviso de cesta por cima (`Recorder`, MediaCodec H.264).
-O vídeo vai para a galeria, pasta Filmes/Chuá (no Android 8 e 9, para a pasta do app). O desenho roda numa linha separada e pula quadros se o celular não der conta, para não atrasar a contagem.
+O botão Gravar treino grava a imagem com o placar, o arco e o aviso de cesta por cima (`Recorder`, MediaCodec H.264).
+O vídeo vai para a galeria, pasta Filmes/Chuá (no Android 8 e 9, para a pasta do app). O desenho roda numa linha separada, com uma fila curta que absorve os soluços do celular, e cada quadro leva a hora em que a câmera o viu: é o que deixa o vídeo liso.
+Com a câmera ao vivo, `Reel` guarda só os arremessos: de 2 segundos antes de a bola sair da mão até 2 segundos depois do resultado.
+
+## Vídeo da galeria
+Depois de achar o aro há uma contagem de 3 segundos, e a análise já corre nela: fica até 3 segundos na frente do que a tela mostra (`Looks.MAX`). Por isso o vídeo toca na velocidade normal e o resultado sai junto com a bola no aro.
+`Looks` decide o que o modelo olha: a imagem toda de vez em quando e, no meio, só um recorte em volta do aro, bem mais barato. `ferramentas/modelo.py` gera o modelo de tamanho variável.
+
+## Exercícios de corpo inteiro
+`Legs` mede agachamento, salto, joelho alto, pés abertos e mão no chão em relação ao tamanho da pessoa; `MoveGame` aplica as regras. `LegsTest` confere que quem faz pontua e que ficar parado ou mexer só os braços não vale nada.
 
 ## Atleta das apresentações
 Os quadros em `assets/atleta` são renderizados no Blender a partir de capturas de movimento reais da Carnegie Mellon (mocap.cs.cmu.edu, uso livre) num corpo do MPFB/MakeHuman (CC0), com uniforme e bola feitos nos scripts de `ferramentas/boneco`.
@@ -43,7 +51,7 @@ A versão release está assinada com a chave de depuração: serve para instalar
 
 ### Silhueta do atleta (v0.5)
 Os quadros renderizados viram silhueta esportiva com `ferramentas/boneco/silhueta.py <origem> app/src/main/assets/atleta`
-(corpo escuro, contorno laranja, bola com a cor original). Rode sobre os quadros WebP coloridos que saem do `empacota.py`.
+(corpo escuro, contorno laranja, bola com a cor original). Rode sobre os quadros WebP coloridos que saem do `empacota.py`. (Histórico: desde a 0.8 vale o boneco abaixo.)
 
 ## Boneco (v0.8)
 O atleta das telas é um boneco de brinquedo em blocos, desenhado e animado por `ferramentas/boneco/boneco.py`, sem captura de

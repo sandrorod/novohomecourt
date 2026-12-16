@@ -145,7 +145,7 @@ fun Drill.clip() = when (mode) {
     Mode.REACT, Mode.CORNERS -> "cantos"
     Mode.MATH, Mode.SPELL, Mode.SUMS -> "resposta"
     Mode.CATCH, Mode.SURVIVE, Mode.COLORS, Mode.BOUNCE -> "pegar"
-    Mode.JACKS -> "polichinelo"; Mode.KNEES -> "joelhos"; Mode.QUICK -> "pes_rapidos"; Mode.SQUATJUMP -> "agacha_salta"; Mode.BURPEE, Mode.CIRCUIT -> "burpee"
+    Mode.JACKS -> "polichinelo"; Mode.KNEES -> "joelhos"; Mode.QUICK -> "pes_rapidos"; Mode.SQUATJUMP -> "agacha_salta"; Mode.BURPEE -> "burpee"; Mode.CIRCUIT -> "patinador"
     Mode.SHUTTLE -> "vai_volta"; Mode.FOUR -> "quatro"; Mode.LASER -> "laser"; Mode.SKATER -> "patinador"; Mode.REBOUND -> "rebote"; Mode.BURST -> "conduz"; Mode.LEVELS -> "niveis"
 }
 /** Treinos que juntam vários mostram um de cada vez. */
@@ -160,7 +160,7 @@ private val TOUR = mapOf(Mode.CIRCUIT to listOf("polichinelo", "patinador", "aga
     val shot = d.mode == null; val ax = if (shot) .28f else cx
     // O movimento se repete sem parar; só o arremesso espera a bola cair. Parado, mostra um quadro que diz o que se faz.
     val cycle = m.n + if (shot) 22 else 0
-    val fi = if (run) (t.value * m.fps).toInt() % cycle else m.still
+    val fi = if (run) (t.value * m.fps).toInt() % cycle else if (shot && m.release != null) m.release + 2 else m.still
     var px by remember { mutableIntStateOf(0) }
     var img by remember { mutableStateOf<ImageBitmap?>(null) }
     val idx = fi.coerceAtMost(m.n - 1)

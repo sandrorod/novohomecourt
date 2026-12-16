@@ -47,11 +47,11 @@ fun List<Session>.of(d: Drill) = filter { it.drill == d.id && (d.makes == null |
     Row(Modifier.fillMaxWidth().padding(top = 20.dp)) { Stat(m.text(m.best(v)), "recorde", Modifier.weight(1f), Gold); Stat(m.text(v.average().toFloat()), "média", Modifier.weight(1f)); Stat("${list.size}", if (list.size == 1) "vez" else "vezes", Modifier.weight(1f)); Stat("$week", "em 7 dias", Modifier.weight(1f)) }
     if (list.size >= 2) { Text("Evolução", Modifier.padding(top = 28.dp, bottom = 4.dp), style = MaterialTheme.typography.titleLarge); Trend(d, list.take(20).reversed(), m) }
     Text("Todas as vezes", Modifier.padding(top = 28.dp, bottom = 4.dp), style = MaterialTheme.typography.titleLarge)
-    val top = m.best(v)
+    val top = m.best(v); val record = list.filter { m.of(it) == top }.maxByOrNull { it.made }
     list.forEach { s -> val x = m.of(s); Row(Modifier.fillMaxWidth().clickable(s.total > 0 || s.detail.isNotEmpty()) { open(s.id) }.padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { Text(s.day.format(DAY).replaceFirstChar { it.uppercase() }, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
             Text(if (s.total > 0) "${s.made} de ${s.total} em ${s.seconds / 60}:%02d".format(s.seconds % 60) else s.detail.split(";").mapNotNull { f -> f.split("|").takeIf { it.size == 2 }?.let { "${it[1]} ${it[0]}" } }.take(2).joinToString(", "), color = Soft, fontSize = 14.sp, maxLines = 1) }
-        if (x == top) Text("Recorde", Modifier.padding(end = 10.dp).background(Gold, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp), Dark, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        if (s === record) Text("Recorde", Modifier.padding(end = 10.dp).background(Gold, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp), Dark, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         Column(horizontalAlignment = Alignment.End) { Num(m.text(x), 26); if (d.stars.isNotEmpty() && d.mode != null) Stars(d.starsFor(x), 11, Modifier.padding(top = 4.dp)) } }; HorizontalDivider(color = Rule) }
 }
 

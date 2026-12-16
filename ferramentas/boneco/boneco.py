@@ -346,7 +346,7 @@ if __name__ == "__main__":
             for f in os.listdir(out + "/" + n):
                 if f.endswith(".webp") and int(f[:2]) >= N: os.remove(out + "/" + n + "/" + f)
     last = {}
-    with Pool(os.cpu_count()) as pool:
+    with Pool(int(os.environ.get("CHUA_NUCLEOS", os.cpu_count()))) as pool:
         for n, i, b in pool.imap_unordered(frame, jobs, chunksize=2):
             if b: last[n] = max(last.get(n, (-1, None)), (i, b))
     for n in names:
