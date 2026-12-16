@@ -22,6 +22,7 @@ import android.provider.MediaStore
 import android.view.Surface
 import app.chua.core.EngineState
 import app.chua.core.Frame
+import app.chua.core.Reel
 import app.chua.core.smoothArc
 import java.io.File
 import java.text.SimpleDateFormat
@@ -29,10 +30,11 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Grava o treino num MP4 da galeria: a imagem da câmera com o placar, o aro e o arco por cima.
- * Tudo roda na thread que recebe os quadros; o placar chega da thread principal pelos campos voláteis.
+ * Grava o treino num MP4 da galeria: a imagem da câmera com o placar e o arco por cima.
+ * Cada quadro entra no vídeo com a hora em que a câmera o viu, não com a hora em que ficou pronto: é isso que o deixa liso.
+ * [cut]: só guarda os arremessos, de 2 segundos antes de a bola sair da mão até 2 segundos depois do resultado.
  */
-class Recorder(private val ctx: Context, fw: Int, fh: Int) {
+class Recorder(private val ctx: Context, fw: Int, fh: Int, private val cut: Boolean = false) {
     // Até 1280 no lado maior, sempre par (exigência do codificador).
     private val k = minOf(1f, 1280f / maxOf(fw, fh))
     val w = (fw * k).toInt() and 1.inv(); val h = (fh * k).toInt() and 1.inv()
@@ -42,8 +44,9 @@ class Recorder(private val ctx: Context, fw: Int, fh: Int) {
     private var pfd: ParcelFileDescriptor? = null; private var uri: Uri? = null; private var file: File? = null
     private val info = MediaCodec.BufferInfo()
     private var bmp: Bitmap? = null
-    private val t0 = SystemClock.elapsedRealtime()
-    val seconds get() = ((SystemClock.elapsedRealtime() - t0) / 1000).toInt()
+    private var first = -1L; @Volatile private var now = 0L
+    /** Tempo de treino desde que a gravação começou. */
+    val seconds get() = (now / 1000).toInt()
 
     /** Três ou mais cestas seguidas: a bola do vídeo aparece em chamas. */
     @Volatile var fire = false
@@ -79,21 +82,33 @@ class Recorder(private val ctx: Context, fw: Int, fh: Int) {
     /** Onde o vídeo foi parar, para avisar a pessoa. */
     val place get() = if (file != null) file!!.path else "Galeria, pasta Filmes/Chuá"
 
-    // Desenhar e codificar roda numa linha própria, para não atrasar a contagem; se ela ainda estiver ocupada, o quadro é pulado.
+    // Desenhar e codificar roda numa linha própria, para não atrasar a contagem. Uma espera curta absorve os soluços do celular sem perder quadros.
     private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
-    private val busy = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val waiting = java.util.concurrent.atomic.AtomicInteger()
     @Volatile var failed = false; private set
-    fun frame(f: Frame, st: EngineState?) {
-        if (failed || !busy.compareAndSet(false, true)) return
-        worker.execute { try { draw(f, st) } catch (_: Throwable) { failed = true } finally { busy.set(false) } }
+    fun frame(f: Frame, st: EngineState?) = post(f.tMs, 6) { draw(f.toBitmap(bmp).also { bmp = it }, f.w, f.h, f.tMs, st) }
+    fun frame(b: Bitmap, tMs: Long, st: EngineState?) = post(tMs, 12) { draw(b, b.width, b.height, tMs, st) }
+    private fun post(t: Long, most: Int, job: () -> Unit) {
+        if (failed) return; if (first < 0) first = t; now = t - first
+        if (waiting.get() >= most) return; waiting.incrementAndGet()
+        worker.execute { try { job() } catch (_: Throwable) { failed = true } finally { waiting.decrementAndGet() } }
     }
-    private fun draw(f: Frame, st: EngineState?) {
-        val b = f.toBitmap(bmp).also { bmp = it }
+    /** Um arremesso saiu da mão em [start] e foi decidido em [end], no relógio dos quadros. */
+    fun shot(start: Long, end: Long) { if (cut && !failed) worker.execute { runCatching { reel.shot((start - first) * 1000, (end - first) * 1000) }.onFailure { failed = true } } }
+    /** Hora em que cada quadro foi entregue ao codificador e a hora da câmera que ele deve ter no vídeo. */
+    private val sent = ArrayDeque<LongArray>()
+    private class Bit(val bytes: ByteArray, val flags: Int)
+    private val out = MediaCodec.BufferInfo()
+    private fun put(b: Bit, us: Long) { out.set(0, b.bytes.size, us, b.flags); muxer?.writeSampleData(track, java.nio.ByteBuffer.wrap(b.bytes), out); wrote = true }
+    private val reel = Reel<Bit>(write = ::put); private var wrote = false; private var lastUs = -1L
+    private fun draw(b: Bitmap, fw: Int, fh: Int, t: Long, st: EngineState?) {
         val c = surface.lockHardwareCanvas()
-        try { c.save(); c.scale(w / f.w.toFloat(), h / f.h.toFloat()); c.drawBitmap(b, 0f, 0f, null); st?.let { scene(c, it) }; c.restore(); hud(c) }
-        finally { surface.unlockCanvasAndPost(c) }
+        try { c.save(); c.scale(w / fw.toFloat(), h / fh.toFloat()); c.drawBitmap(b, 0f, 0f, null); st?.let { scene(c, it) }; c.restore(); hud(c) }
+        finally { sent.addLast(longArrayOf(System.nanoTime() / 1000, t)); surface.unlockCanvasAndPost(c) }
         drain(false)
     }
+    private fun stamp(us: Long): Long { while (sent.size > 1 && kotlin.math.abs(sent[1][0] - us) <= kotlin.math.abs(sent[0][0] - us)) sent.removeFirst()
+        return (if (sent.isEmpty()) lastUs + 33_000 else (sent.first()[1] - first) * 1000).coerceAtLeast(lastUs + 1000).also { lastUs = it } }
 
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -124,8 +139,6 @@ class Recorder(private val ctx: Context, fw: Int, fh: Int) {
             fill.color = 0xFFFF7A1A.toInt(); fill.alpha = 56; c.drawCircle(b.x, b.y, r * 2.3f, fill); fill.color = 0xFFFFC233.toInt(); fill.alpha = 77; c.drawCircle(b.x, b.y, r * 1.5f, fill)
             for (f in Fire.flames(b.x, b.y, r, dx, dy, SystemClock.uptimeMillis())) { fill.color = f.color; fill.alpha = (f.alpha * 255).toInt(); c.drawCircle(f.x, f.y, f.r, fill) }
             fill.alpha = 255 }
-        if (st.hoopSeen) { val on = last?.let { it.second && SystemClock.elapsedRealtime() - it.third < 1600 } == true
-            stroke.color = if (on) green else orange; stroke.strokeWidth = maxOf(3f, u * .06f); c.drawOval(RectF(hp.cx - u / 2, hp.cy - u * .13f, hp.cx + u / 2, hp.cy + u * .13f), stroke) }
     }
 
     /** Placar, relógio e o aviso de cesta, em coordenadas do vídeo. */
@@ -188,7 +201,8 @@ class Recorder(private val ctx: Context, fw: Int, fh: Int) {
                 i >= 0 -> {
                     val buf = codec.getOutputBuffer(i)!!
                     if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) info.size = 0
-                    if (info.size > 0 && track >= 0) { buf.position(info.offset); buf.limit(info.offset + info.size); mx.writeSampleData(track, buf, info) }
+                    if (info.size > 0 && track >= 0) { buf.position(info.offset); buf.limit(info.offset + info.size); val b = ByteArray(info.size); buf.get(b); val us = stamp(info.presentationTimeUs)
+                        if (cut) reel.add(Bit(b, info.flags), us, info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0) else put(Bit(b, info.flags), us) }
                     codec.releaseOutputBuffer(i, false)
                     if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return
                 }
@@ -200,9 +214,9 @@ class Recorder(private val ctx: Context, fw: Int, fh: Int) {
     fun finish(): Boolean = runCatching { worker.submit<Boolean> { close() }.get() }.getOrDefault(false).also { worker.shutdown() }
     private fun close(): Boolean {
         var ok = false
-        try { codec.signalEndOfInputStream(); drain(true); ok = track >= 0 } catch (_: Throwable) {}
+        try { codec.signalEndOfInputStream(); drain(true); ok = wrote } catch (_: Throwable) {}
         runCatching { codec.stop() }; runCatching { codec.release() }; runCatching { surface.release() }
-        runCatching { if (track >= 0) muxer?.stop() }; runCatching { muxer?.release() }; muxer = null
+        runCatching { if (wrote) muxer?.stop() }; runCatching { muxer?.release() }; muxer = null
         runCatching { pfd?.close() }
         uri?.let { u -> if (ok) ctx.contentResolver.update(u, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null) else ctx.contentResolver.delete(u, null, null) }
         if (!ok) file?.delete()

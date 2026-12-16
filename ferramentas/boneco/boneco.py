@@ -6,7 +6,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from multiprocessing import Pool
 
-W = int(os.environ.get("CHUA_W", "360")); H = W * 5 // 4; SS = 2; ORTHO = 2.75; SHIFT = .045; FPS = 20; R_BALL = .135
+W = int(os.environ.get("CHUA_W", "360")); H = W * 5 // 4; SS = 2; ORTHO = 2.75; SHIFT = .045; FPS = 24; R_BALL = .135
 # ------------------------------------------------------------------ cores e desenhos colados
 def lin(c): c = np.array(c, float) / 255; return np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
 SKIN = lin((242, 190, 150)); BLACK = lin((30, 31, 38)); ORANGE = lin((255, 106, 22)); WHITE = lin((240, 240, 236)); HAIR = lin((74, 38, 24)); HAIR2 = lin((98, 54, 34))
@@ -216,7 +216,112 @@ def alcance(t): P = animate(2., REACH, dict(yaw=.0, lean=.16, foot_l=(.25, 0, .0
 STEP = [(0., dict(x=0., hip=.58, sway=0., foot_l=(.17, 0, 0), foot_r=(-.17, 0, 0), look=0.)), (.22, dict(hip=.56, foot_l=(.34, .10, .06))), (.45, dict(x=.15, hip=.44, sway=-.07, look=.25, foot_l=(.50, 0, .10), foot_r=(-.17, 0, 0))), (.60, dict(x=.15, hip=.45, foot_l=(.50, 0, .10))),
         (.80, dict(hip=.56, foot_l=(.32, .08, .04))), (1.0, dict(x=0., hip=.58, sway=0., foot_l=(.17, 0, 0), foot_r=(-.17, 0, 0), look=0.)), (1.22, dict(hip=.56, foot_r=(-.34, .10, .06))), (1.45, dict(x=-.15, hip=.44, sway=.07, look=-.25, foot_r=(-.50, 0, .10), foot_l=(.17, 0, 0))), (1.60, dict(x=-.15, hip=.45, foot_r=(-.50, 0, .10))), (1.80, dict(hip=.56, foot_r=(-.32, .08, .04)))]
 def avanco(t): P = animate(2., STEP, dict(yaw=.0, lean=.22, nod=-.08, turn_l=.3, turn_r=-.3, flare_l=.8, flare_r=.8), t); s = P["x"] / .15; P["hand_l"] = (.50, .86 - .05 * s, .20 - .14 * s); P["hand_r"] = (-.50, .86 + .05 * s, .20 + .14 * s); return P, (None,)
-CLIPS = dict(drible=(drible, 1.4, 0.), crossover=(crossover, 1.4, .35), arremesso=(arremesso, 2.25, .7), salto=(salto, 1.6, .65), defesa=(defesa, 1.6, .8), alcance=(alcance, 2., .5), avanco=(avanco, 2., .5))
+# ------------------------------------------------------------------ um movimento para cada exercício
+def swap(d):
+    """A mesma pose vista no espelho: serve para repetir o movimento do outro lado."""
+    o = {}
+    for k, v in d.items():
+        if k in ("x", "sway", "twist", "look", "yaw"): o[k] = -v
+        elif k[-2:] == "_l" or k[-2:] == "_r":
+            q = k[:-1] + ("r" if k[-1] == "l" else "l"); o[q] = (-v[0], v[1], v[2]) if np.ndim(v) else (-v if k[:4] == "turn" else v)
+        else: o[k] = v
+    return o
+def sides(half, T): return half + [(t + T / 2, swap(d)) for t, d in half]
+def bump(t, a, b): return math.sin(math.pi * (t - a) / (b - a)) if a < t < b else 0.
+def lids(P, t, T, at=.5): P["blink"] = float(at < t / T < at + .06); return P
+def polichinelo(t):
+    T = 1.; k = .5 - .5 * math.cos(2 * math.pi * t / T); h = abs(math.sin(2 * math.pi * t / T)); P = dict(BASE); a = .12 + k * 2.75
+    P.update(hip=.60 + .07 * h, lean=.05, nod=-.06 - .08 * k, flare_l=1.2, flare_r=1.2, turn_l=.3, turn_r=-.3)
+    for s, q in ((1, "l"), (-1, "r")): P["hand_" + q] = (s * (.33 + .62 * math.sin(a)), 1.16 - .62 * math.cos(a) * (1 if a < 1.57 else 1.35), .10); P["foot_" + q] = (s * (.13 + .30 * k), .075 * h, 0); P["toe_" + q] = .45 * h; P["wrist_" + q] = -.2
+    return lids(P, t, T), (None,)
+def corrida(t, T, lift, hip, lean, arm, yaw):
+    P = dict(BASE); w = 2 * math.pi * t / T; P.update(yaw=yaw, hip=hip + .035 * abs(math.sin(w)), lean=lean, twist=.16 * math.sin(w), look=-.1 * math.sin(w), nod=-.05, flare_l=.45, flare_r=.45)
+    for s, q in ((1, "l"), (-1, "r")):
+        u = max(0., s * math.sin(w)) ** .8; v = s * math.sin(w); P["foot_" + q] = (s * .14, lift * u, .30 * lift / .4 * u); P["toe_" + q] = .5 * u
+        P["hand_" + q] = (s * .40, .98 - arm * v * .9, .20 - arm * v * 1.5); P["wrist_" + q] = -.2
+    return lids(P, t, T, .2), (None,)
+def joelhos(t): return corrida(t, .7, .46, .64, .06, .17, .38)
+def pes_rapidos(t): return corrida(t, .42, .13, .52, .30, .09, .0)
+SQ = [(0., dict(hip=.62, lean=.10, hand_l=(.36, .95, .30), hand_r=(-.36, .95, .30), foot_l=(.21, 0, 0), foot_r=(-.21, 0, 0), toe_l=0., toe_r=0., nod=-.05)),
+      (.42, dict(hip=.385, lean=.50, hand_l=(.24, .84, .46), hand_r=(-.24, .84, .46), nod=-.28)), (.58, dict(hip=.385, lean=.48, hand_l=(.36, .66, .10), hand_r=(-.36, .66, .10), nod=-.26, foot_l=(.21, 0, 0), foot_r=(-.21, 0, 0), toe_l=0., toe_r=0.)),
+      (.74, dict(hip=.68, lean=.04, hand_l=(.42, 1.60, .20), hand_r=(-.42, 1.60, .20), foot_l=(.20, .03, 0), foot_r=(-.20, .03, 0), toe_l=.6, toe_r=.6)),
+      (.98, dict(hip=1.08, lean=-.05, hand_l=(.36, 2.24, .05), hand_r=(-.36, 2.24, .05), foot_l=(.17, .48, -.10), foot_r=(-.17, .48, -.10), toe_l=.9, toe_r=.9, nod=-.25)),
+      (1.22, dict(hip=.68, lean=.08, hand_l=(.52, 1.50, .16), hand_r=(-.52, 1.50, .16), foot_l=(.21, .03, 0), foot_r=(-.21, .03, 0), toe_l=.2, toe_r=.2)),
+      (1.36, dict(hip=.47, lean=.36, hand_l=(.46, .95, .28), hand_r=(-.46, .95, .28), foot_l=(.21, 0, 0), foot_r=(-.21, 0, 0), toe_l=0., toe_r=0.))]
+def agacha_salta(t): return lids(animate(1.75, SQ, dict(yaw=.30, turn_l=.35, turn_r=-.35, flare_l=.7, flare_r=.7), t), t, 1.75, .1), (None,)
+F0 = dict(foot_l=(.17, 0, .02), foot_r=(-.17, 0, .02), toe_l=0., toe_r=0.); FB = dict(foot_l=(.17, 0, -.66), foot_r=(-.17, 0, -.66), toe_l=1.0, toe_r=1.0); DN = dict(hand_l=(.26, .16, .50), hand_r=(-.26, .16, .50), wrist_l=-1.2, wrist_r=-1.2)
+BURP = [(0., dict(hip=.62, lean=.10, hand_l=(.42, .74, .10), hand_r=(-.42, .74, .10), wrist_l=0., wrist_r=0., nod=-.05, z=0., **F0)), (.38, dict(hip=.36, lean=1.02, nod=-.5, z=.02, **F0, **DN)), (.50, dict(hip=.38, lean=1.10, **F0, **DN)),
+        (.74, dict(hip=.40, lean=1.36, z=-.14, nod=-.75, **FB, **DN)), (1.02, dict(hip=.36, lean=1.36, z=-.14, nod=-.75, **FB, **DN)), (1.26, dict(hip=.38, lean=1.06, z=.02, nod=-.5, **F0, **DN)),
+        (1.48, dict(hip=.66, lean=.10, hand_l=(.42, 1.50, .22), hand_r=(-.42, 1.50, .22), wrist_l=0., wrist_r=0., nod=-.15, foot_l=(.17, .02, 0), foot_r=(-.17, .02, 0), toe_l=.5, toe_r=.5)),
+        (1.70, dict(hip=1.03, lean=-.05, hand_l=(.34, 2.22, .05), hand_r=(-.34, 2.22, .05), foot_l=(.16, .43, -.12), foot_r=(-.16, .43, -.12), toe_l=.9, toe_r=.9, nod=-.25)), (1.92, dict(hip=.66, lean=.10, hand_l=(.50, 1.45, .16), hand_r=(-.50, 1.45, .16), foot_l=(.17, .03, 0), foot_r=(-.17, .03, 0), toe_l=.2, toe_r=.2)), (2.06, dict(hip=.50, lean=.32, hand_l=(.46, .90, .2), hand_r=(-.46, .90, .2), **F0))]
+def burpee(t): return lids(animate(2.4, BURP, dict(yaw=.95, turn_l=.1, turn_r=-.1), t), t, 2.4, .05), (None,)
+def vai_volta(t):
+    T = 2.4; H = [(0., dict(x=.30, hip=.42, sway=-.30, lean=.92, look=.15, nod=-.35, hand_l=(.30, .13, .32), hand_r=(-.50, .80, -.12), foot_l=(.56, 0, .06), foot_r=(-.02, 0, -.06))), (.16, dict(x=.30, hip=.42, sway=-.30, lean=.92, look=.15, nod=-.35, hand_l=(.30, .12, .32), hand_r=(-.50, .80, -.12), foot_l=(.56, 0, .06), foot_r=(-.02, 0, -.06))),
+        (.46, dict(x=.14, hip=.56, sway=.08, lean=.34, look=-.45, nod=-.1, hand_l=(.42, 1.02, .28), hand_r=(-.44, .86, -.16), foot_l=(.40, .10, 0), foot_r=(-.16, 0, 0))), (.76, dict(x=-.06, hip=.59, sway=.10, lean=.32, look=-.45, hand_l=(.44, .84, -.16), hand_r=(-.42, 1.02, .28), foot_l=(.12, 0, 0), foot_r=(-.34, .14, 0))), (1.0, dict(foot_r=(-.56, 0, .06)))]
+    return lids(animate(T, sides(H, T), dict(turn_l=.35, turn_r=-.35, flare_l=.6, flare_r=.6), t), t, T, .3), (None,)
+def patinador(t):
+    T = 1.9; H = [(0., dict(x=.34, hip=.48, sway=-.16, twist=-.35, lean=.42, look=.10, nod=-.2, hand_r=(.06, .62, .42), hand_l=(.52, .92, -.22), foot_l=(.42, 0, .04), foot_r=(.14, .16, -.34), toe_r=.7, toe_l=0.)), (.18, dict(x=.35, hip=.45, sway=-.16, twist=-.35, hand_r=(.06, .58, .42), hand_l=(.52, .92, -.22), foot_l=(.42, 0, .04), foot_r=(.16, .18, -.34))),
+        (.48, dict(x=.10, hip=.72, sway=.10, twist=.0, lean=.20, look=-.2, hand_r=(-.50, 1.05, .12), hand_l=(.50, 1.05, .12), foot_l=(.24, .16, -.06), foot_r=(-.12, .18, 0), toe_l=.6, toe_r=.2)), (.80, dict(x=-.24, hip=.60, foot_r=(-.42, .02, .04), foot_l=(-.02, .18, -.22)))]
+    return lids(animate(T, sides(H, T), dict(turn_l=.15, turn_r=-.15, flare_l=.7, flare_r=.7), t), t, T, .28), (None,)
+def rebote(t):
+    T = 1.9; K = [(0., dict(hip=.56, lean=.16, hand_l=(.46, .98, .22), hand_r=(-.46, .98, .22), nod=-.35, **F0)), (.34, dict(hip=.41, lean=.42, hand_l=(.46, .72, -.12), hand_r=(-.46, .72, -.12), nod=-.5, **F0)), (.50, dict(hip=.70, lean=.02, hand_l=(.34, 1.70, .18), hand_r=(-.34, 1.70, .18), foot_l=(.17, .04, 0), foot_r=(-.17, .04, 0), toe_l=.6, toe_r=.6)),
+        (.74, dict(hip=1.02, lean=-.04, hand_l=(.15, 2.10, .16), hand_r=(-.15, 2.10, .16), nod=-.45, foot_l=(.17, .42, -.14), foot_r=(-.17, .42, -.14), toe_l=.9, toe_r=.9)), (.98, dict(hip=.66, lean=.08, hand_l=(.17, 1.66, .30), hand_r=(-.17, 1.66, .30), nod=-.2, foot_l=(.23, .03, 0), foot_r=(-.23, .03, 0), toe_l=.2, toe_r=.2)), (1.14, dict(hip=.46, lean=.30, hand_l=(.17, 1.02, .34), hand_r=(-.17, 1.02, .34), nod=-.1, foot_l=(.25, 0, 0), foot_r=(-.25, 0, 0), toe_l=0., toe_r=0.)), (1.55, dict(hip=.56, lean=.18, hand_l=(.17, 1.00, .34), hand_r=(-.17, 1.00, .34), foot_l=(.22, 0, 0), foot_r=(-.22, 0, 0)))]
+    P = animate(T, K, dict(yaw=.0, flare_l=.9, flare_r=.9, wrist_l=-.3, wrist_r=-.3), t); P = lids(P, t, T, .75)
+    if t < .74: return P, ("solto", 0., 2.36 - .10 * (t / .74) ** 2, .20)
+    return P, (("solto", 0., (P["hand_l"][1] + .05 + .10 * max(0., 1 - (t - .74) / .3)), P["hand_l"][2] + .06) if t < 1.62 else None,) if t >= 1.62 else ("solto", 0., P["hand_l"][1] + .05 + .10 * max(0., 1 - (t - .74) / .3), P["hand_l"][2] + .06)
+def cantos(t):
+    T = 3.2; LOW = dict(x=-.16, hip=.41, sway=.26, lean=.86, look=-.2, nod=-.35, hand_r=(-.38, .20, .32), hand_l=(.46, .80, -.1), foot_r=(-.44, 0, .06), foot_l=(.16, 0, -.05), toe_l=0., toe_r=0.); HI = dict(x=.14, hip=.80, sway=-.16, lean=.0, look=.3, nod=-.35, hand_l=(.50, 1.98, .16), hand_r=(-.44, .86, .0), foot_l=(.28, .14, 0), foot_r=(-.04, .22, -.12), toe_l=.6, toe_r=.8)
+    MID = dict(x=.0, hip=.56, sway=0., lean=.26, look=.2, nod=-.15, hand_l=(.46, .98, .24), hand_r=(-.46, .90, .20), foot_l=(.26, 0, 0), foot_r=(-.22, 0, 0), toe_l=0., toe_r=0.)
+    H = [(0., LOW), (.14, LOW), (.44, MID), (.74, HI), (1.02, dict(MID, x=.12, foot_l=(.30, 0, 0), foot_r=(.0, 0, 0))), (1.30, dict(x=.14, hip=.52))]
+    return lids(animate(T, sides(H, T), dict(turn_l=.3, turn_r=-.3, flare_l=.7, flare_r=.7), t), t, T, .12), (None,)
+def quatro(t):
+    G = dict(hand_l=(.46, .98, .24), hand_r=(-.46, .98, .24)); C = dict(x=0., hip=.57, sway=0., lean=.20, look=0., nod=-.1, **G, **F0); T = 3.6
+    K = [(0., C), (.18, dict(hip=.45, lean=.36, hand_l=(.46, .70, -.1), hand_r=(-.46, .70, -.1), **F0)), (.46, dict(hip=.98, lean=-.03, hand_l=(.36, 2.12, .08), hand_r=(-.36, 2.12, .08), foot_l=(.16, .38, -.1), foot_r=(-.16, .38, -.1), toe_l=.8, toe_r=.8)), (.74, dict(hip=.50, lean=.30, **G, **F0)), (.90, C),
+         (1.16, dict(hip=.375, lean=.48, nod=-.3, hand_l=(.22, .84, .44), hand_r=(-.22, .84, .44))), (1.40, dict(hip=.375, lean=.48, hand_l=(.22, .84, .44), hand_r=(-.22, .84, .44))), (1.66, C), (1.84, dict(foot_l=(.34, .10, 0), foot_r=(-.17, 0, .02))), (2.02, dict(x=.28, hip=.46, sway=-.10, look=.3, foot_l=(.56, 0, .04), foot_r=(-.10, 0, .02))), (2.20, dict(x=.28, hip=.46, sway=-.10, foot_l=(.56, 0, .04))), (2.52, C),
+         (2.72, dict(foot_r=(-.34, .10, 0), foot_l=(.17, 0, .02))), (2.90, dict(x=-.28, hip=.46, sway=.10, look=-.3, foot_r=(-.56, 0, .04), foot_l=(.10, 0, .02))), (3.08, dict(x=-.28, hip=.46, sway=.10, foot_r=(-.56, 0, .04), foot_l=(.10, 0, .02)))]
+    return lids(animate(T, K, dict(turn_l=.3, turn_r=-.3, flare_l=.8, flare_r=.8), t), t, T, .44), (None,)
+def laser(t):
+    G = dict(hand_l=(.46, .98, .24), hand_r=(-.46, .98, .24)); C = dict(hip=.57, lean=.20, nod=-.1, **G, **F0); T = 2.4
+    K = [(0., C), (.20, dict(hip=.44, lean=.38, hand_l=(.48, .72, -.12), hand_r=(-.48, .72, -.12), **F0)), (.52, dict(hip=1.0, lean=.22, nod=-.05, hand_l=(.60, 1.40, .22), hand_r=(-.60, 1.40, .22), foot_l=(.20, .62, .10), foot_r=(-.20, .62, .10), toe_l=.4, toe_r=.4)), (.84, dict(hip=.48, lean=.34, **G, **F0)), (1.04, C), (1.36, dict(hip=.335, lean=.74, nod=.06, hand_l=(.36, .86, .40), hand_r=(-.36, .86, .40))), (1.74, dict(hip=.335, lean=.74, nod=.06, hand_l=(.36, .86, .40), hand_r=(-.36, .86, .40))), (2.10, C)]
+    return lids(animate(T, K, dict(yaw=.2, turn_l=.3, turn_r=-.3, flare_l=.8, flare_r=.8), t), t, T, .44), (None,)
+def conduz(t):
+    """Corre de um lado ao outro quicando a bola com a mão de fora."""
+    T = 2.4; h = T / 2; go = 1 if t < h else -1; u = (t % h) / h; e = u * u * (3 - 2 * u); P = dict(BASE); w = 2 * math.pi * t / .6
+    turn = max(0., abs(2 * u - 1) * 2 - 1); P.update(x=go * (-.34 + .68 * e), yaw=go * .75 * (1 - .75 * turn ** 2), hip=.54 + .03 * abs(math.sin(w)) - .06 * turn, lean=.34, sway=-go * .06, look=go * .1, nod=-.12, flare_l=.8, flare_r=.8)
+    s = -1 if go > 0 else 1; k = "r" if s < 0 else "l"; o = "l" if s < 0 else "r"; b = .4; d = math.cos(2 * math.pi * (t % b) / b); P["hand_" + k] = (s * .38, .74 + .065 * d, .34); P["wrist_" + k] = .9 - .18 * d; P["hand_" + o] = (-s * .42, .98, .22)
+    c, n = math.cos(P["yaw"]), math.sin(P["yaw"])
+    for q, m in (("l", 1), ("r", -1)): v = m * math.sin(w); up_ = max(0., v); z = .16 * math.cos(w) * m * (1 - turn); x = P["x"] * 1. + m * .16; P["foot_" + q] = (x * c - 0 * n, .12 * up_ * (1 - turn), x * n + z); P["toe_" + q] = .4 * up_ * (1 - turn)
+    v = abs(1 - 2 * ((t % b) / b)); return lids(P, t, T, .1), ("solto", s * .38, R_BALL + (.53 - R_BALL) * (1 - (1 - v) ** 1.6), .44)
+def niveis(t):
+    """Dois dribles altos em pé, quatro baixos agachado."""
+    T = 2.8; low = t >= 1.2; b = .6 if not low else .4; u = ((t - 1.2) if low else t) % b / b; d = math.cos(2 * math.pi * u)
+    P = animate(T, [(0, dict(hip=.60, lean=.18, hand_l=(.44, .90, .22), nod=-.04, g=.86)), (1.0, dict(hip=.60, lean=.18, hand_l=(.44, .90, .22), nod=-.04, g=.86)), (1.3, dict(hip=.40, lean=.52, hand_l=(.46, .74, .34), nod=-.3, g=.56)), (2.6, dict(hip=.40, lean=.52, hand_l=(.46, .74, .34), nod=-.3, g=.56))], dict(yaw=.40, foot_l=(.27, 0, .08), foot_r=(-.25, 0, -.08), flare_l=.9, flare_r=.8), t)
+    g = P.pop("g"); P["hand_r"] = (-.42, g - .05 * (1 - d), .34); P["wrist_r"] = .85 - .2 * d; v = abs(1 - 2 * u); top = g - .215; return lids(P, t, T, .3), ("solto", -.42, R_BALL + (top - R_BALL) * (1 - (1 - v) ** 1.6), .44)
+def toque(t):
+    """Dribla com uma mão e a outra vai a dois alvos: um no alto, outro embaixo."""
+    T = 2.8; P, ball = drible(t % 1.4); q = animate(T, [(0., dict(hand_l=(.42, .84, .30), dx=0., dh=0., sw=0., wr=.2)), (.45, dict(hand_l=(.62, 1.66, .22), dx=.07, dh=.05, sw=-.10, wr=-.4)), (.62, dict(hand_l=(.62, 1.68, .22), dx=.07, dh=.05, sw=-.10, wr=-.4)), (1.1, dict(hand_l=(.42, .84, .30), dx=0., dh=0., sw=0., wr=.2)), (1.4, dict(hand_l=(.42, .84, .30), dh=0., sw=0.)), (1.85, dict(hand_l=(.70, .62, .30), dx=.10, dh=-.11, sw=-.16, wr=-.2)), (2.02, dict(hand_l=(.70, .60, .30), dx=.10, dh=-.11, sw=-.16, wr=-.2)), (2.5, dict(hand_l=(.42, .84, .30), dx=0., dh=0., sw=0., wr=.2))], {}, t)
+    P["hand_l"] = q["hand_l"]; P["hip"] += q["dh"]; P["sway"] += q["sw"]; P["wrist_l"] = q["wr"]; P["look"] += .25 * bump(t, .1, 1.0) + .3 * bump(t, 1.5, 2.4); P["x"] = q["dx"]; P["hand_r"] = (P["hand_r"][0] - q["dx"], P["hand_r"][1], P["hand_r"][2]); P["yaw"] = .16; return P, ("solto", ball[1] - q["dx"], ball[2], ball[3])
+def corte(t):
+    T = 1.5; H = [(0., dict(x=-.04, hip=.54, twist=-.35, sway=.05, look=.0, nod=-.15, hand_r=(-.58, 1.70, .12), hand_l=(.44, .92, .20), wrist_r=-.5)), (.22, dict(x=.10, hip=.47, twist=.45, sway=-.06, hand_r=(.22, .80, .46), hand_l=(.50, 1.04, .02), wrist_r=.2, foot_l=(.34, 0, .04), foot_r=(-.24, 0, -.04))), (.46, dict(x=.06, hip=.52, twist=.40, hand_r=(-.10, .86, .40), hand_l=(.56, 1.52, .10)))]
+    return lids(animate(T, sides(H, T), dict(lean=.20, turn_l=.3, turn_r=-.3, flare_l=.8, flare_r=.8), t), t, T, .4), (None,)
+def pegar(t):
+    """Dois passos para o lado, salto curto e a bola na ponta dos dedos."""
+    T = 2.4; H = [(0., dict(x=0., hip=.54, sway=0., lean=.24, look=0., nod=-.15, hand_l=(.46, .96, .24), hand_r=(-.46, .96, .24), foot_l=(.20, 0, 0), foot_r=(-.20, 0, 0), toe_l=0., toe_r=0.)), (.20, dict(hip=.52, look=.2, foot_l=(.36, .09, .02), foot_r=(-.20, 0, 0))), (.36, dict(x=.16, hip=.48, lean=.28, hand_l=(.44, .86, .20), hand_r=(-.46, .90, .20), foot_l=(.44, 0, 0), foot_r=(-.06, .05, 0))),
+        (.62, dict(x=.26, hip=.80, sway=-.14, lean=.0, look=.28, nod=-.42, hand_l=(.36, 2.02, .16), hand_r=(-.46, .98, .02), foot_l=(.40, .16, -.04), foot_r=(.02, .26, -.16), toe_l=.7, toe_r=.8)), (.86, dict(x=.24, hip=.52, sway=-.04, lean=.22, look=.1, nod=-.15, hand_l=(.42, 1.34, .26), hand_r=(-.46, .92, .20), foot_l=(.42, 0, 0), foot_r=(.04, 0, 0), toe_l=0., toe_r=0.)), (1.04, dict(x=.12, hip=.55, hand_l=(.46, .98, .24), foot_l=(.32, .06, 0), foot_r=(-.10, 0, 0)))]
+    return lids(animate(T, sides(H, T), dict(turn_l=.3, turn_r=-.3, flare_l=.8, flare_r=.8, wrist_l=-.3, wrist_r=-.3), t), t, T, .45), (None,)
+def desvio(t):
+    T = 2.2; H = [(0., dict(x=0., hip=.54, sway=0., lean=.26, look=0., nod=-.30, hand_l=(.46, 1.02, .24), hand_r=(-.46, 1.02, .24), foot_l=(.20, 0, 0), foot_r=(-.20, 0, 0))), (.16, dict(hip=.50, foot_l=(.40, .10, 0), foot_r=(-.20, 0, 0))), (.36, dict(x=.30, hip=.42, sway=-.22, lean=.34, look=-.35, nod=-.35, hand_l=(.52, .90, .10), hand_r=(-.36, 1.34, .30), foot_l=(.56, 0, .04), foot_r=(.0, 0, 0))), (.62, dict(x=.30, hip=.42, sway=-.22, look=-.35, hand_l=(.52, .90, .10), hand_r=(-.36, 1.34, .30), foot_l=(.56, 0, .04), foot_r=(.0, 0, 0))), (.86, dict(x=.14, hip=.50, foot_l=(.40, .06, 0), foot_r=(-.08, 0, 0)))]
+    return lids(animate(T, sides(H, T), dict(turn_l=.35, turn_r=-.35, flare_l=.9, flare_r=.9), t), t, T, .05), (None,)
+def barreiras(t):
+    T = 2.4; H = [(0., dict(x=-.30, hip=.58, sway=0., foot_l=(-.14, 0, 0), foot_r=(-.46, 0, 0), look=.2, hand_l=(.46, .98, .20), hand_r=(-.46, .98, .20))), (.24, dict(x=-.16, hip=.66, sway=.06, foot_l=(.04, .40, .10), foot_r=(-.40, 0, 0), hand_l=(.56, 1.20, .10), hand_r=(-.50, 1.10, .14))), (.46, dict(x=.06, hip=.60, foot_l=(.26, 0, 0), foot_r=(-.32, .04, 0))), (.70, dict(x=.22, hip=.66, sway=-.06, foot_r=(-.02, .40, .10), foot_l=(.40, 0, 0), hand_l=(.50, 1.10, .14), hand_r=(-.56, 1.20, .10))), (.94, dict(x=.30, hip=.56, sway=0., foot_r=(.14, 0, 0), foot_l=(.46, 0, 0), hand_l=(.46, .98, .20), hand_r=(-.46, .98, .20)))]
+    return lids(animate(T, sides(H, T), dict(lean=.14, nod=.05, turn_l=.2, turn_r=-.2, flare_l=.8, flare_r=.8), t), t, T, .2), (None,)
+def resposta(t):
+    """Corre até a resposta de um lado e toca com a palma; volta e toca a do outro."""
+    T = 2.6; H = [(0., dict(x=0., hip=.56, sway=0., lean=.20, look=0., nod=-.1, twist=0., hand_l=(.46, .94, .24), hand_r=(-.46, .94, .24), foot_l=(.18, 0, 0), foot_r=(-.18, 0, 0))), (.20, dict(hip=.54, look=.35, foot_l=(.36, .11, .02), foot_r=(-.18, 0, 0))), (.46, dict(x=.26, hip=.50, sway=-.08, twist=.15, look=.3, hand_l=(.58, 1.34, .26), hand_r=(-.46, .84, -.06), foot_l=(.52, 0, .04), foot_r=(-.06, 0, 0))), (.72, dict(x=.27, hip=.49, sway=-.08, twist=.15, look=.3, hand_l=(.60, 1.34, .26), hand_r=(-.46, .84, -.06), foot_l=(.52, 0, .04), foot_r=(-.06, 0, 0))), (.98, dict(x=.10, hip=.54, foot_l=(.32, .09, .02), foot_r=(-.14, 0, 0)))]
+    return lids(animate(T, sides(H, T), dict(turn_l=.3, turn_r=-.3, flare_l=.8, flare_r=.8, wrist_l=-.5, wrist_r=-.5), t), t, T, .4), (None,)
+CLIPS = dict(drible=(drible, 1.4, 0.), crossover=(crossover, 1.4, .35), arremesso=(arremesso, 2.25, .7), salto=(salto, 1.6, .65), defesa=(defesa, 1.6, .8), avanco=(avanco, 2., .5),
+    polichinelo=(polichinelo, 1., .42), joelhos=(joelhos, .7, .175), pes_rapidos=(pes_rapidos, .42, .1), agacha_salta=(agacha_salta, 1.75, .95), burpee=(burpee, 2.4, .9), vai_volta=(vai_volta, 2.4, .08), patinador=(patinador, 1.9, .1), rebote=(rebote, 1.9, .72), cantos=(cantos, 3.2, .74),
+    quatro=(quatro, 3.6, 1.3), laser=(laser, 2.4, .5), conduz=(conduz, 2.4, .5), niveis=(niveis, 2.8, 2.), toque=(toque, 2.8, .5), corte=(corte, 1.5, .0), pegar=(pegar, 2.4, .62), desvio=(desvio, 2.2, .5), barreiras=(barreiras, 2.4, .24), resposta=(resposta, 2.6, .6))
 
 def world(p): return np.array([p[0], -p[2], p[1]])            # corpo (x, cima, frente) -> mundo (frente = para a câmera)
 M = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float)

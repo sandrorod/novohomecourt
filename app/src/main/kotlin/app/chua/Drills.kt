@@ -27,8 +27,9 @@ enum class Spot(val label: String, val points: Int, val x: Float, val y: Float) 
 }
 
 enum class Group(val title: String, val about: String) {
-    FALL("Objetos em movimento", "Só a mão conta. Pegue antes de chegar ao chão"), BALL("Drible", "Toque nos alvos sem parar de driblar"), SHOOT("Arremesso", "Conta acertos e erros sozinho"),
-    MOVE("Agilidade e reação", "Sem bola, em qualquer sala"), MIND("Mente rápida", "Pense e se mexa ao mesmo tempo")
+    HARD("Treino intenso", "Corpo inteiro. Só mexer os braços não conta"),
+    FALL("Objetos em movimento", "Corra, agache e salte para pegar com a mão"), BALL("Drible", "Toque nos alvos sem parar de driblar"), SHOOT("Arremesso", "Conta acertos e erros sozinho"),
+    MOVE("Agilidade e reação", "Pernas rápidas, sem bola"), MIND("Mente rápida", "Pense enquanto corre de um lado ao outro")
 }
 
 /**
@@ -61,13 +62,43 @@ object Drills {
     )
     private fun move(id: String, name: String, about: String, g: Group, m: Mode, sec: Int, stars: List<Int>, hard: Int, vararg steps: String) = Drill(id, name, about, g, m, seconds = sec, stars = stars, hard = hard, steps = steps.toList())
     val body = listOf(
-        move("chuva", "Chuva de bolas", "As bolas caem em velocidades diferentes. Pegue com a mão antes do chão.", Group.FALL, Mode.CATCH, 60, listOf(150, 300, 480), 1,
-            "Leve a mão até a bola. Braço, corpo e cabeça não contam.", "Quanto mais alto você pegar, mais vale. A estrela cai rápido e vale 15.", "Do nível 2 em diante caem bombas: tocar nelas tira 5 pontos."),
+        move("circuito", "Circuito completo", "Seis exercícios seguidos, 15 segundos cada, sem descanso.", Group.HARD, Mode.CIRCUIT, 90, listOf(180, 340, 520), 3,
+            "Polichinelo, patinador, agacha e salta, joelhos altos, vai e volta e burpee.", "O nome do próximo é falado e aparece na tela.", "Não pare nas trocas: o relógio não para."),
+        move("burpee", "Burpee", "Mãos no chão, pernas atrás, volte e salte com os braços para cima.", Group.HARD, Mode.BURPEE, 60, listOf(50, 100, 160), 3,
+            "Apareça de corpo inteiro e agache até pôr as mãos no chão.", "Leve as pernas para trás e volte.", "Salte com as duas mãos acima da cabeça. Quanto mais rápido, mais vale."),
+        move("agacha_salta", "Agacha e salta", "Agache fundo e exploda para cima.", Group.HARD, Mode.SQUATJUMP, 45, listOf(60, 110, 170), 2,
+            "Pés na largura dos ombros. Agache até a tela pedir o salto.", "Salte com os dois pés.", "Agachar mais fundo vale mais."),
+        move("vai_volta", "Vai e volta", "Corra de uma ponta à outra e toque no chão.", Group.HARD, Mode.SHUTTLE, 60, listOf(90, 170, 270), 3,
+            "Deite o celular para ter mais espaço.", "Corra até a luz e toque no chão com a mão.", "A próxima acende na outra ponta. Chegar antes vale mais."),
+        move("patinador", "Patinador", "Saltos largos de um pé para o outro.", Group.HARD, Mode.SKATER, 45, listOf(60, 110, 170), 2,
+            "Salte para o lado e caia num pé só.", "Leve a outra perna por trás e salte de volta.", "Saltos mais largos valem mais."),
+        move("polichinelo", "Polichinelo", "Braços e pernas abrem e fecham juntos.", Group.HARD, Mode.JACKS, 60, listOf(130, 220, 310), 1,
+            "Salte abrindo as pernas e levando as mãos acima da cabeça.", "Volte com os pés juntos e as mãos embaixo.", "Só braço ou só perna não conta."),
+        move("joelhos", "Joelhos altos", "Corra no lugar com o joelho na altura da cintura.", Group.HARD, Mode.KNEES, 45, listOf(150, 300, 450), 2,
+            "Suba um joelho de cada vez até perto da cintura.", "Alterne sem parar.", "Quanto mais rápido, mais vale."),
+        move("pes_rapidos", "Pés rápidos", "Passinhos curtos na base de defesa, o mais rápido que der.", Group.HARD, Mode.QUICK, 30, listOf(100, 220, 340), 1,
+            "Base baixa, peso na ponta dos pés.", "Tire os pés do chão, um de cada vez, bem rápido.", "Cada passo conta. Repetir o mesmo pé não vale."),
+        move("rebote", "Rebote", "Salte e pegue a bola no ponto mais alto.", Group.HARD, Mode.REBOUND, 60, listOf(80, 160, 250), 2,
+            "A bola aparece acima do seu alcance.", "Vá para baixo dela e salte com as mãos para cima.", "Só vale com os dois pés fora do chão."),
+        move("cantos", "Quatro cantos", "Embaixo de um lado, no alto do outro.", Group.HARD, Mode.CORNERS, 60, listOf(130, 250, 380), 2,
+            "Agache e toque a luz de baixo.", "Estique, ou salte, e toque a do alto, do outro lado.", "Siga a ordem sem parar no meio."),
+        move("sombra", "Sombra defensiva", "Acompanhe o atacante de luz sem levantar da base.", Group.MOVE, Mode.SHADOW, 45, listOf(60, 120, 180), 2,
+            "Flexione os joelhos e fique baixo.", "Deslize para ficar em cima da sombra, sem cruzar os pés.", "Se levantar, para de contar."),
+        move("quatro_direcoes", "Quatro direções", "Salte, agache, esquerda, direita. Obedeça na hora.", Group.MOVE, Mode.FOUR, 60, listOf(120, 220, 330), 2,
+            "Comece no meio da imagem.", "A ordem aparece e é falada.", "Responda com o corpo inteiro. Quanto antes, mais vale."),
+        move("laser", "Laser", "Salte, agache ou saia do lugar antes de o feixe disparar.", Group.MOVE, Mode.LASER, 60, listOf(50, 95, 140), 2,
+            "Feixe no chão: salte. Feixe no alto: agache.", "Coluna em cima de você: saia para o lado.", "Quando o feixe fica branco, ele dispara."),
+        move("arranque_drible", "Arranque com drible", "Corra de uma ponta à outra sem perder a bola.", Group.BALL, Mode.BURST, 60, listOf(80, 160, 250), 3,
+            "Deite o celular para ter mais espaço.", "Leve a bola driblando até a barra de luz.", "Chegue com o corpo todo. Sem driblar no caminho, vale só 2."),
+        move("drible_niveis", "Drible em níveis", "Alto em pé, baixo agachado, trocando o tempo todo.", Group.BALL, Mode.LEVELS, 60, listOf(130, 250, 370), 2,
+            "Em pé, drible na altura da cintura.", "Quando pedir, agache e drible abaixo do joelho.", "A troca vem a cada quatro dribles."),
+        move("chuva", "Chuva de bolas", "As bolas caem em velocidades diferentes. Pegue com a mão antes do chão.", Group.FALL, Mode.CATCH, 60, listOf(130, 270, 430), 1,
+            "As bolas caem por toda a largura: corra até elas e pegue com a mão.", "Quanto mais alto você pegar, mais vale. A estrela cai rápido e vale 15.", "Do nível 2 em diante caem bombas: tocar nelas tira 5 pontos."),
         Drill("sobrevivencia", "Sobrevivência", "Três vidas. Cada bola que chega ao chão leva uma.", Group.FALL, Mode.SURVIVE, stars = listOf(150, 350, 650), hard = 3,
             steps = listOf("Pegue todas as bolas com as mãos.", "A cada 8 bolas o nível sobe e tudo cai mais rápido.", "Bola no chão ou bomba tocada custa uma vida. Acaba na terceira.")),
         move("corte", "Corte no ar", "As bolas sobem em arco. Corte com a mão antes que voltem.", Group.FALL, Mode.SLICE, 60, listOf(140, 280, 450), 2,
             "As bolas saltam de baixo, em grupos.", "Passe a mão rápido por elas. Duas seguidas dão bônus.", "Não corte as bombas."),
-        move("mao_certa", "Mão certa", "Azul só com a esquerda, verde só com a direita.", Group.FALL, Mode.COLORS, 60, listOf(140, 280, 450), 2,
+        move("mao_certa", "Mão certa", "Azul só com a esquerda, verde só com a direita.", Group.FALL, Mode.COLORS, 60, listOf(120, 250, 400), 2,
             "E, em azul, é da mão esquerda. D, em verde, é da direita.", "Pegue antes de chegar ao chão.", "Pegar com a mão trocada tira 3 pontos."),
         move("desvio", "Desvie", "Blocos caem em cima de você. Saia de baixo e pegue as estrelas.", Group.FALL, Mode.DODGE, 60, listOf(60, 120, 190), 2,
             "Mova os pés para o bloco não acertar a cabeça nem o tronco.", "Cada bloco desviado vale 3 pontos.", "Pegue as estrelas com a mão: valem 15."),
@@ -77,9 +108,9 @@ object Drills {
             "Comece a driblar.", "Só a mão livre pega as bolas que caem.", "Se parar de driblar, cada uma vale só 2."),
         move("conta_queda", "Conta em queda", "Três respostas caem. Pegue a certa antes do chão.", Group.MIND, Mode.SUMS, 60, listOf(70, 150, 240), 2,
             "A conta aparece no alto da tela.", "Toque com a mão só na resposta certa.", "Quanto mais alto pegar, mais vale. Errar tira 3 pontos."),
-        move("drible_alvo", "Alvo único", "Drible com uma mão e toque no alvo com a outra.", Group.BALL, Mode.SINGLE, 60, listOf(120, 260, 420), 1,
+        move("drible_alvo", "Alvo único", "Drible com uma mão e toque no alvo com a outra.", Group.BALL, Mode.SINGLE, 60, listOf(100, 220, 360), 1,
             "Drible com uma mão, joelhos flexionados e cabeça erguida.", "Toque no alvo com a mão livre.", "Driblar mais rápido faz aparecer mais alvos. Tocar mais rápido vale mais."),
-        move("alvo_duplo", "Alvo duplo", "Dois alvos, um para cada mão. Troque a bola de mão no meio.", Group.BALL, Mode.DOUBLE, 60, listOf(110, 240, 400), 2,
+        move("alvo_duplo", "Alvo duplo", "Dois alvos, um para cada mão. Troque a bola de mão no meio.", Group.BALL, Mode.DOUBLE, 60, listOf(90, 200, 340), 2,
             "Aparecem dois alvos, um de cada lado.", "Cada alvo só aceita a mão do lado dele.", "Acerte um, faça o crossover e acerte o outro."),
         move("controle", "Controle de bola", "Crossovers largos para levar a bola até as barras de luz.", Group.BALL, Mode.CONTROL, 45, listOf(120, 240, 380), 1,
             "Uma barra acende na lateral da tela.", "Leve a bola até ela com um crossover largo.", "A barra troca de lado a cada toque e fica mais longe."),
@@ -91,8 +122,8 @@ object Drills {
             "O desafio muda a cada 12 segundos.", "O nome do próximo aparece na tela e é falado.", "Não pare de driblar nas trocas."),
         move("ritmo", "Ritmo máximo", "Quantos dribles você dá em 60 segundos?", Group.BALL, Mode.RHYTHM, 60, listOf(90, 130, 170), 1,
             "Drible baixo e rápido, com qualquer mão.", "Cada drible vale 1 ponto.", "Mantenha as mãos e os joelhos na imagem."),
-        move("reflexo", "Reação", "Toque nos alvos assim que aparecerem.", Group.MOVE, Mode.REACT, 45, listOf(120, 240, 360), 1,
-            "Use qualquer uma das mãos.", "Quanto antes tocar, mais pontos.", "A cada 8 toques o nível sobe e os alvos encolhem."),
+        move("reflexo", "Reação", "Alvos no alto, no chão e longe. Chegue antes que apaguem.", Group.MOVE, Mode.REACT, 45, listOf(100, 200, 310), 1,
+            "Dê um passo, agache ou salte até o alvo. Vale qualquer mão.", "Quanto antes tocar, mais pontos.", "A cada 8 toques o nível sobe e os alvos encolhem."),
         Drill("reflexo_duelo", "Duelo de reação", "Dois jogadores, tela dividida. Quem toca mais?", Group.MOVE, Mode.REACT, seconds = 45, duel = true, hard = 2,
             steps = listOf("Deite o celular, para caberem dois.", "Cada jogador fica numa metade da imagem.", "Cada um toca os alvos do seu lado.")),
         move("lateral", "Deslize defensivo", "De um lado ao outro, na base de defesa.", Group.MOVE, Mode.SLIDE, 30, listOf(8, 14, 20), 1,
@@ -103,10 +134,10 @@ object Drills {
             "Apareça de corpo inteiro, com os pés na imagem.", "Vá de um lado ao outro, erguendo os pés sobre cada barreira.", "Arrastar o pé derruba a barreira e tira pontos."),
         Drill("salto", "Salto vertical", "Cinco saltos. Vale o mais alto.", Group.MOVE, Mode.JUMP, shots = 5, stars = listOf(25, 40, 55),
             steps = listOf("Apoie o celular no chão ou num banco.", "Apareça da cabeça aos pés e fique parado um instante.", "Salte o mais alto que puder, cinco vezes.")),
-        move("conta", "Conta rápida", "Resolva a conta e toque na resposta.", Group.MIND, Mode.MATH, 60, listOf(70, 150, 240), 1,
-            "A conta aparece no alto da tela.", "Segure a mão um instante sobre a resposta certa.", "Errar tira 3 pontos. Quer mais difícil? Faça driblando."),
-        move("soletrar", "Soletrar", "Monte a palavra tocando nas letras na ordem.", Group.MIND, Mode.SPELL, 60, listOf(60, 130, 210), 2,
-            "A palavra é falada em voz alta.", "Toque na próxima letra entre as três opções.", "Completar a palavra dá 10 pontos de bônus."),
+        move("conta", "Conta rápida", "Resolva a conta e corra até a resposta.", Group.MIND, Mode.MATH, 60, listOf(60, 125, 200), 1,
+            "A conta aparece no alto da tela.", "As respostas ficam nas pontas e embaixo: corra ou agache e segure a mão na certa.", "Errar tira 3 pontos. Quer mais difícil? Faça driblando."),
+        move("soletrar", "Soletrar", "Monte a palavra tocando nas letras na ordem.", Group.MIND, Mode.SPELL, 60, listOf(50, 110, 180), 2,
+            "A palavra é falada em voz alta.", "Corra até a próxima letra: nas pontas ou embaixo.", "Completar a palavra dá 10 pontos de bônus."),
     )
     val all = shooting + body
     fun byId(id: String) = all.firstOrNull { it.id == id } ?: shooting.first()

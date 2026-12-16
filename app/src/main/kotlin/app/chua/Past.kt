@@ -1,0 +1,83 @@
+package app.chua
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.chua.core.Mode
+
+/** O número que conta em cada treino e como escrevê-lo. */
+class Measure(val unit: String, /** Em "Vinte cestas" vale terminar antes. */ val less: Boolean, val of: (Session) -> Float) {
+    fun text(v: Float) = when (unit) { "%" -> "%.0f%%".format(v); "cm" -> "%.0f cm".format(v); "tempo" -> "%d:%02d".format(v.toInt() / 60, v.toInt() % 60); else -> "%.0f".format(v) }
+    fun best(l: List<Float>) = if (less) l.min() else l.max()
+}
+fun Drill.measure() = when {
+    mode == Mode.JUMP -> Measure("cm", false) { it.score ?: 0f }
+    mode != null -> Measure("pontos", false) { it.score ?: 0f }
+    makes != null -> Measure("tempo", true) { it.seconds.toFloat() }
+    shots != null || id == "livre" -> Measure("%", false) { if (it.total == 0) 0f else it.made * 100f / it.total }
+    else -> Measure("cestas", false) { it.made.toFloat() }
+}
+/** Só o que foi até o fim: em "Vinte cestas", um treino interrompido não tem tempo para comparar. */
+fun List<Session>.of(d: Drill) = filter { it.drill == d.id && (d.makes == null || it.made >= d.makes) }
+
+/** Histórico de um exercício: recorde, evolução e cada vez que foi feito. */
+@Composable fun PastScreen(store: Store, d: Drill, back: () -> Unit, open: (Long) -> Unit) {
+    val list = remember(store.version, d) { store.sessions(store.player.id).of(d) }; val m = d.measure()
+    Head(d.name, back); Text("Histórico de ${store.player.name}", color = Soft)
+    if (list.isEmpty()) { Text("Você ainda não fez este exercício. O resultado aparece aqui assim que terminar o primeiro.", Modifier.padding(top = 24.dp), fontSize = 17.sp, lineHeight = 24.sp); return }
+    val v = list.map(m.of); val week = list.count { it.day > java.time.LocalDate.now().minusDays(7) }
+    Row(Modifier.fillMaxWidth().padding(top = 20.dp)) { Stat(m.text(m.best(v)), "recorde", Modifier.weight(1f), Gold); Stat(m.text(v.average().toFloat()), "média", Modifier.weight(1f)); Stat("${list.size}", if (list.size == 1) "vez" else "vezes", Modifier.weight(1f)); Stat("$week", "em 7 dias", Modifier.weight(1f)) }
+    if (list.size >= 2) { Text("Evolução", Modifier.padding(top = 28.dp, bottom = 4.dp), style = MaterialTheme.typography.titleLarge); Trend(d, list.take(20).reversed(), m) }
+    Text("Todas as vezes", Modifier.padding(top = 28.dp, bottom = 4.dp), style = MaterialTheme.typography.titleLarge)
+    val top = m.best(v)
+    list.forEach { s -> val x = m.of(s); Row(Modifier.fillMaxWidth().clickable(s.total > 0 || s.detail.isNotEmpty()) { open(s.id) }.padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Text(s.day.format(DAY).replaceFirstChar { it.uppercase() }, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            Text(if (s.total > 0) "${s.made} de ${s.total} em ${s.seconds / 60}:%02d".format(s.seconds % 60) else s.detail.split(";").mapNotNull { f -> f.split("|").takeIf { it.size == 2 }?.let { "${it[1]} ${it[0]}" } }.take(2).joinToString(", "), color = Soft, fontSize = 14.sp, maxLines = 1) }
+        if (x == top) Text("Recorde", Modifier.padding(end = 10.dp).background(Gold, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp), Dark, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Column(horizontalAlignment = Alignment.End) { Num(m.text(x), 26); if (d.stars.isNotEmpty() && d.mode != null) Stars(d.starsFor(x), 11, Modifier.padding(top = 4.dp)) } }; HorizontalDivider(color = Rule) }
+}
+
+/** Uma barra por vez, da mais antiga à mais nova; a linha tracejada é a próxima estrela. Toque numa barra para ler. */
+@Composable private fun Trend(d: Drill, l: List<Session>, m: Measure) {
+    var sel by remember(l.size) { mutableIntStateOf(l.lastIndex) }; val v = l.map(m.of); val best = m.best(v)
+    val goal = if (d.mode != null) d.stars.firstOrNull { it > best }?.toFloat() else null
+    val top = maxOf(v.max(), if (m.unit == "%") 100f else 1f, goal?.takeIf { it < best * 1.6f } ?: 0f)
+    Text("${l[sel].day.format(DAY).replaceFirstChar { it.uppercase() }}: ${m.text(v[sel])}${if (m.unit == "pontos" || m.unit == "cestas") " ${m.unit}" else ""}", color = Soft)
+    Box(Modifier.fillMaxWidth().height(160.dp).padding(top = 10.dp)) {
+        if (goal != null && goal <= top) Canvas(Modifier.fillMaxSize()) { val y = size.height * (1 - goal / top * .94f); drawLine(Gold, Offset(0f, y), Offset(size.width, y), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))) }
+        Row(Modifier.fillMaxSize()) { v.forEachIndexed { i, x -> Canvas(Modifier.weight(1f).fillMaxHeight().clickable { sel = i }.semantics { contentDescription = "${l[i].day.format(DAY)}: ${m.text(x)}" }) {
+            val w = minOf(size.width * .66f, 26.dp.toPx()); val h = (size.height * .94f * x / top).coerceAtLeast(2.dp.toPx()); val r = CornerRadius(4.dp.toPx()); val c = if (i == sel) Lime else Lime.copy(alpha = .45f)
+            drawRoundRect(c, Offset((size.width - w) / 2, size.height - h), Size(w, h), r); if (h > r.y * 2) drawRect(c, Offset((size.width - w) / 2, size.height - r.y), Size(w, r.y)) } } }
+    }
+    HorizontalDivider(color = Rule); if (goal != null && goal <= top) Text("Linha tracejada: próxima estrela, ${goal.toInt()} pontos", Modifier.padding(top = 6.dp), Soft, fontSize = 13.sp)
+}
+
+/** Resumo para a apresentação do treino: as últimas vezes e o caminho para o histórico inteiro. */
+@Composable fun PastCard(store: Store, d: Drill, modifier: Modifier = Modifier, open: () -> Unit) {
+    val list = remember(store.version, d) { store.sessions(store.player.id).of(d) }; val m = d.measure()
+    Row(modifier.fillMaxWidth().background(Card, Round).clickable(onClickLabel = "Ver histórico", onClick = open).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Text("Histórico", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+            Text(if (list.isEmpty()) "Nenhuma vez ainda" else "${list.size} ${if (list.size == 1) "vez" else "vezes"}. Última: ${m.text(m.of(list[0]))}", color = Soft, fontSize = 14.sp) }
+        if (list.size >= 2) { val v = list.take(8).map(m.of).reversed(); val top = v.max().coerceAtLeast(1f)
+            Canvas(Modifier.padding(end = 12.dp).size(84.dp, 34.dp)) { val w = size.width / 8; v.forEachIndexed { i, x -> val h = (size.height * x / top).coerceAtLeast(2.dp.toPx()); drawRoundRect(if (i == v.lastIndex) Lime else Lime.copy(alpha = .45f), Offset((8 - v.size + i) * w + w * .15f, size.height - h), Size(w * .7f, h), CornerRadius(2.dp.toPx())) } } }
+        Canvas(Modifier.size(18.dp)) { val w = 2.5.dp.toPx(); drawLine(Soft, Offset(size.width * .35f, size.height * .2f), Offset(size.width * .65f, size.height * .5f), w); drawLine(Soft, Offset(size.width * .65f, size.height * .5f), Offset(size.width * .35f, size.height * .8f), w) }
+    }
+}

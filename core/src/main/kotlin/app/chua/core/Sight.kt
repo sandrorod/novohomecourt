@@ -14,7 +14,7 @@ class Seen(val kind: Kind, val score: Float, val x0: Float, val y0: Float, val x
 }
 
 /** Tudo o que foi reconhecido num quadro. */
-class Sight(val f: Frame, val all: List<Seen>) {
+class Sight(val f: Frame, val all: List<Seen>, /** Só o recorte em volta do aro foi olhado. */ val near: Boolean = false) {
     private val seen = all.filter { it.kind == Kind.RIM && it.score >= .4f && it.w / it.h in .4f..2.2f }
     /** Aro cortado pela borda da imagem: existe, mas não serve para medir. */
     private fun cut(s: Seen) = s.x0 < 3f || s.y0 < 2f || s.x1 > f.w - 3f || s.y1 > f.h - 2f || s.w / s.h < .55f

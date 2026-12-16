@@ -57,7 +57,8 @@ private sealed interface Screen {
     data class Shoot(val drill: Drill, val players: List<Player>, val video: Uri? = null) : Screen
     data class Intro(val drill: Drill) : Screen
     data class Moves(val drill: Drill, val video: Uri? = null, val round: Int = 0) : Screen
-    data class Detail(val id: Long) : Screen
+    data class Detail(val id: Long, /** De onde se veio, para voltar ao mesmo lugar. */ val from: Screen = Tabs) : Screen
+    data class Past(val drill: Drill, val from: Screen = Tabs) : Screen
 }
 
 class MainActivity : ComponentActivity() {
@@ -82,9 +83,10 @@ class MainActivity : ComponentActivity() {
 
     when (val s = screen) {
         is Screen.Shoot -> key(s) { ShootScreen(s.drill, s.players, s.video, store, coach) { id -> screen = if (id == null) Screen.Tabs else Screen.Detail(id) } }
-        is Screen.Intro -> { BackHandler { screen = Screen.Tabs }; IntroScreen(store, s.drill, { screen = Screen.Tabs }) { start(s.drill) } }
-        is Screen.Moves -> key(s) { BodyScreen(s.drill, store.player, s.video, store, coach, { screen = s.copy(round = s.round + 1) }) { screen = Screen.Tabs } }
-        is Screen.Detail -> { BackHandler { screen = Screen.Tabs }; Page { DetailScreen(store, s.id) { screen = Screen.Tabs } } }
+        is Screen.Intro -> { BackHandler { screen = Screen.Tabs }; IntroScreen(store, s.drill, { screen = Screen.Tabs }, { screen = Screen.Past(s.drill, s) }) { start(s.drill) } }
+        is Screen.Moves -> key(s) { BodyScreen(s.drill, store.player, s.video, store, coach, { screen = s.copy(round = s.round + 1) }, { screen = Screen.Past(s.drill) }) { screen = Screen.Tabs } }
+        is Screen.Detail -> { BackHandler { screen = s.from }; Page { DetailScreen(store, s.id) { screen = s.from } } }
+        is Screen.Past -> { BackHandler { screen = s.from }; Page { PastScreen(store, s.drill, { screen = s.from }) { screen = Screen.Detail(it, s) } } }
         Screen.Tabs -> { val side = wide(); Scaffold(bottomBar = {
             if (!side) NavigationBar(containerColor = Card) { listOf("Treinar", "Histórico", "Evolução", "Ajustes").forEachIndexed { i, t ->
                 NavigationBarItem(tab == i, { tab = i }, { TabIcon(i, tab == i) }, label = { Text(t) }, colors = NavigationBarItemDefaults.colors(indicatorColor = Raised, selectedTextColor = Ink, unselectedTextColor = Soft)) } }
@@ -92,7 +94,7 @@ class MainActivity : ComponentActivity() {
             if (side) NavigationRail(containerColor = Card) { Spacer(Modifier.weight(1f)); listOf("Treinar", "Histórico", "Evolução", "Ajustes").forEachIndexed { i, t ->
                 NavigationRailItem(tab == i, { tab = i }, { TabIcon(i, tab == i) }, label = { Text(t) }, colors = NavigationRailItemDefaults.colors(indicatorColor = Raised, selectedTextColor = Ink, unselectedTextColor = Soft)) }; Spacer(Modifier.weight(1f)) }
             when (tab) {
-            0 -> TrainTab(store, ::open, { start(Drills.shooting.first()) }) { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
+            0 -> TrainTab(store, ::open, { start(Drills.shooting.first()) }, { screen = Screen.Past(Drills.shooting.first()) }) { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
             1 -> HistoryTab(store) { screen = Screen.Detail(it) }
             2 -> ProgressTab(store); else -> SettingsTab(store) } } } }
     }
@@ -127,7 +129,7 @@ class MainActivity : ComponentActivity() {
     Row(verticalAlignment = Alignment.CenterVertically) { Text(listOf("Fácil", "Médio", "Difícil")[d.hard - 1], color = Soft, fontSize = 13.sp); if (d.stars.isNotEmpty() && stars > 0) Stars(stars, 10, Modifier.padding(start = 8.dp)) }
 }
 
-@Composable private fun TrainTab(store: Store, open: (Drill) -> Unit, shoot: () -> Unit, video: () -> Unit) {
+@Composable private fun TrainTab(store: Store, open: (Drill) -> Unit, shoot: () -> Unit, past: () -> Unit, video: () -> Unit) {
     val pl = store.player; val p = remember(store.version, pl) { Progress(store, pl) }; val free = Drills.shooting.first()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -141,6 +143,7 @@ class MainActivity : ComponentActivity() {
                 Text("Arremesso livre", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 26.sp, letterSpacing = (-.3).sp)
                 Text(if (p.todayShots == 0) "A câmera conta cada cesta e cada erro" else "${p.todayShots} ${if (p.todayShots == 1) "arremesso" else "arremessos"} hoje", Modifier.padding(top = 2.dp, bottom = 14.dp), Color.White)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { BigButton("Arremessar", click = shoot); BigButton("Usar vídeo", strong = false, click = video) }
+                TextButton(past, contentPadding = PaddingValues(0.dp)) { Text("Ver histórico", color = Color.White, fontSize = 15.sp) }
             }
         } }
         val daily = @Composable {
@@ -163,7 +166,7 @@ class MainActivity : ComponentActivity() {
 @Composable private fun Mini(v: String, l: String) = Column(horizontalAlignment = Alignment.CenterHorizontally) { Num(v, 20); Text(l, color = Soft, fontSize = 11.sp) }
 
 /** Apresentação do treino antes da câmera: demonstração, como fazer e metas. */
-@Composable private fun IntroScreen(store: Store, d: Drill, back: () -> Unit, go: () -> Unit) {
+@Composable private fun IntroScreen(store: Store, d: Drill, back: () -> Unit, past: () -> Unit, go: () -> Unit) {
     val p = remember(store.version) { Progress(store, store.player) }; val best = p.best(d)
     Box(Modifier.fillMaxSize().background(Ground)) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 120.dp)) {
@@ -174,6 +177,7 @@ class MainActivity : ComponentActivity() {
                 Text(d.about, Modifier.padding(top = 6.dp), fontSize = 17.sp, lineHeight = 24.sp)
                 Row(Modifier.fillMaxWidth().padding(top = 20.dp)) { Stat(d.length, "duração", Modifier.weight(1f)); Stat(listOf("Fácil", "Médio", "Difícil")[d.hard - 1], "nível", Modifier.weight(1f)); Stat(best?.let { "%.0f".format(it) } ?: "–", "seu recorde", Modifier.weight(1f)) }
                 if (d.stars.isNotEmpty()) Row(Modifier.padding(top = 20.dp).fillMaxWidth().background(Card, Round).padding(16.dp), Arrangement.SpaceBetween) { d.stars.forEachIndexed { i, v -> Column(horizontalAlignment = Alignment.CenterHorizontally) { Stars(i + 1, 16); Num("$v", 24, if ((best ?: -1f) >= v) Gold else Ink, Modifier.padding(top = 8.dp)) } } }
+                PastCard(store, d, Modifier.padding(top = 12.dp), past)
                 val how = d.steps.ifEmpty { listOf("Apoie o celular firme, em pé ou deitado, com o aro e o arremessador na imagem.", "O app acha o aro sozinho e começa a contar. Com as linhas da quadra à vista, ele também marca de onde você arremessou.", "Arremesse. Acertos e erros são contados sozinhos, e a voz diz o placar.") }
                 H("Como fazer")
                 how.forEachIndexed { i, t -> Row(Modifier.padding(vertical = 8.dp)) { Box(Modifier.size(26.dp).border(1.5.dp, Rule, RoundedCornerShape(13.dp)), Alignment.Center) { Text("${i + 1}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }; Text(t, Modifier.padding(start = 12.dp), fontSize = 16.sp, lineHeight = 22.sp) } }
@@ -185,7 +189,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private val TODAY = DateTimeFormatter.ofPattern("EEEE, d 'de' MMMM", Locale("pt", "BR"))
-private val DAY = DateTimeFormatter.ofPattern("EEE, d 'de' MMM", Locale("pt", "BR"))
+val DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, d 'de' MMM", Locale("pt", "BR"))
 private fun Session.headline() = when { total > 0 -> "$made/$total"; drill == "salto" -> "%.0f cm".format(score); else -> "%.0f".format(score ?: 0f) }
 
 @Composable private fun HistoryTab(store: Store, open: (Long) -> Unit) {

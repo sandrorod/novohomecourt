@@ -49,7 +49,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * analisada é a mesma fração da tela. [onFrame] roda numa thread própria, um quadro por vez.
  */
 @OptIn(ExperimentalCamera2Interop::class)
-@Composable fun CameraBox(front: Boolean, zoom: Float, rotation: Int, onZoomMax: (Float) -> Unit, onError: (String) -> Unit, onFrame: (Frame) -> Unit) {
+@Composable fun CameraBox(front: Boolean, zoom: Float, rotation: Int, onZoomMax: (Float) -> Unit, onError: (String) -> Unit, /** Distância focal em fração do lado maior da imagem, quando o aparelho informa. */ onLens: (Float) -> Unit = {}, onFrame: (Frame) -> Unit) {
     val ctx = LocalContext.current; val owner = LocalLifecycleOwner.current
     val view = remember { PreviewView(ctx).apply { scaleType = PreviewView.ScaleType.FIT_CENTER; implementationMode = PreviewView.ImplementationMode.COMPATIBLE } }
     var camera by remember { mutableStateOf<Camera?>(null) }
@@ -68,6 +68,8 @@ import java.util.concurrent.atomic.AtomicInteger
                 fun res(w: Int, h: Int) = ResolutionSelector.Builder().setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
                     .setResolutionStrategy(ResolutionStrategy(Size(w, h), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build()
                 val pv = Preview.Builder().setResolutionSelector(res(1280, 720)).setTargetRotation(rotation)
+                runCatching { val info = Camera2CameraInfo.from(p.getCameraInfo(pick)); val mm = info.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull(); val sensor = info.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
+                    if (mm != null && sensor != null) (mm / maxOf(sensor.width, sensor.height)).takeIf { it in .5f..1.3f }?.let(onLens) }
                 // Bola de basquete precisa de 30 quadros por segundo; no automático, ginásio escuro cai para 15.
                 val ranges = Camera2CameraInfo.from(p.getCameraInfo(pick)).getCameraCharacteristic(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
                 if (ranges?.contains(Range(30, 30)) == true) Camera2Interop.Extender(pv).setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, Range(30, 30))

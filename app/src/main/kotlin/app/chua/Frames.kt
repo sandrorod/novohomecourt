@@ -47,8 +47,9 @@ object FrameMaker {
     }
 }
 
+private val argb = ThreadLocal<IntArray>()
 fun Frame.toBitmap(reuse: Bitmap?): Bitmap {
-    val px = IntArray(w * h)
+    val px = argb.get()?.takeIf { it.size == w * h } ?: IntArray(w * h).also { argb.set(it) }
     for (i in px.indices) {
         val l = (y[i].toInt() and 255) - 16; val cb = (u[i].toInt() and 255) - 128; val cr = (v[i].toInt() and 255) - 128
         val k = 1192 * l
@@ -76,7 +77,7 @@ class VideoFrames(private val ctx: Context, private val uri: Uri) {
     fun at(ms: Long): Frame? { var r: Frame? = null; read(false, ms) { r = it; it.tMs < ms }; return r }
 
     /** Chama [onFrame] para cada quadro (~30 por segundo); pare devolvendo false. Roda na thread de quem chama. */
-    fun read(realTime: Boolean, from: Long = 0, gap: Long = 25, onFrame: (Frame) -> Boolean) {
+    fun read(realTime: Boolean, from: Long = 0, gap: Long = 25, /** Atrasado: pode pular este quadro. */ late: ((Long) -> Boolean)? = null, onFrame: (Frame) -> Boolean) {
         val ex = MediaExtractor(); var codec: MediaCodec? = null
         try {
             ex.setDataSource(ctx, uri, null)
@@ -104,7 +105,7 @@ class VideoFrames(private val ctx: Context, private val uri: Uri) {
                 val t = info.presentationTimeUs / 1000
                 var go = true
                 // No ritmo real: se a análise ficou para trás, pula quadros (até 3 seguidos) em vez de deixar o vídeo em câmera lenta.
-                val behind = realTime && first >= 0 && (System.currentTimeMillis() - clock) - (t - first) > 45
+                val behind = if (late != null) first >= 0 && late(t) else realTime && first >= 0 && (System.currentTimeMillis() - clock) - (t - first) > 45
                 if (behind && skipped < 3 && info.size > 0) { skipped++; c.releaseOutputBuffer(o, false); if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return; continue }
                 if (BuildConfig.TEST && realTime && info.size > 0 && t / 1000 != last / 1000) android.util.Log.d("Chua", "vídeo %d ms, atraso %d ms".format(t - first, System.currentTimeMillis() - clock - (t - first)))
                 if (info.size > 0 && t - last >= gap) {

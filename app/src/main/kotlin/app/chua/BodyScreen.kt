@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -71,10 +72,12 @@ private class Seat(val drill: Drill, val player: Player, val coach: Coach) {
     private fun show(s: String, now: Long) { banner = s; bannerAt = now }
 }
 
-private fun needs(d: Drill) = d.mode == Mode.JUMP || d.mode == Mode.HURDLE
+private fun needs(d: Drill) = d.mode in MoveGame.FEET
+/** Treinos que correm de um lado ao outro rendem mais com o celular deitado. */
+private val WIDE = setOf(Mode.SHUTTLE, Mode.SHADOW, Mode.FOUR, Mode.LASER, Mode.SKATER, Mode.CORNERS, Mode.CIRCUIT, Mode.BURST, Mode.REACT, Mode.MATH, Mode.SPELL, Mode.SUMS, Mode.CATCH, Mode.SURVIVE, Mode.COLORS, Mode.SLIDE, Mode.SPLIT, Mode.HURDLE)
 
 /** Treinos com a câmera da frente. [video] só existe na versão de teste, no lugar da câmera. */
-@Composable fun BodyScreen(drill: Drill, player: Player, video: Uri?, store: Store, coach: Coach, again: () -> Unit, done: () -> Unit) {
+@Composable fun BodyScreen(drill: Drill, player: Player, video: Uri?, store: Store, coach: Coach, again: () -> Unit, past: () -> Unit, done: () -> Unit) {
     val ctx = LocalContext.current; val two = drill.duel; val measure = rememberTextMeasurer()
     var count by remember { mutableIntStateOf(-1) }; var live by remember { mutableStateOf(false) }; var over by remember { mutableStateOf(false) }
     var left by remember { mutableIntStateOf(drill.seconds ?: 0) }; var error by remember { mutableStateOf<String?>(null) }; var record by remember { mutableStateOf(false) }
@@ -120,7 +123,7 @@ private fun needs(d: Drill) = d.mode == Mode.JUMP || d.mode == Mode.HURDLE
     BackHandler { done() }
     Box(Modifier.fillMaxSize().background(Color.Black), Alignment.Center) {
         Box(Modifier.aspectRatio(picture?.let { it.width.toFloat() / it.height } ?: if (rotation == 0 || rotation == 2) 9f / 16 else 16f / 9)) {
-            if (video == null) CameraBox(true, 1f, rotation, {}, { error = it }, ::onFrame)
+            if (video == null) CameraBox(true, 1f, rotation, {}, { error = it }, onFrame = ::onFrame)
             else picture?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize().scale(-1f, 1f), contentScale = ContentScale.FillBounds) }
             Canvas(Modifier.fillMaxSize()) {
                 clock.value; tick; val wide = size.width / seats.size
@@ -150,12 +153,12 @@ private fun needs(d: Drill) = d.mode == Mode.JUMP || d.mode == Mode.HURDLE
             if (!live && !over && error == null) {
                 if (count > 0) Num("$count", 220, Lime, Modifier.align(Alignment.Center))
                 else Note(if (two) "Um de cada lado" else if (needs(drill)) "Apareça de corpo inteiro" else "Apareça da cabeça aos joelhos",
-                    if (two) "Cada jogador fica numa metade da imagem. Começa sozinho." else if (needs(drill)) "Apoie o celular baixo e afaste-se até os pés entrarem na imagem. Começa sozinho." else "Apoie o celular em pé ou deitado e afaste-se uns 2 metros. Começa sozinho.", Modifier.align(Alignment.Center))
+                    if (two) "Cada jogador fica numa metade da imagem. Começa sozinho." else if (needs(drill)) "${if (drill.mode in WIDE && !wide) "Deite o celular para ter mais espaço. " else ""}Afaste-se até os pés entrarem na imagem. Começa sozinho." else if (drill.mode in WIDE && !wide) "Deite o celular para ter mais espaço e afaste-se uns 2 metros. Começa sozinho." else "Apoie o celular em pé ou deitado e afaste-se uns 2 metros. Começa sozinho.", Modifier.align(Alignment.Center))
             }
             if (!over) GlassButton("Sair", Modifier.align(Alignment.BottomStart)) { done() }
             error?.let { Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) { Note("Câmera indisponível", it); BigButton("Voltar", Modifier.padding(top = 14.dp)) { done() } } }
         }
-        if (over) Result(drill, seats, record, again, done)
+        if (over) Result(drill, seats, record, again, past, done)
     }
 }
 
@@ -167,11 +170,14 @@ private fun verdict(s: List<Seat>): String { val a = s[0].game!!.score.toInt(); 
 
 private val FALLING = setOf(Mode.CATCH, Mode.SURVIVE, Mode.RAIN, Mode.COLORS, Mode.SLICE, Mode.DODGE, Mode.BOUNCE, Mode.SUMS)
 
+/** Contam movimentos inteiros, não toques. */
+private val REPS = setOf(Mode.JACKS, Mode.KNEES, Mode.QUICK, Mode.SQUATJUMP, Mode.BURPEE, Mode.SHUTTLE, Mode.FOUR, Mode.LASER, Mode.SKATER, Mode.REBOUND, Mode.BURST, Mode.CIRCUIT)
+
 private fun facts(d: Drill, g: MoveGame): List<Pair<String, String>> = buildList {
     if (d.mode == Mode.JUMP) { g.jumps.forEachIndexed { i, v -> add("salto ${i + 1}" to "%.0f cm".format(v)) }; return@buildList }
     if (g.usesBall) add("dribles" to "${g.dribbles}")
     if (g.mode in FALLING) { add("pegos com a mão" to "${g.hits}"); if (g.mode != Mode.DODGE && g.mode != Mode.BOUNCE) add("caíram" to "${g.missed}") } else
-    if (d.mode != Mode.RHYTHM) add((if (d.mode == Mode.SLIDE) "travessias" else if (d.mode == Mode.HURDLE) "barreiras" else if (d.mode == Mode.SPLIT) "arranques" else "toques") to "${g.hits}")
+    if (d.mode != Mode.RHYTHM) add((if (d.mode == Mode.SLIDE) "travessias" else if (g.mode in REPS) "repetições" else if (d.mode == Mode.HURDLE) "barreiras" else if (d.mode == Mode.SPLIT) "arranques" else "toques") to "${g.hits}")
     add("melhor série" to "${g.best}")
     if (g.mode !in FALLING) g.reaction?.let { add("reação" to "%.2f s".format(it / 1000f)) }
     if (d.mode != Mode.SLIDE && d.mode != Mode.RHYTHM) add("nível" to "${g.level}")
@@ -181,7 +187,7 @@ private fun facts(d: Drill, g: MoveGame): List<Pair<String, String>> = buildList
     Text(title, color = Color.White, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center); Text(text, Modifier.padding(top = 6.dp), Color.White, textAlign = TextAlign.Center, fontSize = 16.sp)
 }
 
-@Composable private fun Result(d: Drill, seats: List<Seat>, record: Boolean, again: () -> Unit, done: () -> Unit) {
+@Composable private fun Result(d: Drill, seats: List<Seat>, record: Boolean, again: () -> Unit, past: () -> Unit, done: () -> Unit) {
     val g = seats[0].game!!; val none = seats.all { it.game!!.score <= 0f }
     Column(Modifier.fillMaxSize().background(Ground.copy(alpha = .93f)).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.Center, Alignment.CenterHorizontally) {
         Text(d.name.uppercase(), style = MaterialTheme.typography.headlineSmall, color = Soft)
@@ -200,6 +206,7 @@ private fun facts(d: Drill, g: MoveGame): List<Pair<String, String>> = buildList
             Facts(facts(d, g), Modifier.padding(top = 26.dp).widthIn(max = 480.dp))
         }
         Row(Modifier.padding(top = if (wide()) 18.dp else 32.dp), Arrangement.spacedBy(12.dp)) { BigButton("Pronto", strong = false, click = done); BigButton("De novo", click = again) }
+        TextButton(past, Modifier.padding(top = 6.dp)) { Text("Ver histórico deste exercício", color = Color.White, fontSize = 15.sp) }
     }
 }
 @Composable fun Facts(l: List<Pair<String, String>>, modifier: Modifier = Modifier) = Column(modifier.fillMaxWidth().background(Card, Round).padding(horizontal = 18.dp, vertical = 8.dp)) {
@@ -209,6 +216,9 @@ private fun DrawScope.words(m: TextMeasurer, s: String, c: Offset, sp: Float, co
     val r = m.measure(s, TextStyle(fontFamily = Board, fontWeight = FontWeight.Bold, fontSize = sp.sp, shadow = Shadow(Color.Black.copy(alpha = .6f), Offset(0f, 2f), 10f)))
     drawText(r, color, c - Offset(r.size.width / 2f, r.size.height / 2f), alpha)
 }
+
+/** Treinos que dizem o que fazer agora, em letras grandes. */
+private val CALLS = setOf(Mode.SQUATJUMP, Mode.BURPEE, Mode.SHADOW, Mode.LEVELS)
 
 /** Tudo o que flutua sobre a imagem durante a partida. [w] = largura da área deste jogador. */
 private fun DrawScope.play(g: MoveGame, s: Seat, w: Float, t: Long, m: TextMeasurer) {
@@ -231,6 +241,15 @@ private fun DrawScope.play(g: MoveGame, s: Seat, w: Float, t: Long, m: TextMeasu
             val r = m.measure(buildAnnotatedString { withStyle(SpanStyle(color = Lime)) { append(txt.take(n)) }; append(txt.drop(n)) }, TextStyle(color = Color.White, fontFamily = Board, fontWeight = FontWeight.Bold, fontSize = 54.sp, letterSpacing = 4.sp, shadow = Shadow(Color.Black, Offset(0f, 2f), 12f)))
             drawText(r, topLeft = Offset((w - r.size.width) / 2f, y - r.size.height / 2f)) }
         else words(m, txt, Offset(w / 2, y), if (g.prompt == "CENTRO") 30f else 54f, Color.White) }
+    g.beam?.let { o -> val y = o.at * h; val hot = t >= o.fire - 120; val k = ((t - o.born).toFloat() / (o.fire - o.born)).coerceIn(0f, 1f); val c = if (o.hit == true) Color(0xFFFF4D4D) else if (o.hit == false) Lime else if (hot) Color.White else Color(0xFFFF4D4D); val q = unit * (.012f + .03f * k)
+        if (o.cue == Cue.LEFT || o.cue == Cue.RIGHT) { val x = o.at * h; val z = o.wide * h; drawRect(c.copy(alpha = .16f + .3f * k), Offset(x - z, 0f), Size(z * 2, h)); for (s0 in intArrayOf(-1, 1)) drawLine(c, Offset(x + s0 * z, 0f), Offset(x + s0 * z, h), q * .6f) }
+        else { drawLine(c.copy(alpha = .3f), Offset(0f, y), Offset(w, y), q * 3.2f); drawLine(c, Offset(0f, y), Offset(w, y), q) }
+        if (o.hit == null) words(m, when (o.cue) { Cue.UP -> "SALTE"; Cue.DOWN -> "AGACHE"; else -> "SAIA" }, Offset(w / 2, h * .16f), 52f, Color.White) }
+    g.guide?.let { x -> val c = Offset(x * h, g.legs.ground * h); val rw = unit * .2f; val k = if (g.onGuide) Lime else Cyan
+        drawRect(Brush.verticalGradient(listOf(Color.Transparent, k.copy(alpha = .35f)), 0f, c.y), Offset(c.x - rw, h * .25f), Size(rw * 2, c.y - h * .25f)); drawOval(k.copy(alpha = .5f), Offset(c.x - rw, c.y - rw * .2f), Size(rw * 2, rw * .4f)); drawOval(Color.White, Offset(c.x - rw, c.y - rw * .2f), Size(rw * 2, rw * .4f), style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx())) }
+    if (g.mode == Mode.FOUR) g.cue?.let { q -> val c = Offset(when (q) { Cue.LEFT -> w * .14f; Cue.RIGHT -> w * .86f; else -> w / 2 }, if (q == Cue.DOWN) h * .78f else if (q == Cue.UP) h * .2f else h * .45f); val k = unit * .14f
+        if (q == Cue.LEFT || q == Cue.RIGHT) arrowAt(c, k, if (q == Cue.LEFT) -1 else 1, Lime) else rotate(if (q == Cue.UP) -90f else 90f, c) { arrowAt(c, k, 1, Lime) } }
+    if (g.current in CALLS && g.prompt.isNotEmpty() && g.prompt != "CENTRO" && wall - s.bannerAt > 1000) words(m, g.prompt, Offset(w / 2, h * .16f), 46f, if (g.prompt == "SALTE") Lime else Color.White)
     if (g.mode == Mode.RHYTHM) words(m, "${g.dribbles}", Offset(w / 2, h * .18f), 110f, Color.White, .92f)
     if (g.boost) { words(m, "TROQUE DE MÃO!", Offset(w / 2, h * .16f), 40f, Cyan) }
     val b = wall - s.bannerAt; if (b < 1300 && s.banner.isNotEmpty() && !g.boost) words(m, s.banner.uppercase(), Offset(w / 2, h * .3f), 46f, Lime, (1.3f - b / 1000f).coerceIn(0f, 1f))

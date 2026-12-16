@@ -10,6 +10,7 @@ import app.chua.core.CourtView
 import app.chua.core.Courts
 import app.chua.core.Frame
 import app.chua.core.Hoop
+import app.chua.core.Looks
 import app.chua.core.Sight
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
@@ -19,17 +20,19 @@ import java.util.concurrent.atomic.AtomicBoolean
 class Eyes(ctx: Context, private val onCourt: () -> Unit) {
     private val vision = Vision(ctx); private val ready = ConcurrentLinkedQueue<Sight>()
     private val fitter = Executors.newSingleThreadExecutor { Thread(it).apply { priority = 4 } }; private val fitting = AtomicBoolean(false)
-    @Volatile private var closed = false; @Volatile private var fitAt = 0L; @Volatile private var viewAt = 0L; @Volatile private var asked = -1000L; @Volatile private var era = 0
-    private var auto = AutoHoop(); private var steady: Hoop? = null; private var since = 0L
+    @Volatile private var closed = false; @Volatile private var fitAt = 0L; @Volatile private var viewAt = 0L; @Volatile private var era = 0
+    private val looks = Looks(); private var auto = AutoHoop(); private var steady: Hoop? = null; private var since = 0L
     var sight by mutableStateOf<Sight?>(null); private set
     /** Onde a câmera está em relação à quadra; nulo até as linhas serem reconhecidas com segurança. */
     var court by mutableStateOf<CourtView?>(null); private set
     val broken get() = vision.broken
 
-    /** Manda um quadro para análise: uns cinco por segundo poupam bateria; com a bola no ar, o dobro, para responder logo. */
-    fun offer(f: Frame, busy: Boolean = false) { if (f.tMs - asked in 0..if (busy) 89 else 189) return; if (vision.offer(f) { ready += it; sight = it; fit(it) }) asked = f.tMs }
-    /** Num vídeo dá para esperar um pouco: a análise não fica muito para trás da contagem, sem deixar o vídeo lento. */
-    fun catchUp(f: Frame, maxMs: Long = 3000) { val end = SystemClock.elapsedRealtime() + maxMs; while (vision.busy && f.tMs - asked >= 160 && !closed && SystemClock.elapsedRealtime() < end) Thread.sleep(4) }
+    /** Manda um quadro para análise, quando for hora: a imagem toda de vez em quando e, no meio, só o recorte em volta do aro [h]. */
+    fun offer(f: Frame, busy: Boolean = false, h: Hoop? = null) { if (vision.busy) return
+        var w = looks.next(f.tMs, busy && h != null); if (w == Looks.What.NONE) return; if (w == Looks.What.NEAR && h == null) { if (f.tMs - looks.last < 190) return; w = Looks.What.FULL }
+        if (vision.offer(f, if (w == Looks.What.NEAR) Looks.around(h!!, f.w, f.h) else null) { ready += it; if (!it.near) { sight = it; fit(it) } }) looks.did(f.tMs, w) }
+    /** Vídeo da galeria, com a análise adiantada: espera a olhada em andamento, por no máximo [maxMs]. */
+    fun catchUp(f: Frame, maxMs: Long) { val end = SystemClock.elapsedRealtime() + maxMs; while (vision.busy && f.tMs - looks.last >= 33 && !closed && SystemClock.elapsedRealtime() < end) Thread.sleep(3) }
     fun now(f: Frame): Sight? = vision.see(f)?.also { sight = it; fit(it) }
     fun drain(each: (Sight) -> Unit) { while (true) each(ready.poll() ?: return) }
 
@@ -38,7 +41,7 @@ class Eyes(ctx: Context, private val onCourt: () -> Unit) {
         if (b == null || kotlin.math.hypot(b.cx - h.cx, b.cy - h.cy) > .7f * h.w || h.w / b.w !in .7f..1.4f) { steady = h; since = s.f.tMs }
         return h to s.f.tMs - since }
     /** A imagem mudou de forma ou de aproximação: tudo o que se sabia da cena deixa de valer. */
-    @Synchronized fun reset() { era++; best = null; ready.clear(); auto = AutoHoop(); steady = null; court = null; sight = null; asked = -1000L; fitAt = 0L }
+    @Synchronized fun reset() { era++; best = null; ready.clear(); auto = AutoHoop(); steady = null; court = null; sight = null; looks.reset(); fitAt = 0L }
 
     /** Corte no vídeo: a câmera está em outro lugar, então as linhas da cena anterior não servem mais. */
     @Synchronized fun cut() { era++; best = null; court = null; fitAt = 0L }

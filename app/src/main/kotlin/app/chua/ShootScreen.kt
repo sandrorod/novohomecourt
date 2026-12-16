@@ -151,22 +151,25 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
 
     // Roda na thread da câmera ou do vídeo; só ela mexe no motor.
     class Found(val hoop: Hoop, val f: Frame?, val guided: Boolean)
+    /** Quadro já analisado, esperando a hora de aparecer. */
+    class Ready(val t: Long, val pic: java.util.concurrent.Future<Bitmap>, val st: EngineState?)
+    /** Arremesso que a análise já resolveu e que ainda vai aparecer: arco em larguras de aro a partir do aro. */
+    class Fly(val shot: Shot, val hoop: Hoop, val arc: List<ArcPoint>, val rim: Long, val cuts: Int, val place: Pt?)
+    val reel = remember { object { val ready = java.util.concurrent.LinkedBlockingQueue<Ready>(); val flies = java.util.concurrent.ConcurrentLinkedQueue<Fly>()
+        /** Relógio do aparelho em que o primeiro quadro aparece e a hora desse quadro. */ @Volatile var due = 0L; @Volatile var t0 = -1L; @Volatile var ended = false
+        fun lead(t: Long) = due + (t - t0) - SystemClock.elapsedRealtime() } }
+    val lens = remember { FloatArray(1) }
     val box = remember { object { var engine: ShotEngine? = null; var g: ShootGame? = null; @Volatile var found: Found? = null; var w = 0; var h = 0; var zoom = 1f; val feet = LinkedHashMap<Long, Feet>(); var placer = Placer(video != null); var cuts = 0; @Volatile var scene = 0; var eyes: Eyes? = null; @Volatile var newest: Frame? = null; var n = 0; var since = 0L; var rec: Recorder? = null; @Volatile var wantRec = false; val born = HashMap<Long, Long>() } }
     var recording by remember { mutableStateOf(false) }; var recNote by remember { mutableStateOf<String?>(null) }; var recSec by remember { mutableIntStateOf(0) }
     /** Fecha o vídeo gravado (na thread dos quadros) e avisa onde ficou. */
     fun stopRec() { val r = box.rec ?: return; box.rec = null; box.wantRec = false
-        val ok = r.finish(); main.execute { recording = false; recNote = if (ok) "Vídeo salvo: ${r.place}" else "Não deu para gravar o vídeo neste celular."
+        val ok = r.finish(); main.execute { recording = false; recNote = if (ok) "Vídeo salvo: ${r.place}" else if (video == null && !r.failed) "Nenhum arremesso durante a gravação. Nada foi salvo." else "Não deu para gravar o vídeo neste celular."
             android.widget.Toast.makeText(ctx, recNote, android.widget.Toast.LENGTH_LONG).show() } }
     DisposableEffect(Unit) { onDispose { synchronized(box) { stopRec() } } }
     /** Lugar de cada arremesso no mapa. Marcado uma vez, não muda mais: as linhas da quadra podem ser refeitas depois. */
-    fun place() { val g = game ?: return; val v = box.eyes?.court
-        for ((id, q) in box.feet) { if (g.shots.none { it.shot.id == id && it.shot.x == null }) continue
-            val est = if (store.sideView) null else box.placer.locate(q, box.w, box.h, box.zoom, v)
-            val c = v?.takeIf { q.h > 0f && box.placer.trusts(it, q.hoop.w, box.w, box.h, box.zoom) }?.ground(q.x, q.y, q.hoop)?.takeIf { abs(it.x) < 8.2f && it.y in 0f..12f }
-                ?.takeIf { est == null || (abs(it.x - est.x) < 2.2f && abs(it.y - est.y) < 2.5f) }
-            // As duas medidas concordam: fica no meio delas, o que corta o erro de cada uma.
-            val p = (if (c != null && est != null) Pt((c.x + est.x) / 2f, (c.y + est.y) / 2f) else c ?: est) ?: continue
-            g.place(id, p) } }
+    fun locate(q: Feet) = box.placer.where(q, box.w, box.h, box.zoom, box.eyes?.court, !store.sideView)
+    fun place() { val g = game ?: return
+        for ((id, q) in box.feet) { if (g.shots.none { it.shot.id == id && it.shot.x == null }) continue; g.place(id, locate(q) ?: continue) } }
     val eyes = remember { Eyes(ctx) { main.execute { place() } }.also { box.eyes = it } }
     DisposableEffect(Unit) { onDispose { eyes.close() } }
     /** Sem linhas reconhecidas, tenta de novo daqui a pouco (aí já vale a estimativa). */
@@ -179,22 +182,55 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
             if (stage == Stage.SETUP && video == null && h.second >= 1400) main.execute { if (stage == Stage.SETUP && !manual) stage = Stage.COUNT } }
     }
     /** Um arremesso decidido pelo motor entra no placar (e no vídeo, se estiver gravando). */
-    fun scored(s: Shot, h: Hoop, g: ShootGame) {
+    fun scored(s: Shot, h: Hoop, g: ShootGame, now: Long, spot: Pt? = null, live: Boolean = true) {
         if (BuildConfig.TEST) android.util.Log.d("Chua", "arremesso ${s.result} pés ${s.from}")
         val arc = cutAtRim(smoothArc(s.arc, h.w * .35f).map { (it.x - h.cx) / h.w to (it.y - h.cy) / h.w }); val ok = s.result == ShotResult.MAKE
-        box.rec?.last = Triple(arc, ok, SystemClock.elapsedRealtime())
-        main.execute { last = s; lastArc = arc to ok; flash = ok; val id = g.add(ok, s, arc); if (id != null && s.from != null) { box.feet[id] = s.from!!; box.born[id] = SystemClock.elapsedRealtime(); place(); retry() } }
+        box.rec?.let { it.last = Triple(arc, ok, SystemClock.elapsedRealtime()); it.shot(s.startMs, now) }
+        main.execute { last = s; lastArc = arc to ok; flash = ok; val id = g.add(ok, s, arc); if (id != null) { if (spot != null) g.place(id, spot) else if (s.from != null && live) { box.feet[id] = s.from!!; box.born[id] = SystemClock.elapsedRealtime(); place(); retry() } } }
+    }
+    /** Entrega um quadro ao gravador, com o placar do momento. */
+    fun film(w: Int, h: Int, g: ShootGame, give: (Recorder) -> Unit) {
+        if (box.wantRec && box.rec == null) box.rec = runCatching { Recorder(ctx, w, h, cut = video == null) }.getOrElse { box.wantRec = false; main.execute { recording = false; recNote = "Não deu para gravar o vídeo neste celular." }; null }
+        box.rec?.let { r -> if (!box.wantRec) stopRec() else { r.made = g.made; r.total = g.shots.size; r.fire = g.run >= Fire.STREAK; r.goal = drill.shots; r.spot = g.spot?.label
+            r.history = if (store.arcHistory) g.shots.drop(box.scene).map { it.shot.arc to it.shot.made } else null; r.dots = g.shots.mapNotNull { e -> mapPoint(e.shot)?.let { Triple(it.first, it.second, e.shot.made) } }
+            give(r); if (r.failed) stopRec() else if (r.seconds != recSec) main.execute { recSec = r.seconds } } }
+    }
+    /** Vídeo da galeria: analisa um quadro que só vai aparecer daqui a alguns instantes. */
+    fun ahead(f: Frame, draw: java.util.concurrent.ExecutorService, show: Boolean = true) {
+        box.w = f.w; box.h = f.h; box.zoom = 1f; if (reel.t0 < 0) reel.t0 = f.tMs
+        val e = box.engine ?: box.found?.let { a -> ShotEngine(a.hoop, a.f, a.guided, if (BuildConfig.TEST) { m -> if ("bola?" !in m) android.util.Log.d("Chua", m) } else null).also { box.engine = it } } ?: return
+        val st = e.process(f)
+        if (st.cuts != box.cuts) { if (st.cuts > 0) { eyes.cut(); box.placer.cut() }; box.cuts = st.cuts }
+        eyes.drain { e.see(it); box.placer.see(it) }
+        fun fly(s: Shot, h: Hoop, c: Int) { if (BuildConfig.TEST) android.util.Log.d("Chua", "adiantado ${s.result} aro ${s.rimMs(h)} visto ${f.tMs} folga ${reel.lead(f.tMs)}")
+            reel.flies += Fly(s, h, smoothArc(s.arc, h.w * .35f).map { ArcPoint((it.x - h.cx) / h.w, (it.y - h.cy) / h.w, it.tMs) }, s.rimMs(h), c, s.from?.let { q -> locate(q) }) }
+        st.finished?.let { fly(it, st.hoop, st.cuts) }
+        if (!show) return
+        eyes.offer(f, st.busy, st.hoop.takeIf { st.hoopSeen })
+        reel.ready += Ready(f.tMs, draw.submit(java.util.concurrent.Callable { f.toBitmap(null) }), st)
+        // Com a bola no ar e folga de sobra, espera o modelo terminar esta olhada: nenhum quadro do lance fica sem conferir.
+        val spare = reel.lead(f.tMs) - Looks.MIN; if (st.busy && spare > 0) eyes.catchUp(f, spare)
+    }
+    /** O que aparece junto do quadro de [t]: o arco do lance, já conferido, crescendo com a bola. */
+    fun scene(t: Long, st: EngineState?): EngineState? { if (st == null) return null
+        val h = st.hoop; val fly = reel.flies.firstOrNull { it.arc.size > 2 && t in it.arc.first().tMs..it.rim + 120 }
+        // Quase sem folga (celular muito lento): mostra o que o motor sabe agora.
+        if (fly == null) return if (reel.lead(reel.ready.lastOrNull()?.t ?: t) < 700 && !reel.ended) st.copy(finished = null) else st.copy(ball = null, trail = emptyList(), inFlight = false, flying = false, finished = null)
+        val k = fly.arc.indexOfLast { it.tMs <= t }; val a = fly.arc[k]; val b = fly.arc.getOrNull(k + 1)
+        val head = if (b == null || b.tMs <= a.tMs) a else { val q = (t - a.tMs).toFloat() / (b.tMs - a.tMs); ArcPoint(a.x + (b.x - a.x) * q, a.y + (b.y - a.y) * q, t) }
+        val trail = (fly.arc.take(k + 1) + head).map { ArcPoint(h.cx + it.x * h.w, h.cy + it.y * h.w, it.tMs) }
+        return st.copy(ball = trail.last(), trail = trail, inFlight = true, flying = true, finished = null)
     }
     fun onFrame(f: Frame) = synchronized(box) {
         if (dims.first != f.w || dims.second != f.h) dims = f.w to f.h
         if (box.w != f.w || box.h != f.h || box.zoom != zoom) {
             // Celular girado ou aproximação trocada: procura o aro de novo e segue com o mesmo placar.
-            if (box.w > 0) { eyes.reset(); box.placer = Placer(video != null); box.scene = game?.shots?.size ?: 0; box.engine = null; box.found = null; live = null; rimOk = false; if (stage != Stage.MARK) manual = false; main.execute { box.feet.clear(); lastArc = null } }
+            if (box.w > 0) { eyes.reset(); box.placer = Placer(video != null).also { it.lensPx = lens[0] }; box.scene = game?.shots?.size ?: 0; box.engine = null; box.found = null; live = null; rimOk = false; if (stage != Stage.MARK) manual = false; main.execute { box.feet.clear(); lastArc = null } }
             box.w = f.w; box.h = f.h; box.zoom = zoom }
         box.newest = f; box.n++
         if (f.tMs - box.since !in 0..1500) { if (box.n > 5 && f.tMs - box.since < 4000) fps = (box.n * 1000 / (f.tMs - box.since).coerceAtLeast(1)).toInt(); box.n = 0; box.since = f.tMs }
         if (store.showSkeleton) tracker.value.offer(f)
-        if (stage != Stage.MARK) eyes.offer(f, live?.busy == true)
+        if (stage != Stage.MARK) eyes.offer(f, live?.busy == true, live?.hoop?.takeIf { live?.hoopSeen == true })
         val g = game; if (stage != Stage.LIVE || g == null || g.finished) { box.engine = null; stopRec(); eyes.drain { look(it, f) }; return@synchronized }
         val e = box.engine?.takeIf { box.g === g } ?: box.found?.let { a -> ShotEngine(a.hoop, a.f, a.guided, if (BuildConfig.TEST) { m -> if ("bola?" !in m) android.util.Log.d("Chua", m) } else null).also { box.engine = it; box.g = g } }
         if (e == null) { eyes.drain { look(it, f) }; return@synchronized }
@@ -202,11 +238,8 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
         // Corte no vídeo: nada do que foi desenhado na cena anterior vale nesta.
         if (st.cuts != box.cuts) { if (st.cuts > 0) { eyes.cut(); box.placer.cut(); box.rec?.let { it.last = it.last?.copy(first = emptyList()) }; main.execute { lastArc = null }; box.scene = g.shots.size + if (st.finished != null) 1 else 0 }; box.cuts = st.cuts }
         eyes.drain { e.see(it); box.placer.see(it) }
-        st.finished?.let { s -> scored(s, st.hoop, g) }
-        if (box.wantRec && box.rec == null) box.rec = runCatching { Recorder(ctx, f.w, f.h) }.getOrElse { box.wantRec = false; main.execute { recording = false; recNote = "Não deu para gravar o vídeo neste celular." }; null }
-        box.rec?.let { r -> if (!box.wantRec) stopRec() else { r.made = g.made; r.total = g.shots.size; r.fire = g.run >= Fire.STREAK; r.goal = drill.shots; r.spot = g.spot?.label
-            r.history = if (store.arcHistory) g.shots.drop(box.scene).map { it.shot.arc to it.shot.made } else null; r.dots = g.shots.mapNotNull { e -> mapPoint(e.shot)?.let { Triple(it.first, it.second, e.shot.made) } }
-            r.frame(f, st); if (r.failed) stopRec() else if (r.seconds != recSec) main.execute { recSec = r.seconds } } }
+        st.finished?.let { s -> scored(s, st.hoop, g, f.tMs) }
+        film(f.w, f.h, g) { it.frame(f, st) }
     }
     fun freeze(f: Frame) { stillPic = f.toBitmap(null); still = f; dims = f.w to f.h }
     /** Toque no aro: para a imagem e põe a mira ali. */
@@ -223,25 +256,49 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
                 // Passa rápido pelo vídeo até achar o aro; depois a contagem roda desde o começo.
                 VideoFrames(ctx, video).read(realTime = false, gap = 190) { f -> synchronized(box) { box.w = f.w; box.h = f.h }; dims = f.w to f.h; at = f.tMs.toFloat(); wanted = f.tMs
                     val s = eyes.now(f); freeze(f); s?.let { look(it, f) }; isActive && box.found == null && !eyes.broken && !manual }
-                if (isActive && !manual) main.execute { if (box.found != null) begin() else { slow = true; manual = true } }
+                if (isActive && !manual) main.execute { if (box.found != null) stage = Stage.COUNT else { slow = true; manual = true } }
             } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (t: Throwable) { error = "Não consegui ler este vídeo. Tente um MP4 gravado pela câmera do celular." } } }
         LaunchedEffect(video, wanted, manual) { if (stage == Stage.SETUP && manual) withContext(Dispatchers.Default) {
             try { VideoFrames(ctx, video).at(wanted)?.let { freeze(it) } ?: error("vazio") } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (t: Throwable) { if (still == null) error = "Não consegui ler este vídeo. Tente um MP4 gravado pela câmera do celular." } } }
-        LaunchedEffect(stage == Stage.LIVE) { if (stage == Stage.LIVE) withContext(Dispatchers.Default) {
+        // A análise começa junto com a contagem regressiva e corre na frente do que aparece na tela.
+        val rolling = stage == Stage.COUNT || stage == Stage.LIVE
+        LaunchedEffect(rolling) { if (rolling) withContext(Dispatchers.Default) {
+            reel.due = SystemClock.elapsedRealtime() + Looks.MAX + 150; reel.ended = false
+            val draw = java.util.concurrent.Executors.newSingleThreadExecutor()
             try {
                 var end: Frame? = null
-                VideoFrames(ctx, video).read(realTime = true) { f -> onFrame(f); eyes.catchUp(f, if (live?.busy == true) 250 else 25) /* só com a bola no ar vale esperar o modelo num celular lento */; end = f; picture = f.toBitmap(null); isActive && game?.finished != true }
-                // Vídeo cortado logo depois da cesta: espera parado no último quadro para o lance ser decidido.
-                end?.let { f -> for (i in 1..45) if (isActive && live?.inFlight == true) onFrame(Frame(f.w, f.h, f.y, f.u, f.v, f.tMs + i * 33L))
+                VideoFrames(ctx, video).read(realTime = false, late = { t -> reel.lead(t) < 60 }) { f -> ahead(f, draw); end = f
+                    while (isActive && game?.finished != true && (reel.lead(f.tMs) > Looks.MAX || reel.ready.size > 100)) Thread.sleep(5)
+                    isActive && game?.finished != true }
+                // Vídeo cortado logo depois da cesta: segue parado no último quadro para o lance ser decidido.
+                end?.let { f -> for (i in 1..45) if (isActive) ahead(Frame(f.w, f.h, f.y, f.u, f.v, f.tMs + i * 33L), draw, show = false)
+                    eyes.drain { box.engine?.see(it) }
                     // O que só o modelo de visão viu no fim do vídeo também conta.
-                    synchronized(box) { val g = game; val e = box.engine; if (g != null && e != null && !g.finished) e.flush(f.tMs + 1500)?.let { s -> scored(s, live?.hoop ?: return@let, g) } } }
-                if (isActive) { eyes.settle(5000); delay(700); main.execute { game?.finish() } }
-            } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (t: Throwable) { error = "A leitura do vídeo parou no meio. Tente um MP4 gravado pela câmera do celular." }
+                    box.engine?.let { e -> e.flush(f.tMs + 1500)?.let { s -> val h = reel.ready.lastOrNull()?.st?.hoop ?: box.found!!.hoop; reel.flies += Fly(s, h, s.arc.map { ArcPoint((it.x - h.cx) / h.w, (it.y - h.cy) / h.w, it.tMs) }, s.rimMs(h), box.cuts, s.from?.let { q -> locate(q) }) } } }
+            } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (t: Throwable) { if (BuildConfig.TEST) android.util.Log.e("Chua", "vídeo", t); error = "A leitura do vídeo parou no meio. Tente um MP4 gravado pela câmera do celular." }
+            finally { reel.ended = true; draw.shutdown() }
+        } }
+        LaunchedEffect(stage == Stage.LIVE) { if (stage == Stage.LIVE) withContext(Dispatchers.Default) {
+            val g = game ?: return@withContext; var cuts = 0; var t = reel.t0
+            /** Placar do que já aconteceu até o quadro de [now]: a cesta aparece quando a bola passa, o erro um instante depois. */
+            fun settle(now: Long) { for (y in reel.flies) if (now >= y.rim + if (y.shot.result == ShotResult.MAKE) 130 else 330) { reel.flies.remove(y); if (!g.finished) scored(y.shot, y.hoop, g, now, y.place, live = false) } }
+            while (isActive && !g.finished) {
+                val q = reel.ready.poll(20, java.util.concurrent.TimeUnit.MILLISECONDS)
+                if (q == null) { if (reel.ended && reel.ready.isEmpty()) break; reel.due = maxOf(reel.due, SystemClock.elapsedRealtime() - (t - reel.t0)); continue }
+                t = q.t; val pic = q.pic.get(); val wait = reel.lead(t); if (wait > 0) delay(wait)
+                val st = scene(t, q.st); dims = pic.width to pic.height
+                if (q.st != null && q.st.cuts != cuts) { cuts = q.st.cuts; box.rec?.let { it.last = it.last?.copy(first = emptyList()) }; main.execute { lastArc = null; flash = null }; box.scene = g.shots.size }
+                settle(t); synchronized(box) { film(pic.width, pic.height, g) { it.frame(pic, t, st) } }
+                // Atrasado e com mais quadros prontos: não desenha este, mas a gravação o recebe.
+                if (wait < -70 && reel.ready.size > 1) continue
+                live = st; picture = pic
+            }
+            if (isActive) { settle(Long.MAX_VALUE / 2); delay(900); synchronized(box) { stopRec() }; main.execute { game?.finish() } }
         } }
     }
     LaunchedEffect(stage) {
         // Num treino com relógio dá tempo de chegar ao lugar do primeiro arremesso.
-        if (stage == Stage.COUNT) { count = if (drill.seconds != null) 8 else 3; while (count > 0) { coach.tick(); delay(1000); count-- }; coach.go(); begin() }
+        if (stage == Stage.COUNT) { count = if (drill.seconds != null && video == null) 8 else 3; while (count > 0) { coach.tick(); delay(1000); count-- }; coach.go(); begin() }
         if (stage == Stage.SETUP && video == null) { slow = false; delay(9000); slow = true }
         if (stage == Stage.LIVE && drill.seconds != null && video == null) {
             val end = SystemClock.elapsedRealtime() + drill.seconds * 1000
@@ -262,16 +319,16 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
     BackHandler { if (stage == Stage.LIVE && !over) askEnd = true else if (stage == Stage.MARK) { if (video == null) manual = false; stage = Stage.SETUP } else done(null) }
 
     Box(Modifier.fillMaxSize().background(Color.Black), Alignment.Center) {
-        val frozen = stage == Stage.MARK || (video != null && stage == Stage.SETUP)
+        val frozen = stage == Stage.MARK || (video != null && (stage == Stage.SETUP || stage == Stage.COUNT))
         val shown = if (frozen) stillPic else picture
         val ratio = if (video != null) (shown ?: stillPic)?.let { it.width.toFloat() / it.height } ?: (16f / 9) else if (rotation == 0 || rotation == 2) 9f / 16 else 16f / 9
         Box(Modifier.aspectRatio(ratio)) {
-            if (video == null) CameraBox(false, zoom, rotation, { zoomMax = it }, { error = it }, ::onFrame)
+            if (video == null) CameraBox(false, zoom, rotation, { zoomMax = it }, { error = it }, { lens[0] = it; box.placer.lensPx = it }, ::onFrame)
             if (frozen || video != null) shown?.let { Image(it.asImageBitmap(), "Imagem parada", Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
             Canvas(Modifier.fillMaxSize()) {
                 if (store.showSkeleton && stage != Stage.MARK) body?.let { skeleton(it) }
                 val st = live; val (fw, fh) = dims
-                if ((stage == Stage.SETUP && !manual) || stage == Stage.COUNT) eyes.sight?.let { if (it.f.w == fw && it.f.h == fh) found(it) }
+                if (video == null && ((stage == Stage.SETUP && !manual) || stage == Stage.COUNT)) eyes.sight?.let { if (it.f.w == fw && it.f.h == fh) found(it) }
                 if (stage == Stage.LIVE && st != null && fw > 0) {
                     val kx = size.width / fw; val ky = size.height / fh; val h = st.hoop; val hot = (game?.run ?: 0) >= Fire.STREAK
                     // Os arcos ficam parados: só acompanham o aro se a câmera de fato mudou de lugar ou de aproximação.
@@ -291,7 +348,6 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
                     // Três cestas seguidas: a bola pega fogo até o próximo erro.
                     if (hot && (st.inFlight || st.flying)) st.ball?.let { b -> val t = st.trail; val d = if (t.size > 1) t[t.size - 1].let { a -> t[t.size - 2].let { z -> Offset((a.x - z.x) * kx, (a.y - z.y) * ky) } } else Offset(0f, -1f)
                         onFire(Offset(b.x * kx, b.y * ky), maxOf(h.w * .27f * kx, 7.dp.toPx()), d) }
-                    if (st.hoopSeen) drawOval(if (flash == true) Lime else Ball, Offset((h.cx - h.w / 2) * kx, h.cy * ky - h.w * .13f * kx), Size(h.w * kx, h.w * .26f * kx), style = Stroke(3.dp.toPx()))
                 }
             }
             if (stage == Stage.SETUP) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { o -> tap(o.x / size.width, o.y / size.height) } })
@@ -325,10 +381,10 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
                     stillPic?.let { Loupe(it, hl, hr, hy, Modifier.align(Alignment.TopEnd)) }
                     Column(Modifier.align(if (wide) Alignment.BottomEnd else Alignment.BottomCenter), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
                         GlassButton(if (store.sideView) "Câmera de lado" else "Câmera atrás do arremessador") { store.sideView = !store.sideView }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { BigButton("Outra imagem", strong = false) { if (video == null) manual = false; stage = Stage.SETUP }; BigButton("Começar") { box.found = Found(Hoop((hl + hr) / 2 * dims.first, hy * dims.second, (hr - hl) * dims.first), still, false); if (video != null) begin() else stage = Stage.COUNT } }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { BigButton("Outra imagem", strong = false) { if (video == null) manual = false; stage = Stage.SETUP }; BigButton("Começar") { box.found = Found(Hoop((hl + hr) / 2 * dims.first, hy * dims.second, (hr - hl) * dims.first), still, false); stage = Stage.COUNT } }
                     }
                 }
-                Stage.COUNT -> { Num("$count", if (wide) 170 else 220, Lime, Modifier.align(Alignment.Center)); if (!manual) Scene3(eyes.sight, eyes.court != null, Modifier.align(Alignment.TopCenter)) }
+                Stage.COUNT -> { Num("$count", if (wide) 170 else 220, Lime, Modifier.align(Alignment.Center)); if (!manual && video == null) Scene3(eyes.sight, eyes.court != null, Modifier.align(Alignment.TopCenter)) }
                 Stage.LIVE -> game?.let { g -> Hud(g, store, drill, left.takeIf { drill.seconds != null && video == null }, wide, recording, { recNote = null; recording = !recording; box.wantRec = recording }) { askEnd = true }
                     if (recording) Row(Modifier.align(if (wide) Alignment.TopCenter else Alignment.BottomCenter).padding(bottom = if (wide) 0.dp else 64.dp).background(Glass, Round).padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                         Canvas(Modifier.size(10.dp)) { drawCircle(Color(0xFFFF3B30)) }; Text("Gravando %d:%02d".format(recSec / 60, recSec % 60), Modifier.padding(start = 8.dp), Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
@@ -348,12 +404,11 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
         dismissButton = { TextButton({ askEnd = false }) { Text("Continuar") } }, title = { Text("Encerrar o treino?") }, text = { Text("O que já foi contado fica salvo no histórico.") })
 }
 
-/** Marca na imagem o que foi reconhecido: aro, bola e jogadores. */
+/** Marca na imagem a bola e os jogadores reconhecidos. O aro não é marcado: basta o aviso de que foi encontrado. */
 private fun DrawScope.found(s: Sight) { val kx = size.width / s.f.w; val ky = size.height / s.f.h; val t = 3.dp.toPx()
     for (p in s.players.filter { it.score > .4f }) { val a = Offset(p.x0 * kx, p.y0 * ky); val b = Offset(p.x1 * kx, p.y1 * ky); val l = minOf(b.x - a.x, b.y - a.y) * .28f
         for ((x, dx) in listOf(a.x to 1, b.x to -1)) for ((y, dy) in listOf(a.y to 1, b.y to -1)) { drawLine(Color.White, Offset(x, y), Offset(x + dx * l, y), t, StrokeCap.Round); drawLine(Color.White, Offset(x, y), Offset(x, y + dy * l), t, StrokeCap.Round) } }
     s.ball?.let { b -> drawCircle(Ball, maxOf(b.w * kx * .75f, 9.dp.toPx()), Offset(b.cx * kx, (b.y0 + b.y1) / 2 * ky), style = Stroke(t)) }
-    s.rim?.hoop()?.let { h -> drawOval(Lime.copy(alpha = .3f), Offset((h.cx - h.w * .56f) * kx, h.cy * ky - h.w * .17f * kx), Size(h.w * 1.12f * kx, h.w * .34f * kx), style = Stroke(t * 3)); drawOval(Lime, Offset((h.cx - h.w / 2) * kx, h.cy * ky - h.w * .13f * kx), Size(h.w * kx, h.w * .26f * kx), style = Stroke(t)) }
 }
 
 /** O que a câmera já reconheceu: aceso quando está na imagem. */

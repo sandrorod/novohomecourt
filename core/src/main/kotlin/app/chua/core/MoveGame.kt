@@ -5,7 +5,8 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.random.Random
 
-enum class Mode { SINGLE, DOUBLE, CONTROL, CROSS, HESITATE, MIX, RHYTHM, REACT, SLIDE, SPLIT, HURDLE, JUMP, MATH, SPELL, CATCH, SURVIVE, RAIN, COLORS, SLICE, DODGE, BOUNCE, SUMS }
+enum class Mode { SINGLE, DOUBLE, CONTROL, CROSS, HESITATE, MIX, RHYTHM, REACT, SLIDE, SPLIT, HURDLE, JUMP, MATH, SPELL, CATCH, SURVIVE, RAIN, COLORS, SLICE, DODGE, BOUNCE, SUMS,
+    JACKS, KNEES, QUICK, SQUATJUMP, BURPEE, SHUTTLE, SHADOW, FOUR, LASER, SKATER, REBOUND, CORNERS, CIRCUIT, BURST, LEVELS }
 /** O que é o objeto: alvo parado, bola, estrela que vale mais, bomba que não se toca, bloco de que o corpo desvia. */
 enum class Thing { DOT, BALL, STAR, BOMB, BLOCK }
 enum class Tint { LIME, CYAN, RED, AMBER, GREEN, WHITE }
@@ -38,7 +39,11 @@ sealed interface Ev {
  * mais rápido vale mais; sem drible os alvos ainda vêm, devagar e valendo pouco.
  */
 class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular girar. */ ratio: Float, private val heightCm: Int = 170, seed: Int = Random.nextInt()) {
-    var ratio = ratio; set(v) { if (kotlin.math.abs(v - field) > .05f) { field = v; targets.clear(); hurdles = listOf(); floor = 0f; arms.values.forEach { it.clear() }; lastAt = null } }
+    var ratio = ratio; set(v) { if (kotlin.math.abs(v - field) > .05f) { field = v; targets.clear(); hurdles = listOf(); floor = 0f; arms.values.forEach { it.clear() }; lastAt = null; legs.reset(); beam = null } }
+    val legs: Legs = Legs(); var beam: Beam? = null; private set
+    /** Ordem do momento nos treinos de corpo inteiro. */ var cue: Cue? = null; private set
+    /** Lugar da sombra que se persegue, em x, e se o corpo está sobre ela. */ var guide: Float? = null; private set
+    var onGuide = false; private set
     private val rnd = Random(seed); private val drib = DribbleCounter()
     var score = 0f; private set
     var hits = 0; private set
@@ -61,7 +66,7 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
     var hurdles = listOf<Float>(); private set
     var floor = 0f; private set
     var jumps = listOf<Float>(); private set
-    val current get() = if (mode == Mode.MIX) MIXED[turn % MIXED.size] else mode
+    val current get() = when (mode) { Mode.MIX -> MIXED[turn % MIXED.size]; Mode.CIRCUIT -> ROUND[turn % ROUND.size]; else -> mode }
     private val reactions = ArrayList<Long>()
     val reaction: Int? get() = if (reactions.isEmpty()) null else reactions.average().toInt()
 
@@ -73,10 +78,10 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
 
     fun step(t: Long, b: Pose?, ball: Boolean): List<Ev> {
         ev.clear(); if (t0 < 0) { t0 = t; nextAt = t + 400 }
-        if (mode == Mode.MIX) { val n = ((t - t0) / 12_000).toInt(); if (n != turn) { turn = n; targets.clear(); boost = false; nextAt = t + 900; beats = 0; ev += Ev.Say(NAMES.getValue(current)) } }
+        if (mode == Mode.MIX || mode == Mode.CIRCUIT) { if (t == t0) ev += Ev.Say(NAMES.getValue(current)); val n = ((t - t0) / if (mode == Mode.MIX) 12_000 else 15_000).toInt(); if (n != turn) { turn = n; targets.clear(); boost = false; fresh(); nextAt = t + 900; beats = 0; ev += Ev.Say(NAMES.getValue(current)) } }
         targets.forEach { it.advance(t) }
         if (b == null || !b.ok) { expire(t); return ev.toList() }
-        watch(t, b)
+        watch(t, b); legs.step(t, b)
         val beat = if (usesBall) drib.step(t, b, ball) else null; pace = drib.pace(t)
         if (beat != null) { beats++; ev += Ev.Bounce(beat) }
         when (current) {
@@ -101,7 +106,21 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
             Mode.DODGE -> { grab(t, b); dodge(t, b) }
             Mode.BOUNCE -> { grab(t, b); bounce(t, b) }
             Mode.SUMS -> sums(t, b)
-            Mode.MIX -> Unit
+            Mode.JACKS -> jacks(t, b)
+            Mode.KNEES -> alternate(t, b, legs.knee, 2)
+            Mode.QUICK -> alternate(t, b, legs.step, 1)
+            Mode.SQUATJUMP -> squatJump(t, b)
+            Mode.BURPEE -> burpee(t, b)
+            Mode.SHUTTLE -> shuttle(t, b)
+            Mode.CORNERS -> corners(t, b)
+            Mode.SHADOW -> shadow(t, b)
+            Mode.FOUR -> four(t, b)
+            Mode.LASER -> laser(t, b)
+            Mode.SKATER -> skater(t, b)
+            Mode.REBOUND -> rebound(t, b)
+            Mode.BURST -> burst(t, b, beat)
+            Mode.LEVELS -> levels(t, b, beat)
+            Mode.MIX, Mode.CIRCUIT -> Unit
         }
         expire(t); return ev.toList()
     }
@@ -124,7 +143,9 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
         val s = b.shoulders!!; val old = lastAt; var p = s
         for (k in 0 until 24) {
             val g = h?.sign ?: if (rnd.nextBoolean()) 1f else -1f
-            p = Pt((s.x + g * b.torso * (.75f + rnd.nextFloat() * .65f)).coerceIn(.08f, ratio - .08f), (s.y + b.torso * (-.5f + rnd.nextFloat() * 1.15f)).coerceIn(.14f, .86f))
+            // Longe do braço parado: pede um passo, um agachamento ou um salto. Sem a bola, mais ainda.
+            val far = if (usesBall) .9f + rnd.nextFloat() * .9f else 1.25f + rnd.nextFloat() * 1.45f
+            p = Pt((s.x + g * b.torso * far).coerceIn(.08f, ratio - .08f), (s.y + b.torso * if (usesBall) -.6f + rnd.nextFloat() * 1.5f else -1.25f + rnd.nextFloat() * 2.9f).coerceIn(.1f, .88f))
             val clear = targets.none { it.at.to(p) < b.torso * .75f } && Hand.entries.none { b.hand(it)?.let { q -> q.to(p) < b.torso * .45f } == true }
             if (clear && (old == null || old.to(p) > b.torso * .4f)) break
         }
@@ -208,10 +229,10 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
             choices(t, b, (o + c).shuffled(rnd).map { "$it" to (it == c) }, 7000); return }
         press(t, b)?.let { g -> if (g.right) { win(t, g, 5); letter++; if (letter == word.length) { score += 10; ev += Ev.Hit(b.shoulders!!, 10, Tint.CYAN); nextAt = t + 900 } else nextAt = t + 250 } else { lose(g.at, 2); nextAt = t + 400 }; targets.clear() }
     }
-    /** Três respostas: uma de cada lado e uma acima da cabeça. */
+    /** Três respostas: uma em cada ponta da imagem, para correr até ela, e uma embaixo, para agachar. */
     private fun choices(t: Long, b: Pose, l: List<Pair<String, Boolean>>, life: Long) { val s = b.shoulders!!; val d = b.torso
-        val spots = listOf(Pt(s.x - d * 1.25f, s.y + d * .1f), Pt(s.x, s.y - d * 1.2f), Pt(s.x + d * 1.25f, s.y + d * .1f))
-        l.forEachIndexed { i, (txt, ok) -> val p = spots[i]; targets += Target(ids++, Pt(p.x.coerceIn(.1f, ratio - .1f), p.y.coerceIn(.2f, .85f)), max(.06f, d * .3f), t, life, if (i == 0) Tint.CYAN else if (i == 1) Tint.WHITE else Tint.LIME, label = txt, right = ok) } }
+        val side = min(ratio / 2 - .09f, d * 2.6f); val spots = listOf(Pt(ratio / 2 - side, s.y + d * .1f), Pt(s.x.coerceIn(ratio / 2 - side * .35f, ratio / 2 + side * .35f), s.y + d * 2.1f), Pt(ratio / 2 + side, s.y + d * .1f))
+        l.forEachIndexed { i, (txt, ok) -> val p = spots[i]; targets += Target(ids++, Pt(p.x.coerceIn(.1f, ratio - .1f), p.y.coerceIn(.2f, .88f)), max(.06f, d * .3f), t, life, if (i == 0) Tint.CYAN else if (i == 1) Tint.WHITE else Tint.LIME, label = txt, right = ok) } }
     /** Resposta só vale se a mão ficar um instante, para não contar quando passa por cima. */
     private fun press(t: Long, b: Pose): Target? { for (g in targets) { val h = reach(b, g); if (h == null) g.inside = -1 else if (g.inside < 0) { if (active(h, b)) g.inside = t } else if (t - g.inside > 130) return g }; return null }
 
@@ -220,7 +241,7 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
     private var wave = 0; private var lastGrab = -5000L
     private fun hurry() = 1f + .13f * min(level - 1, 9)
     /** Um lugar que dá para alcançar com um passo, dentro da imagem. */
-    private fun column(b: Pose, wide: Float = 2.2f): Float { var x = b.shoulders!!.x
+    private fun column(b: Pose, wide: Float = 3.2f): Float { var x = b.shoulders!!.x
         for (k in 0 until 12) { x = (b.shoulders.x + (rnd.nextFloat() * 2 - 1) * wide * b.torso).coerceIn(.09f, ratio - .09f); if (targets.none { abs(it.at.x - x) < b.torso * .5f && it.at.y < .35f }) break }; return x }
     private fun bulk(b: Pose) = max(.048f, b.torso * .24f)
     private fun danger() = if (level >= 2) .1f + .02f * min(level, 6) else 0f
@@ -232,7 +253,7 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
         val speed = (.24f + .24f * rnd.nextFloat()) * hurry() * (if (star) 1.5f else if (easy) .8f else 1f)
         val hand = if (mode == Mode.COLORS && !bomb) Hand.entries[rnd.nextInt(2)] else null
         // Na cor da mão, o objeto cai do lado dela para o braço não cruzar o corpo.
-        val x = if (hand != null) (b.shoulders!!.x + hand.sign * b.torso * (.35f + rnd.nextFloat() * 1.3f)).coerceIn(.09f, ratio - .09f) else column(b, if (easy) 1.5f else 2.2f)
+        val x = if (hand != null) (b.shoulders!!.x + hand.sign * b.torso * (.5f + rnd.nextFloat() * 1.9f)).coerceIn(.09f, ratio - .09f) else column(b, if (easy) 1.9f else 3.2f)
         val r = bulk(b) * if (star) .85f else 1f
         targets += Target(ids++, Pt(x, -r), r, t, 30_000, if (hand == Hand.L) Tint.CYAN else if (hand == Hand.R) Tint.LIME else if (star) Tint.AMBER else Tint.WHITE, thing = if (bomb) Thing.BOMB else if (star) Thing.STAR else if (hand != null) Thing.DOT else Thing.BALL, v = Pt(0f, speed), g = .1f * hurry(), label = hand?.let { if (it == Hand.L) "E" else "D" }.orEmpty())
         nextAt = t + ((if (easy) 1500 else 950) / hurry() * (.7f + .6f * rnd.nextFloat())).toLong()
@@ -243,7 +264,7 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
         if (t < nextAt || targets.size >= 7) return
         wave++; val n = 1 + rnd.nextInt(min(4, 1 + level)); val r = bulk(b) * 1.05f; val g = 1.05f * hurry()
         for (i in 0 until n) { val bomb = n > 1 && i == 0 && rnd.nextFloat() < danger() * 1.6f; val star = !bomb && rnd.nextFloat() < .12f
-            val x = column(b, 2.4f); val top = .62f + .28f * rnd.nextFloat(); val away = if (x < b.shoulders!!.x) 1 else -1
+            val x = column(b, 3.2f); val top = .62f + .28f * rnd.nextFloat(); val away = if (x < b.shoulders!!.x) 1 else -1
             targets += Target(ids++, Pt(x, 1f + r * (.2f + .7f * i)), r, t, 30_000, if (star) Tint.AMBER else Tint.WHITE, thing = if (bomb) Thing.BOMB else if (star) Thing.STAR else Thing.BALL, v = Pt(away * .12f * rnd.nextFloat(), -kotlin.math.sqrt(2 * g * top)), g = g) }
         nextAt = t + (2100 / hurry()).toLong()
     }
@@ -254,7 +275,7 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
         for (g in targets) if (g.thing == Thing.BLOCK && !g.hurt && parts.any { it.to(g.at) < g.r + b.torso * .12f }) { g.hurt = true; lose(g.at, 5) }
         if (t < nextAt || targets.size >= 5) return
         val star = rnd.nextInt(3) == 0; val r = if (star) bulk(b) * .9f else b.torso * .36f
-        val x = if (star) column(b, 1.6f) else (b.hips!!.x + (rnd.nextFloat() - .5f) * .5f * b.torso).coerceIn(r, ratio - r)
+        val x = if (star) column(b, 2.6f) else (b.hips!!.x + (rnd.nextFloat() - .5f) * .5f * b.torso).coerceIn(r, ratio - r)
         targets += Target(ids++, Pt(x, -r), r, t, 30_000, if (star) Tint.AMBER else Tint.RED, thing = if (star) Thing.STAR else Thing.BLOCK, v = Pt(0f, (.34f + .14f * rnd.nextFloat()) * hurry()), g = .12f)
         nextAt = t + (1500 / hurry()).toLong()
     }
@@ -271,7 +292,7 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
     /** A resposta certa cai junto com duas erradas. */
     private fun sums(t: Long, b: Pose) {
         if (targets.isEmpty()) { prompt = ""; if (t < nextAt) return; val o = question(); val s = b.shoulders!!
-            o.forEachIndexed { i, v -> targets += Target(ids++, Pt((s.x + (i - 1) * b.torso * 1.15f).coerceIn(.1f + i * .02f, ratio - .1f - (2 - i) * .02f), -.1f - rnd.nextFloat() * .12f), max(.058f, b.torso * .28f), t, 30_000, listOf(Tint.CYAN, Tint.WHITE, Tint.LIME)[i], label = "$v", right = v == answer, v = Pt(0f, (.17f + .05f * rnd.nextFloat()) * hurry()), g = .02f) }; return }
+            o.forEachIndexed { i, v -> targets += Target(ids++, Pt((s.x + (i - 1) * b.torso * 1.9f).coerceIn(.1f + i * .02f, ratio - .1f - (2 - i) * .02f), -.1f - rnd.nextFloat() * .12f), max(.058f, b.torso * .28f), t, 30_000, listOf(Tint.CYAN, Tint.WHITE, Tint.LIME)[i], label = "$v", right = v == answer, v = Pt(0f, (.17f + .05f * rnd.nextFloat()) * hurry()), g = .02f) }; return }
         val g = targets.firstOrNull { x -> x.at.y > .04f && reach(b, x)?.let { active(it, b) } == true } ?: return
         if (g.right) { win(t, g, if (g.at.y < .4f) 10 else if (g.at.y < .65f) 8 else 5) } else lose(g.at, 3)
         targets.clear(); prompt = ""; nextAt = t + 500
@@ -328,10 +349,111 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
         else if (flying) { air = max(air, cm); if (cm < 4f) { flying = false; still = 0; if (air in 10f..120f) { jumps = jumps + air; hits++; score = max(score, air); ev += Ev.Jump(air) } } }
     }
 
+    // ---------------------------------------------------------------- corpo inteiro
+
+    private var phase = 0; private var since = 0L; private var lastRep = -9000L; private var tip = 0f; private var dir = 0; private var lifted = false; private var deep = 0f
+    private fun fresh() { phase = 0; since = 0; tip = 0f; dir = 0; lifted = false; deep = 0f; cue = null; beam = null; guide = null; prompt = ""; zone = -1; side = 0 }
+    private fun rep(t: Long, at: Pt, pts: Int, every: Int = 8, tint: Tint = Tint.LIME) { hits++; if (t - lastRep > 4000) streak = 0; streak++; best = max(best, streak); lastRep = t
+        val more = if (streak >= 20) 2 else if (streak >= 10) 1 else 0; score += pts + more; ev += Ev.Hit(at, pts + more, tint); grow(every) }
+    private fun fast(ms: Long) = if (ms < 900) 10 else if (ms < 1400) 8 else if (ms < 2100) 6 else 4
+    private fun over(b: Pose) = Pt(b.shoulders!!.x, b.shoulders.y - .9f * b.torso)
+    /** Meia largura que o corpo percorre de um lado ao outro, sem sair da imagem. */
+    private fun reachX(d: Float) = min(ratio / 2 - .09f, d * 2.6f)
+
+    /** Polichinelo: braços e pernas abrem juntos e voltam a fechar. */
+    private fun jacks(t: Long, b: Pose) { if (!legs.seen) return
+        if (phase == 0 && legs.handsUp && legs.spread > .85f) { phase = 1; val ms = t - since; since = t; rep(t, over(b), if (ms < 900) 5 else if (ms < 1300) 4 else 3) }
+        else if (phase == 1 && legs.handsDown && legs.spread < .72f) phase = 0 }
+
+    /** Um lado de cada vez: joelho alto ou pé fora do chão. Repetir o mesmo lado não conta. */
+    private fun alternate(t: Long, b: Pose, now: Int, pts: Int) { if (!legs.seen || now == 0 || now == dir) return
+        dir = now; val ms = t - since; since = t; rep(t, b[if (now < 0) 25 else 26] ?: b.hips!!, pts + if (ms < 380) 1 else 0, 24) }
+
+    private fun squatJump(t: Long, b: Pose) { if (!legs.seen) return
+        if (legs.air) { if (phase == 1) { phase = 2; rep(t, over(b), if (deep > .42f) 8 else 6) } } else { if (phase == 2) { phase = 0; deep = 0f }
+            if (legs.depth > .26f) { phase = 1; deep = max(deep, legs.depth); since = t } else if (phase == 1 && t - since > 1200) { phase = 0; deep = 0f } }
+        prompt = if (phase == 1) "SALTE" else "AGACHE" }
+
+    /** Desce com as mãos no chão e termina saltando com os braços para cima. */
+    private fun burpee(t: Long, b: Pose) { if (!legs.seen) return
+        if (phase == 0 && legs.hand < .5f && legs.chest < 1.6f) { phase = 1; since = t }
+        else if (phase == 1 && legs.air && legs.handsUp) { phase = 2; rep(t, over(b), if (t - since < 1800) 14 else if (t - since < 2600) 12 else 10, 4) }
+        else if (phase == 2 && !legs.air && !legs.handsUp) phase = 0
+        else if (phase == 1 && t - since > 7000) phase = 0
+        prompt = if (phase == 1) "SALTE" else "MÃOS NO CHÃO" }
+
+    /** Corre de uma ponta à outra e toca no chão. */
+    private fun shuttle(t: Long, b: Pose) { if (!legs.seen) return; val d = legs.size
+        val g = targets.firstOrNull() ?: run { if (t >= nextAt) { dir = if (dir > 0) -1 else 1; targets += Target(ids++, Pt(ratio / 2 + dir * reachX(d), (legs.ground - .22f * d).coerceAtMost(.93f)), d * .32f, t, life(6500), if (dir < 0) Tint.CYAN else Tint.LIME, label = "") }; return }
+        if (Hand.entries.any { h -> b.hand(h)?.let { abs(it.x - g.at.x) < .6f * d && it.y > legs.ground - .72f * d } == true }) { targets.remove(g); reactions += t - g.born; rep(t, g.at, fast(t - g.born - 500), 6, g.tint); nextAt = t + 60 } }
+
+    /** Quatro cantos: embaixo de um lado, no alto do outro. */
+    private fun corners(t: Long, b: Pose) { if (!legs.seen) return; val d = legs.size
+        val n = hits; touch(t, b); if (hits > n) nextAt = t + 60
+        if (targets.isEmpty() && t >= nextAt) { val k = wave++ % 4; val low = k % 2 == 0; val q = if (k == 0 || k == 3) -1 else 1
+            targets += Target(ids++, Pt(ratio / 2 + q * min(ratio / 2 - .09f, d * 1.9f), (if (low) legs.ground - .4f * d else legs.ground - legs.stand - 1.75f * d).coerceIn(.07f, .92f)), d * .32f, t, life(5000), if (low) Tint.CYAN else Tint.LIME) } }
+
+    /** Acompanhar a sombra de lado a lado, sem levantar da base de defesa. */
+    private fun shadow(t: Long, b: Pose) { if (!legs.seen) return; val x = b.hips!!.x; val wide = reachX(legs.size)
+        if (since == 0L) { since = t; tip = ratio / 2; lastRep = t; dir = 1; nextAt = t + 1200 }
+        val dt = (t - since) / 1000f; since = t
+        if (t >= nextAt) { dir = -dir; nextAt = t + (900 + rnd.nextInt(1500)) }
+        tip += dir * dt * legs.size * (.9f + .12f * min(level, 8)); if (tip < ratio / 2 - wide) { tip = ratio / 2 - wide; dir = 1 }; if (tip > ratio / 2 + wide) { tip = ratio / 2 + wide; dir = -1 }
+        guide = tip; val low = legs.depth > .1f; onGuide = low && abs(x - tip) < .62f * legs.size; prompt = if (low) "" else "ABAIXE"
+        if (!onGuide) { if (t - lastRep > 900) { streak = 0; lastRep = t - 500 } } else if (t - lastRep >= 500) { rep(t, b.hips, 2, 16) } }
+
+    /** Uma ordem de cada vez: salte, agache, esquerda, direita. */
+    private fun four(t: Long, b: Pose) { if (!legs.seen) return; val x = b.hips!!.x - ratio / 2; val side = min(ratio * .2f, legs.size * 1.1f)
+        val c = cue ?: run { if (t >= nextAt && !legs.air && legs.depth < .14f) { val open = Cue.entries.filter { it.ordinal != phase && !(it == Cue.LEFT && x < -side * .7f) && !(it == Cue.RIGHT && x > side * .7f) }; cue = open[rnd.nextInt(open.size)].also { phase = it.ordinal; ev += Ev.Say(it.text.lowercase()) }; since = t }; return }
+        val ok = when (c) { Cue.UP -> legs.air; Cue.DOWN -> legs.depth > .27f; Cue.LEFT -> x < -side; Cue.RIGHT -> x > side }
+        val ms = t - since
+        if (ok) { reactions += ms; rep(t, over(b), fast(ms)); cue = null; nextAt = t + 350 }
+        else if (ms > max(1500, 3000 - 150 * level)) { lose(b.hips, 2); cue = null; nextAt = t + 500 } }
+
+    private fun laser(t: Long, b: Pose) { if (!legs.seen) return; val d = legs.size; val m = beam
+        if (m == null || m.hit != null && t > m.fire + 450) { beam = null; if (t < nextAt || legs.air) return
+            val c = listOf(Cue.UP, Cue.DOWN, Cue.LEFT, Cue.UP, Cue.LEFT)[rnd.nextInt(5)]; val fire = t + (1700 / hurry()).toLong().coerceAtLeast(850)
+            beam = when (c) { Cue.UP -> Beam(c, legs.ground - .1f * d, 0f, t, fire); Cue.DOWN -> Beam(c, legs.ground - legs.stand - 1.1f * d, 0f, t, fire); else -> Beam(c, b.hips!!.x, .7f * d, t, fire) }; return }
+        if (m.hit != null) return
+        val clear = when (m.cue) { Cue.UP -> legs.air; Cue.DOWN -> legs.depth > .22f; else -> abs(b.hips!!.x - m.at) > m.wide + .12f * d }
+        if (t >= m.fire - 120 && clear) m.ok = true
+        if (t >= m.fire + 160) { m.hit = !m.ok; if (m.ok) rep(t, over(b), 6) else lose(b.hips!!, 4); nextAt = t + (900 / hurry()).toLong() } }
+
+    /** Saltos laterais largos, de um pé para o outro. */
+    private fun skater(t: Long, b: Pose) { if (!legs.seen) return; val x = b.hips!!.x; val d = legs.size
+        if (legs.step != 0 || legs.air) lifted = true
+        if (dir == 0) { if (tip == 0f) tip = x; if (abs(x - tip) > .3f * d) dir = if (x > tip) 1 else -1; deep = tip }
+        if (dir * (x - tip) > 0) tip = x
+        // Virou para o outro lado: o salto que terminou vale se foi largo e saiu do chão.
+        else if (dir != 0 && dir * (tip - x) > .25f * d) { val w = abs(tip - deep) / d; if (w > .8f && lifted) rep(t, Pt(tip, b.hips.y), if (w > 1.5f) 5 else if (w > 1.1f) 4 else 3, 12); deep = tip; dir = -dir; tip = x; lifted = false } }
+
+    /** Bolas no alto: só valem com os dois pés fora do chão. */
+    private fun rebound(t: Long, b: Pose) { if (!legs.seen) return; val d = legs.size
+        targets.firstOrNull { g -> Hand.entries.any { b.hand(it)?.let { p -> p.to(g.at) < g.r + .2f * d } == true } }?.let { g -> if (legs.air) { targets.remove(g); reactions += t - g.born; rep(t, g.at, fast(t - g.born - 400), 6); nextAt = t + 300 } }
+        if (targets.isEmpty() && t >= nextAt) targets += Target(ids++, Pt((b.hips!!.x + (if (rnd.nextBoolean()) 1 else -1) * d * (.5f + 1.5f * rnd.nextFloat())).coerceIn(.09f, ratio - .09f), (legs.ground - legs.stand - d * (2.2f + .03f * min(level, 6))).coerceAtLeast(.06f)), d * .27f, t, life(4500), Tint.WHITE, thing = Thing.BALL) }
+
+    /** Conduzir a bola correndo de uma ponta à outra. */
+    private fun burst(t: Long, b: Pose, beat: Hand?) { val d = b.torso; val g = targets.firstOrNull()
+        if (g == null) { if (t >= nextAt) { dir = if (dir > 0) -1 else 1; phase = 0; targets += Target(ids++, Pt(ratio / 2 + dir * reachX(d), b.hips!!.y), d * .22f, t, life(7000), Tint.CYAN, tube = true) }; return }
+        if (beat != null) phase++
+        if (abs(b.hips!!.x - g.at.x) < .75f * d) { targets.remove(g); reactions += t - g.born; rep(t, g.at, if (phase >= 2) fast(t - g.born - 600) else 2, 6, Tint.CYAN); nextAt = t + 80 } }
+
+    /** Drible alto em pé e baixo agachado, trocando a cada quatro dribles. */
+    private fun levels(t: Long, b: Pose, beat: Hand?) { if (!legs.seen) return
+        val c = cue ?: Cue.UP.also { cue = it }; val ok = if (c == Cue.DOWN) legs.depth > .18f else legs.depth < .13f
+        prompt = if (c == Cue.DOWN) "DRIBLE BAIXO" else "DRIBLE ALTO"
+        if (beat == null) return; if (!ok) { streak = 0; return }
+        rep(t, b.hand(beat) ?: b.hips!!, 2, 20); if (++phase >= 4) { phase = 0; cue = if (c == Cue.UP) Cue.DOWN else Cue.UP } }
+
     companion object {
+        private val ROUND = listOf(Mode.JACKS, Mode.SKATER, Mode.SQUATJUMP, Mode.KNEES, Mode.SHUTTLE, Mode.BURPEE)
         private val MIXED = listOf(Mode.SINGLE, Mode.CONTROL, Mode.DOUBLE, Mode.HESITATE, Mode.CROSS)
-        val NO_BALL = setOf(Mode.REACT, Mode.SLIDE, Mode.SPLIT, Mode.HURDLE, Mode.JUMP, Mode.MATH, Mode.SPELL, Mode.CATCH, Mode.SURVIVE, Mode.COLORS, Mode.SLICE, Mode.DODGE, Mode.BOUNCE, Mode.SUMS)
-        val NAMES = mapOf(Mode.SINGLE to "Alvo único", Mode.DOUBLE to "Alvo duplo", Mode.CONTROL to "Controle de bola", Mode.CROSS to "Crossover", Mode.HESITATE to "Hesitação")
+        val NO_BALL = setOf(Mode.REACT, Mode.SLIDE, Mode.SPLIT, Mode.HURDLE, Mode.JUMP, Mode.MATH, Mode.SPELL, Mode.CATCH, Mode.SURVIVE, Mode.COLORS, Mode.SLICE, Mode.DODGE, Mode.BOUNCE, Mode.SUMS,
+            Mode.JACKS, Mode.KNEES, Mode.QUICK, Mode.SQUATJUMP, Mode.BURPEE, Mode.SHUTTLE, Mode.SHADOW, Mode.FOUR, Mode.LASER, Mode.SKATER, Mode.REBOUND, Mode.CORNERS, Mode.CIRCUIT)
+        /** Precisam dos pés na imagem. */
+        val FEET = setOf(Mode.JUMP, Mode.HURDLE, Mode.JACKS, Mode.KNEES, Mode.QUICK, Mode.SQUATJUMP, Mode.BURPEE, Mode.SHUTTLE, Mode.SHADOW, Mode.FOUR, Mode.LASER, Mode.SKATER, Mode.REBOUND, Mode.CORNERS, Mode.CIRCUIT, Mode.LEVELS)
+        val NAMES = mapOf(Mode.SINGLE to "Alvo único", Mode.DOUBLE to "Alvo duplo", Mode.CONTROL to "Controle de bola", Mode.CROSS to "Crossover", Mode.HESITATE to "Hesitação",
+            Mode.JACKS to "Polichinelo", Mode.SKATER to "Patinador", Mode.SQUATJUMP to "Agacha e salta", Mode.KNEES to "Joelhos altos", Mode.SHUTTLE to "Vai e volta", Mode.BURPEE to "Burpee")
         private val WORDS = listOf("BOLA", "ARO", "CESTA", "PASSE", "DRIBLE", "TIME", "JOGO", "QUADRA", "REDE", "ATAQUE", "DEFESA", "TREINO"); private const val LETTERS = "ABCDEFGIJLMNOPQRSTUV"
     }
 }

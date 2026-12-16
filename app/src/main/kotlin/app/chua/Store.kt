@@ -138,14 +138,14 @@ class Progress(store: Store, player: Player) {
     val ratings: List<Pair<String, Int?>> = listOf(
         "Pontaria" to Ratings.aim(recent.take(100).count { it.made }, recent.take(100).size),
         "Constância do arco" to Ratings.consistency(recent.mapNotNull { it.release }.take(30)),
-        "Drible" to skill(Group.BALL), "Agilidade" to skill(Group.MOVE, Group.FALL), "Mente rápida" to skill(Group.MIND),
+        "Drible" to skill(Group.BALL), "Físico" to skill(Group.HARD), "Agilidade" to skill(Group.MOVE, Group.FALL), "Mente rápida" to skill(Group.MIND),
         "Volume na semana" to Ratings.volume(week.sumOf { it.total }),
     )
-    /** Treino do dia: um drible, um de agilidade ou mente e um arremesso, mudando com a data. */
+    /** Treino do dia: um intenso, um drible, um de agilidade ou mente e um arremesso, mudando com a data. */
     val daily: List<Drill> = run {
         val k = today.toEpochDay().toInt(); fun of(vararg g: Group) = Drills.body.filter { it.group in g }
         val shoot = Drills.shooting.filter { it.id in setOf("minuto", "lance_livre", "volta", "meia", "vinte") }
-        listOf(of(Group.BALL), of(Group.FALL, Group.MOVE, Group.MIND), shoot).map { it[(k * 5 + 2) % it.size] }
+        listOf(of(Group.HARD), of(Group.BALL), of(Group.FALL, Group.MOVE, Group.MIND), shoot).map { it[(k * 5 + 2) % it.size] }
     }
     val medals: List<Triple<String, String, Boolean>> = listOf(
         Triple("Primeira cesta", "Faça 1 cesta", made >= 1),
@@ -157,7 +157,8 @@ class Progress(store: Store, player: Player) {
         Triple("Linha perfeita", "10 de 10 em lances livres", sessions.any { it.drill == "lance_livre" && it.made >= 10 }),
         Triple("Voo", "Salto de 50 cm", (bestJump ?: 0f) >= 50f),
         Triple("Mãos rápidas", "150 dribles em Ritmo máximo", (bests["ritmo"] ?: 0f) >= 150f),
-        Triple("Cabeça erguida", "3 estrelas em Alvo único", (bests["drible_alvo"] ?: 0f) >= 420f),
+        Triple("Cabeça erguida", "3 estrelas em Alvo único", (bests["drible_alvo"] ?: 0f) >= 360f),
+        Triple("Motor ligado", "3 estrelas no Circuito completo", (bests["circuito"] ?: 0f) >= 520f),
         Triple("Colecionador", "Junte 20 estrelas", allStars >= 20),
     )
 }

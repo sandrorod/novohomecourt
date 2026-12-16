@@ -23,7 +23,12 @@ data class Shot(
     val entryAngle: Float?,
     val peakAboveRimM: Float?,
     /** De onde saiu, se o modelo de visão viu o arremessador. */ val from: Feet? = null,
-)
+) {
+    /** Quando a bola chegou à altura do aro [h], descendo. */
+    fun rimMs(h: Hoop): Long { if (arc.size < 2) return endMs; val k = arc.indices.minBy { arc[it].y }
+        val j = (k + 1 until arc.size).firstOrNull { arc[it].y >= h.cy - .1f * h.w } ?: return arc.last().tMs
+        return arc[j].tMs }
+}
 
 /** Pés do arremessador e aro no mesmo quadro, em pixels. */
 data class Feet(val x: Float, val y: Float, val hoop: Hoop, val tMs: Long, /** Altura do jogador na imagem, em pixels. */ val h: Float = 0f,
@@ -259,7 +264,7 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
         // Subiu de novo perto do aro: bateu e voltou.
         for (k in 1 until after.size) if (after[k].third < after[k - 1].third - .6f && after[k - 1].third in -1f..1.2f &&
             after.drop(k).none { it.third in 1.3f..4.5f && abs(it.second) < 1f }) off = true
-        val deep = after.any { it.third in .65f..1.4f && abs(it.second) < .45f }
+        val deep = after.any { it.third in .65f..1.7f && abs(it.second) < .45f }
         // Onde a bola cruzou a altura do aro: a bola mede ~metade do aro, então só passa limpa com o centro a menos de
         // ~0,25 aro do meio. Bem mais para o lado do que isso ela bateu no aro (ou passou fora) — vale também com a
         // câmera atrás de quem arremessa, quando o rebote de frente cai embaixo do aro e parece cesta.
@@ -290,7 +295,7 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
         // Se o modelo viu a bola junto do aro durante o lance, o arremesso existiu mesmo que depois ela tenha ido longe.
         val atRim = spots.any { it.t in h.startMs - 200..h.endMs + 300 && hypot((it.x - hx) / w, (it.y - hy) / w + .3f) < 1.6f }
         if (v == 0 && !atRim && far.isNotEmpty() && far.all { it > 2.5f } && (far.size >= 2 || far[0] > 12f)) { log?.invoke("descartado: bola longe"); return null }
-        val r = when { v == 2 -> ShotResult.MAKE; v == -1 -> ShotResult.MISS; v == 0 && straight(h.startMs, h.endMs + 600) || v == 1 && center() -> ShotResult.MAKE; else -> h.result }
+        val r = when { v == 2 -> ShotResult.MAKE; v == -1 -> ShotResult.MISS; v == 0 && (straight(h.startMs, h.endMs + 600) || below(h.startMs - 1500, h.endMs + 900) != null) || v == 1 && center() -> ShotResult.MAKE; else -> h.result }
         return if (r == h.result) h else h.copy(result = r)
     }
 
@@ -312,6 +317,23 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
         return !out.also { log?.invoke("reta para o aro em ${p.first}: ${!it}") }
     }
 
+    /**
+     * Aro quase encostado no alto da imagem (câmera embaixo da tabela): a bola entra por fora do quadro e só é vista
+     * dentro da rede, caindo. Devolve o último ponto antes de ela sumir por cima e o primeiro dentro da rede.
+     */
+    private fun below(a: Long, b: Long): Pair<Spot, Spot>? {
+        if ((hy + camY) / w > 2.4f) return null
+        fun dx(s: Spot) = (s.x - hx) / w
+        fun dy(s: Spot) = (s.y - hy) / w
+        val l = spots.filter { it.t in a..b }
+        for (k in l.indices) { val q = l[k]; if (dy(q) !in .1f..1.5f || abs(dx(q)) > .6f) continue
+            val p = l.take(k).lastOrNull { q.t - it.t < 2200 && abs(dx(it)) > .9f && dy(it) < 6f } ?: continue
+            if (q.t - p.t < 250) continue
+            val n = l.drop(k + 1).filter { it.t - q.t < 700 }
+            if (n.any { dy(it) > dy(q) + .5f && abs(dx(it)) < 1.1f } && n.none { dy(it) < dy(q) - .4f }) return p to q }
+        return null
+    }
+
     /** Arremesso que só o modelo viu: bola descendo perto do aro sem o rastreio ter aberto um lance. */
     private fun ghost(now: Long, final: Boolean = false): Shot? {
         if (attempt != null) return null
@@ -322,10 +344,13 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
             if (pdy !in -4f..-.25f || abs(pdx) > 2.5f) continue
             val q = l.drop(i + 1).firstOrNull { it.t - p.t in 100..650 } ?: continue
             val qdx = (q.x - hx) / w; val qdy = (q.y - hy) / w
-            val drop = qdy >= pdy + .25f && abs(qdx) <= 1.6f && abs(qdx) <= abs(pdx) + .3f
+            val drop = qdy >= pdy + .25f && abs(qdx) <= 1.6f && abs(qdx) <= abs(pdx) + if (qdy > 1f) .65f else .3f
             // Bateu no aro e espirrou para o lado.
             val kick = abs(pdx) < 1.2f && pdy > -1.2f && abs(qdx) in 1.2f..3f && abs(qdx) > abs(pdx) + .5f && qdy > pdy - .1f
             if (!drop && !kick) continue
+            // Logo depois a bola aparece muito mais alta do que qualquer rebote: isto ainda era ela na mão, na frente do aro.
+            val next = l.drop(i + 1).filter { it.t - p.t < 1100 }
+            if (next.indices.any { a -> (next[a].y - hy) / w > -1.4f && next.drop(a + 1).any { it.y < next[a].y - 2.5f * w && it.y < hy - .8f * w } }) continue
             // Entrou sem dúvida: responde já. Senão espera ver o fim.
             if (!final && sightAt < q.t + 650 && now - q.t < 1200 && verdict(p.t - 1, q.t + 900, false) != 2) return null
             // Ainda pulando em cima do aro ou da tabela: pode cair dentro.
@@ -348,6 +373,10 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
             lastEnd = sightAt; quietUntil = now + 700; log?.invoke("sumiu por cima e caiu na rede em ${q.t}")
             val pts = c.filter { it.t in p.t - 600..z.t }.map { ArcPoint(it.x, it.y, it.t) }
             return Shot(ShotResult.MAKE, p.t, now, whole(pts).map { it.toImage() }, null, null, null, shooter(pts, q.t - 60)) }
+        below(now - 4000, now)?.let { (p, q) -> if (p.t > lastEnd + 1200 && p.t > quietUntil && (final || sightAt > q.t + 250)) {
+            lastEnd = sightAt; quietUntil = now + 700; log?.invoke("câmera embaixo do aro: caiu na rede em ${q.t}")
+            val pts = l.filter { it.t in p.t - 600..q.t + 400 }.map { ArcPoint(it.x, it.y, it.t) }
+            return Shot(ShotResult.MAKE, p.t, now, whole(pts).map { it.toImage() }, null, null, null, shooter(pts, q.t - 60)) } }
         return null
     }
 
@@ -367,11 +396,15 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
         camAt(s.f.tMs)?.let { c ->
             val l = s.all.filter { b -> b.kind == Kind.BALL && b.score >= .3f && maxOf(b.w, b.h) in .4f * ballPx..2.6f * ballPx }
                 .map { b -> Spot(s.f.tMs, b.cx - c.x, (b.y0 + b.y1) / 2 - c.y) to b.score }
-            fun parked(p: Spot) = seenBalls.count { q -> p.t - q.t in 500..3000 && hypot(q.x - p.x, q.y - p.y) < .3f * w } >= 2
+            // Parada é a que está sempre ali; a rede também vê uma bola passar no mesmo lugar a cada cesta.
+            val looks = sights.count { s.f.tMs - it.f.tMs in 500..3000 }
+            fun parked(p: Spot) = seenBalls.count { q -> p.t - q.t in 500..3000 && hypot(q.x - p.x, q.y - p.y) < .3f * w } >= max(2f, .22f * looks)
             // Várias bolas em quadra: entre as que se mexem, a certeza do modelo pesa junto com a distância até o aro.
             val pick = l.filter { !parked(it.first) }.maxByOrNull { it.second - .05f * min(12f, hypot(it.first.x - hx, it.first.y - hy) / w) }
             if (log != null) log.invoke("modelo ${s.f.tMs}: " + l.joinToString(" ") { "%.1f,%.1f(%.2f%s)".format((it.first.x - hx) / w, (it.first.y - hy) / w, it.second, if (it.first == pick?.first) "*" else if (parked(it.first)) "p" else "") })
-            pick?.let { spots.addLast(it.first) }
+            pick?.let { n -> val o = spots.lastOrNull()
+                // Imagem repetida (vídeo travado) ou bola quase parada: é o mesmo ponto, só que mais recente.
+                if (o != null && n.first.t - o.t in 0..220 && hypot(n.first.x - o.x, n.first.y - o.y) < .12f * w) spots[spots.lastIndex] = Spot(n.first.t, o.x, o.y) else spots.addLast(n.first) }
             l.forEach { seenBalls.addLast(it.first) }
             while (seenBalls.isNotEmpty() && seenBalls.first().t < s.f.tMs - 3000) seenBalls.removeFirst()
         }
@@ -379,14 +412,17 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
         val same = s.rimLike(w); val other = if (same == null) s.rim else null
         // Aro de outro tamanho só vale se insistir: pode ser uma tabela ao fundo enquanto a câmera gira.
         strange = if (other != null && other.score > .55f) strange + 1 else 0
-        if (guided && !s.partial) tracker.hint(s.f, same?.hoop() ?: other?.takeIf { strange >= if (s.f.tMs - cutAt < 2500) 2 else if (!tracker.locked && it.hoop().w > .8f * w) 8 else if (it.hoop().w > w) 5 else 25 }?.hoop()); sights.addLast(s); while (sights.size > 60) sights.removeFirst() }
+        if (guided && !s.partial) tracker.hint(s.f, same?.hoop() ?: other?.takeIf { strange >= if (s.f.tMs - cutAt < 2500) 2 else if (!tracker.locked && it.hoop().w > .8f * w) 8 else if (it.hoop().w > w) 5 else 25 }?.hoop()); // Guarda só as caixas: a imagem de cada olhada ocuparia 1 MB à toa.
+        sights.addLast(Sight(Frame(s.f.w, s.f.h, NONE, NONE, NONE, s.f.tMs), s.all, s.near)); while (sights.size > 60) sights.removeFirst() }
 
     private fun shooter(arc: List<ArcPoint>, rimMs: Long): Feet? {
         // Saída da mão: entre a última vez que a bola foi vista com alguém e a primeira em que já estava solta.
         val held = hand(arc.first().tMs + 120)?.tMs
         val free = held?.let { t -> min(arc.firstOrNull { it.tMs > t }?.tMs ?: Long.MAX_VALUE, spots.firstOrNull { it.t > t }?.t ?: Long.MAX_VALUE) }
         val air = release(rimMs)?.let { rimMs - it.tMs - 200 /* a bola ainda fica um instante na mão, acima da cabeça */ } ?: if (held != null && free != null && free - held < 420) rimMs - (held + free) / 2 else null
-        val a = arc.first(); val near = sights.filter { it.f.tMs in a.tMs - 1600..a.tMs + 250 }
+        val a = arc.first(); val near = sights.filter { it.f.tMs in max(cutAt, a.tMs - 2200)..a.tMs + 700 }
+        // Sem ver a bola sair da mão, o voo durou pelo menos o que foi visto dele.
+        val least = (rimMs - a.tMs + 120).coerceIn(950, 1700)
         // O arco pode ter começado a ser visto no meio do caminho: volta pela parábola até quem soltou a bola.
         val back = Parabola.fit(arc.takeWhile { it.tMs - a.tMs <= 450 }.filterIndexed { i, _ -> i < 14 })?.takeIf { it.error < .3f * w && 2 * it.a / gravity in .35f..2.2f }
         class Cand(val s: Sight, val p: Seen, val c: Cam, val cost: Float)
@@ -403,15 +439,20 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
                 // Último a ser visto com a bola na mão, mesmo que o voo só tenha sido notado lá no alto.
                 Cand(s, p, c, min(d + late / 3000f - if (holds) .3f else 0f, if (holds && late < 1300) .4f + late / 3000f else 9f)) }.minByOrNull { it.cost } }
         log?.invoke("arco começa em %.0f,%.0f t=%d; candidatos %s".format(a.x, a.y, a.tMs, l.joinToString { "t%d custo %.2f caixa %.0f,%.0f h%.0f cam %.0f,%.0f".format(it.s.f.tMs, it.cost, it.p.cx - it.c.x, it.p.y0 - it.c.y, it.p.h, it.c.x, it.c.y) }))
-        val best = l.minByOrNull { it.cost }?.takeIf { it.cost < .75f } ?: return null
+        // Um jogador só em quadra: foi ele, mesmo que a bola não tenha sido vista na mão.
+        val alone = near.all { s -> val m = s.players.maxOfOrNull { it.h } ?: 0f; s.players.count { it.h > .6f * m } <= 1 }
+        val best = l.minByOrNull { it.cost }?.takeIf { it.cost < if (alone) 4f else .75f } ?: return cam(a.tMs)?.let { c -> Feet(a.x + c.x, 0f, Hoop(hx + c.x, hy + c.y, c.w), a.tMs, 0f, air ?: least) }
         // Placa, cadeira ou outra pessoa na frente escondem as pernas: vale a caixa mais comprida da mesma pessoa.
         val x = best.p.cx - best.c.x; val top = best.p.y0 - best.c.y
         val same = near.filter { it.f.tMs in best.s.f.tMs - 900..best.s.f.tMs + 500 }.flatMap { s -> val c = cam(s.f.tMs) ?: return@flatMap emptyList()
-            s.players.filter { abs(it.cx - c.x - x) < .35f * best.p.h && abs(it.y0 - c.y - top) < .4f * best.p.h && it.h in .75f * best.p.h..3f * best.p.h }.map { Triple(it, c, s) } }
+            s.players.filter { abs(it.cx - c.x - x) < .35f * max(it.h, best.p.h) && abs(it.y0 - c.y - top) < .45f * max(it.h, best.p.h) && it.h in .75f * best.p.h..3f * best.p.h }.map { Triple(it, c, s) } }
         val tall = same.map { it.first.h }.sorted().let { if (it.isEmpty()) best.p.h else it[it.size * 4 / 5] }
         // No salto o pé sai do chão: vale o ponto mais baixo em que ele esteve pouco antes.
         val feet = same.filter { it.first.h in .85f * tall..1.2f * tall && it.first.y1 < it.third.f.h - 3 && it.first.h > 1.7f * it.first.w }
-        val (p, c, s) = feet.maxByOrNull { it.first.y1 - it.second.y } ?: return Feet(best.p.cx, 0f, Hoop(hx + best.c.x, hy + best.c.y, best.c.w), best.s.f.tMs, 0f, air)
+        val (p, c, s) = feet.maxByOrNull { it.first.y1 - it.second.y } ?: run {
+            // Pés fora da imagem: o corpo continua para baixo dela. A parte visível e a largura dizem o tamanho da pessoa.
+            val b = same.filter { it.first.y1 >= it.third.f.h - 3 }.map { max(it.first.h * 1.08f, it.first.w * 2.3f) }.sorted()
+            return Feet(best.p.cx, 0f, Hoop(hx + best.c.x, hy + best.c.y, best.c.w), best.s.f.tMs, if (b.isEmpty()) 0f else b[b.size / 2], air ?: if (b.isEmpty()) least else null) }
         return Feet(p.cx, p.y1 - .02f * p.h, Hoop(hx + c.x, hy + c.y, c.w), s.f.tMs, p.h, air)
     }
 
@@ -712,5 +753,5 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
         return Shot(result, at.arc.first().tMs, t, whole(at.arc).map { it.toImage() }, release,
             (-at.fit.angle(at.crossMs)).takeIf { it > 5f }, peak?.let { (hy - it) / w * 0.457f }, shooter(at.arc, at.crossMs))
     }
-    private companion object { const val GAP = 48L; const val TW = 32; const val TH = 32 }
+    private companion object { val NONE = ByteArray(0); const val GAP = 48L; const val TW = 32; const val TH = 32 }
 }
