@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b); enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
         val store = (application as ChuaApp).store
+        if (BuildConfig.TEST) TestFlags.cut = intent.hasExtra("corte"); if (BuildConfig.TEST) TestFlags.rec = intent.hasExtra("grava")
         // Só na versão de teste: abre um treino direto, com um vídeo no lugar da câmera.
         val test = if (BuildConfig.TEST) intent.getStringExtra("treino")?.let { d -> val v = intent.getStringExtra("video")?.let(Uri::parse); val k = Drills.byId(d); if (k.mode == null) Screen.Shoot(k, listOf(store.player), v) else Screen.Moves(k, v) } else null
         if (BuildConfig.TEST) Drills.all.forEach { it.demo() } // um treino novo sem demonstração própria para o app aqui, na versão de teste
@@ -88,6 +89,8 @@ class MainActivity : ComponentActivity() {
     var screen by remember { mutableStateOf(first ?: Screen.Tabs) }; var tab by remember { mutableIntStateOf(0) }
     // Guardados aqui, fora das telas: ao voltar de um treino, a lista está no mesmo ponto em que ficou.
     val keep = remember { Keep() }
+    // O boneco dos exercícios usa o visual do jogador escolhido.
+    val look = store.player.look; SideEffect { Athlete.look = look }
     var pending by remember { mutableStateOf<Screen?>(null) }; var denied by remember { mutableStateOf(false) }; var rival by remember { mutableStateOf<Drill?>(null) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) pending?.let { screen = it } else denied = true; pending = null }
     fun withCamera(s: Screen) { if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) screen = s else { pending = s; ask.launch(Manifest.permission.CAMERA) } }
@@ -326,11 +329,11 @@ private fun Session.headline() = when { Drills.byId(drill).contest -> "%.0f pts"
 }
 
 @Composable private fun SettingsTab(store: Store) {
-    var edit by remember { mutableStateOf<Player?>(null) }
+    var edit by remember { mutableStateOf<Player?>(null) }; var dress by remember { mutableStateOf<Player?>(null) }
     TabPage {
         Head("Ajustes")
         Text("Jogadores", style = MaterialTheme.typography.titleLarge)
-        for (p in store.players()) Row(Modifier.fillMaxWidth().clickable { store.select(p) }, verticalAlignment = Alignment.CenterVertically) { RadioButton(p.id == store.player.id, { store.select(p) }); Column(Modifier.weight(1f)) { Text(p.name); Text("${p.heightCm} cm", color = Soft, fontSize = 13.sp) }; TextButton({ edit = p }) { Text("Editar") } }
+        for (p in store.players()) Row(Modifier.fillMaxWidth().clickable { store.select(p) }, verticalAlignment = Alignment.CenterVertically) { RadioButton(p.id == store.player.id, { store.select(p) }); Column(Modifier.weight(1f)) { Text(p.name); Text("${p.heightCm} cm", color = Soft, fontSize = 13.sp) }; TextButton({ dress = p }) { Text("Personagem") }; TextButton({ edit = p }) { Text("Editar") } }
         TextButton({ edit = Player(0, "", 170) }) { Text("Adicionar jogador") }
         H("Tela")
         Row(Modifier.padding(bottom = 4.dp), Arrangement.spacedBy(8.dp)) { Chip("Escuro", !store.light) { store.light = false }; Chip("Claro", store.light) { store.light = true } }
@@ -339,9 +342,14 @@ private fun Session.headline() = when { Drills.byId(drill).contest -> "%.0f pts"
         Toggle("Arco da bola", store.showArc, { store.showArc = it }, "Desenha a trajetória na tela"); Toggle("Histórico de arcos", store.arcHistory, { store.arcHistory = it }, "Deixa na tela o arco de todos os arremessos do treino"); Toggle("Esqueleto do jogador", store.showSkeleton, { store.showSkeleton = it }, "Linhas sobre o corpo. Gasta mais bateria")
         Toggle("Voz", store.voice, { store.voice = it }, "Dá as ordens dos exercícios e diz a próxima posição. Não fala acerto nem erro"); Toggle("Sons", store.sound, { store.sound = it }, "Rede, aro, fogo, apito e buzina")
         Toggle("Câmera de lado", store.sideView, { store.sideView = it }, "Ligue se o celular filma da lateral da quadra. O mapa usa isso para calcular o lugar, e só assim dá para medir ângulos.")
+        H("Na gravação")
+        Text("O que entra no vídeo quando você grava o treino. Vale mesmo com a voz ou os sons desligados acima.", color = Soft, fontSize = 13.sp)
+        Toggle("Voz", store.recVoice, { store.recVoice = it }); Toggle("Rede e aro", store.recNet, { store.recNet = it }, "Cesta, ferro e bola longe")
+        Toggle("Fogo", store.recFire, { store.recFire = it }, "Quando a sequência pega fogo e quando apaga"); Toggle("Apito, buzina e contagem", store.recCall, { store.recCall = it }, "Início, fim, troca de lugar e relógio")
         H("Como posicionar o celular"); Text("Use um tripé ou apoie firme. O aro, a tabela e o arremessador precisam aparecer, com espaço acima do aro para o arco. Quanto maior o aro na imagem, melhor a contagem. Evite sol direto na lente.", color = Soft)
         H("Privacidade"); Text("As imagens são analisadas no celular e não são enviadas para lugar nenhum. Só ficam guardadas se você tocar em Gravar treino: aí o vídeo vai para a galeria do próprio celular. O app não usa internet.", color = Soft)
     }
+    dress?.let { p -> LookEditor(p, { store.savePlayer(p.copy(look = it)); dress = null }) { dress = null } }
     edit?.let { p -> var name by remember(p) { mutableStateOf(p.name) }; var h by remember(p) { mutableStateOf("${p.heightCm}") }; val cm = h.toIntOrNull()
         AlertDialog({ edit = null }, { TextButton({ if (p.id == 0L) store.select(store.addPlayer(name.trim(), cm!!)) else store.savePlayer(p.copy(name = name.trim(), heightCm = cm!!)); edit = null }, enabled = name.isNotBlank() && cm != null && cm in 80..250) { Text("Salvar") } },
             dismissButton = { TextButton({ edit = null }) { Text("Cancelar") } }, title = { Text(if (p.id == 0L) "Novo jogador" else "Editar jogador") },

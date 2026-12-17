@@ -220,12 +220,36 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
     /** Última vez que a bola foi vista com alguém antes do alto do arco [l] que chega ao aro em [end]. */
     private fun held(l: List<ArcPoint>, end: Long, over: Float = .26f): ArcPoint? { val top = l.filter { it.tMs in end - 1500..end }.minByOrNull { it.y } ?: return null
         return hand(top.tMs - 60, over)?.let { rim(listOf(it)).first() } }
+    /**
+     * O arco tem que sair da mão. Se começa longe dela (a bola passou do alto da imagem e só a descida foi vista),
+     * ou se nem saiu, liga a mão ao aro pela gravidade.
+     */
+    private fun sure(arc: List<ArcPoint>, all: List<ArcPoint>, end: Long, made: Boolean): List<ArcPoint> {
+        val hand = (release(end)?.let { rim(listOf(it)).first() } ?: held(all, end) ?: held(all, end, .12f)) ?: return arc.also { log?.invoke("sem mão") }
+        // A primeira chegada ao aro (a bola pode quicar nele antes de o lance ser decidido).
+        val air = all.filter { it.tMs in hand.tMs + 80..end + 60 }; val top = air.minByOrNull { it.y }
+        val first = top?.let { t -> air.firstOrNull { it.tMs > t.tMs && it.y > -.7f && abs(it.x) < 1.7f } }
+        val near = first ?: all.filter { abs(it.tMs - end) < 150 && abs(it.x) < 2f && abs(it.y) < 1.5f }.minByOrNull { abs(it.tMs - end) }
+        val at = first?.tMs ?: end
+        val to = if (near == null) ArcPoint(0f, -.05f, at) else if (made) ArcPoint((near.x * .5f).coerceIn(-.4f, .4f), -.05f, at) else ArcPoint(near.x, minOf(near.y, .1f), at)
+        // Mão vista muito antes de a bola aparecer no ar (drible, outra pessoa, desenho na parede): não é a saída da mão.
+        val rise = air.firstOrNull(); if (rise == null || rise.tMs - hand.tMs > 450) return arc
+        val p = Flight.pitch(all, hand, to); if (p.isEmpty()) return arc
+        // Todo arremesso passa acima do aro: uma reta da mão até ele não é o voo.
+        val fromHand = arc.isNotEmpty() && hypot(arc.first().x - hand.x, arc.first().y - hand.y) < 1.3f && arc.first().tMs - hand.tMs < 400 && arc.minOf { it.y } < -.5f
+        // Entre as duas, a que mais concorda com a bola vista no ar.
+        val seen = all.filter { it.tMs in hand.tMs + 80..at - 20 }
+        fun agree(l: List<ArcPoint>) = if (l.isEmpty() || seen.isEmpty()) 0f else seen.count { q -> val c = l.minBy { abs(it.tMs - q.tMs) }; abs(c.tMs - q.tMs) < 60 && hypot(c.x - q.x, c.y - q.y) < .7f }.toFloat() / seen.size
+        log?.invoke("mão %.1f,%.1f@%d alvo %.1f,%.1f@%d arco %.2f (da mão %b) gravidade %.2f".format(hand.x, hand.y, hand.tMs, to.x, to.y, to.tMs, agree(arc), fromHand, agree(p)))
+        return if (fromHand && agree(arc) >= .3f && agree(arc) + .1f >= agree(p) || agree(p) < .3f && seen.size >= 3) arc else p
+    }
     /** O arco que a pessoa vê: da saída da mão ao aro, juntando o rastro com a bola que o modelo viu. */
     private fun trace(pts: List<ArcPoint>, end: Long, made: Boolean): List<ArcPoint> {
         val all = rim((pts + spots.filter { it.t in end - 2000..end + 90 }.map { ArcPoint(it.x, it.y, it.t) }).sortedBy { it.tMs }).distinctBy { it.tMs }
         // Com os braços esticados dentro da caixa do jogador, a bola já solta pode parecer ainda na mão: tenta de novo mais justo.
         val arc = Flight.trace(all, end, held(all, end)).ifEmpty { Flight.trace(all, end, held(all, end, .12f)) }.ifEmpty { Flight.trace(all, end, null) }
-            .ifEmpty { held(all, end)?.let { Flight.bridge(all, it, end, made) } ?: emptyList() }; log?.invoke("voo: ${all.size} pontos, arco de ${arc.size}, ${arc.firstOrNull()?.tMs}..${arc.lastOrNull()?.tMs} aro $end")
+            .ifEmpty { held(all, end)?.let { Flight.bridge(all, it, end, made) } ?: emptyList() }
+            .let { a -> sure(a, all, end, made) }; log?.invoke("voo: ${all.size} pontos, arco de ${arc.size}, ${arc.firstOrNull()?.tMs}..${arc.lastOrNull()?.tMs} aro $end")
         return arc.map { it.toScene().toImage() }
     }
 

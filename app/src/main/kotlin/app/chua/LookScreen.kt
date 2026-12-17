@@ -1,0 +1,78 @@
+package app.chua
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Ajustes > Jogadores > Personagem: cores e número do boneco que aparece nos exercícios. */
+@Composable fun LookEditor(p: Player, save: (Look) -> Unit, close: () -> Unit) = Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
+    var d by remember { mutableStateOf(p.look) }; var num by remember { mutableStateOf("${p.look.number}") }
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxSize().systemBarsPadding()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(close) { Text("Cancelar") }; Spacer(Modifier.weight(1f))
+                Text("Personagem de ${p.name}", fontWeight = FontWeight.SemiBold, fontSize = 17.sp); Spacer(Modifier.weight(1f))
+                TextButton({ save(d) }) { Text("Salvar") } }
+            Preview(d, Modifier.fillMaxWidth().height(260.dp))
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+                Swatches("Pele", Look.SKINS, d.skin) { d = d.copy(skin = it) }
+                Swatches("Cabelo", Look.HAIRS, d.hair) { d = d.copy(hair = it) }
+                Swatches("Camisa e calção", Look.SHIRTS, d.shirt) { d = d.copy(shirt = it) }
+                Swatches("Detalhes e contorno do número", Look.TRIMS, d.trim) { d = d.copy(trim = it) }
+                Swatches("Tênis", Look.SHOES, d.shoe) { d = d.copy(shoe = it) }
+                Text("Número", Modifier.padding(top = 18.dp, bottom = 6.dp), fontWeight = FontWeight.SemiBold)
+                OutlinedTextField(num, { v -> num = v.filter(Char::isDigit).take(2); num.toIntOrNull()?.let { d = d.copy(number = it) } }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), supportingText = { Text("De 0 a 99") }, modifier = Modifier.width(140.dp))
+                TextButton({ d = Look(); num = "9" }, Modifier.padding(vertical = 12.dp)) { Text("Voltar ao padrão") }
+            }
+        }
+    }
+}
+
+@Composable private fun Swatches(title: String, colors: IntArray, on: Int, pick: (Int) -> Unit) {
+    Text(title, Modifier.padding(top = 18.dp, bottom = 8.dp), fontWeight = FontWeight.SemiBold)
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { for ((i, c) in colors.withIndex()) {
+        val sel = c == on
+        Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0xFF000000 or c.toLong())).border(if (sel) 3.dp else 1.dp, if (sel) Lime else Rule, CircleShape)
+            .clickable { pick(c) }.semantics { contentDescription = "$title, cor ${i + 1}${if (sel) ", escolhida" else ""}" })
+    } }
+}
+
+/** O boneco driblando com o visual que está sendo escolhido. */
+@Composable private fun Preview(look: Look, modifier: Modifier) {
+    val ctx = LocalContext.current; val m = remember { Athlete.meta(ctx, "drible") }; val t = rememberClock()
+    var img by remember { mutableStateOf<ImageBitmap?>(null) }; val i = (t.value * m.fps).toInt() % m.n; val cur by rememberUpdatedState(i)
+    LaunchedEffect(look) { snapshotFlow { cur }.collect { k -> withContext(Dispatchers.IO) { Athlete.frame(ctx, "drible", k, 400, look) }?.let { img = it } } }
+    Canvas(modifier) {
+        val fy = size.height * .95f; backdrop(.95f); val hh = size.height * 1.05f; val ww = hh * .8f; val top = fy - hh * m.floor
+        img?.let { drawImage(it, dstOffset = IntOffset(((size.width - ww) / 2).toInt(), top.toInt()), dstSize = IntSize(ww.toInt(), hh.toInt()), filterQuality = FilterQuality.Medium) }
+    }
+}

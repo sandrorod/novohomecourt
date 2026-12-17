@@ -65,6 +65,7 @@ private class Seat(val drill: Drill, val player: Player, val coach: Coach) {
             is Ev.Bounce -> Unit
             is Ev.Level -> { show("Nível ${e.n}", now); coach.level() }
             is Ev.Jump -> { show("%.0f cm".format(e.cm), now); coach.make(); if (voice) coach.say("%.0f centímetros".format(e.cm)) }
+            is Ev.Cue -> if (voice) coach.say(e.text)
             is Ev.Say -> { if (drill.mode != Mode.SPELL) show(e.text, now); if (voice) coach.say(e.text) }
         }
         pops.removeAll { now - it.born > 900 }

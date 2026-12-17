@@ -6,6 +6,14 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.12
+
+- Arco nasce na mão do atleta, acompanha a bola em tempo real e fica 1 segundo depois da queda. Com o histórico ligado, o último arco fica forte e os anteriores mais claros.
+- Gravação corta 1,5 s depois da bola cair e volta 1 s antes do próximo arremesso, agora com os sons e a voz do app no vídeo. Em Ajustes dá para escolher quais sons entram na gravação.
+- Mapa usa também o ângulo da tabela quando as linhas da quadra não aparecem.
+- Voz guia os exercícios ("sobe", "desce", "salta", correções de postura). Voz e sons silenciam separados.
+- Personagem do jogador: pele, cabelo, camisa, detalhes, tênis e número, em Ajustes > Jogadores.
+
 ## Novidades da 0.11
 
 - **Histórico com datas:** atalhos (tudo, 7 e 30 dias) e um calendário para escolher começo e fim, na aba Histórico e no histórico de cada exercício. A lista carrega de 10 em 10 conforme se rola a tela.

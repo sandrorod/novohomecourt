@@ -89,9 +89,15 @@ object Athlete {
             Meta(n, o.optInt("fps", 12), o.optDouble("floor", .913).toFloat(), if (o.has("release")) o.getInt("release") else null, o.optDouble("x", .5).toFloat(), o.optDouble("y", .4).toFloat(), o.optInt("still", n / 2), o.optDouble("ortho", 2.75).toFloat()) }
             .getOrElse { Meta(1, 12, .913f, null, .5f, .4f, 0) } } }
     /** Quadro [i] com cerca de [px] de altura (decodificado menor para as miniaturas). */
-    fun frame(ctx: android.content.Context, clip: String, i: Int, px: Int): ImageBitmap? {
-        val o = android.graphics.BitmapFactory.Options(); o.inSampleSize = if (px < 260) 2 else 1
-        val key = "$clip/$i/${o.inSampleSize}"; cache.get(key)?.let { return it }
-        return runCatching { ctx.assets.open("atleta/$clip/%02d.webp".format(i)).use { android.graphics.BitmapFactory.decodeStream(it, null, o) }!!.asImageBitmap() }.getOrNull()?.also { cache.put(key, it) }
+    /** Visual do jogador escolhido; as telas que mostram o boneco releem quando muda. */
+    var look by mutableStateOf(Look())
+    fun frame(ctx: android.content.Context, clip: String, i: Int, px: Int, look: Look = this.look): ImageBitmap? {
+        val o = android.graphics.BitmapFactory.Options(); o.inSampleSize = if (px < 260) 2 else 1; o.inMutable = true
+        val key = "$clip/$i/${o.inSampleSize}/${look.code()}"; cache.get(key)?.let { return it }
+        return runCatching {
+            val b = ctx.assets.open("atleta/$clip/%02d.webp".format(i)).use { android.graphics.BitmapFactory.decodeStream(it, null, o) }!!
+            runCatching { ctx.assets.open("atleta/$clip/m%02d.webp".format(i)).use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inPremultiplied = false }) } }.getOrNull()
+                ?.let { m -> Look.dress(b, m, look); m.recycle() }
+            b.asImageBitmap() }.getOrNull()?.also { cache.put(key, it) }
     }
 }

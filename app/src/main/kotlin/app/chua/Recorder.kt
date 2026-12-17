@@ -31,7 +31,8 @@ import java.util.Locale
 /**
  * Grava o treino num MP4 da galeria: a imagem da câmera com o placar e o arco por cima.
  * Cada quadro entra no vídeo com a hora em que a câmera o viu, não com a hora em que ficou pronto: é isso que o deixa liso.
- * [cut]: só guarda os arremessos, de 2 segundos antes de a bola sair da mão até 2 segundos depois do resultado.
+ * [cut]: só guarda os arremessos, de 1 segundo antes de a bola sair da mão até 1,5 segundo depois de ela cair.
+ * Os sons e a voz do app entram numa trilha de áudio, nos mesmos cortes da imagem.
  */
 class Recorder(private val ctx: Context, fw: Int, fh: Int, private val cut: Boolean = false) {
     // Até 1280 no lado maior, sempre par (exigência do codificador).
@@ -44,6 +45,7 @@ class Recorder(private val ctx: Context, fw: Int, fh: Int, private val cut: Bool
     private val info = MediaCodec.BufferInfo()
     private var bmp: Bitmap? = null
     private var first = -1L; @Volatile private var now = 0L
+    private var audio: Sound? = null
     /** Tempo de treino desde que a gravação começou. */
     val seconds get() = (now / 1000).toInt()
 
@@ -61,10 +63,12 @@ class Recorder(private val ctx: Context, fw: Int, fh: Int, private val cut: Bool
         val fmt = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_BIT_RATE, (w * h * 30 * .14f).toInt().coerceIn(2_000_000, 8_000_000))
-            setInteger(MediaFormat.KEY_FRAME_RATE, 30); setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+            // Quadro-chave a cada meio segundo: o corte começa no máximo meio segundo antes do pedido.
+            setInteger(MediaFormat.KEY_FRAME_RATE, 30); setFloat(MediaFormat.KEY_I_FRAME_INTERVAL, .5f)
         }
         codec.configure(fmt, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         surface = codec.createInputSurface(); codec.start()
+        audio = runCatching { Sound() }.getOrNull()
         val name = "Chua_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".mp4"
         if (Build.VERSION.SDK_INT >= 29) {
             val v = ContentValues().apply { put(MediaStore.Video.Media.DISPLAY_NAME, name); put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
@@ -88,7 +92,7 @@ class Recorder(private val ctx: Context, fw: Int, fh: Int, private val cut: Bool
     fun frame(f: Frame, st: EngineState?) = post(f.tMs, 6) { draw(f.toBitmap(bmp).also { bmp = it }, f.w, f.h, f.tMs, st) }
     fun frame(b: Bitmap, tMs: Long, st: EngineState?) = post(tMs, 12) { draw(b, b.width, b.height, tMs, st) }
     private fun post(t: Long, most: Int, job: () -> Unit) {
-        if (failed) return; if (first < 0) first = t; now = t - first
+        if (failed) return; if (first < 0) first = t; now = t - first; off = SystemClock.elapsedRealtime() - t
         if (waiting.get() >= most) return; waiting.incrementAndGet()
         worker.execute { try { job() } catch (_: Throwable) { failed = true } finally { waiting.decrementAndGet() } }
     }
@@ -104,7 +108,53 @@ class Recorder(private val ctx: Context, fw: Int, fh: Int, private val cut: Bool
         val c = surface.lockHardwareCanvas()
         try { c.save(); c.scale(w / fw.toFloat(), h / fh.toFloat()); c.drawBitmap(b, 0f, 0f, null); st?.let { scene(c, it) }; c.restore(); hud(c) }
         finally { sent.addLast(longArrayOf(System.nanoTime() / 1000, t)); surface.unlockCanvasAndPost(c) }
-        drain(false)
+        drain(false); audio?.let { runCatching { it.feed((t - first) * 1000 - LAG) }.onFailure { audio = null } }
+    }
+
+    /** Um som do app tocou agora (relógio do aparelho): PCM 16 bits, 44,1 kHz, mono. */
+    fun sound(pcm: ShortArray, at: Long) { if (failed || first < 0 || audio == null) return; val src = (at - off - first) * 1000
+        worker.execute { runCatching { audio?.add(pcm, src) } } }
+    @Volatile private var off = 0L; private var started = false
+
+    /**
+     * Trilha de som: os sons tocados vão para uma mistura que o codificador AAC lê com [LAG] de atraso, para dar tempo
+     * à voz, que fica pronta depois de ser falada. No vídeo cortado, cada pedaço de som vai para onde a imagem foi.
+     */
+    private inner class Sound {
+        val enc: MediaCodec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
+        lateinit var format: MediaFormat; var track = -1
+        private val clips = ArrayList<Pair<ShortArray, Long>>() // som e amostra em que começa
+        private var fed = 0L; private val ai = MediaCodec.BufferInfo(); private val waiting = ArrayDeque<Pair<ByteArray, Long>>(); private var lastOut = -1L
+        init {
+            enc.configure(MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, RATE, 1).apply { setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC); setInteger(MediaFormat.KEY_BIT_RATE, 96_000); setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 1024 * 2 * 4) }, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            enc.start()
+            // O formato de saída (com os dados de configuração) só aparece depois do primeiro pedaço.
+            var tries = 0; while (!::format.isInitialized && tries++ < 200) { if (fed == 0L) chunk(); pull() ; if (!::format.isInitialized) Thread.sleep(2) }
+            if (!::format.isInitialized) error("sem AAC")
+        }
+        fun add(pcm: ShortArray, srcUs: Long) { clips += pcm to maxOf(srcUs * RATE / 1_000_000, fed) }
+        /** Codifica a mistura até o instante [untilUs] do tempo original. */
+        fun feed(untilUs: Long) { while (fed * 1_000_000 / RATE + CH_US <= untilUs) { if (!chunk()) break }; pull(); flush(false) }
+        private fun chunk(end: Boolean = false): Boolean {
+            val i = enc.dequeueInputBuffer(if (end) 10_000 else 0); if (i < 0) return false
+            val buf = enc.getInputBuffer(i)!!; buf.clear(); val n = CH
+            for (k in 0 until n) { var v = 0; val at = fed + k; for ((p, s0) in clips) { val j = at - s0; if (j in p.indices) v += p[j.toInt()] }; buf.putShort(v.coerceIn(-32767, 32767).toShort()) }
+            enc.queueInputBuffer(i, 0, n * 2, fed * 1_000_000 / RATE, if (end) MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0)
+            fed += n; clips.removeAll { it.second + it.first.size < fed }; return true
+        }
+        private fun pull() { while (true) { val i = enc.dequeueOutputBuffer(ai, 0)
+            when { i == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> format = enc.outputFormat
+                i >= 0 -> { val b = enc.getOutputBuffer(i)!!; if (ai.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0 && ai.size > 0) { b.position(ai.offset); b.limit(ai.offset + ai.size); val a = ByteArray(ai.size); b.get(a); waiting.addLast(a to ai.presentationTimeUs) }
+                    enc.releaseOutputBuffer(i, false); if (ai.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return }
+                else -> return } } }
+        /** Escreve o som cuja imagem já tem destino. No [end], o que sobrou. */
+        fun flush(end: Boolean) { val mx = muxer ?: return; if (!started || track < 0) return
+            while (waiting.isNotEmpty()) { val (b, us) = waiting.first(); val to: Long?
+                if (cut) { if (!end && us >= reel.decided) return; to = reel.place(us) } else to = us
+                waiting.removeFirst(); if (to == null || to <= lastOut) continue
+                aout.set(0, b.size, to, 0); mx.writeSampleData(track, java.nio.ByteBuffer.wrap(b), aout); lastOut = to } }
+        fun close(untilUs: Long) { runCatching { feed(untilUs); repeat(8) { if (chunk(true)) return@repeat }; var n = 0; while (n++ < 50) { pull(); Thread.sleep(2) }; flush(true) }; runCatching { enc.stop() }; runCatching { enc.release() } }
+        private val aout = MediaCodec.BufferInfo()
     }
     private fun stamp(us: Long): Long { while (sent.size > 1 && kotlin.math.abs(sent[1][0] - us) <= kotlin.math.abs(sent[0][0] - us)) sent.removeFirst()
         return (if (sent.isEmpty()) lastUs + 33_000 else (sent.first()[1] - first) * 1000).coerceAtLeast(lastUs + 1000).also { lastUs = it } }
@@ -119,12 +169,15 @@ class Recorder(private val ctx: Context, fw: Int, fh: Int, private val cut: Bool
         val hp = st.hoop; val u = hp.w
         // O mesmo traço do arremesso com metade da largura, no miolo e no brilho.
         history?.let { all ->
-            for ((pts, ok) in all) if (pts.size > 1 && st.hoopSeen) { val p = Path(); pts.forEachIndexed { i, (x, y) -> val px = hp.cx + x * u; val py = hp.cy + y * u; if (i == 0) p.moveTo(px, py) else p.lineTo(px, py) }
-                stroke.color = if (ok) green else orange; stroke.alpha = 50; stroke.strokeWidth = u * .14f; stroke.pathEffect = null; c.drawPath(p, stroke)
-                stroke.alpha = 200; stroke.strokeWidth = u * .05f; stroke.pathEffect = if (ok) null else DashPathEffect(floatArrayOf(u * .2f, u * .16f), 0f); c.drawPath(p, stroke) }
+            // A última bola forte; as anteriores, cada vez mais claras.
+            for ((n, e) in all.withIndex()) { val (pts, ok) = e; if (pts.size < 2 || !st.hoopSeen) continue; val p = Path(); pts.forEachIndexed { i, (x, y) -> val px = hp.cx + x * u; val py = hp.cy + y * u; if (i == 0) p.moveTo(px, py) else p.lineTo(px, py) }
+                val age = all.size - 1 - n; val k = if (age == 0) 1f else (.55f - .07f * (age - 1)).coerceAtLeast(.18f)
+                stroke.color = if (ok) green else orange; stroke.pathEffect = null
+                if (age == 0 && !st.inFlight && !st.flying) { stroke.alpha = 70; stroke.strokeWidth = u * .28f; c.drawPath(p, stroke) }
+                stroke.alpha = (255 * k).toInt(); stroke.strokeWidth = if (age == 0) u * .1f else u * .05f; stroke.pathEffect = if (ok) null else DashPathEffect(floatArrayOf(u * .2f, u * .16f), 0f); c.drawPath(p, stroke) }
             stroke.pathEffect = null; stroke.alpha = 255 }
         if (st.inFlight || st.flying) last = last?.takeIf { SystemClock.elapsedRealtime() - it.third < 1600 }?.copy(first = emptyList())
-        val arc = last?.takeIf { SystemClock.elapsedRealtime() - it.third < ARC_MS && !st.inFlight && !st.flying }
+        val arc = last?.takeIf { history == null && SystemClock.elapsedRealtime() - it.third < ARC_MS && !st.inFlight && !st.flying }
         if (arc != null && arc.first.size > 1 && st.hoopSeen) {
             val p = Path(); arc.first.forEachIndexed { i, (x, y) -> val px = hp.cx + x * u; val py = hp.cy + y * u; if (i == 0) p.moveTo(px, py) else p.lineTo(px, py) }
             stroke.color = if (arc.second) green else orange; stroke.alpha = 70; stroke.strokeWidth = u * .28f; stroke.pathEffect = null; c.drawPath(p, stroke)
@@ -193,7 +246,7 @@ class Recorder(private val ctx: Context, fw: Int, fh: Int, private val cut: Bool
             val i = codec.dequeueOutputBuffer(info, if (end) 10_000 else 0)
             when {
                 i == MediaCodec.INFO_TRY_AGAIN_LATER -> if (end) continue else return
-                i == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> { track = mx.addTrack(codec.outputFormat); mx.start() }
+                i == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> { track = mx.addTrack(codec.outputFormat); audio?.let { a -> a.track = mx.addTrack(a.format) }; mx.start(); started = true }
                 i >= 0 -> {
                     val buf = codec.getOutputBuffer(i)!!
                     if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) info.size = 0
@@ -206,11 +259,13 @@ class Recorder(private val ctx: Context, fw: Int, fh: Int, private val cut: Bool
         }
     }
 
+    private companion object { const val RATE = 44_100; const val CH = 1024; const val CH_US = CH * 1_000_000L / RATE; const val LAG = 2_500_000L }
     /** Fecha o arquivo. Devolve falso se nada chegou a ser gravado. */
     fun finish(): Boolean = runCatching { worker.submit<Boolean> { close() }.get() }.getOrDefault(false).also { worker.shutdown() }
     private fun close(): Boolean {
         var ok = false
         try { codec.signalEndOfInputStream(); drain(true); ok = wrote } catch (_: Throwable) {}
+        if (ok) audio?.close(now * 1000 + 300_000) else runCatching { audio?.close(0) }
         runCatching { codec.stop() }; runCatching { codec.release() }; runCatching { surface.release() }
         runCatching { if (wrote) muxer?.stop() }; runCatching { muxer?.release() }; muxer = null
         runCatching { pfd?.close() }

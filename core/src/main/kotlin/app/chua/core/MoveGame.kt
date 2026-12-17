@@ -34,6 +34,8 @@ sealed interface Ev {
     class Level(val n: Int) : Ev
     class Jump(val cm: Float) : Ev
     class Say(val text: String) : Ev
+    /** Só para a voz: o ritmo do movimento (sobe, desce, salta) e as correções de postura. */
+    class Cue(val text: String) : Ev
 }
 
 /**
@@ -135,8 +137,18 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
             Mode.MEMORY -> memory(t, b)
             Mode.MIX, Mode.CIRCUIT, Mode.CORE, Mode.BRAIN, Mode.STARTER, Mode.BASIC -> Unit
         }
-        expire(t); return ev.toList()
+        talk(t); expire(t); return ev.toList()
     }
+
+    // ---------------------------------------------------------------- voz que acompanha o movimento
+
+    private var spoken = ""; private var spokeAt = -9_999L
+    /** A cada mudança de fase, a ordem do próximo movimento; correção de postura, no máximo a cada 2,5 s. */
+    private fun talk(t: Long) {
+        val word = when (current) { Mode.JACKS -> if (phase == 0) "abre" else "fecha"; else -> VOICE[prompt] } ?: run { spoken = ""; return }
+        val fix = word in FIXES; if (word == spoken && !(fix && t - spokeAt > 2500)) return
+        if (t - spokeAt < if (fix) 2500 else 450) return
+        spoken = word; spokeAt = t; ev += Ev.Cue(word) }
 
     // ---------------------------------------------------------------- alvos
 
@@ -554,6 +566,10 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
         /** Treinos que juntam vários e quanto dura cada parte. */
         val SPAN = mapOf(Mode.MIX to 12_000L, Mode.CIRCUIT to 15_000L, Mode.CORE to 20_000L, Mode.BRAIN to 15_000L, Mode.STARTER to 20_000L, Mode.BASIC to 15_000L)
         val MINDS = listOf(Mode.PARITY, Mode.COUNT, Mode.SEQUENCE, Mode.STROOP)
+        /** O que a voz diz para cada aviso da tela. */
+        val VOICE = mapOf("SUBA" to "sobe", "DESÇA" to "desce", "ESTIQUE" to "estica", "SALTE" to "salta", "AGACHE" to "agacha", "MÃOS NO CHÃO" to "mãos no chão",
+            "DEITE" to "deite", "SUBA O QUADRIL" to "suba o quadril", "DESÇA O QUADRIL" to "desça o quadril", "APOIE OS ANTEBRAÇOS" to "apoie os antebraços", "APOIE AS MÃOS" to "apoie as mãos")
+        private val FIXES = setOf("deite", "suba o quadril", "desça o quadril", "apoie os antebraços", "apoie as mãos")
         val EASY = listOf(Mode.JACKS, Mode.QUICK, Mode.KNEES)
         val BASICS = listOf(Mode.RHYTHM, Mode.SINGLE, Mode.CONTROL, Mode.DOUBLE)
         /** Treinos que pedem uma resposta escrita no alto da tela. */

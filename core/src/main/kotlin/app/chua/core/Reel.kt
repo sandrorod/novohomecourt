@@ -5,7 +5,7 @@ package app.chua.core
  * até [post] depois do resultado. Os pedaços já codificados esperam aqui até se saber se interessam, porque só
  * depois do lance se descobre quando ele começou. Tempos em microssegundos.
  */
-class Reel<T>(private val pre: Long = 2_000_000, private val post: Long = 2_000_000, private val hold: Long = 12_000_000, private val write: (T, Long) -> Unit) {
+class Reel<T>(private val pre: Long = 1_000_000, private val post: Long = 1_500_000, private val hold: Long = 12_000_000, private val write: (T, Long) -> Unit) {
     private class Bit<T>(val data: T, val us: Long, val key: Boolean)
     private val q = ArrayDeque<Bit<T>>()
     private var from = 0L; private var to = -1L; private var want = false; private var writing = false
@@ -13,7 +13,15 @@ class Reel<T>(private val pre: Long = 2_000_000, private val post: Long = 2_000_
     var count = 0; private set
     /** Trechos separados que entraram no vídeo. */ var parts = 0; private set
 
-    fun add(data: T, us: Long, key: Boolean) { q.addLast(Bit(data, us, key)); pump() }
+    /** Trechos gravados: (início, fim) no tempo original e quanto foram deslocados no vídeo. O som segue os mesmos cortes. */
+    val segs = ArrayList<LongArray>()
+    /** Antes deste instante (tempo original) já se sabe o que entra no vídeo e o que fica de fora. */
+    val decided get() = q.firstOrNull()?.us ?: (newest + 1)
+    private var newest = -1L
+
+    fun add(data: T, us: Long, key: Boolean) { newest = maxOf(newest, us); q.addLast(Bit(data, us, key)); pump() }
+    /** Onde o instante [us] do tempo original foi parar no vídeo, ou nulo se ficou de fora. */
+    fun place(us: Long): Long? = segs.lastOrNull { us >= it[0] && us <= it[1] + 40_000 }?.let { us + it[2] }
     fun shot(start: Long, end: Long) { from = start - pre; to = maxOf(to, end + post); want = true; pump() }
 
     private fun pump() {
@@ -30,5 +38,7 @@ class Reel<T>(private val pre: Long = 2_000_000, private val post: Long = 2_000_
             repeat(next) { q.removeFirst() }; joined = false
         }
     }
-    private fun put(b: Bit<T>) { if (parts == 0) parts = 1; val t = maxOf(b.us + shift, last + 1000); write(b.data, t); last = t; joined = true; count++ }
+    private fun put(b: Bit<T>) { if (parts == 0) parts = 1; val t = maxOf(b.us + shift, last + 1000); write(b.data, t)
+        val g = segs.lastOrNull(); if (g == null || b.us - g[1] > 100_000 || g[2] != shift) segs += longArrayOf(b.us, b.us, shift) else g[1] = b.us
+        last = t; joined = true; count++ }
 }

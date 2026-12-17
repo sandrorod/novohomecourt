@@ -46,8 +46,28 @@ class Box:
     """Caixa de cantos arredondados: centro, eixos (colunas x, y, z), meias medidas, pintura(ponto local, normal local)."""
     def __init__(s, c, R, h, paint, r=.04): s.c = np.asarray(c, float); s.R = R; s.h = np.asarray(h, float); s.r = min(r, min(s.h) * .98); s.paint = paint if callable(paint) else (lambda p, n, col=paint: np.broadcast_to(col, p.shape).copy())
 
-def render(boxes, ball, shadows):
+# Materiais da máscara que o app usa para trocar as cores (pele, cabelo, roupa, tênis) e pôr o número.
+MATS = None
+def classify(b, p, n, c):
+    global MATS
+    if MATS is None: MATS = [(SKIN, 1), (HAIR, 2), (HAIR2, 3), (BLACK, 4), (ORANGE, 5), (WHITE, 6), (lin((46, 22, 12)), 10), (lin((238, 112, 34)), 10)]
+    m = np.full(len(c), 15, np.uint8); w = np.ones(len(c)); u = np.zeros(len(c)); v = np.zeros(len(c))
+    for C, k in MATS: m[np.all(np.abs(c - C) < 1e-6, axis=1)] = k
+    kind = getattr(b, "kind", None)
+    if kind == "shoe": m[m == 4] = 7; m[m == 5] = 8; m[m == 6] = 9
+    elif kind == "head":
+        f = n[:, 2] > .5; uu = (p[:, 0] + HS) / (2 * HS); vv = (HS - p[:, 1]) / (2 * HS); t, a = FACES[getattr(b, "blink", 0)]; N = a.shape[0]
+        ok = f & (uu > 0) & (uu < 1) & (vv > 0) & (vv < 1); al = np.zeros(len(c)); al[ok] = a[(vv[ok] * N).astype(int), (uu[ok] * N).astype(int)]
+        face = (m == 15) | ((m == 1) & ok); m[face] = 1; w[face] = 1 - al[face]
+    elif kind == "jersey":
+        hy = b.hy; x, y = p[:, 0], p[:, 1]
+        for side, uu, vv in ((n[:, 2] > .6, (x + .14) / .28, (hy - .15 - y) / .28), (n[:, 2] < -.6, (-x + .17) / .34, (hy - .08 - y) / .34)):
+            k = side & (m == 4) & (uu > 0) & (uu < 1) & (vv > 0) & (vv < 1); m[k] = 12; u[k] = uu[k]; v[k] = vv[k]
+    w[m == 15] = 0; return m, w, u, v
+
+def render(boxes, ball, shadows, mask=None):
     depth = np.full((SH, SW), np.inf); col = np.zeros((SH, SW, 3)); nrm = np.zeros((SH, SW, 3))
+    mat = np.zeros((SH, SW), np.uint8); wgt = np.zeros((SH, SW)); uu = np.zeros((SH, SW)); vv = np.zeros((SH, SW))
     for b in boxes:
         cs = np.array([[i, j, k] for i in (-1, 1) for j in (-1, 1) for k in (-1, 1)]) * b.h; u, v = project(b.c + cs @ b.R.T)
         j0 = max(0, int(u.min() / PIX + SW / 2) - 2); j1 = min(SW, int(u.max() / PIX + SW / 2) + 3); i0 = max(0, int(SH / 2 - (v.max() - SHIFT * ORTHO) / PIX) - 2); i1 = min(SH, int(SH / 2 - (v.min() - SHIFT * ORTHO) / PIX) + 3)
@@ -64,17 +84,18 @@ def render(boxes, ball, shadows):
         n = np.maximum(q, 0) * np.sign(p); l = np.linalg.norm(n, axis=1); flat = l < 1e-6
         if flat.any(): k = q[flat].argmax(1); n[flat] = 0; n[np.flatnonzero(flat), k] = np.sign(p[flat, k]); l[flat] = 1
         n /= l[:, None]; y = I[:, 0] + i0; x = I[:, 1] + j0; ok &= t < depth[y, x]; y, x = y[ok], x[ok]
-        depth[y, x] = t[ok]; col[y, x] = b.paint(p[ok], n[ok]); nrm[y, x] = n[ok] @ b.R.T
+        depth[y, x] = t[ok]; cc = b.paint(p[ok], n[ok]); col[y, x] = cc; nrm[y, x] = n[ok] @ b.R.T
+        mm, ww, u1, v1 = classify(b, p[ok], n[ok], cc); mat[y, x] = mm; wgt[y, x] = ww; uu[y, x] = u1; vv[y, x] = v1
     if ball is not None:
         c, spin = ball; O = CAM + U[..., None] * right + V[..., None] * up - c; bb = O @ fwd; disc = bb * bb - (O * O).sum(-1) + R_BALL ** 2; t = -bb - np.sqrt(np.maximum(disc, 0)); hit = (disc > 0) & (t < depth)
         n = (O[hit] + t[hit][:, None] * fwd) / R_BALL; q = n @ spin
         seam = (np.abs(q[:, 0]) < .05) | (np.abs(q[:, 2]) < .05) | (np.abs(np.hypot(q[:, 0], q[:, 1] - .95) - .78) < .05) | (np.abs(np.hypot(q[:, 0], q[:, 1] + .95) - .78) < .05)
-        depth[hit] = t[hit]; col[hit] = np.where(seam[:, None], lin((46, 22, 12)), lin((238, 112, 34))); nrm[hit] = n
+        depth[hit] = t[hit]; col[hit] = np.where(seam[:, None], lin((46, 22, 12)), lin((238, 112, 34))); nrm[hit] = n; mat[hit] = 10; wgt[hit] = 0
     # Daqui em diante só a parte da imagem com boneco, bola ou sombra: o resto fica transparente.
     full = np.isfinite(depth); ii = np.flatnonzero(full.any(1)); jj = np.flatnonzero(full.any(0)); e = 16 * SW // 720 + 2; i0, i1, j0, j1 = ii[0] - e, ii[-1] + e, jj[0] - e, jj[-1] + e
     for x, y, r_, a in shadows:
         u, v = project(np.array([x, y, 0.])); cj = u / PIX + SW / 2; ci = SH / 2 - (v - SHIFT * ORTHO) / PIX; k = 2.5 * r_ / PIX; j0 = min(j0, cj - k); j1 = max(j1, cj + k); i0 = min(i0, ci - k * .2); i1 = max(i1, ci + k * .2)
-    i0 = max(0, int(i0)) // 2 * 2; j0 = max(0, int(j0)) // 2 * 2; i1 = min(SH, int(i1) // 2 * 2 + 2); j1 = min(SW, int(j1) // 2 * 2 + 2); cut = (slice(i0, i1), slice(j0, j1)); depth, col, nrm, on = depth[cut], col[cut], nrm[cut], full[cut]; U_, V_ = U[cut], V[cut]; ch, cw = on.shape
+    i0 = max(0, int(i0)) // 2 * 2; j0 = max(0, int(j0)) // 2 * 2; i1 = min(SH, int(i1) // 2 * 2 + 2); j1 = min(SW, int(j1) // 2 * 2 + 2); cut = (slice(i0, i1), slice(j0, j1)); depth, col, nrm, on = depth[cut], col[cut], nrm[cut], full[cut]; mat, wgt, uu, vv = mat[cut], wgt[cut], uu[cut], vv[cut]; U_, V_ = U[cut], V[cut]; ch, cw = on.shape
     # Sombra de contato: perto de algo que está mais à frente, escurece um pouco; separa braço do corpo e cabeça do peito.
     ao = np.zeros((ch, cw)); dd = np.where(on, depth, 99.)
     for rad in (4, 9, 15):
@@ -88,7 +109,18 @@ def render(boxes, ball, shadows):
     for x, y, r, a in shadows: sh = 1 - (1 - sh) * (1 - a * np.exp(-((gx - x) ** 2 + (gy - y) ** 2) / (r * r)))
     rgb = np.clip(rgb, 0, 1); s = np.where(rgb <= .0031308, rgb * 12.92, 1.055 * rgb ** (1 / 2.4) - .055); al = np.where(on, 1., sh * .6); s = np.where(on[..., None], s, 0)
     q = np.dstack([s * al[..., None], al]).reshape(ch // SS, SS, cw // SS, SS, 4).mean((1, 3)); a = q[..., 3:]; c = np.where(a > 1e-4, q[..., :3] / np.maximum(a, 1e-4), 0)
-    im = np.zeros((H, W, 4), np.uint8); im[i0 // SS:i1 // SS, j0 // SS:j1 // SS] = (np.dstack([c, a]) * 255 + .5).clip(0, 255); return Image.fromarray(im, "RGBA")
+    im = np.zeros((H, W, 4), np.uint8); im[i0 // SS:i1 // SS, j0 // SS:j1 // SS] = (np.dstack([c, a]) * 255 + .5).clip(0, 255)
+    if mask is not None:
+        # Por pixel final: o material que mais aparece nos 2x2, quanto dele há (peso), a luz que ele recebe (só nas cores escuras,
+        # onde o app não consegue tirar a luz da própria imagem; 32 níveis para a máscara ficar leve) e, no número, onde cai no adesivo.
+        shade = (light.mean(-1) * (1 - ao)) * on; R = lambda z: z.reshape(ch // SS, SS, cw // SS, SS).transpose(0, 2, 1, 3).reshape(ch // SS, cw // SS, SS * SS)
+        M = R(np.where(on, mat, 0)); cnt = np.stack([(M == k).sum(-1) for k in range(16)], -1); top = cnt.argmax(-1); same = M == top[..., None]; k = np.maximum(same.sum(-1), 1)
+        L = (R(shade) * same).sum(-1) / k; Wt = (R(wgt) * same).sum(-1) / (SS * SS); Uu = (R(uu) * same).sum(-1) / k; Vv = (R(vv) * same).sum(-1) / k
+        top = np.where(cnt[..., 0] == SS * SS, 0, top); num = top == 12
+        out = np.zeros((H, W, 4), np.uint8); out[..., 3] = 255
+        out[i0 // SS:i1 // SS, j0 // SS:j1 // SS] = np.dstack([top, np.where(np.isin(top, (4, 7, 12)), np.round(np.clip(L / 2, 0, 1) * 31) * (255 / 31), 0), np.where(num, Uu, Wt) * 255 + .5, np.where(num, Vv * 255 + .5, 255)]).clip(0, 255)
+        mask.append(Image.fromarray(out, "RGBA"))
+    return Image.fromarray(im, "RGBA")
 
 # ------------------------------------------------------------------ o corpo (metros; +x = esquerda dele, +y = cima, +z = frente)
 THIGH, SHIN, ANK = .27, .27, .12; HIPX = .125; TORSO = .50; SHX = .315; UARM, FARM = .245, .235; HS = .228
@@ -123,11 +155,11 @@ def body(P):
         c = np.broadcast_to(BLACK, p.shape).copy(); x, y, z = p.T; edge = hy - y
         v = (z > 0) & (np.abs(x) < .115 - edge * .95); c[(z > 0) & (np.abs(x) < .145 - edge * .95)] = ORANGE; c[v] = SKIN
         side = (np.abs(n[:, 0]) > .6) & (np.abs(z) < .05) & (edge > .2); c[side] = ORANGE
-        stick(c, NUM, (x + .14) / .28, (hy - .15 - y) / .28, n[:, 2] > .6); stick(c, NUM, (-x + .17) / .34, (hy - .08 - y) / .34, n[:, 2] < -.6); return c
-    bx.append(Box(chest, Rt, (.262, hy, .17), jersey, .075))
+        return c
+    bx.append(Box(chest, Rt, (.262, hy, .17), jersey, .075)); bx[-1].kind = "jersey"; bx[-1].hy = hy
     neck = chest + Rt[:, 1] * hy; Rh = yaw @ Rz(P["sway"] * .4) @ Ry(P["look"] + P["twist"] * .5) @ Rx(P["nod"] + P["lean"] * .25); hc = neck + Rt[:, 1] * .02 + Rh[:, 1] * (HS + .005)
     def head(p, n): c = np.broadcast_to(SKIN, p.shape).copy(); stick(c, FACES[int(P.get("blink", 0) > .5)], (p[:, 0] + HS) / (2 * HS), (HS - p[:, 1]) / (2 * HS), n[:, 2] > .5); return c
-    bx.append(Box(neck + Rt[:, 1] * .0, Rt, (.09, .06, .085), SKIN, .04)); bx.append(Box(hc, Rh, (HS * 1.03, HS, HS * .95), head, .075))
+    bx.append(Box(neck + Rt[:, 1] * .0, Rt, (.09, .06, .085), SKIN, .04)); bx.append(Box(hc, Rh, (HS * 1.03, HS, HS * .95), head, .075)); bx[-1].kind = "head"; bx[-1].blink = int(P.get("blink", 0) > .5)
     for s in (-1, 1): bx.append(Box(hc + Rh @ np.array([s * HS * 1.05, -.02, 0]), Rh, (.03, .05, .045), SKIN, .028))
     for q, s, e, alt in CURLS: s *= HS; bx.append(Box(hc + Rh @ (q * np.array([1.03, 1, .95]) * HS), Rh @ Rx(e[0]) @ Ry(e[1]) @ Rz(e[2]), (s, s, s), HAIR2 if alt else HAIR, .022))
     out = {}
@@ -154,7 +186,7 @@ def body(P):
         def shin(p, n, sl=sl): c = np.broadcast_to(SKIN, p.shape).copy(); c[p[:, 1] > sl / 2 - .135] = WHITE; c[np.abs(p[:, 1] - sl / 2 + .115) < .012] = ORANGE; return c
         bx.append(limb(kn, an, Rp[:, 0], .155, .16, shin, .04, .065))
         def shoe(p, n): x, y, z = p.T; c = np.broadcast_to(BLACK, p.shape).copy(); c[y < -.035] = WHITE; c[y < -.062] = ORANGE; c[(y > -.035) & (z > .1) & (y < .03)] = ORANGE; c[(n[:, 1] > .6) & (np.abs(x) < .045) & (z > -.01) & (z < .1)] = WHITE; return c
-        bx.append(Box(an + Rf @ np.array([0, -ANK + .085, .05]), Rf, (.093, .085, .175), shoe, .05))
+        bx.append(Box(an + Rf @ np.array([0, -ANK + .085, .05]), Rf, (.093, .085, .175), shoe, .05)); bx[-1].kind = "shoe"
     return bx, out, root
 
 # ------------------------------------------------------------------ quadros-chave
@@ -432,16 +464,17 @@ def frame(job):
     for k in "lr": f = Ry(P["yaw"]) @ np.array([P["foot_" + k][0], 0, P["foot_" + k][2] + .05]); sh.append((f[0], -f[2], .15, .7 * math.exp(-max(0, P["foot_" + k][1]) * 6)))
     sh = [(a + g[0], b, r_, k) for a, b, r_, k in sh]; wb = None
     if c is not None: wb = (M @ c, Rx(t * 7) @ Ry(.5)); sh.append((c[0], -c[2], .12, .6 * math.exp(-max(0, c[1] - R_BALL) * 2)))
-    render(bx, wb, sh).save("%s/%s/%02d.webp" % (out, name, i), "WEBP", quality=80, method=4)
+    mk = []; render(bx, wb, sh, mk).save("%s/%s/%02d.webp" % (out, name, i), "WEBP", quality=80, method=4)
+    mk[0].save("%s/%s/m%02d.webp" % (out, name, i), "WEBP", lossless=True, exact=True, method=6)
     return name, i, None if wb is None else [float(q) for q in project(wb[0])]
 
 if __name__ == "__main__":
     out = sys.argv[1]; names = sys.argv[2:] or list(CLIPS); only = [int(x) for x in os.environ.get("CHUA_QUADROS", "").split(",") if x]; jobs = []
     for n in names:
-        os.makedirs(out + "/" + n, exist_ok=True); N = round(CLIPS[n][1] * FPS); jobs += [(n, i, out) for i in range(N) if not only or i in only]
+        os.makedirs(out + "/" + n, exist_ok=True); N = round(CLIPS[n][1] * FPS); jobs += [(n, i, out) for i in range(N) if (not only or i in only) and not (os.environ.get("CHUA_RETOMA") and os.path.exists("%s/%s/m%02d.webp" % (out, n, i)))]
         if not only:
             for f in os.listdir(out + "/" + n):
-                if f.endswith(".webp") and int(f[:2]) >= N: os.remove(out + "/" + n + "/" + f)
+                if f.endswith(".webp") and int(f.lstrip("m")[:2]) >= N: os.remove(out + "/" + n + "/" + f)
     last = {}
     with Pool(int(os.environ.get("CHUA_NUCLEOS", os.cpu_count()))) as pool:
         for n, i, b in pool.imap_unordered(frame, jobs, chunksize=2):

@@ -157,13 +157,14 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
         /** Relógio do aparelho em que o primeiro quadro aparece e a hora desse quadro. */ @Volatile var due = 0L; @Volatile var t0 = -1L; @Volatile var ended = false
         fun lead(t: Long) = due + (t - t0) - SystemClock.elapsedRealtime() } }
     val lens = remember { FloatArray(1) }
-    val box = remember { object { var engine: ShotEngine? = null; var g: ShootGame? = null; @Volatile var found: Found? = null; var w = 0; var h = 0; var zoom = 1f; val feet = LinkedHashMap<Long, Feet>(); var placer = Placer(video != null); var cuts = 0; @Volatile var scene = 0; var eyes: Eyes? = null; @Volatile var newest: Frame? = null; var n = 0; var since = 0L; var rec: Recorder? = null; @Volatile var wantRec = false; val born = HashMap<Long, Long>() } }
+    val box = remember { object { var engine: ShotEngine? = null; var g: ShootGame? = null; @Volatile var found: Found? = null; var w = 0; var h = 0; var zoom = 1f; val feet = LinkedHashMap<Long, Feet>(); var placer = Placer(video != null); var cuts = 0; @Volatile var scene = 0; var eyes: Eyes? = null; @Volatile var newest: Frame? = null; var n = 0; var since = 0L; var rec: Recorder? = null; @Volatile var wantRec = false; val born = HashMap<Long, Long>()
+        /** Rastro da bola que acabou de cair, até o lance ser decidido: o arco não some no meio. */ var keep: List<ArcPoint>? = null; var keepAt = 0L } }
     var recording by remember { mutableStateOf(false) }; var recNote by remember { mutableStateOf<String?>(null) }; var recSec by remember { mutableIntStateOf(0) }
     /** Fecha o vídeo gravado (na thread dos quadros) e avisa onde ficou. */
     fun stopRec() { val r = box.rec ?: return; box.rec = null; box.wantRec = false
         val ok = r.finish(); main.execute { recording = false; recNote = null; val said = if (ok) "Vídeo salvo: ${r.place}" else if (video == null && !r.failed) "Nenhum arremesso durante a gravação. Nada foi salvo." else "Não deu para gravar o vídeo neste celular."
             android.widget.Toast.makeText(ctx, said, android.widget.Toast.LENGTH_LONG).show() } }
-    DisposableEffect(Unit) { onDispose { synchronized(box) { stopRec() } } }
+    DisposableEffect(Unit) { coach.tap = { p, at -> box.rec?.sound(p, at) }; onDispose { coach.tap = null; synchronized(box) { stopRec() } } }
     /** Lugar de cada arremesso no mapa. Marcado uma vez, não muda mais: as linhas da quadra podem ser refeitas depois. */
     fun locate(q: Feet) = box.placer.where(q, box.w, box.h, box.zoom, box.eyes?.court, !store.sideView)
     fun place() { val g = game ?: return
@@ -183,12 +184,13 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
     fun scored(s: Shot, h: Hoop, g: ShootGame, now: Long, spot: Pt? = null, live: Boolean = true) {
         if (BuildConfig.TEST) android.util.Log.d("Chua", "arremesso ${s.result} pés ${s.from}")
         val arc = cutAtRim(s.arc.map { (it.x - h.cx) / h.w to (it.y - h.cy) / h.w }); val ok = s.result == ShotResult.MAKE
-        box.rec?.let { it.last = Triple(arc, ok, SystemClock.elapsedRealtime()); it.shot(s.startMs, now) }
-        main.execute { last = s; lastArc = arc to ok; flash = ok; val id = g.add(ok, s, arc); if (id != null) { if (spot != null) g.place(id, spot) else if (s.from != null && live) { box.feet[id] = s.from!!; box.born[id] = SystemClock.elapsedRealtime(); place(); retry() } } }
+        // No vídeo: de 1 s antes de a bola sair da mão até 1,5 s depois de ela cair (no aro), com folga para o aviso de cesta.
+        box.rec?.let { it.last = Triple(arc, ok, SystemClock.elapsedRealtime()); it.shot(minOf(s.startMs, s.arc.firstOrNull()?.tMs ?: s.startMs), maxOf(s.rimMs(h), now - 1200)) }
+        main.execute { box.keep = null; last = s; lastArc = arc to ok; flash = ok; val id = g.add(ok, s, arc); if (id != null) { if (spot != null) g.place(id, spot) else if (s.from != null && live) { box.feet[id] = s.from!!; box.born[id] = SystemClock.elapsedRealtime(); place(); retry() } } }
     }
     /** Entrega um quadro ao gravador, com o placar do momento. */
     fun film(w: Int, h: Int, g: ShootGame, give: (Recorder) -> Unit) {
-        if (box.wantRec && box.rec == null) box.rec = runCatching { Recorder(ctx, w, h, cut = video == null) }.getOrElse { box.wantRec = false; main.execute { recording = false; recNote = "Não deu para gravar o vídeo neste celular." }; null }
+        if (box.wantRec && box.rec == null) box.rec = runCatching { Recorder(ctx, w, h, cut = video == null || TestFlags.cut) }.getOrElse { box.wantRec = false; main.execute { recording = false; recNote = "Não deu para gravar o vídeo neste celular." }; null }
         box.rec?.let { r -> if (!box.wantRec) stopRec() else { r.made = g.made; r.total = g.shots.size; r.fire = g.run >= Fire.STREAK; r.goal = drill.shots; r.spot = g.spot?.label
             r.history = if (store.arcHistory) g.shots.drop(box.scene).map { it.shot.arc to it.shot.made } else null; r.dots = g.shots.mapNotNull { e -> mapPoint(e.shot)?.let { Triple(it.first, it.second, e.shot.made) } }
             give(r); if (r.failed) stopRec() else if (r.seconds != recSec) main.execute { recSec = r.seconds } } }
@@ -265,6 +267,7 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
         LaunchedEffect(rolling) { if (rolling) withContext(Dispatchers.Default) {
             reel.due = SystemClock.elapsedRealtime() + Looks.MAX + 150; reel.ended = false
             val draw = java.util.concurrent.Executors.newSingleThreadExecutor()
+            if (TestFlags.rec) { box.wantRec = true; main.execute { recording = true } }
             try {
                 var end: Frame? = null; var skipped = 0
                 VideoFrames(ctx, video).read(realTime = false, late = { t -> reel.lead(t) < if (box.wantRec) -400 else 60 }) { f ->
@@ -310,7 +313,7 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
             game?.finish()
         }
     }
-    LaunchedEffect(last) { if (last != null) { delay(ARC_MS); lastArc = null; delay(1500 - ARC_MS); flash = null } }
+    LaunchedEffect(last) { if (last != null) { delay(ARC_MS); lastArc = null; delay(maxOf(0, 1500 - ARC_MS)); flash = null } }
     // Bola subindo de novo: o arco do arremesso anterior sai da tela na hora.
     val flying = live?.let { it.inFlight || it.flying } == true
     LaunchedEffect(flying) { if (flying) { lastArc = null; flash = null } }
@@ -336,12 +339,16 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
                     // Os arcos ficam parados: só acompanham o aro se a câmera de fato mudou de lugar ou de aproximação.
                     if (anchor[2] == 0f || hypot(h.cx - anchor[0], h.cy - anchor[1]) > .6f * h.w || abs(h.w / anchor[2] - 1f) > .2f) { anchor[0] = h.cx; anchor[1] = h.cy; anchor[2] = h.w }
                     val ax = anchor[0]; val ay = anchor[1]; val aw = anchor[2]
-                    // Histórico: todos os arcos do treino, com metade da largura, por baixo do arco da vez.
-                    if (store.arcHistory) game?.shots?.drop(box.scene)?.forEach { e -> val a = e.shot.arc; if (a.size > 1) { val q = a.map { Offset((ax + it.first * aw) * kx, (ay + it.second * aw) * ky) }
-                        line(q, if (e.shot.made) Lime else Miss, 7.dp.toPx(), alpha = .16f); line(q, if (e.shot.made) Lime else Miss, 2.5.dp.toPx(), dashed = !e.shot.made, alpha = .8f) } }
+                    // Histórico: todos os arcos do treino. O da última bola fica forte; os anteriores, cada vez mais claros.
+                    if (store.arcHistory) game?.shots?.drop(box.scene)?.let { all -> all.forEachIndexed { i, e -> val a = e.shot.arc; if (a.size > 1) { val q = a.map { Offset((ax + it.first * aw) * kx, (ay + it.second * aw) * ky) }
+                        val age = all.size - 1 - i; val k = if (age == 0) 1f else (.55f - .07f * (age - 1)).coerceAtLeast(.18f); val c = if (e.shot.made) Lime else Miss
+                        if (age == 0 && !st.inFlight && !st.flying) line(q, c, 14.dp.toPx(), alpha = .22f)
+                        line(q, c, if (age == 0) 5.dp.toPx() else 2.5.dp.toPx(), dashed = !e.shot.made, alpha = k) } } }
                     if (store.showArc) {
-                        if (!st.inFlight && !st.flying && st.hoopSeen) lastArc?.let { (p, m) -> val q = p.map { Offset((ax + it.first * aw) * kx, (ay + it.second * aw) * ky) }
+                        if (!store.arcHistory && !st.inFlight && !st.flying && st.hoopSeen) lastArc?.let { (p, m) -> val q = p.map { Offset((ax + it.first * aw) * kx, (ay + it.second * aw) * ky) }
                             line(q, if (m) Lime else Miss, 14.dp.toPx(), alpha = .22f); line(q, if (m) Lime else Miss, 5.dp.toPx(), dashed = !m) }
+                        if (st.trail.size > 2 && (st.inFlight || st.flying)) { box.keep = st.trail; box.keepAt = SystemClock.elapsedRealtime() }
+                        else box.keep?.takeIf { lastArc == null && SystemClock.elapsedRealtime() - box.keepAt < 1500 }?.let { k -> val q = k.map { Offset(it.x * kx, it.y * ky) }; line(q, Ball, 14.dp.toPx(), alpha = .22f); line(q, Ball, 5.dp.toPx()) }
                         if (st.trail.size > 2 && (st.inFlight || st.flying)) { val q = st.trail.map { Offset(it.x * kx, it.y * ky) }
                             if (hot) { line(q, Color(0xFFE0381C), 16.dp.toPx(), alpha = .35f); line(q, Color(0xFFFF7A1A), 8.dp.toPx(), alpha = .8f); line(q, Color(0xFFFFE08A), 3.dp.toPx()) }
                             else { line(q, Ball, 14.dp.toPx(), alpha = .25f); line(q, Ball, 5.dp.toPx()) }
@@ -457,7 +464,8 @@ private fun DrawScope.found(s: Sight) { val kx = size.width / s.f.w; val ky = si
 }
 
 /** Quanto tempo o arco do arremesso decidido fica na tela: só o bastante para ver o resultado. */
-const val ARC_MS = 800L
+/** Quanto o arco fica na tela depois de a bola cair. */
+const val ARC_MS = 1000L
 
 /** Arco da mão até passar pelo aro: corta o que vem depois (quique, rebote), em larguras de aro a partir do aro. */
 fun cutAtRim(a: List<Pair<Float, Float>>): List<Pair<Float, Float>> {

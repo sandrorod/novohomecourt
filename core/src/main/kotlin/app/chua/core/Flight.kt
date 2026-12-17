@@ -84,6 +84,25 @@ class Flight(val t0: Long, private val p0: Double, private val p1: Double, priva
             return emptyList()
         }
 
+        /**
+         * Da mão [hand] até o ponto [to] do aro, pela gravidade: serve quando a câmera viu pouco do voo (a bola passou do
+         * alto da imagem, ou só a descida foi vista). A curvatura vem dos pontos vistos que concordam com ela; sem nenhum, a da gravidade.
+         */
+        fun pitch(pts: List<ArcPoint>, hand: ArcPoint, to: ArcPoint): List<ArcPoint> {
+            val T = (to.tMs - hand.tMs) / 1000.0; if (T !in .4..2.2) return emptyList()
+            // Cada eixo: reta da mão ao aro mais uma curvatura (gravidade em y; em x, a perspectiva da bola que se afasta).
+            var use = pts.filter { it.tMs in hand.tMs + 80..to.tMs - 20 }; var g = G; var c = 0.0
+            fun at(t: Double) = ArcPoint((hand.x + (to.x - hand.x) * t / T + c * (t * t - T * t)).toFloat(), (hand.y + (to.y - hand.y) * t / T + g * (t * t - T * t)).toFloat(), hand.tMs + (t * 1000).toLong())
+            repeat(3) { if (use.size < 2) return@repeat; var ny = 0.0; var nx = 0.0; var den = 0.0
+                for (p in use) { val t = (p.tMs - hand.tMs) / 1000.0; val a = t * t - T * t
+                    ny += (p.y - hand.y - (to.y - hand.y) * t / T) * a; nx += (p.x - hand.x - (to.x - hand.x) * t / T) * a; den += a * a }
+                if (den > 1e-9) { g = (ny / den).coerceIn(.35 * G, 3.5 * G); c = (nx / den).coerceIn(-3.0, 3.0) }
+                use = use.filter { p -> val q = at((p.tMs - hand.tMs) / 1000.0); hypot(q.x - p.x, q.y - p.y) < TOL * 1.8f } }
+            val n = ((to.tMs - hand.tMs) / 30).toInt().coerceIn(8, 60); val l = List(n + 1) { at(T * it / n) }
+            // A bola sobe antes de descer: sem ganho de altura não é um arremesso.
+            return l.takeIf { hand.y - l.minOf { it.y } > .5f } ?: emptyList()
+        }
+
         /** O que já se sabe do arco com a bola ainda no ar: só o trecho que segue a mesma curva até agora. */
         fun rising(pts: List<ArcPoint>, held: ArcPoint?): List<ArcPoint> {
             val l = pts.filter { held == null || it.tMs > held.tMs }; if (l.size < 5) return emptyList()
@@ -91,7 +110,12 @@ class Flight(val t0: Long, private val p0: Double, private val p1: Double, priva
             while (n < l.size) { val p = l[l.size - n - 1]; if (l[l.size - n].tMs - p.tMs > 900) break
                 if (f.off(p) < TOL) { lost = 0; n++; if (n < 12 || n % 4 == 0) f = fit(l.takeLast(n), n < 12) ?: f } else { lost++; if (lost >= 2) break; n++ } }
             val run = l.takeLast(n - lost); if (run.last().tMs - run.first().tMs < 130 || f.r2 < .2 * G) return emptyList()
-            return draw(fit(run, run.size < 12) ?: f, run.first().tMs, run.last().tMs)
+            val g = fit(run, run.size < 12) ?: f
+            // Bola notada depois de sair da mão: a curva começa na mão, se passar por ela.
+            if (held != null && run.first().tMs - held.tMs in 90..1200 && hypot(g.x(run.first().tMs) - held.x, g.y(run.first().tMs) - held.y) > .8f) {
+                val h = fit(List(1 + run.size / 5) { ArcPoint(held.x, held.y, held.tMs + 50 + it) } + run, true)
+                if (h != null && h.r2 > .2 * G && run.count { h.off(it) < TOL } >= run.size * .8) return draw(h, held.tMs + 60, run.last().tMs) }
+            return draw(g, run.first().tMs, run.last().tMs)
         }
 
         private fun draw(f: Flight, a: Long, b: Long): List<ArcPoint> { if (b - a < 100) return emptyList(); val n = ((b - a) / 30).toInt().coerceIn(6, 48)

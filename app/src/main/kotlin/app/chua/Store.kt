@@ -14,7 +14,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-data class Player(val id: Long, val name: String, val heightCm: Int)
+data class Player(val id: Long, val name: String, val heightCm: Int, val look: Look = Look())
 data class SavedShot(
     val id: Long, val tMs: Long, val made: Boolean, val spot: Spot?, val release: Float?, val entry: Float?,
     val peak: Float?, /** Pontos x,y em larguras de aro, com o aro na origem. */ val arc: List<Pair<Float, Float>>,
@@ -25,7 +25,7 @@ data class Session(val id: Long, val player: Long, val drill: String, val start:
 }
 
 /** Tudo fica no aparelho. Cada arremesso é gravado na hora, então fechar o app não perde o treino. */
-class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 3) {
+class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 4) {
     private val prefs = ctx.getSharedPreferences("ajustes", Context.MODE_PRIVATE)
     /** Muda a cada gravação, para as telas relerem. */
     var version by mutableIntStateOf(0)
@@ -45,29 +45,35 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 3) {
     var sound get() = soundP.v; set(v) = soundP.set(v)
     /** Câmera de lado para o arremesso: só assim os ângulos medidos na imagem valem. */
     var sideView get() = sideP.v; set(v) = sideP.set(v)
+    private val recVoiceP = flag("grava_voz", true); private val recNetP = flag("grava_cesta", true); private val recFireP = flag("grava_fogo", true); private val recCallP = flag("grava_apito", true)
+    /** Na gravação do treino: o que entra no vídeo, à parte do que toca durante o treino. */
+    var recVoice get() = recVoiceP.v; set(v) = recVoiceP.set(v)
+    var recNet get() = recNetP.v; set(v) = recNetP.set(v)
+    var recFire get() = recFireP.v; set(v) = recFireP.set(v)
+    var recCall get() = recCallP.v; set(v) = recCallP.set(v)
     private val lightP = flag("claro", false)
     /** Tema claro; o escuro é o padrão. */
     var light get() = lightP.v; set(v) = lightP.set(v)
     private var currentId by mutableStateOf(prefs.getLong("jogador", 1L))
 
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE player(id INTEGER PRIMARY KEY, name TEXT NOT NULL, height INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE player(id INTEGER PRIMARY KEY, name TEXT NOT NULL, height INTEGER NOT NULL, look TEXT)")
         db.execSQL("CREATE TABLE session(id INTEGER PRIMARY KEY, player INTEGER NOT NULL, drill TEXT NOT NULL, start INTEGER NOT NULL, seconds INTEGER NOT NULL DEFAULT 0, score REAL, detail TEXT)")
         db.execSQL("CREATE TABLE shot(id INTEGER PRIMARY KEY, session INTEGER NOT NULL, t INTEGER NOT NULL, made INTEGER NOT NULL, spot TEXT, release REAL, entry REAL, peak REAL, arc TEXT, x REAL, y REAL)")
         db.execSQL("CREATE INDEX shot_session ON shot(session)")
-        db.execSQL("INSERT INTO player VALUES(1,'Jogador 1',170)")
+        db.execSQL("INSERT INTO player(id,name,height) VALUES(1,'Jogador 1',170)")
     }
-    override fun onUpgrade(db: SQLiteDatabase, o: Int, n: Int) { if (o < 2) db.execSQL("ALTER TABLE session ADD COLUMN detail TEXT"); if (o < 3) { db.execSQL("ALTER TABLE shot ADD COLUMN x REAL"); db.execSQL("ALTER TABLE shot ADD COLUMN y REAL") } }
+    override fun onUpgrade(db: SQLiteDatabase, o: Int, n: Int) { if (o < 2) db.execSQL("ALTER TABLE session ADD COLUMN detail TEXT"); if (o < 3) { db.execSQL("ALTER TABLE shot ADD COLUMN x REAL"); db.execSQL("ALTER TABLE shot ADD COLUMN y REAL") }; if (o < 4) db.execSQL("ALTER TABLE player ADD COLUMN look TEXT") }
 
     // ---- jogadores
-    fun players(): List<Player> { version; return query("SELECT id,name,height FROM player ORDER BY id") { Player(it.getLong(0), it.getString(1), it.getInt(2)) } }
+    fun players(): List<Player> { version; return query("SELECT id,name,height,look FROM player ORDER BY id") { Player(it.getLong(0), it.getString(1), it.getInt(2), Look.of(it.getString(3))) } }
     val player: Player get() = players().let { l -> l.firstOrNull { it.id == currentId } ?: l.first() }
     fun select(p: Player) { currentId = p.id; prefs.edit().putLong("jogador", p.id).apply() }
     fun addPlayer(name: String, height: Int): Player {
         val id = writableDatabase.insertOrThrow("player", null, ContentValues().apply { put("name", name); put("height", height) })
         version++; return Player(id, name, height)
     }
-    fun savePlayer(p: Player) { writableDatabase.update("player", ContentValues().apply { put("name", p.name); put("height", p.heightCm) }, "id=${p.id}", null); version++ }
+    fun savePlayer(p: Player) { writableDatabase.update("player", ContentValues().apply { put("name", p.name); put("height", p.heightCm); put("look", p.look.code()) }, "id=${p.id}", null); version++ }
 
     // ---- treinos
     fun startSession(player: Long, drill: String): Long = writableDatabase.insertOrThrow("session", null,

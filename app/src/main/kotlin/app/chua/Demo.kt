@@ -224,7 +224,8 @@ private fun DrawScope.shootProps(d: Drill, done: Int, hold: Boolean, u: Float, f
     var px by remember { mutableIntStateOf(0) }; var img by remember(clip) { mutableStateOf<ImageBitmap?>(null) }; val idx = fi.coerceAtMost(m.n - 1)
     // Um quadro por vez e sempre até o fim: num celular lento o boneco pula quadros, mas não some.
     val cur by rememberUpdatedState(idx)
-    LaunchedEffect(clip, px) { if (px > 0) snapshotFlow { cur }.conflate().collect { i -> withContext(Dispatchers.IO) { Athlete.frame(ctx, clip, i, px) }?.let { img = it } } }
+    val look = Athlete.look
+    LaunchedEffect(clip, px, look) { if (px > 0) snapshotFlow { cur }.conflate().collect { i -> withContext(Dispatchers.IO) { Athlete.frame(ctx, clip, i, px, look) }?.let { img = it } } }
     Box(modifier) {
         Canvas(Modifier.fillMaxSize()) {
             val fy = size.height * foot; backdrop(foot); val u = size.height * .72f * scale / 1.9f

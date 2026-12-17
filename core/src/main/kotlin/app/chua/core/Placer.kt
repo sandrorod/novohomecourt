@@ -20,7 +20,8 @@ import kotlin.math.tan
  * Junta três medidas que erram por motivos diferentes:
  * - o chão: a altura da câmera sai da relação entre o tamanho dos jogadores e a altura deles na imagem;
  * - o tempo de voo: da mão ao aro a bola leva mais tempo quanto mais longe, em qualquer quadra e com qualquer lente;
- * - as linhas da quadra, que só dizem de que lado da cesta a câmera está.
+ * - as linhas da quadra, que só dizem de que lado da cesta a câmera está;
+ * - a tabela: a borda dela mais perto da câmera aparece mais alta, e isso dá o ângulo de onde a câmera vê a quadra.
  */
 class Placer(/** Vídeo da galeria pode ter sido cortado ou aproximado; a câmera do app tem lente conhecida. */ private val video: Boolean) {
     private class Body(val t: Long, /** Pés abaixo do aro e altura, em larguras de aro. */ val low: Float, val tall: Float)
@@ -29,11 +30,38 @@ class Placer(/** Vídeo da galeria pode ter sido cortado ou aproximado; a câmer
 
     @Synchronized fun see(s: Sight) { if (s.near) return
         val r = s.rim?.hoop() ?: return; if (r.w < 8f) return
+        if (looks++ % 4 == 0) board(s.f, r)?.let { yaws.addLast(it); while (yaws.size > 60) yaws.removeFirst() }
         for (p in s.players) if (p.score > .5f && p.y1 < s.f.h - 4 && p.y0 > 3 && p.h / p.w > 1.7f) bodies.addLast(Body(s.f.tMs, (p.y1 - r.cy) / r.w, p.h / r.w))
         while (bodies.size > 160 || bodies.isNotEmpty() && s.f.tMs - bodies.first().t > 25_000) bodies.removeFirst()
     }
     /** Outra cena: a câmera pode estar em outra altura. A lente costuma ser a mesma. */
-    @Synchronized fun cut() = bodies.clear()
+    @Synchronized fun cut() { bodies.clear(); yaws.clear() }
+    private val yaws = ArrayDeque<Float>(); private var looks = 0
+
+    /**
+     * Ângulo da tabela (tangente), pelas bordas laterais dela: a mais perto da câmera aparece mais alta.
+     * Positivo: borda direita (na imagem) mais alta, câmera à direita. No mapa o x cresce para a esquerda, por isso o sinal troca em [yaw].
+     */
+    private fun board(f: Frame, r: Hoop): Float? {
+        val hw = r.w; val x0 = (r.cx - 5 * hw).toInt().coerceAtLeast(1); val x1 = (r.cx + 5 * hw).toInt().coerceAtMost(f.w - 2)
+        val y0 = (r.cy - 4 * hw).toInt().coerceAtLeast(0); val y1 = (r.cy + .5f * hw).toInt().coerceAtMost(f.h); if (x1 - x0 < 10 || y1 - y0 < 10) return null
+        fun edge(x: Int, y: Int) = abs((f.y[y * f.w + x + 1].toInt() and 255) - (f.y[y * f.w + x - 1].toInt() and 255)) > 35
+        val score = IntArray(x1 - x0) { i -> var n = 0; for (y in y0 until y1) if (edge(x0 + i, y)) n++; n }
+        fun side(sgn: Int): Pair<Int, Int>? {
+            var best = -1; for (i in score.indices) { val d = (x0 + i - r.cx) * sgn; if (d > 1.2f * hw && d < 4.5f * hw && (best < 0 || score[i] > score[best])) best = i }
+            if (best < 0) return null; var top = -1; var low = -1
+            for (y in y0 until y1) if ((-1..1).any { k -> val x = x0 + best + k; x in 1 until f.w - 1 && edge(x, y) }) { if (top < 0) top = y; low = y }
+            return if (top < 0 || low - top < 1.2f * hw) null else (x0 + best) to (low - top + 1)
+        }
+        val (xl, hl) = side(-1) ?: return null; val (xr, hr) = side(1) ?: return null
+        // A cesta fica no meio da tabela.
+        val dl = r.cx - xl; val dr = xr - r.cx; if (abs(dl - dr) / (dl + dr) > .35f) return null
+        val rho = hr.toFloat() / hl; val f0 = focal(f.w, f.h, 1f)
+        return 2 * f0 * (rho - 1) / ((xr - xl) * (rho + 1))
+    }
+    /** O ângulo da tabela, se as medidas concordam entre si. */
+    private fun yaw(): Float? { if (yaws.size < 12) return null; val l = yaws.sorted(); val q1 = atan(l[l.size / 4]); val q3 = atan(l[l.size * 3 / 4])
+        if (q3 - q1 > .22f) return null; val m = -atan(l[l.size / 2]); return m.takeIf { abs(it) > .1f }?.coerceIn(-.75f, .75f) }
 
     /** Distância focal em pixels. Vídeo 4:5 ou quadrado quase sempre é um 9:16 recortado: a lente continua a do quadro inteiro. */
     private fun focal(w: Int, h: Int, zoom: Float) = (if (lensPx > 0) lensPx * max(w, h) else .8f * if (video) sqrt(max(w, h) * max(max(w, h).toFloat(), min(w, h) * 16f / 9)) else max(w, h).toFloat()) * zoom
@@ -87,7 +115,7 @@ class Placer(/** Vídeo da galeria pode ter sido cortado ou aproximado; a câmer
             else if (air != null) { val s = air * air - dR * dR * sin(turn) * sin(turn); val d = (dR * cos(turn) - sqrt(max(0f, s))).coerceAtLeast(.5f); dR - d * cos(turn) to d * sin(turn) }
             // Nem o tamanho nem o voo: perto do lance livre, na direção em que a bola subiu.
             else 4.2f to (dR - 4.2f).coerceAtLeast(1f) * sin(turn)
-        val t = (view?.takeIf { trusts(it, q.hoop.w, w, h, zoom) }?.let { atan2(it.x, it.y) }
+        val t = (view?.takeIf { trusts(it, q.hoop.w, w, h, zoom) }?.let { atan2(it.x, it.y) } ?: yaw()
             // Câmera ao lado: o jogador à direita da cesta diz que ela está do lado direito da quadra, e vice-versa.
             ?: if (behind) 0f else if (l >= 0) SIDE else -SIDE).coerceIn(-SIDE, SIDE)
         // Longe da cesta o tempo de voo também mede a distância: puxa um pouco para ele. Perto, a altura do arco engana.
