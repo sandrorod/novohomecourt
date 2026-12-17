@@ -73,3 +73,6 @@ Os scripts das versões anteriores (`blocos.py`, `atleta.py` e outros) ficaram s
 
 ## Testes com vídeo
 `AutoTest` roda o motor inteiro fora do celular com vídeos em `.yuv` e caixas em `.det` (veja `ferramentas/prep.sh`).
+
+## Página de vendas
+`site/` é a página do app (HTML único com imagens ao lado, sem etapa de montagem). Abra com `python3 -m http.server` dentro da pasta. As imagens saem do próprio app; a lista de treinos vem de `Drills.kt`.
