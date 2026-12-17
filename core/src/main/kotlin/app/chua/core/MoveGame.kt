@@ -7,15 +7,17 @@ import kotlin.random.Random
 
 enum class Mode { SINGLE, DOUBLE, CONTROL, CROSS, HESITATE, MIX, RHYTHM, REACT, SLIDE, SPLIT, HURDLE, JUMP, MATH, SPELL, CATCH, SURVIVE, RAIN, COLORS, SLICE, DODGE, BOUNCE, SUMS,
     JACKS, KNEES, QUICK, SQUATJUMP, BURPEE, SHUTTLE, SHADOW, FOUR, LASER, SKATER, REBOUND, CORNERS, CIRCUIT, BURST, LEVELS,
-    SITUP, BICYCLE, VUP, CLIMBER, PLANK, CORE }
+    SITUP, BICYCLE, VUP, CLIMBER, PLANK, CORE,
+    PARITY, COUNT, SEQUENCE, STROOP, MEMORY, BRAIN, STARTER, BASIC }
 /** O que é o objeto: alvo parado, bola, estrela que vale mais, bomba que não se toca, bloco de que o corpo desvia. */
 enum class Thing { DOT, BALL, STAR, BOMB, BLOCK }
 enum class Tint { LIME, CYAN, RED, AMBER, GREEN, WHITE }
 
 /** Alvo na tela. [hand] = só vale com essa mão; [tube] = barra vertical na lateral. */
-class Target(val id: Int, at: Pt, val r: Float, val born: Long, val life: Long, var tint: Tint, val hand: Hand? = null, val label: String = "", val right: Boolean = true, val tube: Boolean = false,
+class Target(val id: Int, at: Pt, val r: Float, val born: Long, val life: Long, var tint: Tint, val hand: Hand? = null, val label: String = "", right: Boolean = true, val tube: Boolean = false,
              val thing: Thing = Thing.DOT, v: Pt = Pt(0f, 0f), /** Peso: quanto a velocidade para baixo cresce por segundo. */ private val g: Float = 0f) {
     internal var inside = -1L; internal var beats = 0; internal var hurt = false
+    /** A resposta certa do momento; na memória, muda a cada toque. */ var right = right; internal set
     var at = at; internal set
     internal var v = v; private var last = born
     val moving = v.x != 0f || v.y != 0f || g != 0f
@@ -67,7 +69,7 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
     var hurdles = listOf<Float>(); private set
     var floor = 0f; private set
     var jumps = listOf<Float>(); private set
-    val current get() = when (mode) { Mode.MIX -> MIXED[turn % MIXED.size]; Mode.CIRCUIT -> ROUND[turn % ROUND.size]; Mode.CORE -> ABS[turn % ABS.size]; else -> mode }
+    val current get() = when (mode) { Mode.MIX -> MIXED[turn % MIXED.size]; Mode.CIRCUIT -> ROUND[turn % ROUND.size]; Mode.CORE -> ABS[turn % ABS.size]; Mode.BRAIN -> MINDS[turn % MINDS.size]; Mode.STARTER -> EASY[turn % EASY.size]; Mode.BASIC -> BASICS[turn % BASICS.size]; else -> mode }
     private val reactions = ArrayList<Long>()
     val reaction: Int? get() = if (reactions.isEmpty()) null else reactions.average().toInt()
 
@@ -126,7 +128,12 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
             Mode.BICYCLE -> if (ground.down && ground.rise < .8f) pedal(t, b) else prompt = "DEITE"
             Mode.CLIMBER -> if (ground.plank) pedal(t, b) else prompt = "APOIE AS MÃOS"
             Mode.PLANK -> plank(t, b)
-            Mode.MIX, Mode.CIRCUIT, Mode.CORE -> Unit
+            Mode.PARITY -> parity(t, b)
+            Mode.COUNT -> count(t, b, beat)
+            Mode.SEQUENCE -> sequence(t, b)
+            Mode.STROOP -> stroop(t, b)
+            Mode.MEMORY -> memory(t, b)
+            Mode.MIX, Mode.CIRCUIT, Mode.CORE, Mode.BRAIN, Mode.STARTER, Mode.BASIC -> Unit
         }
         expire(t); return ev.toList()
     }
@@ -238,7 +245,7 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
     /** Três respostas: uma em cada ponta da imagem, para correr até ela, e uma embaixo, para agachar. */
     private fun choices(t: Long, b: Pose, l: List<Pair<String, Boolean>>, life: Long) { val s = b.shoulders!!; val d = b.torso
         val side = min(ratio / 2 - .09f, d * 2.6f); val spots = listOf(Pt(ratio / 2 - side, s.y + d * .1f), Pt(s.x.coerceIn(ratio / 2 - side * .35f, ratio / 2 + side * .35f), s.y + d * 2.1f), Pt(ratio / 2 + side, s.y + d * .1f))
-        l.forEachIndexed { i, (txt, ok) -> val p = spots[i]; targets += Target(ids++, Pt(p.x.coerceIn(.1f, ratio - .1f), p.y.coerceIn(.2f, .88f)), max(.06f, d * .3f), t, life, if (i == 0) Tint.CYAN else if (i == 1) Tint.WHITE else Tint.LIME, label = txt, right = ok) } }
+        l.forEachIndexed { i, (txt, ok) -> val p = spots[if (l.size == 2) i * 2 else i]; targets += Target(ids++, Pt(p.x.coerceIn(.1f, ratio - .1f), p.y.coerceIn(.2f, .88f)), max(.06f, d * .3f), t, life, if (i == 0) Tint.CYAN else if (i == 1) Tint.WHITE else Tint.LIME, label = txt, right = ok) } }
     /** Resposta só vale se a mão ficar um instante, para não contar quando passa por cima. */
     private fun press(t: Long, b: Pose): Target? { for (g in targets) { val h = reach(b, g); if (h == null) g.inside = -1 else if (g.inside < 0) { if (active(h, b)) g.inside = t } else if (t - g.inside > 130) return g }; return null }
 
@@ -358,7 +365,7 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
     // ---------------------------------------------------------------- corpo inteiro
 
     private var phase = 0; private var since = 0L; private var lastRep = -9000L; private var tip = 0f; private var dir = 0; private var lifted = false; private var deep = 0f
-    private fun fresh() { phase = 0; since = 0; tip = 0f; dir = 0; lifted = false; deep = 0f; cue = null; beam = null; guide = null; prompt = ""; zone = -1; side = 0 }
+    private fun fresh() { phase = 0; since = 0; tip = 0f; dir = 0; lifted = false; deep = 0f; cue = null; beam = null; guide = null; prompt = ""; zone = -1; side = 0; ink = null; flash = null; spots = emptyList(); order = emptyList(); need = 0 }
     private fun rep(t: Long, at: Pt, pts: Int, every: Int = 8, tint: Tint = Tint.LIME) { hits++; if (t - lastRep > 4000) streak = 0; streak++; best = max(best, streak); lastRep = t
         val more = if (streak >= 20) 2 else if (streak >= 10) 1 else 0; score += pts + more; ev += Ev.Hit(at, pts + more, tint); grow(every) }
     private fun fast(ms: Long) = if (ms < 900) 10 else if (ms < 1400) 8 else if (ms < 2100) 6 else 4
@@ -472,21 +479,98 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
         prompt = if (!g.plank) "APOIE OS ANTEBRAÇOS" else if (g.sag > SAG) "SUBA O QUADRIL" else if (g.sag < -.34f) "DESÇA O QUADRIL" else ""
         if (!ok) { if (t - lastRep > 900) { streak = 0; lastRep = t - 500 } } else if (t - lastRep >= 500) rep(t, b.hips!!, 2, 12) }
 
+
+    // ---------------------------------------------------------------- mente rápida com bola
+
+    /** Cor da letra do texto do momento, no "Cor certa". */
+    var ink: Tint? = null; private set
+    /** Memória: os lugares que podem acender e o que está aceso agora. */
+    var spots = listOf<Pt>(); private set
+    var flash: Pt? = null; private set
+    private var order = listOf<Int>(); private var need = 0; private var held: Target? = null
+
+    /** Resposta certa: rápida e driblando vale mais; parado, vale pouco. */
+    private fun smart(ms: Long, t: Long) = (if (ms < 1800) 10 else if (ms < 3200) 8 else 5).let { if (dribbling(t)) it else 3 }
+    /** Toque numa das respostas e o que acontece depois. */
+    private fun reply(t: Long, b: Pose, wrong: Int = 3) { press(t, b)?.let { g -> if (g.right) win(t, g, smart(t - g.born, t)) else lose(g.at, wrong); targets.clear(); prompt = ""; ink = null; nextAt = t + 450 }
+        if (targets.isNotEmpty() && t - targets[0].born >= targets[0].life) { prompt = ""; ink = null } }
+
+    /** Par ou ímpar: as duas respostas nas pontas, trocando de lado. */
+    private fun parity(t: Long, b: Pose) {
+        if (targets.isEmpty()) { if (t < nextAt) return; val n = 1 + rnd.nextInt(if (level < 3) 20 else 99); val even = n % 2 == 0; prompt = "$n"
+            val l = listOf("PAR" to even, "ÍMPAR" to !even).shuffled(rnd); choices(t, b, l, life(6000)); return }
+        reply(t, b) }
+
+    /** Drible o número pedido e só então toque no alvo. Um drible a mais na hora de esticar o braço ainda vale. */
+    private fun count(t: Long, b: Pose, beat: Hand?) {
+        val g = targets.firstOrNull()
+        if (g == null) { if (t < nextAt) return; need = 2 + rnd.nextInt(min(level + 1, 5)); phase = 0; aim(t, b, free(), life(9000) + need * 600L, Tint.AMBER); targets.last().right = false; prompt = "DRIBLE $need"; return }
+        if (beat != null) { phase++; if (phase >= need) { g.tint = Tint.LIME; g.right = true; prompt = "TOQUE" } else prompt = "DRIBLE ${need - phase}"
+            if (phase > need + 1) { targets.clear(); lose(g.at, 2); prompt = ""; nextAt = t + 600; return } }
+        val h = reach(b, g) ?: return; if (!active(h, b)) return
+        if (phase >= need) win(t, g, if (phase == need) 10 else 8) else { targets.clear(); lose(g.at, 2) }
+        prompt = ""; nextAt = t + 500 }
+
+    /** Qual é o próximo número? */
+    private fun sequence(t: Long, b: Pose) {
+        if (targets.isEmpty()) { if (t < nextAt) return; val l = series(); prompt = "${l[0]}, ${l[1]}, ${l[2]}, ?"; answer = l[3]
+            val o = HashSet<Int>(); val step = abs(l[3] - l[2]).coerceAtLeast(1); while (o.size < 2) { val z = answer + (if (rnd.nextBoolean()) 1 else -1) * (1 + rnd.nextInt(step + 1)); if (z >= 0 && z != answer) o += z }
+            choices(t, b, (o + answer).shuffled(rnd).map { "$it" to (it == answer) }, life(10_000)); return }
+        reply(t, b) }
+    private fun series(): List<Int> { val a = 1 + rnd.nextInt(9); val s = 2 + rnd.nextInt(4)
+        return when (rnd.nextInt(if (level >= 3) 4 else if (level >= 2) 3 else 2)) {
+            0 -> List(4) { a + s * it }
+            1 -> List(4) { a + s * (3 - it) + s }
+            2 -> List(4) { (1 + a % 5) shl it }
+            else -> { val l = arrayListOf(a % 5 + 1, a % 5 + 2); while (l.size < 4) l += l[l.size - 1] + l[l.size - 2]; l } } }
+
+    /** Cor certa: vale a cor da tinta, não a palavra. A cor da palavra está sempre entre as respostas, como armadilha. */
+    private fun stroop(t: Long, b: Pose) {
+        if (targets.isEmpty()) { if (t < nextAt) return; val c = COLORS.shuffled(rnd); val word = c[0]; val paint = if (rnd.nextInt(4) == 0) word else c[1]
+            prompt = word.first; ink = paint.second
+            val opts = (listOf(paint, word) + c.filter { it != paint && it != word }).distinct().take(3).shuffled(rnd); choices(t, b, opts.map { "" to (it == paint) }, life(6000))
+            targets.takeLast(opts.size).forEachIndexed { i, g -> g.tint = opts[i].second }; return }
+        reply(t, b) }
+
+    /** Memória: as luzes acendem uma de cada vez e depois é a sua vez de tocar na mesma ordem. */
+    private fun memory(t: Long, b: Pose) { val s = b.shoulders!!; val d = b.torso
+        if (spots.isEmpty() || order.isEmpty()) { if (t < nextAt) return
+            val side = min(ratio / 2 - .09f, d * 2.3f); spots = listOf(Pt(ratio / 2 - side, s.y - d * .1f), Pt(ratio / 2 + side, s.y - d * .1f), Pt(ratio / 2 - side * .8f, s.y + d * 2.15f), Pt(ratio / 2 + side * .8f, s.y + d * 2.15f)).map { Pt(it.x.coerceIn(.1f, ratio - .1f), it.y.coerceIn(.15f, .88f)) }
+            val n = 2 + min(level, 4); val l = ArrayList<Int>(); while (l.size < n) { val k = rnd.nextInt(4); if (l.lastOrNull() != k) l += k }; order = l; phase = 0; since = t; prompt = "OLHE"; targets.clear(); held = null; return }
+        val show = 750L
+        if (targets.isEmpty() && prompt == "OLHE") { val i = ((t - since) / show).toInt(); flash = if (i < order.size && (t - since) % show < 520) spots[order[i]] else null
+            if (i >= order.size + 1) { flash = null; prompt = "SUA VEZ"; spots.forEachIndexed { k, p -> targets += Target(ids++, p, max(.06f, d * .3f), t, life(4000) + order.size * 1500L, Tint.CYAN, label = "", right = k == order[0]) } }
+            return }
+        if (targets.isEmpty()) { order = emptyList(); return }
+        held?.let { if (reach(b, it) == null) held = null }
+        val g = press(t, b) ?: return; if (g === held) return; held = g; g.inside = -1
+        if (!g.right) { lose(g.at, 3); targets.clear(); order = emptyList(); prompt = ""; nextAt = t + 900; return }
+        phase++; hits++; streak++; best = max(best, streak); val pts = if (dribbling(t)) 4 else 2; score += pts; ev += Ev.Hit(g.at, pts, Tint.CYAN)
+        if (phase >= order.size) { score += 4 * order.size; ev += Ev.Hit(Pt(ratio / 2, s.y - d), 4 * order.size, Tint.LIME); reactions += t - g.born; grow(12); targets.clear(); order = emptyList(); prompt = ""; nextAt = t + 900 }
+        else targets.forEachIndexed { k, x -> x.right = k == order[phase] } }
+
     companion object {
         private const val SAG = .24f
         /** Treinos que juntam vários e quanto dura cada parte. */
-        val SPAN = mapOf(Mode.MIX to 12_000L, Mode.CIRCUIT to 15_000L, Mode.CORE to 20_000L)
+        val SPAN = mapOf(Mode.MIX to 12_000L, Mode.CIRCUIT to 15_000L, Mode.CORE to 20_000L, Mode.BRAIN to 15_000L, Mode.STARTER to 20_000L, Mode.BASIC to 15_000L)
+        val MINDS = listOf(Mode.PARITY, Mode.COUNT, Mode.SEQUENCE, Mode.STROOP)
+        val EASY = listOf(Mode.JACKS, Mode.QUICK, Mode.KNEES)
+        val BASICS = listOf(Mode.RHYTHM, Mode.SINGLE, Mode.CONTROL, Mode.DOUBLE)
+        /** Treinos que pedem uma resposta escrita no alto da tela. */
+        val ASK = setOf(Mode.MATH, Mode.SUMS, Mode.SPELL, Mode.PARITY, Mode.COUNT, Mode.SEQUENCE, Mode.STROOP, Mode.MEMORY)
+        private val COLORS = listOf("AZUL" to Tint.CYAN, "VERDE" to Tint.LIME, "VERMELHO" to Tint.RED, "AMARELO" to Tint.AMBER)
         /** Feitos no chão, de lado para a câmera. */
         val FLOOR = setOf(Mode.SITUP, Mode.BICYCLE, Mode.VUP, Mode.CLIMBER, Mode.PLANK, Mode.CORE)
         val ABS = listOf(Mode.SITUP, Mode.CLIMBER, Mode.BICYCLE, Mode.VUP, Mode.PLANK)
         val ROUND = listOf(Mode.JACKS, Mode.SKATER, Mode.SQUATJUMP, Mode.KNEES, Mode.SHUTTLE, Mode.BURPEE)
         val MIXED = listOf(Mode.SINGLE, Mode.CONTROL, Mode.DOUBLE, Mode.HESITATE, Mode.CROSS)
         val NO_BALL = setOf(Mode.REACT, Mode.SLIDE, Mode.SPLIT, Mode.HURDLE, Mode.JUMP, Mode.MATH, Mode.SPELL, Mode.CATCH, Mode.SURVIVE, Mode.COLORS, Mode.SLICE, Mode.DODGE, Mode.BOUNCE, Mode.SUMS,
-            Mode.JACKS, Mode.KNEES, Mode.QUICK, Mode.SQUATJUMP, Mode.BURPEE, Mode.SHUTTLE, Mode.SHADOW, Mode.FOUR, Mode.LASER, Mode.SKATER, Mode.REBOUND, Mode.CORNERS, Mode.CIRCUIT) + FLOOR
+            Mode.JACKS, Mode.KNEES, Mode.QUICK, Mode.SQUATJUMP, Mode.BURPEE, Mode.SHUTTLE, Mode.SHADOW, Mode.FOUR, Mode.LASER, Mode.SKATER, Mode.REBOUND, Mode.CORNERS, Mode.CIRCUIT, Mode.STARTER) + FLOOR
         /** Precisam dos pés na imagem. */
-        val FEET = setOf(Mode.JUMP, Mode.HURDLE, Mode.JACKS, Mode.KNEES, Mode.QUICK, Mode.SQUATJUMP, Mode.BURPEE, Mode.SHUTTLE, Mode.SHADOW, Mode.FOUR, Mode.LASER, Mode.SKATER, Mode.REBOUND, Mode.CORNERS, Mode.CIRCUIT, Mode.LEVELS) + FLOOR
+        val FEET = setOf(Mode.JUMP, Mode.HURDLE, Mode.JACKS, Mode.KNEES, Mode.QUICK, Mode.SQUATJUMP, Mode.BURPEE, Mode.SHUTTLE, Mode.SHADOW, Mode.FOUR, Mode.LASER, Mode.SKATER, Mode.REBOUND, Mode.CORNERS, Mode.CIRCUIT, Mode.LEVELS, Mode.STARTER) + FLOOR
         val NAMES = mapOf(Mode.SINGLE to "Alvo único", Mode.DOUBLE to "Alvo duplo", Mode.CONTROL to "Controle de bola", Mode.CROSS to "Crossover", Mode.HESITATE to "Hesitação",
             Mode.JACKS to "Polichinelo", Mode.SKATER to "Patinador", Mode.SQUATJUMP to "Agacha e salta", Mode.KNEES to "Joelhos altos", Mode.SHUTTLE to "Vai e volta", Mode.BURPEE to "Burpee",
+            Mode.RHYTHM to "Ritmo", Mode.QUICK to "Pés rápidos", Mode.PARITY to "Par ou ímpar", Mode.COUNT to "Conte e toque", Mode.SEQUENCE to "Sequência", Mode.STROOP to "Cor certa",
             Mode.SITUP to "Abdominal", Mode.BICYCLE to "Bicicleta", Mode.VUP to "Canivete", Mode.CLIMBER to "Escalador", Mode.PLANK to "Prancha")
         private val WORDS = listOf("BOLA", "ARO", "CESTA", "PASSE", "DRIBLE", "TIME", "JOGO", "QUADRA", "REDE", "ATAQUE", "DEFESA", "TREINO"); private const val LETTERS = "ABCDEFGIJLMNOPQRSTUV"
     }

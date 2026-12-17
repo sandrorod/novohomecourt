@@ -37,19 +37,30 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.hypot
 
 // Sóbrio, como um app de esporte de verdade: grafite neutro, um só laranja para agir e verde só para cesta.
-val Ground = Color(0xFF0D0E10); val Card = Color(0xFF17191C); val Raised = Color(0xFF212429); val Rule = Color(0xFF2B2F35)
-val Ink = Color(0xFFF2F3F5); val Soft = Color(0xFF959CA5); val Ball = Color(0xFFFF6A1A); val Lime = Color(0xFF3DD68C); val Cyan = Color(0xFF4FB3FF); val Dark = Color(0xFF0D0E10)
+/**
+ * Tema da tela. Claro ou escuro, escolhido nos Ajustes; a câmera fica sempre no escuro.
+ * As cores abaixo leem este valor a cada desenho, então trocar o tema muda o app inteiro.
+ */
+object Pal { @Volatile var light = false }
+private fun pick(dark: Long, light: Long) = Color(if (Pal.light) light else dark)
+val Ground get() = pick(0xFF0D0E10, 0xFFF3F4F6); val Card get() = pick(0xFF17191C, 0xFFFFFFFF); val Raised get() = pick(0xFF212429, 0xFFE6E8EC); val Rule get() = pick(0xFF2B2F35, 0xFFD5D9DF)
+val Ink get() = pick(0xFFF2F3F5, 0xFF14171B); val Soft get() = pick(0xFF959CA5, 0xFF5E6670); val Ball = Color(0xFFFF6A1A); val Lime get() = pick(0xFF3DD68C, 0xFF14935A); val Cyan get() = pick(0xFF4FB3FF, 0xFF1F7AD1); val Dark = Color(0xFF0D0E10)
 /** Acerto e erro mudam de cor e também de forma (cheio / vazado), para quem não distingue as cores. */
-val Make = Color(0xFF3DD68C); val Miss = Color(0xFFFF7A3D)
+val Make get() = pick(0xFF3DD68C, 0xFF14935A); val Miss get() = pick(0xFFFF7A3D, 0xFFE0561A)
 /** Estrelas e metas: dourado discreto. */
-val Gold = Color(0xFFE9B949)
+val Gold get() = pick(0xFFE9B949, 0xFFC28A12)
+/** Fundo dos mapas da quadra: sempre escuro, para as linhas brancas aparecerem. */
+val Court get() = pick(0xFF212429, 0xFF2C3440)
 val Glass = Color(0xB80A0B0D)
 val Board = FontFamily(Font(DeviceFontFamilyName("sans-serif-condensed"), weight = FontWeight.Bold))
 val Round = RoundedCornerShape(16.dp)
 private val Sans = FontFamily(Font(DeviceFontFamilyName("sans-serif"), weight = FontWeight.Normal), Font(DeviceFontFamilyName("sans-serif-medium"), weight = FontWeight.Medium), Font(DeviceFontFamilyName("sans-serif-medium"), weight = FontWeight.SemiBold), Font(DeviceFontFamilyName("sans-serif"), weight = FontWeight.Bold))
 
 @Composable fun ChuaTheme(content: @Composable () -> Unit) = MaterialTheme(
-    darkColorScheme(primary = Ball, onPrimary = Dark, background = Ground, surface = Ground, onSurface = Ink, onBackground = Ink,
+    if (Pal.light) lightColorScheme(primary = Ball, onPrimary = Color.White, background = Ground, surface = Ground, onSurface = Ink, onBackground = Ink,
+        surfaceVariant = Raised, onSurfaceVariant = Soft, outline = Rule, outlineVariant = Rule, secondary = Lime, onSecondary = Color.White, secondaryContainer = Raised, onSecondaryContainer = Ink,
+        surfaceContainer = Card, surfaceContainerLow = Card, surfaceContainerHigh = Card, surfaceContainerHighest = Raised, surfaceContainerLowest = Card, primaryContainer = Color(0xFFFFE3D3), onPrimaryContainer = Ink, error = Color(0xFFC62828))
+    else darkColorScheme(primary = Ball, onPrimary = Dark, background = Ground, surface = Ground, onSurface = Ink, onBackground = Ink,
         surfaceVariant = Raised, onSurfaceVariant = Soft, outline = Rule, secondary = Lime, onSecondary = Dark, secondaryContainer = Raised, onSecondaryContainer = Ink,
         surfaceContainer = Card, surfaceContainerHigh = Card, surfaceContainerHighest = Raised, error = Color(0xFFFF7B72)),
     typography = Typography().run { copy(
@@ -101,7 +112,7 @@ object Big { const val COUNT = 132; const val RESULT = 68; const val LIVE = 48; 
     val r = size.dp.toPx() / 2
     for (i in 0..2) { val cx = r + i * (2 * r + 4.dp.toPx()); val p = Path()
         for (k in 0 until 10) { val a = Math.PI * (k / 5.0 - .5); val q = if (k % 2 == 0) r else r * .45f; val x = cx + (q * Math.cos(a)).toFloat(); val y = r + (q * Math.sin(a)).toFloat(); if (k == 0) p.moveTo(x, y) else p.lineTo(x, y) }
-        p.close(); drawPath(p, if (i < n) Gold else Color.White.copy(alpha = .16f)) }
+        p.close(); drawPath(p, if (i < n) Gold else Ink.copy(alpha = .16f)) }
 }
 
 fun DrawScope.mark(made: Boolean, c: Offset, r: Float) = if (made) drawCircle(Make, r, c) else drawCircle(Miss, r * .8f, c, style = Stroke(r * .42f))
@@ -121,7 +132,7 @@ fun DrawScope.courtArt(o: Offset, w: Float, l: List<SavedShot>) = inset(o.x, o.y
 /** Meia quadra vista de cima. [stats] = acertos e total por ponto; [dots] = cada arremesso no seu lugar. */
 @Composable fun CourtMap(stats: Map<Spot, Pair<Int, Int>>, selected: Spot?, modifier: Modifier = Modifier, dots: List<SavedShot> = emptyList(), onPick: ((Spot) -> Unit)? = null) {
     val desc = if (dots.isNotEmpty()) "Quadra com ${dots.size} arremessos" else if (stats.isEmpty()) "Meia quadra" else stats.entries.joinToString { "${it.key.label}: ${it.value.first} de ${it.value.second}" }
-    BoxWithConstraints(modifier.widthIn(max = 440.dp).aspectRatio(1.15f).clip(RoundedCornerShape(12.dp)).background(Raised).semantics { contentDescription = desc }
+    BoxWithConstraints(modifier.widthIn(max = 440.dp).aspectRatio(1.15f).clip(RoundedCornerShape(12.dp)).background(Court).semantics { contentDescription = desc }
         .then(if (onPick == null) Modifier else Modifier.pointerInput(Unit) {
             detectTapGestures { o -> onPick(Spot.entries.minBy { hypot(it.x * size.width - o.x, it.y * size.height - o.y) }) }
         })) {
@@ -130,8 +141,8 @@ fun DrawScope.courtArt(o: Offset, w: Float, l: List<SavedShot>) = inset(o.x, o.y
             val st = stats[sp]; if (st == null && onPick == null) continue
             val on = sp == selected
             Box(Modifier.offset((maxWidth * sp.x - 24.dp).coerceIn(2.dp, maxWidth - 50.dp), (maxHeight * sp.y - 17.dp).coerceIn(2.dp, maxHeight - 36.dp)).size(48.dp, 34.dp)
-                .clip(RoundedCornerShape(8.dp)).background(if (on) Ball else Ground), Alignment.Center) {
-                Text(st?.let { "${it.first}/${it.second}" } ?: "${sp.points}", color = if (on) Dark else Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
+                .clip(RoundedCornerShape(8.dp)).background(if (on) Ball else Dark), Alignment.Center) {
+                Text(st?.let { "${it.first}/${it.second}" } ?: "${sp.points}", color = if (on) Dark else Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
             }
         }
     }

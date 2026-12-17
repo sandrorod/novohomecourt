@@ -74,7 +74,7 @@ private class Seat(val drill: Drill, val player: Player, val coach: Coach) {
 
 private fun needs(d: Drill) = d.mode in MoveGame.FEET
 /** Treinos que correm de um lado ao outro rendem mais com o celular deitado. */
-private val WIDE = setOf(Mode.SHUTTLE, Mode.SHADOW, Mode.FOUR, Mode.LASER, Mode.SKATER, Mode.CORNERS, Mode.CIRCUIT, Mode.BURST, Mode.REACT, Mode.MATH, Mode.SPELL, Mode.SUMS, Mode.CATCH, Mode.SURVIVE, Mode.COLORS, Mode.SLIDE, Mode.SPLIT, Mode.HURDLE) + MoveGame.FLOOR
+private val WIDE = setOf(Mode.SHUTTLE, Mode.SHADOW, Mode.FOUR, Mode.LASER, Mode.SKATER, Mode.CORNERS, Mode.CIRCUIT, Mode.BURST, Mode.REACT, Mode.MATH, Mode.SPELL, Mode.SUMS, Mode.CATCH, Mode.SURVIVE, Mode.COLORS, Mode.SLIDE, Mode.SPLIT, Mode.HURDLE, Mode.PARITY, Mode.SEQUENCE, Mode.STROOP, Mode.MEMORY, Mode.BRAIN) + MoveGame.FLOOR
 
 /** Treinos com a câmera da frente. [video] só existe na versão de teste, no lugar da câmera. */
 @Composable fun BodyScreen(drill: Drill, player: Player, video: Uri?, store: Store, coach: Coach, again: () -> Unit, past: () -> Unit, story: (Long) -> Unit, done: () -> Unit) {
@@ -172,7 +172,7 @@ private fun verdict(s: List<Seat>): String { val a = s[0].game!!.score.toInt(); 
 private val FALLING = setOf(Mode.CATCH, Mode.SURVIVE, Mode.RAIN, Mode.COLORS, Mode.SLICE, Mode.DODGE, Mode.BOUNCE, Mode.SUMS)
 
 /** Contam movimentos inteiros, não toques. */
-private val REPS = setOf(Mode.JACKS, Mode.KNEES, Mode.QUICK, Mode.SQUATJUMP, Mode.BURPEE, Mode.SHUTTLE, Mode.FOUR, Mode.LASER, Mode.SKATER, Mode.REBOUND, Mode.BURST, Mode.CIRCUIT, Mode.SITUP, Mode.BICYCLE, Mode.VUP, Mode.CLIMBER, Mode.CORE)
+private val REPS = setOf(Mode.JACKS, Mode.KNEES, Mode.QUICK, Mode.SQUATJUMP, Mode.BURPEE, Mode.SHUTTLE, Mode.FOUR, Mode.LASER, Mode.SKATER, Mode.REBOUND, Mode.BURST, Mode.CIRCUIT, Mode.SITUP, Mode.BICYCLE, Mode.VUP, Mode.CLIMBER, Mode.CORE, Mode.STARTER)
 
 private fun facts(d: Drill, g: MoveGame): List<Pair<String, String>> = buildList {
     if (d.mode == Mode.JUMP) { g.jumps.forEachIndexed { i, v -> add("salto ${i + 1}" to "%.0f cm".format(v)) }; return@buildList }
@@ -237,12 +237,13 @@ private fun DrawScope.play(g: MoveGame, s: Seat, w: Float, t: Long, m: TextMeasu
         else if (o.thing == Thing.BALL) { drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = .35f), Color.Transparent), c, r * 1.6f), r * 1.6f, c); basketball(c, r, spin) }
         else if (o.moving) { targetAt(c, r * .82f, o.tint.color(), 1f, pop); if (o.label.isNotEmpty()) words(m, o.label, c, r * 1.05f / density / fontScale, Dark) }
         else { targetAt(c, r * .82f, o.tint.color(), 1 - a, pop); if (o.label.isNotEmpty()) words(m, o.label, c, r * 1.05f / density / fontScale, Dark) } }
-    if (g.mode == Mode.MATH || g.mode == Mode.SUMS || g.mode == Mode.SPELL || g.prompt == "CENTRO") if (g.prompt.isNotEmpty()) { val y = h * .1f
+    if (g.current == Mode.MEMORY) { for (p in g.spots) drawCircle(Color.White.copy(alpha = .35f), g.spots.size.let { unit * .055f }, px(p), style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx())); g.flash?.let { targetAt(px(it), unit * .07f, Color(0xFFFFC23D), 1f, 1f) } }
+    if (g.current in MoveGame.ASK || g.prompt == "CENTRO") if (g.prompt.isNotEmpty()) { val y = h * .1f
         if (g.mode == Mode.SUMS) drawRoundRect(Glass, Offset(w / 2 - 110.dp.toPx(), y - 36.dp.toPx()), Size(220.dp.toPx(), 72.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(22.dp.toPx()))
         val txt = if (g.prompt == "CENTRO") "Volte ao centro" else g.prompt; if (g.mode == Mode.SPELL) { val n = g.spelled.coerceAtMost(txt.length)
             val r = m.measure(buildAnnotatedString { withStyle(SpanStyle(color = Lime)) { append(txt.take(n)) }; append(txt.drop(n)) }, TextStyle(color = Color.White, fontFamily = Board, fontWeight = FontWeight.Bold, fontSize = 40.sp, letterSpacing = 3.sp, shadow = Shadow(Color.Black, Offset(0f, 2f), 12f)))
             drawText(r, topLeft = Offset((w - r.size.width) / 2f, y - r.size.height / 2f)) }
-        else words(m, txt, Offset(w / 2, y), if (g.prompt == "CENTRO") 26f else 40f, Color.White) }
+        else words(m, txt, Offset(w / 2, y), if (g.prompt == "CENTRO") 26f else if (txt.length > 12) 32f else 40f, g.ink?.color() ?: Color.White) }
     g.beam?.let { o -> val y = o.at * h; val hot = t >= o.fire - 120; val k = ((t - o.born).toFloat() / (o.fire - o.born)).coerceIn(0f, 1f); val c = if (o.hit == true) Color(0xFFFF4D4D) else if (o.hit == false) Lime else if (hot) Color.White else Color(0xFFFF4D4D); val q = unit * (.012f + .03f * k)
         if (o.cue == Cue.LEFT || o.cue == Cue.RIGHT) { val x = o.at * h; val z = o.wide * h; drawRect(c.copy(alpha = .16f + .3f * k), Offset(x - z, 0f), Size(z * 2, h)); for (s0 in intArrayOf(-1, 1)) drawLine(c, Offset(x + s0 * z, 0f), Offset(x + s0 * z, h), q * .6f) }
         else { drawLine(c.copy(alpha = .3f), Offset(0f, y), Offset(w, y), q * 3.2f); drawLine(c, Offset(0f, y), Offset(w, y), q) }

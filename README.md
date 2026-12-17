@@ -6,6 +6,14 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.11
+
+- **Histórico com datas:** atalhos (tudo, 7 e 30 dias) e um calendário para escolher começo e fim, na aba Histórico e no histórico de cada exercício. A lista carrega de 10 em 10 conforme se rola a tela.
+- **Story novo:** dois desenhos (Placar, com data, estrelas, os três números, o desenho do treino e cada arremesso; e Cartaz, com o boneco) e três fundos para qualquer um deles: arte do app, uma foto sua ou sem fundo. As imagens são montadas fora da linha da tela.
+- **Tema claro ou escuro** em Ajustes. A tela da câmera fica sempre escura.
+- **Volta ao mesmo ponto:** sair de um exercício devolve a tela inicial (e cada fileira de treinos) onde ela estava; o histórico também guarda a posição e o período.
+- **8 treinos novos (61 no total), do fácil ao difícil:** Par ou ímpar, Conte e toque, Sequência, Cor certa, Memória e Mente total (lógica com bola, em Mente rápida), Circuito iniciante e Drible básico. Cada um com demonstração própria. Regras em `MoveGame.kt`, testadas em `MoveGameTest` (chutar respostas não pontua; sem driblar vale menos).
+
 ## Novidades da 0.10
 
 - **Arco só do arremesso:** a linha é uma curva física única, do momento em que a bola sai da mão até o aro (`Flight.kt`). Subida com a bola na mão, drible e autopasse não viram risco. Se a bola quase não foi vista, o app prefere não desenhar.

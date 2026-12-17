@@ -47,6 +47,8 @@ fun Mode.demo(): Demo = when (this) {
     Mode.JACKS -> Demo("polichinelo", "polichinelos", 1); Mode.KNEES -> Demo("joelhos", "joelhos", 2); Mode.QUICK -> Demo("pes_rapidos", "passos", 2); Mode.SQUATJUMP -> Demo("agacha_salta", "saltos", 1); Mode.BURPEE -> Demo("burpee", "burpees", 1)
     Mode.SHUTTLE -> Demo("vai_volta", "toques no chão", 2); Mode.SKATER -> Demo("patinador", "saltos", 2); Mode.REBOUND -> Demo("rebote", "rebotes", 1); Mode.CORNERS -> Demo("cantos", "cantos", 4); Mode.CIRCUIT -> Demo("polichinelo", "exercícios", 1)
     Mode.SITUP -> Demo("abdominal", "abdominais", 1); Mode.BICYCLE -> Demo("bicicleta", "pedaladas", 2); Mode.VUP -> Demo("canivete", "canivetes", 1); Mode.CLIMBER -> Demo("escalador", "joelhos", 2); Mode.PLANK -> Demo("prancha", "segundos", 2); Mode.CORE -> Demo("canivete", "exercícios", 1)
+    Mode.PARITY -> Demo("toque", "respostas", 2); Mode.COUNT -> Demo("drible", "dribles", 2); Mode.SEQUENCE -> Demo("conta", "sequências", 1); Mode.STROOP -> Demo("duplo", "cores certas", 2); Mode.MEMORY -> Demo("toque", "luzes", 2)
+    Mode.BRAIN -> Demo("toque", "desafios", 1); Mode.STARTER -> Demo("polichinelo", "exercícios", 1); Mode.BASIC -> Demo("drible", "desafios", 1)
 }
 fun Drill.demo(): Demo = mode?.demo() ?: when (id) {
     "livre", "duelo" -> Demo("arremesso", "arremessos", 1)
@@ -60,7 +62,7 @@ fun Drill.demo(): Demo = mode?.demo() ?: when (id) {
     else -> error("O treino $id não tem demonstração própria")
 }
 /** Treinos que juntam vários mostram um de cada vez. */
-private fun Mode.tour(): List<Mode>? = when (this) { Mode.CIRCUIT -> MoveGame.ROUND; Mode.CORE -> MoveGame.ABS; Mode.MIX -> MoveGame.MIXED; else -> null }
+private fun Mode.tour(): List<Mode>? = when (this) { Mode.CIRCUIT -> MoveGame.ROUND; Mode.CORE -> MoveGame.ABS; Mode.MIX -> MoveGame.MIXED; Mode.BRAIN -> MoveGame.MINDS; Mode.STARTER -> MoveGame.EASY; Mode.BASIC -> MoveGame.BASICS; else -> null }
 private const val STOP = 3.6f
 
 private val Off = Color.White.copy(alpha = .3f); private val Red = Color(0xFFFF4D4D); private val Amber = Color(0xFFFFC23D)
@@ -142,11 +144,24 @@ private fun DrawScope.scene(mode: Mode, t: Float, cx: Float, scale: Float, foot:
         Mode.VUP -> { val up = t in .72f..1.1f; val c = m(.12f, .12f); drawLine(if (up) Lime else Off, c, m(-.66f, 1.12f), k * .18f, StrokeCap.Round); drawLine(if (up) Lime else Off, c, m(.92f, 1.0f), k * .18f, StrokeCap.Round); txt(if (up) "V" else if (t < .7f) "SUBA" else "ESTIQUE", m(.12f, 1.55f), if (up) .26f else .15f, if (up) Lime else Color.White) }
         Mode.CLIMBER -> { val z = (t % .45f) / .45f; for (i in 0..2) drawLine(Color.White.copy(alpha = .5f * (1 - z)), m(-.95f - .1f * z, .2f + i * .14f), m(-.75f - .1f * z, .2f + i * .14f), k * .18f, StrokeCap.Round); arrowAt(m(-.1f, -.1f), k * .7f, 1, Lime.copy(alpha = 1 - z)) }
         Mode.PLANK -> { val a = m(.40f, .70f); val b = m(-.86f, .20f); drawLine(Lime.copy(alpha = .25f), a, b, k * .9f, StrokeCap.Round); drawLine(Lime, a, b, k * .2f, StrokeCap.Round); for (p in listOf(a, b)) drawCircle(Lime, k * .42f, p); txt("CORPO RETO", m(-.1f, 1.45f), .15f, Lime) }
-        Mode.MIX, Mode.CIRCUIT, Mode.CORE -> Unit // mostram a cena do exercício da vez
+        // ---- lógica com bola: o boneco dribla e a cena mostra a pergunta e a resposta certa
+        Mode.PARITY -> { val first = t < .8f || t >= 2.1f; val n = PARITY[(loop * 2 + if (first) 0 else 1) % PARITY.size]; val odd = n % 2 == 1; txt("$n", m(0f, 2.2f), .3f, Color.White)
+            val y = if (first) 1.68f else .60f; hit(if (first) .69f else .80f, y, if (first) .5f else 1.92f, 2.8f, Lime, if (first) .95f else 1.1f, if (odd) "ÍMPAR" else "PAR"); targetAt(m(-.78f, y), k * 1.12f, Cyan, .35f); txt(if (odd) "PAR" else "ÍMPAR", m(-.78f, y), .11f, Dark) }
+        Mode.COUNT -> { val beats = (run * 2.86f).toInt() % 4; val on = beats == 3; txt(if (on) "TOQUE" else "DRIBLE ${3 - beats}", m(0f, 2.24f), .2f, if (on) Lime else Color.White)
+            for (i in 0..2) drawCircle(if (i < beats) Ball else Off, k * .42f, m(-.2f + .2f * i, 1.95f)); targetAt(m(.78f, 1.3f), k * 1.12f, if (on) Lime else Amber, if (on) 1f else .5f) }
+        Mode.SEQUENCE -> { val (q, ok, e) = SEQS[loop % SEQS.size]; txt(q, m(0f, 2.14f), .22f, Color.White); hit(.88f, 1.36f, 1.5f, 2.8f, Lime, 1.45f, ok); if (t < 1.5f) { targetAt(m(-.88f, 1.36f), k * 1.12f, Cyan, .7f); txt(e.first, m(-.88f, 1.36f), .17f, Dark); targetAt(m(-.62f, .22f), k * 1.12f, Color.White, .7f); txt(e.second, m(-.62f, .22f), .17f, Dark) } }
+        Mode.STROOP -> { val first = t < .7f || t >= 2.0f; val (word, ink) = if (first) "AZUL" to Lime else "VERMELHO" to Cyan; txt(word, m(0f, 2.2f), .24f, ink)
+            hit(if (first) .55f else -.55f, 1.36f, if (first) .32f else 1.72f, 2.8f, ink, if (first) .9f else 1f); targetAt(m(if (first) -.55f else .55f, 1.36f), k * 1.12f, if (first) Cyan else Red, .35f) }
+        Mode.MEMORY -> { val spots = listOf(Offset(.69f, 1.68f), Offset(.80f, .60f), Offset(-.69f, 1.68f), Offset(-.80f, .60f)); val look = loop % 2 == 0
+            if (look) { val i = (t / .7f).toInt(); for ((j, p) in spots.withIndex()) targetAt(m(p.x, p.y), k * 1.12f, if (j == i && i < 2 && t % .7f < .5f) Amber else Off, if (j == i && i < 2) 1f else .3f); txt("OLHE", m(0f, 2.24f), .2f, Color.White) }
+            else { for (p in spots.drop(2)) targetAt(m(p.x, p.y), k * 1.12f, Off, .3f); hit(.69f, 1.68f, .5f, 2.8f, Cyan, 1.2f, "1"); hit(.80f, .60f, 1.92f, 2.8f, Cyan, 1.2f, "2"); txt("SUA VEZ", m(0f, 2.24f), .2f, Lime) } }
+        Mode.MIX, Mode.CIRCUIT, Mode.CORE, Mode.BRAIN, Mode.STARTER, Mode.BASIC -> Unit // mostram a cena do exercício da vez
     }
 }
 private val SUMS = listOf(Triple("7 + 5", "12", "11" to "14"), Triple("9 − 3", "6", "5" to "8"), Triple("4 × 3", "12", "7" to "15"), Triple("8 + 6", "14", "12" to "16"))
 private val WORDS = listOf("ARO", "MÃO", "DEZ", "PÉS")
+private val PARITY = listOf(7, 12, 15, 8, 21, 4)
+private val SEQS = listOf(Triple("3, 6, 9, ?", "12", "11" to "15"), Triple("2, 4, 8, ?", "16", "10" to "12"), Triple("20, 16, 12, ?", "8", "10" to "6"), Triple("1, 2, 3, 5, ?", "8", "6" to "7"))
 
 /** Cronômetro de verdade: ponteiro que varre o tempo do treino, marcas e o número que resta. Os cinco segundos finais ficam vermelhos. */
 fun DrawScope.stopwatch(c: Offset, r: Float, total: Int, gone: Float, tm: TextMeasurer) {

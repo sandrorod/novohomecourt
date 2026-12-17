@@ -45,6 +45,9 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 3) {
     var sound get() = soundP.v; set(v) = soundP.set(v)
     /** Câmera de lado para o arremesso: só assim os ângulos medidos na imagem valem. */
     var sideView get() = sideP.v; set(v) = sideP.set(v)
+    private val lightP = flag("claro", false)
+    /** Tema claro; o escuro é o padrão. */
+    var light get() = lightP.v; set(v) = lightP.set(v)
     private var currentId by mutableStateOf(prefs.getLong("jogador", 1L))
 
     override fun onCreate(db: SQLiteDatabase) {

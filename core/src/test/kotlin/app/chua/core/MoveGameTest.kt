@@ -36,8 +36,12 @@ class MoveGameTest {
     }
     @Test fun contaDribles() { for (f in listOf(30, 20, 15)) for (bpm in listOf(80f, 130f, 170f)) { val g = run(Mode.RHYTHM, 30, f, bpm, touch = false); assertEquals("bpm $bpm a $f q/s", bpm / 2, g.dribbles.toFloat(), bpm * .06f) } }
     @Test fun semBolaNaoConta() = assertEquals(0, run(Mode.RHYTHM, 30, ball = false, touch = false).dribbles)
-    @Test fun todosPontuam() { for (m in listOf(Mode.SINGLE, Mode.DOUBLE, Mode.CONTROL, Mode.CROSS, Mode.HESITATE, Mode.MIX, Mode.REACT, Mode.MATH, Mode.SPELL)) { val g = run(m); assertTrue("$m só ${g.hits}", g.hits >= 12 && g.score > 40) } }
-    @Test fun paradoNaoPontua() { for (m in listOf(Mode.SINGLE, Mode.DOUBLE, Mode.CONTROL, Mode.CROSS, Mode.HESITATE, Mode.REACT, Mode.MATH, Mode.SPELL)) { val g = run(m, touch = false); assertTrue("$m deu ${g.hits} toques sem tocar", g.hits <= 1) } }
+    @Test fun todosPontuam() { for (m in listOf(Mode.SINGLE, Mode.DOUBLE, Mode.CONTROL, Mode.CROSS, Mode.HESITATE, Mode.MIX, Mode.REACT, Mode.MATH, Mode.SPELL, Mode.PARITY, Mode.COUNT, Mode.SEQUENCE, Mode.STROOP, Mode.MEMORY, Mode.BRAIN, Mode.BASIC)) { val g = run(m); assertTrue("$m só ${g.hits}", g.hits >= 12 && g.score > 40) } }
+    @Test fun paradoNaoPontua() { for (m in listOf(Mode.SINGLE, Mode.DOUBLE, Mode.CONTROL, Mode.CROSS, Mode.HESITATE, Mode.REACT, Mode.MATH, Mode.SPELL, Mode.PARITY, Mode.COUNT, Mode.SEQUENCE, Mode.STROOP, Mode.MEMORY)) { val g = run(m, touch = false); assertTrue("$m deu ${g.hits} toques sem tocar", g.hits <= 1) } }
+    /** Tocar sempre na resposta errada não pode render pontos. */
+    @Test fun errarNaoPontua() { for (m in listOf(Mode.PARITY, Mode.SEQUENCE, Mode.STROOP, Mode.MEMORY)) { val g = run(m, smart = false); val ok = run(m); assertTrue("$m chutando fez ${g.score} contra ${ok.score}", g.score < ok.score * .5f) } }
+    /** Sem bola a resposta certa ainda conta, mas vale menos. */
+    @Test fun semBolaValeMenos() { for (m in listOf(Mode.PARITY, Mode.SEQUENCE, Mode.STROOP)) assertTrue("$m", run(m, ball = false).score < run(m).score) }
     @Test fun driblarRapidoDaMaisAlvos() = assertTrue(run(Mode.SINGLE, bpm = 160f).hits > run(Mode.SINGLE, bpm = 60f).hits)
     /** Mão que persegue o objeto mais baixo que ainda dá para pegar. */
     private fun chase(mode: Mode, move: Boolean, wrong: Boolean = false, sway: Boolean = false): MoveGame {

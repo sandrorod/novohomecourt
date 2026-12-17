@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -40,16 +41,22 @@ fun Drill.measure() = when {
 fun List<Session>.of(d: Drill) = filter { it.drill == d.id && (d.makes == null || it.made >= d.makes) }
 
 /** Histórico de um exercício: recorde, evolução e cada vez que foi feito. */
-@Composable fun PastScreen(store: Store, d: Drill, back: () -> Unit, open: (Long) -> Unit) {
-    val list = remember(store.version, d) { store.sessions(store.player.id).of(d) }; val m = d.measure()
+@Composable fun PastScreen(store: Store, d: Drill, scroll: androidx.compose.foundation.ScrollState, back: () -> Unit, open: (Long) -> Unit) {
+    val every = remember(store.version, d) { store.sessions(store.player.id).of(d) }; val m = d.measure()
+    var from by remember { mutableStateOf<java.time.LocalDate?>(null) }; var to by remember { mutableStateOf<java.time.LocalDate?>(null) }; var more by remember { mutableIntStateOf(10) }
+    val list = every.within(from, to)
+    // Dez de cada vez: perto do fim da página, entram mais dez.
+    LaunchedEffect(list.size) { snapshotFlow { scroll.maxValue - scroll.value }.collect { if (it < 900 && more < list.size) more += 10 } }
     Head(d.name, back); Text("Histórico de ${store.player.name}", color = Soft)
-    if (list.isEmpty()) { Text("Você ainda não fez este exercício. O resultado aparece aqui assim que terminar o primeiro.", Modifier.padding(top = 24.dp), fontSize = 17.sp, lineHeight = 24.sp); return }
+    if (every.isEmpty()) { Text("Você ainda não fez este exercício. O resultado aparece aqui assim que terminar o primeiro.", Modifier.padding(top = 24.dp), fontSize = 17.sp, lineHeight = 24.sp); return }
+    Dates(from, to, Modifier.padding(top = 12.dp)) { a, b -> from = a; to = b; more = 10 }
+    if (list.isEmpty()) { Text("Nenhuma vez nesse período.", Modifier.padding(top = 18.dp), Soft, fontSize = 16.sp); return }
     val v = list.map(m.of); val week = list.count { it.day > java.time.LocalDate.now().minusDays(7) }
     Row(Modifier.fillMaxWidth().padding(top = 20.dp)) { Stat(m.text(m.best(v)), "recorde", Modifier.weight(1f), Gold); Stat(m.text(v.average().toFloat()), "média", Modifier.weight(1f)); Stat("${list.size}", if (list.size == 1) "vez" else "vezes", Modifier.weight(1f)); Stat("$week", "em 7 dias", Modifier.weight(1f)) }
     if (list.size >= 2) { Text("Evolução", Modifier.padding(top = 28.dp, bottom = 4.dp), style = MaterialTheme.typography.titleLarge); Trend(d, list.take(20).reversed(), m) }
     Text("Todas as vezes", Modifier.padding(top = 28.dp, bottom = 4.dp), style = MaterialTheme.typography.titleLarge)
     val top = m.best(v); val record = list.filter { m.of(it) == top }.maxByOrNull { it.made }
-    list.forEach { s -> val x = m.of(s); Row(Modifier.fillMaxWidth().clickable(s.total > 0 || s.detail.isNotEmpty()) { open(s.id) }.padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+    list.take(more).forEach { s -> val x = m.of(s); Row(Modifier.fillMaxWidth().clickable(s.total > 0 || s.detail.isNotEmpty()) { open(s.id) }.padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { Text(s.day.format(DAY).replaceFirstChar { it.uppercase() }, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
             Text(if (s.total > 0) "${s.made} de ${s.total} em ${s.seconds / 60}:%02d".format(s.seconds % 60) else s.detail.split(";").mapNotNull { f -> f.split("|").takeIf { it.size == 2 }?.let { "${it[1]} ${it[0]}" } }.take(2).joinToString(", "), color = Soft, fontSize = 14.sp, maxLines = 1) }
         if (s === record) Text("Recorde", Modifier.padding(end = 10.dp).background(Gold, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp), Dark, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -82,3 +89,27 @@ fun List<Session>.of(d: Drill) = filter { it.drill == d.id && (d.makes == null |
         Canvas(Modifier.size(18.dp)) { val w = 2.5.dp.toPx(); drawLine(Soft, Offset(size.width * .35f, size.height * .2f), Offset(size.width * .65f, size.height * .5f), w); drawLine(Soft, Offset(size.width * .65f, size.height * .5f), Offset(size.width * .35f, size.height * .8f), w) }
     }
 }
+
+/** Só os treinos entre duas datas; sem datas, todos. */
+fun List<Session>.within(from: java.time.LocalDate?, to: java.time.LocalDate?) = if (from == null) this else filter { it.day >= from && (to == null || it.day <= to) }
+
+private val SHORT = java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale("pt", "BR"))
+
+/** Período do histórico: atalhos e um calendário para escolher o começo e o fim. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable fun Dates(from: java.time.LocalDate?, to: java.time.LocalDate?, modifier: Modifier = Modifier, set: (java.time.LocalDate?, java.time.LocalDate?) -> Unit) {
+    var pick by remember { mutableStateOf(false) }; val today = java.time.LocalDate.now()
+    Row(modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(vertical = 4.dp), Arrangement.spacedBy(8.dp)) {
+        for ((n, back) in listOf("Tudo" to null, "7 dias" to 6L, "30 dias" to 29L)) Chip(n, to == null && from == back?.let { today.minusDays(it) }) { set(back?.let { today.minusDays(it) }, null) }
+        Chip(if (to != null && from != null) (if (from == to) from.format(SHORT) else "${from.format(SHORT)} a ${to.format(SHORT)}") else "Escolher datas", to != null) { pick = true }
+    }
+    if (pick) { val utc = java.time.ZoneOffset.UTC; val st = androidx.compose.material3.rememberDateRangePickerState(from?.atStartOfDay(utc)?.toInstant()?.toEpochMilli(), to?.atStartOfDay(utc)?.toInstant()?.toEpochMilli(),
+            selectableDates = object : androidx.compose.material3.SelectableDates { override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= today.atStartOfDay(utc).toInstant().toEpochMilli() })
+        fun day(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(utc).toLocalDate()
+        androidx.compose.material3.DatePickerDialog({ pick = false }, { androidx.compose.material3.TextButton({ st.selectedStartDateMillis?.let { a -> set(day(a), day(st.selectedEndDateMillis ?: a)) }; pick = false }, enabled = st.selectedStartDateMillis != null) { Text("Aplicar") } },
+            dismissButton = { androidx.compose.material3.TextButton({ pick = false }) { Text("Cancelar") } }) {
+            androidx.compose.material3.DateRangePicker(st, Modifier.weight(1f), title = { Text("Escolha o período", Modifier.padding(start = 24.dp, top = 16.dp), fontSize = 16.sp) }, showModeToggle = false) } }
+}
+
+@Composable fun Chip(text: String, on: Boolean, click: () -> Unit) = androidx.compose.material3.Surface(click, shape = RoundedCornerShape(10.dp), color = if (on) Ink else Color.Transparent, contentColor = if (on) Ground else Ink,
+    border = if (on) null else androidx.compose.foundation.BorderStroke(1.dp, Rule)) { Text(text, Modifier.padding(horizontal = 14.dp, vertical = 9.dp), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
