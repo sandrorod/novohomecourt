@@ -75,109 +75,10 @@ fun DrawScope.backdrop(foot: Float) {
     floor(size.height * foot)
 }
 
-/** Objetos de um treino em volta do atleta; [t] em segundos anima a demonstração. */
-fun DrawScope.scene(d: Drill, t: Float, cx: Float = .5f, scale: Float = 1f, foot: Float = .9f, /** Relógio corrido, para o que não acompanha o atleta. */ run: Float = t) {
-    val fy = size.height * foot
-    if (d.mode == null) return
-    val h = size.height * .72f * scale; val base = Offset(size.width * cx, fy); fun at(x: Float, y: Float) = base + Offset(x * h, -y * h)
-    val pulse = (sin(t * PI * 2.2).toFloat() + 1) / 2
-    val k = .055f * h
-    when (d.mode) {
-        // Os alvos ficam onde a mão do atleta chega, na hora em que ela chega.
-        Mode.SINGLE, Mode.HESITATE -> { val up = t < 1.2f; val q = if (up) t / .55f else (t - 1.2f) / .75f; val c = if (d.mode == Mode.SINGLE || q >= .75f) (if (d.mode == Mode.SINGLE) Lime else Color(0xFF3BE37A)) else if (q < .35f) Color(0xFFFF4D4D) else Color(0xFFFFC23D)
-            if (q < 1.35f) targetAt(if (up) at(.38f, .97f) else at(.45f, .28f), k * 1.15f, c, (1 - q * .6f).coerceAtLeast(.1f)) }
-        Mode.DOUBLE -> { targetAt(at(-.42f, .72f), k * 1.15f, Cyan, .8f); targetAt(at(.42f, .3f), k * 1.15f, Lime, .5f) }
-        Mode.CONTROL -> { val s = sin(t * PI * 1.1).toFloat(); tubeAt(at(-.42f, 0f).x, at(0f, .72f).y, at(0f, .06f).y, k * 1.1f, fill = (.5f - s / 2)); tubeAt(at(.42f, 0f).x, at(0f, .72f).y, at(0f, .06f).y, k * 1.1f, fill = (.5f + s / 2)) }
-        Mode.CROSS -> { targetAt(at(-.34f, .74f), k * 1.1f, Cyan, .6f) }
-        Mode.MIX -> { tubeAt(at(.42f, 0f).x, at(0f, .7f).y, at(0f, .08f).y, k, fill = pulse); targetAt(at(-.42f, .8f), k * 1.1f, Lime, .7f) }
-        Mode.RHYTHM -> Unit
-        Mode.REACT, Mode.CORNERS -> { // ordem do atleta: embaixo de um lado, no alto do outro
-            for ((i, p) in listOf(Offset(-.34f, .06f), Offset(.38f, 1.04f), Offset(.34f, .06f), Offset(-.38f, 1.04f)).withIndex()) { val due = i * .8f + .08f; val wait = ((due - t) % 3.2f + 3.2f) % 3.2f; if (wait < 1.3f) targetAt(at(p.x, p.y), k * 1.1f, if (i % 2 == 0) Cyan else Lime, 1 - wait / 1.6f) } }
-        Mode.SLIDE -> { val s = -kotlin.math.cos(t * 2 * PI / 1.6).toFloat(); for (q in intArrayOf(-1, 1)) { val c = at(q * .44f, .02f); drawPath(Path().apply { moveTo(c.x, c.y - k * 2.6f); lineTo(c.x + k, c.y); lineTo(c.x - k, c.y); close() }, if (s * q > 0) Lime else Color.White.copy(alpha = .5f)) };  }
-        Mode.SPLIT -> { val dir = if (t < 1f) 1 else -1; arrowAt(at(dir * .38f, .55f), k * 1.7f, dir, Lime);  }
-        Mode.HURDLE -> { hurdleAt(at(0f, 0f), .17f * h, .13f * h, Lime);  }
-        Mode.JUMP -> { for (i in 0..5) { val y = at(0f, .9f + i * .04f).y; drawLine(Color.White.copy(alpha = if (i % 5 == 0) .9f else .4f), Offset(at(.3f, 0f).x, y), Offset(at(if (i % 5 == 0) .42f else .37f, 0f).x, y), 2 * density) };  }
-        Mode.CATCH, Mode.SURVIVE, Mode.BOUNCE -> { // a bola chega à mão no alto do salto, uma vez de cada lado
-            for (q in intArrayOf(1, -1)) { val due = if (q > 0) .62f else 1.82f; val wait = due - t; if (wait in 0f..1.1f) basketball(at(q * .33f, 1.05f + wait * .35f), k * 1.15f, run * 90) else if (wait in -.25f..0f) drawCircle(Lime.copy(alpha = .6f * (1 + wait * 4)), k * (1.2f - wait * 8), at(q * .33f, 1.05f), style = Stroke(k * .25f)) }
-            if (d.mode == Mode.SURVIVE) bombAt(at(-.5f, 1.15f - (run * .38f % 1f) * 1.1f), k) else starAt(at(.52f, 1.15f - ((run * .45f + .5f) % 1f) * 1.1f), k * .85f) }
-        Mode.RAIN -> for ((q, due) in listOf(Offset(.38f, .97f) to .55f, Offset(.45f, .28f) to 1.95f)) { val wait = due - t; if (wait in 0f..1f) basketball(at(q.x, q.y + wait * .45f), k * 1.1f, run * 90) }
-        Mode.SLICE -> { fun up(x: Float, o: Float): Offset { val q = (run * .6f + o) % 1f; return at(x + q * .1f, .1f + 3.6f * q * (1 - q)) }; val q = t % .75f; val s = if (t < .75f) -1 else 1; if (q < .3f) drawLine(Color.White.copy(alpha = .6f - q * 1.8f), at(s * .36f, .9f), at(-s * .1f, .42f), k * .7f, StrokeCap.Round)
-            basketball(up(-.5f, .1f), k * 1.1f, run * 120); basketball(up(.36f, .45f), k * 1.05f, -run * 100); bombAt(up(.5f, .75f), k) }
-        Mode.COLORS -> { for (q in intArrayOf(1, -1)) { val wait = (if (q > 0) .62f else 1.82f) - t; if (wait in 0f..1.1f) targetAt(at(q * .33f, 1.05f + wait * .3f), k * 1.15f, if (q > 0) Lime else Cyan, .8f) };  }
-        Mode.DODGE -> { val q = (t % 1.1f) / 1.1f; val dir = if (t < 1.1f) 1 else -1; blockAt(at(-dir * .1f, 1.25f - q * 1.15f), k * 1.5f) }
-        Mode.JACKS, Mode.KNEES, Mode.QUICK, Mode.SQUATJUMP, Mode.BURPEE, Mode.SKATER, Mode.REBOUND, Mode.LEVELS -> Unit
-        Mode.SHUTTLE -> for (q in intArrayOf(1, -1)) { val on = if (q > 0) t > 1.36f || t < .16f else t in .16f..1.36f; targetAt(at(q * .42f, .04f), k * 1.05f, if (on) (if (q > 0) Lime else Cyan) else Color.White.copy(alpha = .3f), if (on) .8f else .2f) }
-        Mode.BURST -> for (q in intArrayOf(1, -1)) { val on = (q > 0) == (t < 1.2f); tubeAt(at(q * .46f, 0f).x, at(0f, .7f).y, at(0f, .05f).y, k, if (on) Cyan else Color.White.copy(alpha = .3f), if (on) (t % 1.2f) / 1.2f else 0f) }
-        Mode.SHADOW -> { val c = at(-.11f * kotlin.math.cos(t * 2 * PI / 1.6).toFloat(), 0f); drawOval(Cyan.copy(alpha = .35f), c - Offset(h * .2f, k * .6f), Size(h * .4f, k * 1.2f)); drawOval(Cyan, c - Offset(h * .2f, k * .6f), Size(h * .4f, k * 1.2f), style = Stroke(k * .18f)) }
-        Mode.FOUR -> { val (dx, dy) = if (t < .8f) 0 to 1 else if (t < 1.7f) 0 to -1 else if (t < 2.6f) 1 to 0 else -1 to 0; val c = if (dx != 0) at(dx * .42f, .55f) else at(.42f, .55f); if (dx != 0) arrowAt(c, k * 1.6f, dx, Lime) else rotate(if (dy > 0) -90f else 90f, c) { arrowAt(c, k * 1.6f, 1, Lime) } }
-        Mode.LASER -> { val low = t < 1f || t > 2.2f; val y = if (low) .07f else .84f; val hot = if (low) t in .4f.. .66f else t in 1.4f..1.75f; drawLine(Color(0xFFFF4D4D).copy(alpha = .35f), at(-.5f, y), at(.5f, y), k * if (hot) 1.1f else .5f, StrokeCap.Round); drawLine(if (hot) Color.White else Color(0xFFFF4D4D), at(-.5f, y), at(.5f, y), k * .22f, StrokeCap.Round) }
-        else -> { for ((p, c) in listOf(Offset(-.46f, .66f) to Cyan, Offset(.46f, .66f) to Lime)) targetAt(at(p.x, p.y), k * 1.2f, c, .8f) }
-    }
-}
-
-/** Arremesso: aro à direita e a bola, depois de sair das mãos do atleta, voando até ele. [from] = ponto de saída na tela; [k] de 0 a 1 = voo. */
-private fun DrawScope.shotScene(foot: Float, from: Offset?, k: Float, turn: Float) {
-    val w = size.minDimension * .17f; val c = Offset(size.width * .74f, size.height * .4f * foot / .9f); hoopArt(c, w)
-    val a = from ?: return; if (k <= 0f) return
-    val peak = Offset((a.x + c.x) / 2, minOf(a.y, c.y) - size.height * .2f)
-    fun at(q: Float) = Offset((1 - q) * (1 - q) * a.x + 2 * q * (1 - q) * peak.x + q * q * c.x, (1 - q) * (1 - q) * a.y + 2 * q * (1 - q) * peak.y + q * q * c.y)
-    val go = k.coerceAtMost(1f); val n = 14
-    for (i in 0 until n) { val q = go * i / n; drawCircle(Ball.copy(alpha = .12f + .35f * i / n), w * .07f, at(q)) }
-    if (k < 1.5f) basketball(if (k < 1f) at(go) else c + Offset(0f, (k - 1f) * 1.6f * w), w * .27f, turn)
-}
-
 /** Relógio das animações; parado, a cena fica num instante bom de mostrar. */
 @Composable fun rememberClock(run: Boolean = true, still: Float = .62f): State<Float> { val s = remember { mutableFloatStateOf(still) }
     if (run) LaunchedEffect(Unit) { var z = 0L; while (true) withFrameNanos { if (z == 0L) z = it - (still * 1e9).toLong(); s.floatValue = (it - z) / 1e9f } }
     return s }
-/** Qual movimento capturado o atleta faz em cada treino. */
-fun Drill.clip() = when (mode) {
-    null -> "arremesso"
-    Mode.CONTROL, Mode.CROSS, Mode.DOUBLE -> "crossover"
-    Mode.SINGLE, Mode.HESITATE, Mode.RAIN, Mode.MIX -> "toque"
-    Mode.RHYTHM -> "drible"
-    Mode.SLIDE, Mode.SHADOW -> "defesa"
-    Mode.DODGE -> "desvio"
-    Mode.SPLIT -> "avanco"
-    Mode.JUMP -> "salto"
-    Mode.HURDLE -> "barreiras"
-    Mode.SLICE -> "corte"
-    Mode.REACT, Mode.CORNERS -> "cantos"
-    Mode.MATH, Mode.SPELL, Mode.SUMS -> "resposta"
-    Mode.CATCH, Mode.SURVIVE, Mode.COLORS, Mode.BOUNCE -> "pegar"
-    Mode.JACKS -> "polichinelo"; Mode.KNEES -> "joelhos"; Mode.QUICK -> "pes_rapidos"; Mode.SQUATJUMP -> "agacha_salta"; Mode.BURPEE -> "burpee"; Mode.CIRCUIT -> "patinador"
-    Mode.SHUTTLE -> "vai_volta"; Mode.FOUR -> "quatro"; Mode.LASER -> "laser"; Mode.SKATER -> "patinador"; Mode.REBOUND -> "rebote"; Mode.BURST -> "conduz"; Mode.LEVELS -> "niveis"
-}
-/** Treinos que juntam vários mostram um de cada vez. */
-private val TOUR = mapOf(Mode.CIRCUIT to listOf("polichinelo", "patinador", "agacha_salta", "joelhos", "vai_volta", "burpee"), Mode.MIX to listOf("toque", "crossover"))
-
-/**
- * Cena de um treino: boneco em blocos (quadros renderizados em assets/atleta)
- * e, por cima, o que o desafio pede (alvos, bolas caindo, aro).
- */
-@Composable fun Scene(d: Drill, modifier: Modifier = Modifier, run: Boolean = false, cx: Float = .5f, scale: Float = 1f, foot: Float = .9f) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current; val t = rememberClock(run); val tour = if (run) TOUR[d.mode] else null; val clip = tour?.let { it[(t.value / 3.5f).toInt() % it.size] } ?: d.clip(); val m = remember(clip) { Athlete.meta(ctx, clip) }
-    val shot = d.mode == null; val ax = if (shot) .28f else cx
-    // O movimento se repete sem parar; só o arremesso espera a bola cair. Parado, mostra um quadro que diz o que se faz.
-    val cycle = m.n + if (shot) 22 else 0
-    val fi = if (run) (t.value * m.fps).toInt() % cycle else if (shot && m.release != null) m.release + 2 else m.still
-    var px by remember { mutableIntStateOf(0) }
-    var img by remember { mutableStateOf<ImageBitmap?>(null) }
-    val idx = fi.coerceAtMost(m.n - 1)
-    LaunchedEffect(clip, idx, px) { if (px > 0) img = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Athlete.frame(ctx, clip, idx, px) } ?: img }
-    Canvas(modifier) {
-        val fy = size.height * foot; backdrop(foot)
-        // Escala comum a todos os movimentos: o atleta (1,9 m) ocupa 72% da altura vezes [scale].
-        val hh = size.height * .72f * scale * m.ortho / 1.9f; val ww = hh * .8f; val top = fy - hh * m.floor; val left = size.width * ax - ww / 2
-        val want = (hh * if (run) 1f else .75f).toInt().coerceIn(120, 900); if (want != px && (px == 0 || abs(want - px) > 60)) px = want
-        img?.let { drawImage(it, dstOffset = androidx.compose.ui.unit.IntOffset(left.toInt(), top.toInt()), dstSize = androidx.compose.ui.unit.IntSize(ww.toInt(), hh.toInt()), filterQuality = FilterQuality.Medium) }
-        if (shot) { val from = m.release?.let { Offset(left + m.x * ww, top + m.y * hh) }
-            val k = if (m.release != null && fi > m.release) (fi - m.release) / 14f else if (!run) .55f else 0f
-            shotScene(foot, from, k, t.value * -160) }
-        else if (d.mode == Mode.CIRCUIT) Unit else scene(d, if (run) t.value % (m.n / m.fps.toFloat()) else m.still / m.fps.toFloat(), cx, scale, foot, t.value)
-    }
-}
-
 /** Quadros do atleta renderizados no computador (ferramentas/boneco) e guardados em assets/atleta. */
 object Athlete {
     class Meta(val n: Int, val fps: Int, val floor: Float, val release: Int?, val x: Float, val y: Float, val still: Int, /** Altura da imagem em metros (câmera ortográfica). */ val ortho: Float = 2.75f)

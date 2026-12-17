@@ -23,9 +23,10 @@ data class Shot(
     val entryAngle: Float?,
     val peakAboveRimM: Float?,
     /** De onde saiu, se o modelo de visão viu o arremessador. */ val from: Feet? = null,
+    /** Chegada ao aro, para quando não há arco. */ val rimAt: Long? = null,
 ) {
     /** Quando a bola chegou à altura do aro [h], descendo. */
-    fun rimMs(h: Hoop): Long { if (arc.size < 2) return endMs; val k = arc.indices.minBy { arc[it].y }
+    fun rimMs(h: Hoop): Long { if (arc.size < 2) return rimAt ?: endMs; val k = arc.indices.minBy { arc[it].y }
         val j = (k + 1 until arc.size).firstOrNull { arc[it].y >= h.cy - .1f * h.w } ?: return arc.last().tMs
         return arc[j].tMs }
 }
@@ -148,8 +149,8 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
             f != null && tr.pts.size >= 5 && apex(f) < hy - .3f * w && tr.last.y < hy + 2.5f * w && f.error < .12f * w + .8f &&
                 (abs(hx - tr.last.x) < 1.5f * w || (hx - tr.pts.first().x) * (tr.last.x - tr.pts.first().x) > 0) }.maxByOrNull { it.pts.size }
         val best = at?.track ?: rising ?: tracks.filter { coasting(it) && it.last.y < hy + 2.5f * w }.maxByOrNull { it.pts.size }
-        val raw = at?.let { path(it) } ?: best?.pts ?: emptyList<ArcPoint>()
-        val trail = (if (at != null || rising != null) whole(raw) else raw).map { it.toImage() }
+        // Só aparece o que já é voo: drible, passe e a bola subindo nas mãos ficam de fora.
+        val trail = if (at == null && rising == null) emptyList() else rim(at?.let { a -> path(a).filter { it.tMs <= a.crossMs + 40 } } ?: best!!.pts).let { l -> Flight.rising(l, l.lastOrNull()?.let { held(l, it.tMs) }) }.map { it.toScene().toImage() }
         val high = spots.lastOrNull()?.let { f.tMs - it.t < 900 && it.y < hy - .2f * w && abs(it.x - hx) < 9 * w } == true
         return EngineState(Hoop(hx + camX, hy + camY, w), trail.lastOrNull(), trail, at != null, early ?: shot, tracker.locked, rising != null, cuts, at != null || rising != null || held != null || high)
     }
@@ -195,7 +196,7 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
 
     private fun cam(t: Long) = cams.minByOrNull { abs(it.t - t) }?.takeIf { abs(it.t - t) < 120 }
     /** Última vez que a bola foi vista com um jogador antes de [t], em coordenadas da cena. */
-    private fun hand(t: Long): ArcPoint? = sights.lastOrNull { s -> s.f.tMs in t - 1800..t - 30 && s.holder() != null }?.let { s -> val b = s.holder()!!.first; cam(s.f.tMs)?.let { c -> ArcPoint(b.cx - c.x, (b.y0 + b.y1) / 2 - c.y, s.f.tMs) } }
+    private fun hand(t: Long, over: Float = .12f): ArcPoint? = sights.lastOrNull { s -> s.f.tMs in t - 1800..t - 30 && s.holder(over) != null }?.let { s -> val b = s.holder(over)!!.first; cam(s.f.tMs)?.let { c -> ArcPoint(b.cx - c.x, (b.y0 + b.y1) / 2 - c.y, s.f.tMs) } }
     /**
      * Saída da mão: a primeira vez, no lance, em que a bola estava com alguém e logo depois já estava acima da cabeça.
      * Com a câmera atrás do jogador a bola volta a passar na frente dele na descida; por isso vale a primeira, não a última.
@@ -209,22 +210,23 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
             val c = cam(l[i].f.tMs) ?: continue; return ArcPoint(b.cx - c.x, (b.y0 + b.y1) / 2 - c.y, (l[i].f.tMs + n.f.tMs) / 2) }
         return null
     }
-    private fun Sight.holder(): Pair<Seen, Seen>? { for (b in all) if (b.kind == Kind.BALL && b.score >= .3f) { val y = (b.y0 + b.y1) / 2
-        players.filter { p -> b.cx in p.x0 - .15f * p.w..p.x1 + .15f * p.w && y in p.y0 - .12f * p.h..p.y0 + .45f * p.h }.maxByOrNull { it.h }?.let { return b to it } }; return null }
+    /** [over]: até quanto acima da cabeça, em alturas do jogador, a bola ainda está nas mãos. */
+    private fun Sight.holder(over: Float = .12f): Pair<Seen, Seen>? { for (b in all) if (b.kind == Kind.BALL && b.score >= .3f) { val y = (b.y0 + b.y1) / 2
+        players.filter { p -> b.cx in p.x0 - .15f * p.w..p.x1 + .15f * p.w && y in p.y0 - over * p.h..p.y0 + .45f * p.h }.maxByOrNull { it.h }?.let { return b to it } }; return null }
 
-    /**
-     * Um arco só: sobe uma vez, desce uma vez. O começo que não foi visto (a bola saiu por cima da imagem ou
-     * foi notada tarde) é completado pela queda livre entre a mão e o primeiro ponto visto.
-     */
-    private fun whole(raw: List<ArcPoint>): List<ArcPoint> {
-        if (raw.size < 2) return raw
-        val k = raw.indices.minBy { raw[it].y }; val l = ArrayDeque<ArcPoint>(); l.addFirst(raw[k])
-        for (i in k - 1 downTo 0) { val n = l.first(); val p = raw[i]; if (p.y < n.y - .2f * w) continue; if (n.tMs - p.tMs > 450 || abs(p.x - n.x) > w * (.5f + 14f * (n.tMs - p.tMs) / 1000f)) break; l.addFirst(p) }
-        for (i in k + 1 until raw.size) if (raw[i].y > l.last().y - .25f * w) l.addLast(raw[i])
-        val a = l.first(); val h = release(a.tMs)?.takeIf { it.tMs < a.tMs } ?: hand(a.tMs) ?: return l.toList(); val s = (a.tMs - h.tMs) / 1000f
-        if (s < .07f || h.y < a.y && s < .25f) return l.toList()
-        val v = (a.y - h.y - .5f * gravity * s * s) / s; val n = (s / .04f).toInt().coerceIn(2, 40)
-        return List(n) { i -> val q = s * i / n; ArcPoint(h.x + (a.x - h.x) * i / n, h.y + v * q + .5f * gravity * q * q, h.tMs + (q * 1000).toLong()) } + l
+    /** Em larguras de aro, a partir do aro, e de volta. */
+    private fun rim(l: List<ArcPoint>) = l.map { ArcPoint((it.x - hx) / w, (it.y - hy) / w, it.tMs) }
+    private fun ArcPoint.toScene() = ArcPoint(hx + x * w, hy + y * w, tMs)
+    /** Última vez que a bola foi vista com alguém antes do alto do arco [l] que chega ao aro em [end]. */
+    private fun held(l: List<ArcPoint>, end: Long, over: Float = .26f): ArcPoint? { val top = l.filter { it.tMs in end - 1500..end }.minByOrNull { it.y } ?: return null
+        return hand(top.tMs - 60, over)?.let { rim(listOf(it)).first() } }
+    /** O arco que a pessoa vê: da saída da mão ao aro, juntando o rastro com a bola que o modelo viu. */
+    private fun trace(pts: List<ArcPoint>, end: Long, made: Boolean): List<ArcPoint> {
+        val all = rim((pts + spots.filter { it.t in end - 2000..end + 90 }.map { ArcPoint(it.x, it.y, it.t) }).sortedBy { it.tMs }).distinctBy { it.tMs }
+        // Com os braços esticados dentro da caixa do jogador, a bola já solta pode parecer ainda na mão: tenta de novo mais justo.
+        val arc = Flight.trace(all, end, held(all, end)).ifEmpty { Flight.trace(all, end, held(all, end, .12f)) }.ifEmpty { Flight.trace(all, end, null) }
+            .ifEmpty { held(all, end)?.let { Flight.bridge(all, it, end, made) } ?: emptyList() }; log?.invoke("voo: ${all.size} pontos, arco de ${arc.size}, ${arc.firstOrNull()?.tMs}..${arc.lastOrNull()?.tMs} aro $end")
+        return arc.map { it.toScene().toImage() }
     }
 
     // ---------------------------------------------------------------- quem arremessou
@@ -295,8 +297,21 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
         // Se o modelo viu a bola junto do aro durante o lance, o arremesso existiu mesmo que depois ela tenha ido longe.
         val atRim = spots.any { it.t in h.startMs - 200..h.endMs + 300 && hypot((it.x - hx) / w, (it.y - hy) / w + .3f) < 1.6f }
         if (v == 0 && !atRim && far.isNotEmpty() && far.all { it > 2.5f } && (far.size >= 2 || far[0] > 12f)) { log?.invoke("descartado: bola longe"); return null }
-        val r = when { v == 2 -> ShotResult.MAKE; v == -1 -> ShotResult.MISS; v == 0 && (straight(h.startMs, h.endMs + 600) || below(h.startMs - 1500, h.endMs + 900) != null) || v == 1 && center() -> ShotResult.MAKE; else -> h.result }
+        // Durante o lance inteiro a bola esteve longe e baixa (quicando, na mão): não houve arremesso.
+        val whole = spots.filter { it.t in h.startMs..h.endMs + 300 && !still(it) }
+        if (v == 0 && !atRim && h.result == ShotResult.MISS && whole.size >= 4 && whole.all { abs(it.x - hx) > 2.5f * w && it.y > hy + w }) { log?.invoke("descartado: bola baixa e longe"); return null }
+        val r = when { v == 2 -> ShotResult.MAKE; v == -1 -> ShotResult.MISS; v == 0 && (straight(h.startMs, h.endMs + 600) || below(h.startMs - 1500, h.endMs + 900) != null) || v == 1 && (center() || dropped(h.startMs, h.endMs + 1000)) -> ShotResult.MAKE; else -> h.result }
         return if (r == h.result) h else h.copy(result = r)
+    }
+
+    /** Entrou de lado: bateu na tabela e caiu bem no meio, ou veio na diagonal e foi vista dentro da rede logo depois do aro. */
+    private fun dropped(a: Long, b: Long): Boolean {
+        val l = spots.filter { it.t in a..b }.map { Triple(it.t, (it.x - hx) / w, (it.y - hy) / w) }
+        val k = l.indexOfLast { it.third in -1.2f..-.15f && abs(it.second) < .9f }; if (k < 0) return false
+        val p = l[k]; val q = reach(l, k).firstOrNull() ?: return false; val dt = q.first - p.first
+        val net = dt <= 150 && q.third in .1f..1f && abs(q.second) < .2f && abs(p.second) < .6f
+        val bank = dt in 350..750 && q.third in 1.3f..3.6f && abs(q.second) < .35f
+        return (net || bank).also { if (it) log?.invoke("entrou de lado em ${q.first}") }
     }
 
     /** Os pontos que podem ser da mesma bola depois de [i0]; as outras bolas da quadra ficam de fora. */
@@ -351,19 +366,19 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
             if (!drop && !kick) continue
             // Logo depois a bola aparece muito mais alta do que qualquer rebote: isto ainda era ela na mão, na frente do aro.
             // Só vale a mesma bola: outra parada no canto da quadra não conta.
+            // Baixa, mas longe do aro, pode ser a cabeça de alguém que o modelo tomou por bola: não entra na conta.
             val next = l.drop(i + 1).filter { it.t - p.t < 1100 && abs(it.x - hx) < 4 * w }
-            if (next.indices.any { a -> (next[a].y - hy) / w > -1.4f && next.drop(a + 1).any { it.y < next[a].y - 2.5f * w && it.y < hy - .8f * w } }) continue
+            if (next.indices.any { a -> (next[a].y - hy) / w > -1.4f && abs(next[a].x - hx) < 2.8f * w && next.drop(a + 1).any { it.y < next[a].y - 2.5f * w && it.y < hy - .8f * w } }) continue
             // Entrou sem dúvida: responde já. Senão espera ver o fim.
             if (!final && sightAt < q.t + 650 && now - q.t < 1200 && verdict(p.t - 1, q.t + 900, false) != 2) return null
             // Ainda pulando em cima do aro ou da tabela: pode cair dentro.
             val z = spots.last(); if (!final && now - q.t < 2200 && sightAt - z.t < 250 && abs((z.x - hx) / w) < 1.3f && (z.y - hy) / w in -4f..-.1f) return null
             var v = verdict(p.t - 1, q.t + 900); if (v == 0 && straight(p.t - 400, q.t + 900)) v = 1
             lastEnd = sightAt; quietUntil = now + 700
-            val pts = l.filter { it.t in p.t - 600..q.t + 900 }.map { ArcPoint(it.x, it.y, it.t) }; val arc = whole(pts).map { it.toImage() }
-            val rim = p.t + ((q.t - p.t) * (-pdy / (qdy - pdy).coerceAtLeast(.2f))).toLong().coerceIn(0, 900)
+            val pts = l.filter { it.t in p.t - 600..q.t + 900 }.map { ArcPoint(it.x, it.y, it.t) }; val end = p.t + ((q.t - p.t) * (-pdy / (qdy - pdy).coerceAtLeast(.2f))).toLong().coerceIn(0, 900); val arc = trace(pts, end, v > 0)
             if (v == 0 && l.none { it.t > q.t && abs((it.x - hx) / w) < 1.5f && (it.y - hy) / w in -.5f..1.5f }) return null
             log?.invoke("arremesso visto só pelo modelo em ${p.t}: $v")
-            return Shot(if (v > 0) ShotResult.MAKE else ShotResult.MISS, p.t, now, arc, null, null, null, shooter(pts, rim))
+            return Shot(if (v > 0) ShotResult.MAKE else ShotResult.MISS, p.t, now, arc, null, null, null, shooter(pts, end), end)
         }
         // Saiu por cima da imagem (ou sumiu no céu) e reapareceu dentro da rede, caindo: entrou.
         val dx = { s: Spot -> (s.x - hx) / w }
@@ -374,11 +389,11 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
             val z = c.drop(k + 1).firstOrNull { it.t - q.t < 650 } ?: continue; if (dy(z) < dy(q) + .5f || abs(dx(z)) > .9f) continue
             lastEnd = sightAt; quietUntil = now + 700; log?.invoke("sumiu por cima e caiu na rede em ${q.t}")
             val pts = c.filter { it.t in p.t - 600..z.t }.map { ArcPoint(it.x, it.y, it.t) }
-            return Shot(ShotResult.MAKE, p.t, now, whole(pts).map { it.toImage() }, null, null, null, shooter(pts, q.t - 60)) }
+            return Shot(ShotResult.MAKE, p.t, now, trace(pts, q.t - 60, true), null, null, null, shooter(pts, q.t - 60), q.t - 60) }
         below(now - 4000, now)?.let { (p, q) -> if (p.t > lastEnd + 1200 && p.t > quietUntil && (final || sightAt > q.t + 250)) {
             lastEnd = sightAt; quietUntil = now + 700; log?.invoke("câmera embaixo do aro: caiu na rede em ${q.t}")
             val pts = l.filter { it.t in p.t - 600..q.t + 400 }.map { ArcPoint(it.x, it.y, it.t) }
-            return Shot(ShotResult.MAKE, p.t, now, whole(pts).map { it.toImage() }, null, null, null, shooter(pts, q.t - 60)) } }
+            return Shot(ShotResult.MAKE, p.t, now, trace(pts, q.t - 60, true), null, null, null, shooter(pts, q.t - 60), q.t - 60) } }
         return null
     }
 
@@ -752,8 +767,8 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
         val whole = Parabola.fit(rise)?.takeIf { it.error < 0.35f * w && 2 * it.a / gravity in 0.35f..2.6f }
         val release = whole?.angle(rise.first().tMs)?.takeIf { it > 5f }
         val peak = rise.minOfOrNull { it.y }?.let { y -> min(whole?.let { p -> p.y0 - p.vy * p.vy / (4 * p.a) } ?: y, y) }
-        return Shot(result, at.arc.first().tMs, t, whole(at.arc).map { it.toImage() }, release,
-            (-at.fit.angle(at.crossMs)).takeIf { it > 5f }, peak?.let { (hy - it) / w * 0.457f }, shooter(at.arc, at.crossMs))
+        return Shot(result, at.arc.first().tMs, t, trace(at.arc, at.crossMs, result == ShotResult.MAKE), release,
+            (-at.fit.angle(at.crossMs)).takeIf { it > 5f }, peak?.let { (hy - it) / w * 0.457f }, shooter(at.arc, at.crossMs), at.crossMs)
     }
     private companion object { val NONE = ByteArray(0); const val GAP = 48L; const val TW = 32; const val TH = 32 }
 }

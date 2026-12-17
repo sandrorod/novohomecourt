@@ -56,8 +56,10 @@ def render(boxes, ball, shadows):
         t1 = (-b.h - o) / d; t2 = (b.h - o) / d; a = np.minimum(t1, t2).max(-1); z = np.maximum(t1, t2).min(-1); I = np.argwhere((a <= z) & (a < depth[i0:i1, j0:j1]))
         if not len(I): continue
         oo = o[I[:, 0], I[:, 1]]; t = a[I[:, 0], I[:, 1]]; end = z[I[:, 0], I[:, 1]]; core = b.h - b.r
+        dist = np.zeros(len(t)); act = np.arange(len(t))          # só continua andando o raio que ainda não encostou
         for _ in range(28):
-            q = np.abs(oo + t[:, None] * d) - core; dist = np.linalg.norm(np.maximum(q, 0), axis=1) + np.minimum(q.max(1), 0) - b.r; t = t + np.maximum(dist, 0)
+            q = np.abs(oo[act] + t[act, None] * d) - core; m = np.maximum(q, 0); ds = np.sqrt((m * m).sum(1)) + np.minimum(q.max(1), 0) - b.r; dist[act] = ds; t[act] += np.maximum(ds, 0); act = act[(ds > 2e-4) & (t[act] <= end[act] + .02)]
+            if not len(act): break
         p = oo + t[:, None] * d; q = np.abs(p) - core; ok = (dist < .0015) & (t <= end + .01)
         n = np.maximum(q, 0) * np.sign(p); l = np.linalg.norm(n, axis=1); flat = l < 1e-6
         if flat.any(): k = q[flat].argmax(1); n[flat] = 0; n[np.flatnonzero(flat), k] = np.sign(p[flat, k]); l[flat] = 1
@@ -68,9 +70,13 @@ def render(boxes, ball, shadows):
         n = (O[hit] + t[hit][:, None] * fwd) / R_BALL; q = n @ spin
         seam = (np.abs(q[:, 0]) < .05) | (np.abs(q[:, 2]) < .05) | (np.abs(np.hypot(q[:, 0], q[:, 1] - .95) - .78) < .05) | (np.abs(np.hypot(q[:, 0], q[:, 1] + .95) - .78) < .05)
         depth[hit] = t[hit]; col[hit] = np.where(seam[:, None], lin((46, 22, 12)), lin((238, 112, 34))); nrm[hit] = n
-    on = np.isfinite(depth)
+    # Daqui em diante só a parte da imagem com boneco, bola ou sombra: o resto fica transparente.
+    full = np.isfinite(depth); ii = np.flatnonzero(full.any(1)); jj = np.flatnonzero(full.any(0)); e = 16 * SW // 720 + 2; i0, i1, j0, j1 = ii[0] - e, ii[-1] + e, jj[0] - e, jj[-1] + e
+    for x, y, r_, a in shadows:
+        u, v = project(np.array([x, y, 0.])); cj = u / PIX + SW / 2; ci = SH / 2 - (v - SHIFT * ORTHO) / PIX; k = 2.5 * r_ / PIX; j0 = min(j0, cj - k); j1 = max(j1, cj + k); i0 = min(i0, ci - k * .2); i1 = max(i1, ci + k * .2)
+    i0 = max(0, int(i0)) // 2 * 2; j0 = max(0, int(j0)) // 2 * 2; i1 = min(SH, int(i1) // 2 * 2 + 2); j1 = min(SW, int(j1) // 2 * 2 + 2); cut = (slice(i0, i1), slice(j0, j1)); depth, col, nrm, on = depth[cut], col[cut], nrm[cut], full[cut]; U_, V_ = U[cut], V[cut]; ch, cw = on.shape
     # Sombra de contato: perto de algo que está mais à frente, escurece um pouco; separa braço do corpo e cabeça do peito.
-    ao = np.zeros((SH, SW)); dd = np.where(on, depth, 99.)
+    ao = np.zeros((ch, cw)); dd = np.where(on, depth, 99.)
     for rad in (4, 9, 15):
         s = max(1, rad * SW // 720)
         for ax, ay in ((0, -1), (.7, -.7), (-.7, -.7), (1, 0), (-1, 0), (0, 1)): dz = dd - np.roll(dd, (int(-ay * s), int(-ax * s)), (0, 1)); ao += ((dz > .02) & (dz < .6)) * np.clip(1 - dz / .6, 0, 1)
@@ -78,11 +84,11 @@ def render(boxes, ball, shadows):
     light = lin((150, 152, 164)) * .62 + (np.clip(nrm @ KEY * .85 + .15, 0, 1) ** 1.2)[..., None] * lin((255, 248, 238)) * .78 + np.clip(nrm @ FILL, 0, 1)[..., None] * lin((170, 190, 255)) * .3
     rimv = np.clip(nrm @ BACK, 0, 1) ** 1.5 * np.clip(1 + (nrm @ fwd) * 1.1, 0, 1); spec = np.clip(nrm @ unit(KEY - fwd), 0, 1) ** 40 * .10
     rgb = col * light * (1 - ao)[..., None] + (rimv * .32)[..., None] * lin((255, 170, 110)) + spec[..., None]
-    t = -(CAM[2] + V * up[2]) / fwd[2]; gx = U + CAM[0]; gy = CAM[1] + V * up[1] + t * fwd[1]; sh = np.zeros((SH, SW))
+    t = -(CAM[2] + V_ * up[2]) / fwd[2]; gx = U_ + CAM[0]; gy = CAM[1] + V_ * up[1] + t * fwd[1]; sh = np.zeros((ch, cw))
     for x, y, r, a in shadows: sh = 1 - (1 - sh) * (1 - a * np.exp(-((gx - x) ** 2 + (gy - y) ** 2) / (r * r)))
     rgb = np.clip(rgb, 0, 1); s = np.where(rgb <= .0031308, rgb * 12.92, 1.055 * rgb ** (1 / 2.4) - .055); al = np.where(on, 1., sh * .6); s = np.where(on[..., None], s, 0)
-    q = np.dstack([s * al[..., None], al]).reshape(H, SS, W, SS, 4).mean((1, 3)); a = q[..., 3:]; c = np.where(a > 1e-4, q[..., :3] / np.maximum(a, 1e-4), 0)
-    return Image.fromarray((np.dstack([c, a]) * 255 + .5).clip(0, 255).astype(np.uint8), "RGBA")
+    q = np.dstack([s * al[..., None], al]).reshape(ch // SS, SS, cw // SS, SS, 4).mean((1, 3)); a = q[..., 3:]; c = np.where(a > 1e-4, q[..., :3] / np.maximum(a, 1e-4), 0)
+    im = np.zeros((H, W, 4), np.uint8); im[i0 // SS:i1 // SS, j0 // SS:j1 // SS] = (np.dstack([c, a]) * 255 + .5).clip(0, 255); return Image.fromarray(im, "RGBA")
 
 # ------------------------------------------------------------------ o corpo (metros; +x = esquerda dele, +y = cima, +z = frente)
 THIGH, SHIN, ANK = .27, .27, .12; HIPX = .125; TORSO = .50; SHX = .315; UARM, FARM = .245, .235; HS = .228
@@ -128,7 +134,7 @@ def body(P):
     for k, s in (("l", 1), ("r", -1)):
         lat = Rt[:, 0] * s; sh = chest + Rt @ np.array([s * SHX, hy - .085, 0]); tg = np.array(P["hand_" + k], float)
         # alvo da mão no espaço do boneco: x para fora do corpo, y altura no mundo, z para a frente
-        tg = root * np.array([1, 0, 1]) + yaw @ np.array([tg[0], 0, tg[2]]) + np.array([0, tg[1], 0]); pole = Rt @ np.array([s * P["flare_" + k], -1., -.55])
+        tg = root * np.array([1, 0, 1]) + yaw @ np.array([tg[0], 0, tg[2]]) + np.array([0, tg[1], 0]); pole = np.array(P["epole"], float) if "epole" in P else Rt @ np.array([s * P["flare_" + k], -1., -.55])
         # braço de brinquedo: estica um pouco quando vai bem para o alto, senão a mão para na altura do rosto
         g = min(1.42, max(1., np.linalg.norm(tg - sh) / ((UARM + FARM) * .97))) if tg[1] > sh[1] else 1.
         el, wr = ik(sh, tg, UARM * g, FARM * g, pole); ax = unit(wr - el)
@@ -141,7 +147,7 @@ def body(P):
         bx.append(Box(m, Rm, (.075, .088, .05), SKIN, .042)); bx.append(Box(wr + Rm @ np.array([-s * .078, .06, .012]), Rm @ Rz(s * .5), (.028, .05, .03), SKIN, .027)); out[k] = (m, Rm)
         ft = np.array(P["foot_" + k], float); tip = P["toe_" + k]; Ry_ = Ry(P["yaw"] + P["turn_" + k]); Rf = Ry_ @ Rx(tip)
         base = np.array([P["x"] * 0, 0, 0]) + yaw @ np.array([ft[0], 0, ft[2]]) + np.array([0, ft[1], 0])
-        an = base + np.array([0, ANK, 0]); hp = root + Rp @ np.array([s * HIPX, -.03, 0]); kn, an = ik(hp, an, THIGH, SHIN, yaw @ np.array([s * .28, .1, 1.]))
+        an = base + np.array([0, ANK, 0]); hp = root + Rp @ np.array([s * HIPX, -.03, 0]); kn, an = ik(hp, an, THIGH, SHIN, yaw @ (np.array([s * .28, .1, 1.]) if "kpole" not in P else np.array(P["kpole"], float) * np.array([s, 1, 1])))
         tl = np.linalg.norm(kn - hp)
         def thigh(p, n, s=s, tl=tl): c = np.broadcast_to(BLACK, p.shape).copy(); e = tl / 2 + .035 - p[:, 1]; c[(e > .0) & (e < .035)] = ORANGE; c[(n[:, 0] * s > .6) & (np.abs(p[:, 2]) < .028) & (e > .035)] = WHITE; return c
         bx.append(limb(hp, kn, Rp[:, 0], .205, .215, thigh, .035, .07)); sl = np.linalg.norm(an - kn)
@@ -194,7 +200,7 @@ SHOT = [(0., dict(hip=.60, lean=.12, hand_l=(.08, .86, .30), hand_r=(-.13, .84, 
         (1.45, dict(hip=.62, lean=.06, hand_l=(.40, .95, .22), hand_r=(-.30, 1.74, .30), wrist_r=1.2, nod=-.18)),
         (1.75, dict(hip=.62, hand_l=(.42, .74, .12), hand_r=(-.33, 1.66, .28), wrist_r=1.1, nod=-.14)),
         (2.2, dict(hip=.63, lean=.08, hand_l=(.42, .72, .10), hand_r=(-.42, .72, .10), wrist_r=0., nod=-.05))]
-def arremesso(t): return animate(2.25, SHOT, dict(yaw=.62, flare_l=.75, flare_r=.15, turn_l=.05, turn_r=-.05), t, False), ("maos" if t <= .86 else None,)
+def arremesso(t): return animate(2.25, SHOT, dict(yaw=.62, flare_l=.75, flare_r=.15, turn_l=.05, turn_r=-.05), t, False), ("maos", 0.) if t <= .86 else (None,)
 JUMP = [(0., dict(hip=.62, lean=.10, hand_l=(.42, .74, .08), hand_r=(-.42, .74, .08), foot_l=(.16, 0, 0), foot_r=(-.16, 0, 0), toe_l=0., toe_r=0., nod=0.)),
         (.30, dict(hip=.42, lean=.48, hand_l=(.46, .62, -.26), hand_r=(-.46, .62, -.26), nod=-.25, foot_l=(.16, 0, 0), foot_r=(-.16, 0, 0), toe_l=0., toe_r=0.)),
         (.46, dict(hip=.66, lean=.06, hand_l=(.44, 1.50, .22), hand_r=(-.44, 1.50, .22), foot_l=(.16, .02, 0), foot_r=(-.16, .02, 0), toe_l=.5, toe_r=.5, nod=-.2)),
@@ -319,9 +325,98 @@ def resposta(t):
     """Corre até a resposta de um lado e toca com a palma; volta e toca a do outro."""
     T = 2.6; H = [(0., dict(x=0., hip=.56, sway=0., lean=.20, look=0., nod=-.1, twist=0., hand_l=(.46, .94, .24), hand_r=(-.46, .94, .24), foot_l=(.18, 0, 0), foot_r=(-.18, 0, 0))), (.20, dict(hip=.54, look=.35, foot_l=(.36, .11, .02), foot_r=(-.18, 0, 0))), (.46, dict(x=.26, hip=.50, sway=-.08, twist=.15, look=.3, hand_l=(.58, 1.34, .26), hand_r=(-.46, .84, -.06), foot_l=(.52, 0, .04), foot_r=(-.06, 0, 0))), (.72, dict(x=.27, hip=.49, sway=-.08, twist=.15, look=.3, hand_l=(.60, 1.34, .26), hand_r=(-.46, .84, -.06), foot_l=(.52, 0, .04), foot_r=(-.06, 0, 0))), (.98, dict(x=.10, hip=.54, foot_l=(.32, .09, .02), foot_r=(-.14, 0, 0)))]
     return lids(animate(T, sides(H, T), dict(turn_l=.3, turn_r=-.3, flare_l=.8, flare_r=.8, wrist_l=-.5, wrist_r=-.5), t), t, T, .4), (None,)
+# ------------------------------------------------------------------ abdominais (deitado: a frente do corpo aponta para cima; yaw vira o boneco de lado para a câmera)
+SIDE = 1.12
+def abdominal(t):
+    T = 2.0; LIE = dict(lean=-1.42, nod=-.72, hand_l=(.25, .40, -.78), hand_r=(-.25, .40, -.78)); UP = dict(lean=.16, nod=-.12, hand_l=(.27, .98, .10), hand_r=(-.27, .98, .10))
+    P = animate(T, [(0., LIE), (.12, LIE), (.48, dict(lean=-.72, nod=-.45, hand_l=(.26, .86, -.50), hand_r=(-.26, .86, -.50))), (.85, UP), (1.02, UP), (1.45, dict(lean=-.72, nod=-.45, hand_l=(.26, .86, -.50), hand_r=(-.26, .86, -.50))), (1.88, LIE)], dict(dx=.15, yaw=SIDE, hip=.20, x=-.06, flare_l=3., flare_r=3., kpole=(.1, 1, .3), foot_l=(.15, 0, .36), foot_r=(-.15, 0, .36), turn_l=0., turn_r=0.), t)
+    return lids(P, t, T, .42), (None,)
+def bicicleta(t):
+    """Ombros fora do chão; um joelho vem ao cotovelo contrário enquanto a outra perna estica."""
+    T = 1.5; H = [(0., dict(twist=.42, sway=.0, foot_l=(.12, .02, .60), foot_r=(-.13, .40, .16), hand_l=(.20, .74, -.26), hand_r=(-.36, .62, -.50), look=.2)), (.10, dict(twist=.42, foot_l=(.12, .02, .60), foot_r=(-.13, .40, .16))), (.38, dict(twist=0., foot_l=(.13, .26, .36), foot_r=(-.13, .26, .36)))]
+    P = animate(T, sides(H, T), dict(yaw=SIDE, hip=.20, x=-.06, lean=-.92, nod=-.45, flare_l=3., flare_r=3., kpole=(.1, 1, -.25), toe_l=-.5, toe_r=-.5, turn_l=0., turn_r=0.), t); return lids(P, t, T, .3), (None,)
+def canivete(t):
+    T = 2.0; LIE = dict(lean=-1.42, nod=-.75, hand_l=(.20, .22, -1.02), hand_r=(-.20, .22, -1.02), foot_l=(.10, .03, .58), foot_r=(-.10, .03, .58)); UP = dict(lean=-.52, nod=-.30, hand_l=(.14, .74, .20), hand_r=(-.14, .74, .20), foot_l=(.10, .46, .36), foot_r=(-.10, .46, .36))
+    MID = dict(lean=-1.0, nod=-.55, hand_l=(.24, .98, -.50), hand_r=(-.24, .98, -.50), foot_l=(.10, .27, .51), foot_r=(-.10, .27, .51))
+    P = animate(T, [(0., LIE), (.18, LIE), (.50, MID), (.82, UP), (1.0, UP), (1.42, MID), (1.82, LIE)], dict(dx=.17, yaw=SIDE, hip=.20, x=-.02, flare_l=.6, flare_r=.6, kpole=(.1, 1, .1), toe_l=-.9, toe_r=-.9, turn_l=0., turn_r=0.), t); return lids(P, t, T, .45), (None,)
+def escalador(t):
+    T = .9; H = [(0., dict(foot_l=(.13, .05, .02), foot_r=(-.16, 0, -.70), toe_l=.5, toe_r=1.0, hip=.43)), (.10, dict(foot_l=(.13, .05, .02), foot_r=(-.16, 0, -.70), hip=.43)), (.225, dict(foot_l=(.15, .12, -.34), foot_r=(-.15, .06, -.38), hip=.47))]
+    return lids(animate(T, sides(H, T), dict(yaw=SIDE, lean=1.34, nod=-.80, z=-.10, x=-.10, flare_l=.6, flare_r=.6, hand_l=(.25, .16, .54), hand_r=(-.25, .16, .54), wrist_l=-1.2, wrist_r=-1.2, turn_l=0., turn_r=0.), t), t, T, .3), (None,)
+def prancha(t):
+    """Parado na posição: só a respiração e um leve tremor de esforço."""
+    T = 2.; w = math.sin(2 * math.pi * t / T); P = dict(BASE); P.update(yaw=SIDE, hip=.30 + .012 * w, lean=1.40 + .012 * w, nod=-.78 - .05 * w, x=-.08, z=-.08, sway=.008 * math.sin(6 * math.pi * t / T), epole=(0, -1, 0), hand_l=(.20, .085, .66), hand_r=(-.20, .085, .66), wrist_l=0., wrist_r=0., foot_l=(.12, 0, -.74), foot_r=(-.12, 0, -.74), toe_l=1.0, toe_r=1.0, turn_l=0., turn_r=0.)
+    return lids(P, t, T, .6), (None,)
+# ------------------------------------------------------------------ um gesto próprio para os exercícios que dividiam o mesmo boneco
+def hesita(t):
+    """Dois dribles, para a bola na mão e os ombros sobem, toca com a outra."""
+    if t < 1.4: return drible(t)
+    u = t - 1.4; P, _ = drible(0.); q = animate(1.0, [(0., dict(h=0., n=0., hand_l=(.40, .74, .30), w=.3)), (.20, dict(h=.07, n=-.16, hand_l=(.46, .96, .28), w=.0)), (.42, dict(h=.08, n=-.18, hand_l=(.62, 1.62, .24), w=-.4)), (.60, dict(h=.08, n=-.18, hand_l=(.62, 1.64, .24), w=-.4)), (1., dict(h=0., n=0., hand_l=(.40, .74, .30), w=.3))], {}, u, False)
+    P["hip"] += q["h"]; P["nod"] += q["n"]; P["hand_l"] = q["hand_l"]; P["wrist_l"] = q["w"]; P["look"] = .28 * bump(u, 0, 1); P["hand_r"] = (-.40, .80 + q["h"] * 1.6, .30); return P, ("solto", -.40, .585 + q["h"] * 1.6, .40)
+def pega_drible(t):
+    """Dribla sem parar e a mão livre pega as bolas que caem, uma de cada lado da cabeça."""
+    T = 2.8; P, ball = drible(t % 1.4); q = animate(T, [(0., dict(hand_l=(.42, .90, .30), h=0., l=0.)), (.42, dict(hand_l=(.54, 1.84, .20), h=.08, l=.3)), (.60, dict(hand_l=(.52, 1.74, .24), h=.05, l=.3)), (1.05, dict(hand_l=(.42, .90, .30), h=0., l=0.)), (1.5, dict(hand_l=(.42, .90, .30), h=0., l=0.)), (1.86, dict(hand_l=(.20, 1.96, .22), h=.09, l=-.1)), (2.04, dict(hand_l=(.22, 1.86, .26), h=.06, l=-.1)), (2.5, dict(hand_l=(.42, .90, .30), h=0., l=0.))], {}, t)
+    P["hand_l"] = q["hand_l"]; P["hip"] += q["h"]; P["nod"] -= q["h"] * 3; P["look"] += q["l"]; P["wrist_l"] = -.5; P["yaw"] = .16; return P, ball
+def duplo(t):
+    """Toca de um lado, troca a bola de mão no meio e toca do outro."""
+    def half(u):
+        if u >= .7: return crossover(u - .7)
+        P, _ = crossover(0.); v = u / .7; d = math.cos(2 * math.pi * v); q = animate(.7, [(0., dict(h=(.47, .66, .30), w=.5)), (.30, dict(h=(.60, 1.34, .26), w=-.4)), (.42, dict(h=(.60, 1.34, .26), w=-.4)), (.7, dict(h=(.47, .66, .30), w=.5))], {}, u, False)
+        P["hand_l"] = q["h"]; P["wrist_l"] = q["w"]; P["hand_r"] = (-.40, .71 - .05 * (1 - d), .35); P["look"] += .25 * bump(u, 0, .7); s = abs(1 - 2 * v); return P, ("solto", -.40 - P["x"], R_BALL + (.45 - R_BALL) * (1 - (1 - s) ** 1.5), .40)
+    if t < 1.4: return half(t)
+    P, b = half(t - 1.4); bl = P["blink"]; P = swap(P); P["blink"] = bl; return P, (b[0], -b[1], b[2], b[3])
+def turbo(t): P, b = crossover(t * 1.4 / .84); P["hip"] -= .05; P["lean"] += .08; P["blink"] = 0.; return P, b
+def sombra(t):
+    P, b = defesa(t); P = dict(P); s = P["x"] / .22; P["hip"] -= .03; P["yaw"] = .22 * s; P["hand_l"] = (.62, .98 - .34 * s, .26); P["hand_r"] = (-.62, .98 + .34 * s, .26); P["wrist_l"] = P["wrist_r"] = -.6; return P, b
+N0 = dict(x=0., hip=.56, sway=0., lean=.22, twist=0., look=0., nod=-.1, hand_l=(.46, .94, .24), hand_r=(-.46, .94, .24), foot_l=(.20, 0, 0), foot_r=(-.20, 0, 0), toe_l=0., toe_r=0.)
+HIL = dict(x=.22, hip=.66, sway=-.14, lean=.06, look=.3, nod=-.3, hand_l=(.46, 1.82, .18), hand_r=(-.46, .90, .06), foot_l=(.46, 0, .02), foot_r=(-.04, .10, -.08), toe_r=.6)
+MDR = dict(x=-.26, hip=.49, sway=.10, twist=-.15, look=-.3, hand_r=(-.62, 1.16, .26), hand_l=(.46, .84, -.08), foot_r=(-.54, 0, .04), foot_l=(.06, 0, 0))
+LOW = dict(x=0., hip=.385, lean=.80, look=0., nod=-.3, hand_l=(.16, .30, .46), hand_r=(-.44, .74, .0), foot_l=(.28, 0, 0), foot_r=(-.28, 0, 0))
+BASEF = dict(turn_l=.3, turn_r=-.3, flare_l=.8, flare_r=.8, wrist_l=-.4, wrist_r=-.4)
+def reacao(t): return lids(animate(3., [(0., N0), (.42, HIL), (.56, HIL), (1., N0), (1.42, MDR), (1.56, MDR), (2., N0), (2.42, LOW), (2.56, LOW)], BASEF, t), t, 3., .33), (None,)
+def soletra(t):
+    """Três letras em sequência: uma ponta, embaixo, a outra ponta."""
+    a = dict(MDR, hand_r=(-.62, 1.34, .26)); return lids(animate(3., [(0., N0), (.42, a), (.60, a), (1., N0), (1.42, LOW), (1.60, LOW), (2., N0), (2.42, swap(a)), (2.60, swap(a))], BASEF, t), t, 3., .33), (None,)
+def conta(t):
+    """Pensa com a mão no queixo e dispara para a resposta."""
+    K = dict(N0, hip=.60, lean=.06, look=-.2, nod=-.16, hand_r=(-.10, 1.12, .34), hand_l=(.16, .84, .30)); R = dict(x=.28, hip=.49, sway=-.08, twist=.15, look=.3, nod=-.1, lean=.22, hand_l=(.60, 1.34, .26), hand_r=(-.46, .84, -.06), foot_l=(.54, 0, .04), foot_r=(-.04, 0, 0))
+    return lids(animate(2.8, [(0., K), (.30, dict(K, look=.15)), (.75, dict(K, look=.0)), (1.02, dict(hip=.53, lean=.24, hand_r=(-.44, .9, .2), hand_l=(.46, .96, .2), foot_l=(.38, .11, .02), foot_r=(-.20, 0, 0))), (1.36, R), (1.62, R), (2.05, dict(x=.10, hip=.54, foot_l=(.34, .09, .02), foot_r=(-.14, 0, 0))), (2.40, K)], BASEF, t), t, 2.8, .1), (None,)
+def soma(t):
+    """Olha as respostas caindo, passa a primeira e salta na certa."""
+    UPR = dict(x=-.16, hip=.84, sway=.10, lean=.0, look=-.15, nod=-.42, hand_r=(-.26, 2.02, .18), hand_l=(.46, .96, .02), foot_l=(.06, .20, -.10), foot_r=(-.30, .20, -.04), toe_l=.8, toe_r=.8)
+    return lids(animate(2.4, [(0., dict(N0, nod=-.4)), (.35, dict(look=.35, nod=-.42)), (.70, dict(N0, look=-.2, nod=-.42)), (.90, dict(x=-.10, hip=.44, lean=.34, hand_r=(-.46, .74, .0), hand_l=(.46, .74, .0), foot_r=(-.34, 0, 0), foot_l=(.10, 0, 0))), (1.20, UPR), (1.48, dict(x=-.14, hip=.50, lean=.30, hand_r=(-.40, 1.2, .3), foot_l=(.08, 0, 0), foot_r=(-.36, 0, 0), toe_l=0., toe_r=0.)), (1.90, dict(x=-.04, hip=.54, foot_r=(-.26, .07, 0), foot_l=(.16, 0, 0)))], BASEF, t), t, 2.4, .1), (None,)
+def salva(t):
+    """Afunda de um lado ao outro para salvar a bola antes do chão."""
+    T = 2.2; H = [(0., dict(N0, hip=.52)), (.18, dict(hip=.50, look=.25, foot_l=(.40, .09, .02), foot_r=(-.20, 0, 0))), (.40, dict(x=.30, hip=.375, sway=-.34, lean=.62, look=.2, nod=-.25, hand_l=(.50, .36, .30), hand_r=(.06, .46, .42), foot_l=(.60, 0, .06), foot_r=(-.12, 0, -.06))), (.58, dict(x=.30, hip=.375, sway=-.34, lean=.62, hand_l=(.50, .38, .30), hand_r=(.06, .48, .42), foot_l=(.60, 0, .06), foot_r=(-.12, 0, -.06))), (.86, dict(x=.12, hip=.50, foot_l=(.36, .06, 0), foot_r=(-.16, 0, 0)))]
+    return lids(animate(T, sides(H, T), BASEF, t), t, T, .45), (None,)
+def maluca(t):
+    """Uma bola baixa de um lado, gira e salta na que fugiu para o alto do outro."""
+    return lids(animate(2.4, [(0., N0), (.40, dict(x=.24, hip=.44, sway=-.18, lean=.46, look=.3, hand_l=(.58, .62, .28), hand_r=(-.46, .86, .0), foot_l=(.52, 0, .04), foot_r=(-.06, 0, 0))), (.55, dict(x=.24, hip=.44, hand_l=(.58, .64, .28), foot_l=(.52, 0, .04), foot_r=(-.06, 0, 0))), (.95, dict(N0, twist=-.4, look=-.4)), (1.32, dict(x=-.20, hip=.86, sway=.14, twist=-.2, lean=.0, look=-.3, nod=-.4, hand_r=(-.40, 2.0, .16), hand_l=(.46, 1.0, .0), foot_r=(-.34, .24, -.04), foot_l=(.04, .30, -.16), toe_l=.8, toe_r=.8)), (1.66, dict(x=-.18, hip=.48, sway=0., twist=0., lean=.32, hand_r=(-.46, 1.2, .26), foot_r=(-.38, 0, 0), foot_l=(.06, 0, 0), toe_l=0., toe_r=0.)), (2.05, dict(x=-.06, hip=.54, foot_r=(-.28, .07, 0), foot_l=(.16, 0, 0)))], BASEF, t), t, 2.4, .4), (None,)
+# ---- arremessos: cada treino com o seu jeito. A bola sai da mão em t0 + 0,86.
+AIM = dict(yaw=.62, flare_l=.75, flare_r=.15, turn_l=.05, turn_r=-.05)
+def later(K, d): return [(t + d, v) for t, v in K]
+def thrown(t, t0): return ("maos", t0) if t <= t0 + .86 else (None,)
+CALM = [(t, {**d, **({"hip": min(d["hip"], .70)} if "hip" in d else {}), **{k: (d[k][0], d[k][1] * .12, d[k][2] * .3) for k in ("foot_l", "foot_r") if k in d}, **{k: (d[k][0], d[k][1] - .16 * min(1, max(0, d[k][1] - 1.2) / .5), d[k][2]) for k in ("hand_l", "hand_r") if k in d}}) for t, d in SHOT]
+def lance_livre(t): return animate(2.25, CALM, AIM, t, False), thrown(t, 0.)
+FIST = [(1.85, dict(hip=.60, lean=.10, hand_l=(.42, .80, .12), hand_r=(-.40, 1.50, .24), wrist_r=0., nod=-.1)), (2.10, dict(hip=.48, lean=.22, hand_l=(.46, .90, .22), hand_r=(-.36, .86, .34), twist=.25, nod=.05)), (2.30, dict(hip=.60, lean=.02, hand_r=(-.40, 1.56, .22), twist=-.05, nod=-.25)), (2.50, dict(hip=.50, lean=.18, hand_r=(-.36, .90, .34), twist=.22, nod=.0)), (2.80, dict(hip=.62, lean=.08, hand_l=(.42, .72, .10), hand_r=(-.42, .80, .10), twist=0., nod=-.05))]
+def festa(t): return animate(2.85, [k for k in SHOT if k[0] < 1.6] + FIST, dict(AIM, twist=0.), t, False), thrown(t, 0.)
+def rack(t):
+    """Vira para o carrinho, pega a bola, gira e arremessa."""
+    G = dict(twist=.45, sway=-.10, look=.35, nod=.02, hip=.55, lean=.30, hand_l=(.62, .86, .16), hand_r=(.34, .86, .34), wrist_l=-.3, wrist_r=-.3, foot_l=(.15, 0, -.03), foot_r=(-.15, 0, .05), toe_l=0., toe_r=0.)
+    return animate(3.1, [(0., dict(G, twist=.2, hand_l=(.46, .96, .24), hand_r=(-.30, .92, .30))), (.36, G), (.46, G)] + later([(a, dict(d, **({"twist": 0., "sway": 0., "look": 0.} if a == 0. else {}))) for a, d in SHOT], .85), AIM, t, False), thrown(t, .85) if t >= .40 else (None,)
+def passo(t):
+    """Passo lateral para o próximo ponto e arremesso."""
+    return animate(2.8, [(0., dict(x=-.34, hip=.56, foot_l=(-.12, 0, -.03), foot_r=(-.44, 0, .05), hand_l=(.08, .90, .30), hand_r=(-.13, .88, .25), wrist_l=0., wrist_r=.5, lean=.2, nod=-.05, toe_l=0., toe_r=0.)), (.18, dict(x=-.26, hip=.53, foot_l=(.06, .10, -.03), foot_r=(-.44, 0, .05))), (.36, dict(x=-.12, hip=.57, foot_l=(.15, 0, -.03), foot_r=(-.34, .08, .05)))] + later([(a, dict(d, **({"x": 0.} if a == 0. else {}))) for a, d in SHOT], .55), AIM, t, False), thrown(t, .55)
+def finta(t):
+    """Finge que vai, desce e aí sim sobe."""
+    return animate(3., [(0., dict(SHOT[0][1])), (.20, dict(hip=.52, lean=.22, hand_l=(.08, .80, .32), hand_r=(-.13, .78, .28))), (.42, dict(hip=.69, lean=.02, hand_l=(.10, 1.30, .34), hand_r=(-.16, 1.28, .30), wrist_r=.0, nod=-.24, toe_l=.25, toe_r=.25)), (.54, dict(hip=.69, lean=.02, hand_l=(.10, 1.30, .34), hand_r=(-.16, 1.28, .30)))] + later(SHOT, .75), AIM, t, False), thrown(t, .75)
+def rapido(t): P, b = arremesso(t * 1.35); return P, ("maos", 0., 1.35) if b[0] else b
+SHOTS = {"arremesso", "lance_livre", "festa", "rack", "passo", "finta", "rapido"}
 CLIPS = dict(drible=(drible, 1.4, 0.), crossover=(crossover, 1.4, .35), arremesso=(arremesso, 2.25, .7), salto=(salto, 1.6, .65), defesa=(defesa, 1.6, .8), avanco=(avanco, 2., .5),
     polichinelo=(polichinelo, 1., .42), joelhos=(joelhos, .7, .175), pes_rapidos=(pes_rapidos, .42, .1), agacha_salta=(agacha_salta, 1.75, .95), burpee=(burpee, 2.4, .9), vai_volta=(vai_volta, 2.4, .08), patinador=(patinador, 1.9, .1), rebote=(rebote, 1.9, .72), cantos=(cantos, 3.2, .74),
-    quatro=(quatro, 3.6, 1.3), laser=(laser, 2.4, .5), conduz=(conduz, 2.4, .5), niveis=(niveis, 2.8, 2.), toque=(toque, 2.8, .5), corte=(corte, 1.5, .0), pegar=(pegar, 2.4, .62), desvio=(desvio, 2.2, .5), barreiras=(barreiras, 2.4, .24), resposta=(resposta, 2.6, .6))
+    quatro=(quatro, 3.6, 1.3), laser=(laser, 2.4, .5), conduz=(conduz, 2.4, .5), niveis=(niveis, 2.8, 2.), toque=(toque, 2.8, .5), corte=(corte, 1.5, .0), pegar=(pegar, 2.4, .62), desvio=(desvio, 2.2, .5), barreiras=(barreiras, 2.4, .24), resposta=(resposta, 2.6, .6),
+    abdominal=(abdominal, 2., .62), bicicleta=(bicicleta, 1.5, .05), canivete=(canivete, 2., .85), escalador=(escalador, .9, .05), prancha=(prancha, 2., .2),
+    hesita=(hesita, 2.4, 1.9), pega_drible=(pega_drible, 2.8, .42), duplo=(duplo, 2.8, .32), turbo=(turbo, .84, .2), sombra=(sombra, 1.6, .8), reacao=(reacao, 3., .45), soletra=(soletra, 3., .5), conta=(conta, 2.8, .25), soma=(soma, 2.4, 1.2), salva=(salva, 2.2, .45), cores=(alcance, 2., .5), maluca=(maluca, 2.4, 1.3),
+    lance_livre=(lance_livre, 2.25, .7), festa=(festa, 2.85, 2.2), rack=(rack, 3.1, .5), passo=(passo, 2.8, 1.2), finta=(finta, 3., 1.4), rapido=(rapido, 1.7, .5))
 
 def world(p): return np.array([p[0], -p[2], p[1]])            # corpo (x, cima, frente) -> mundo (frente = para a câmera)
 M = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float)
@@ -329,13 +424,15 @@ def frame(job):
     name, i, out = job; fn = CLIPS[name][0]; t = i / FPS; P, ball = fn(t); bx, hands, root = body(P); c = None
     if ball[0] == "solto": c = np.array([P["x"], 0, 0]) * np.array([1, 0, 1]) + Ry(P["yaw"]) @ np.array([ball[1], 0, ball[3]]) + np.array([0, ball[2], 0])
     elif ball[0] == "maos":
-        l, r = hands["l"], hands["r"]; a = min(1, max(0, (t - .42) / .2)); low = (l[0] + r[0]) / 2 + Ry(P["yaw"]) @ np.array([0, .05, .10]); high = r[0] + np.array([0, .165, 0]) + Ry(P["yaw"]) @ np.array([.05, 0, .03]); a = a * a * (3 - 2 * a); c = low * (1 - a) + high * a
-    for b in bx: b.c = M @ b.c; b.R = M @ b.R
+        l, r = hands["l"], hands["r"]; u = (t - ball[1]) * (ball[2] if len(ball) > 2 else 1.); a = min(1, max(0, (u - .42) / .2)); low = (l[0] + r[0]) / 2 + Ry(P["yaw"]) @ np.array([0, .05, .10]); high = r[0] + np.array([0, .165, 0]) + Ry(P["yaw"]) @ np.array([.05, 0, .03]); a = a * a * (3 - 2 * a); c = low * (1 - a) + high * a
+    g = np.array([P.get('dx', 0.), 0, 0])                            # corpo deitado: centraliza a figura inteira
+    for b in bx: b.c = M @ (b.c + g); b.R = M @ b.R
     sh = [(root[0], -root[2], .36, .5 * math.exp(-max(0, P["hip"] - .63) * 2))]
+    if P["hip"] < .45 and abs(P["lean"]) > .7: e = Ry(P["yaw"]) @ np.array([0, 0, math.sin(P["lean"])]); sh += [(root[0] + e[0] * q, -(root[2] + e[2] * q), .26, .5) for q in (.3, .62)]
     for k in "lr": f = Ry(P["yaw"]) @ np.array([P["foot_" + k][0], 0, P["foot_" + k][2] + .05]); sh.append((f[0], -f[2], .15, .7 * math.exp(-max(0, P["foot_" + k][1]) * 6)))
-    wb = None
+    sh = [(a + g[0], b, r_, k) for a, b, r_, k in sh]; wb = None
     if c is not None: wb = (M @ c, Rx(t * 7) @ Ry(.5)); sh.append((c[0], -c[2], .12, .6 * math.exp(-max(0, c[1] - R_BALL) * 2)))
-    render(bx, wb, sh).save("%s/%s/%02d.webp" % (out, name, i), "WEBP", quality=84, method=5)
+    render(bx, wb, sh).save("%s/%s/%02d.webp" % (out, name, i), "WEBP", quality=80, method=4)
     return name, i, None if wb is None else [float(q) for q in project(wb[0])]
 
 if __name__ == "__main__":
@@ -351,6 +448,6 @@ if __name__ == "__main__":
             if b: last[n] = max(last.get(n, (-1, None)), (i, b))
     for n in names:
         N = round(CLIPS[n][1] * FPS); _, v = project(np.zeros(3)); meta = dict(n=N, fps=FPS, ortho=ORTHO, floor=round(.5 - (v - SHIFT * ORTHO) / ORTHO, 3), still=round(CLIPS[n][2] * FPS) % N)
-        if n == "arremesso" and n in last: i, (a, b) = last[n]; meta.update(release=i, x=round(a / (ORTHO * W / H) + .5, 3), y=round(.5 - (b - SHIFT * ORTHO) / ORTHO, 3))
+        if n in SHOTS and n in last: i, (a, b) = last[n]; meta.update(release=i, x=round(a / (ORTHO * W / H) + .5, 3), y=round(.5 - (b - SHIFT * ORTHO) / ORTHO, 3))
         json.dump(meta, open(out + "/" + n + "/meta.json", "w"))
     print(len(jobs), "quadros")

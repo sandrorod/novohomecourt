@@ -6,7 +6,8 @@ import kotlin.math.min
 import kotlin.random.Random
 
 enum class Mode { SINGLE, DOUBLE, CONTROL, CROSS, HESITATE, MIX, RHYTHM, REACT, SLIDE, SPLIT, HURDLE, JUMP, MATH, SPELL, CATCH, SURVIVE, RAIN, COLORS, SLICE, DODGE, BOUNCE, SUMS,
-    JACKS, KNEES, QUICK, SQUATJUMP, BURPEE, SHUTTLE, SHADOW, FOUR, LASER, SKATER, REBOUND, CORNERS, CIRCUIT, BURST, LEVELS }
+    JACKS, KNEES, QUICK, SQUATJUMP, BURPEE, SHUTTLE, SHADOW, FOUR, LASER, SKATER, REBOUND, CORNERS, CIRCUIT, BURST, LEVELS,
+    SITUP, BICYCLE, VUP, CLIMBER, PLANK, CORE }
 /** O que é o objeto: alvo parado, bola, estrela que vale mais, bomba que não se toca, bloco de que o corpo desvia. */
 enum class Thing { DOT, BALL, STAR, BOMB, BLOCK }
 enum class Tint { LIME, CYAN, RED, AMBER, GREEN, WHITE }
@@ -39,8 +40,8 @@ sealed interface Ev {
  * mais rápido vale mais; sem drible os alvos ainda vêm, devagar e valendo pouco.
  */
 class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular girar. */ ratio: Float, private val heightCm: Int = 170, seed: Int = Random.nextInt()) {
-    var ratio = ratio; set(v) { if (kotlin.math.abs(v - field) > .05f) { field = v; targets.clear(); hurdles = listOf(); floor = 0f; arms.values.forEach { it.clear() }; lastAt = null; legs.reset(); beam = null } }
-    val legs: Legs = Legs(); var beam: Beam? = null; private set
+    var ratio = ratio; set(v) { if (kotlin.math.abs(v - field) > .05f) { field = v; targets.clear(); hurdles = listOf(); floor = 0f; arms.values.forEach { it.clear() }; lastAt = null; legs.reset(); ground.reset(); beam = null } }
+    val legs: Legs = Legs(); val ground = Floor(); var beam: Beam? = null; private set
     /** Ordem do momento nos treinos de corpo inteiro. */ var cue: Cue? = null; private set
     /** Lugar da sombra que se persegue, em x, e se o corpo está sobre ela. */ var guide: Float? = null; private set
     var onGuide = false; private set
@@ -66,7 +67,7 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
     var hurdles = listOf<Float>(); private set
     var floor = 0f; private set
     var jumps = listOf<Float>(); private set
-    val current get() = when (mode) { Mode.MIX -> MIXED[turn % MIXED.size]; Mode.CIRCUIT -> ROUND[turn % ROUND.size]; else -> mode }
+    val current get() = when (mode) { Mode.MIX -> MIXED[turn % MIXED.size]; Mode.CIRCUIT -> ROUND[turn % ROUND.size]; Mode.CORE -> ABS[turn % ABS.size]; else -> mode }
     private val reactions = ArrayList<Long>()
     val reaction: Int? get() = if (reactions.isEmpty()) null else reactions.average().toInt()
 
@@ -78,10 +79,10 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
 
     fun step(t: Long, b: Pose?, ball: Boolean): List<Ev> {
         ev.clear(); if (t0 < 0) { t0 = t; nextAt = t + 400 }
-        if (mode == Mode.MIX || mode == Mode.CIRCUIT) { if (t == t0) ev += Ev.Say(NAMES.getValue(current)); val n = ((t - t0) / if (mode == Mode.MIX) 12_000 else 15_000).toInt(); if (n != turn) { turn = n; targets.clear(); boost = false; fresh(); nextAt = t + 900; beats = 0; ev += Ev.Say(NAMES.getValue(current)) } }
+        if (mode in SPAN) { if (t == t0) ev += Ev.Say(NAMES.getValue(current)); val n = ((t - t0) / SPAN.getValue(mode)).toInt(); if (n != turn) { turn = n; targets.clear(); boost = false; fresh(); nextAt = t + 900; beats = 0; ev += Ev.Say(NAMES.getValue(current)) } }
         targets.forEach { it.advance(t) }
         if (b == null || !b.ok) { expire(t); return ev.toList() }
-        watch(t, b); legs.step(t, b)
+        watch(t, b); legs.step(t, b); if (current in FLOOR) ground.step(b)
         val beat = if (usesBall) drib.step(t, b, ball) else null; pace = drib.pace(t)
         if (beat != null) { beats++; ev += Ev.Bounce(beat) }
         when (current) {
@@ -120,7 +121,12 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
             Mode.REBOUND -> rebound(t, b)
             Mode.BURST -> burst(t, b, beat)
             Mode.LEVELS -> levels(t, b, beat)
-            Mode.MIX, Mode.CIRCUIT -> Unit
+            Mode.SITUP -> situp(t, b)
+            Mode.VUP -> vup(t, b)
+            Mode.BICYCLE -> if (ground.down && ground.rise < .8f) pedal(t, b) else prompt = "DEITE"
+            Mode.CLIMBER -> if (ground.plank) pedal(t, b) else prompt = "APOIE AS MÃOS"
+            Mode.PLANK -> plank(t, b)
+            Mode.MIX, Mode.CIRCUIT, Mode.CORE -> Unit
         }
         expire(t); return ev.toList()
     }
@@ -338,13 +344,13 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
             if (t - max(liftL, liftR) < 500) { hits++; streak++; best = max(best, streak); score += 5; ev += Ev.Hit(at, 5, Tint.LIME); grow(10) } else lose(at, 2) }
     }
 
-    private var ground = 0f; private var tall = 0f; private var still = 0; private var air = 0f; private var flying = false
+    private var base = 0f; private var tall = 0f; private var still = 0; private var air = 0f; private var flying = false
     private fun jump(b: Pose) {
         val foot = b.feet?.y ?: return; val head = b[0]?.y ?: return
-        if (!flying) { if (abs(foot - ground) < .012f) still++ else still = 0; ground += .2f * (foot - ground); if (still > 8) tall = foot - head }
+        if (!flying) { if (abs(foot - base) < .012f) still++ else still = 0; base += .2f * (foot - base); if (still > 8) tall = foot - head }
         if (tall <= 0f) return
         // Do tornozelo ao nariz vai cerca de 87% da altura da pessoa.
-        val cm = (ground - foot) / tall * heightCm * .87f
+        val cm = (base - foot) / tall * heightCm * .87f
         if (!flying && cm > 8f && still == 0) { flying = true; air = cm }
         else if (flying) { air = max(air, cm); if (cm < 4f) { flying = false; still = 0; if (air in 10f..120f) { jumps = jumps + air; hits++; score = max(score, air); ev += Ev.Jump(air) } } }
     }
@@ -445,15 +451,43 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
         if (beat == null) return; if (!ok) { streak = 0; return }
         rep(t, b.hand(beat) ?: b.hips!!, 2, 20); if (++phase >= 4) { phase = 0; cue = if (c == Cue.UP) Cue.DOWN else Cue.UP } }
 
+    // ---------------------------------------------------------------- abdominais
+
+    /** Deita e senta. Meia subida não conta. */
+    private fun situp(t: Long, b: Pose) { val g = ground; if (!g.down) { phase = 0; prompt = "DEITE"; return }
+        if (phase == 0 && g.rise < .38f) { phase = 1; since = t } else if (phase == 1 && g.rise > .72f) { phase = 0; rep(t, over(b), if (t - since < 1300) 8 else if (t - since < 2200) 7 else 6, 6) }
+        prompt = if (phase == 1) "SUBA" else "DESÇA" }
+
+    /** Tronco e pernas sobem ao mesmo tempo. */
+    private fun vup(t: Long, b: Pose) { val g = ground; if (!g.down) { phase = 0; prompt = "DEITE"; return }
+        if (phase == 0 && g.rise < .32f && g.legs < .25f) { phase = 1; since = t } else if (phase == 1 && g.rise > .45f && g.legs > .45f) { phase = 0; rep(t, over(b), if (t - since < 1500) 10 else 8, 5) }
+        prompt = if (phase == 1) "SUBA" else "ESTIQUE" }
+
+    /** Um joelho de cada vez perto do peito. Repetir o mesmo não conta. */
+    private fun pedal(t: Long, b: Pose) { val k = ground.knee; prompt = ""; if (k == 0 || k == dir) return
+        val first = dir == 0; dir = k; if (!first) rep(t, b[if (k < 0) 25 else 26] ?: b.hips!!, if (t - since < 600) 4 else 3, 16); since = t }
+
+    /** Prancha: pontos a cada meio segundo com o corpo reto. */
+    private fun plank(t: Long, b: Pose) { val g = ground; val ok = g.plank && g.sag in -.34f..SAG; onGuide = ok
+        prompt = if (!g.plank) "APOIE OS ANTEBRAÇOS" else if (g.sag > SAG) "SUBA O QUADRIL" else if (g.sag < -.34f) "DESÇA O QUADRIL" else ""
+        if (!ok) { if (t - lastRep > 900) { streak = 0; lastRep = t - 500 } } else if (t - lastRep >= 500) rep(t, b.hips!!, 2, 12) }
+
     companion object {
-        private val ROUND = listOf(Mode.JACKS, Mode.SKATER, Mode.SQUATJUMP, Mode.KNEES, Mode.SHUTTLE, Mode.BURPEE)
-        private val MIXED = listOf(Mode.SINGLE, Mode.CONTROL, Mode.DOUBLE, Mode.HESITATE, Mode.CROSS)
+        private const val SAG = .24f
+        /** Treinos que juntam vários e quanto dura cada parte. */
+        val SPAN = mapOf(Mode.MIX to 12_000L, Mode.CIRCUIT to 15_000L, Mode.CORE to 20_000L)
+        /** Feitos no chão, de lado para a câmera. */
+        val FLOOR = setOf(Mode.SITUP, Mode.BICYCLE, Mode.VUP, Mode.CLIMBER, Mode.PLANK, Mode.CORE)
+        val ABS = listOf(Mode.SITUP, Mode.CLIMBER, Mode.BICYCLE, Mode.VUP, Mode.PLANK)
+        val ROUND = listOf(Mode.JACKS, Mode.SKATER, Mode.SQUATJUMP, Mode.KNEES, Mode.SHUTTLE, Mode.BURPEE)
+        val MIXED = listOf(Mode.SINGLE, Mode.CONTROL, Mode.DOUBLE, Mode.HESITATE, Mode.CROSS)
         val NO_BALL = setOf(Mode.REACT, Mode.SLIDE, Mode.SPLIT, Mode.HURDLE, Mode.JUMP, Mode.MATH, Mode.SPELL, Mode.CATCH, Mode.SURVIVE, Mode.COLORS, Mode.SLICE, Mode.DODGE, Mode.BOUNCE, Mode.SUMS,
-            Mode.JACKS, Mode.KNEES, Mode.QUICK, Mode.SQUATJUMP, Mode.BURPEE, Mode.SHUTTLE, Mode.SHADOW, Mode.FOUR, Mode.LASER, Mode.SKATER, Mode.REBOUND, Mode.CORNERS, Mode.CIRCUIT)
+            Mode.JACKS, Mode.KNEES, Mode.QUICK, Mode.SQUATJUMP, Mode.BURPEE, Mode.SHUTTLE, Mode.SHADOW, Mode.FOUR, Mode.LASER, Mode.SKATER, Mode.REBOUND, Mode.CORNERS, Mode.CIRCUIT) + FLOOR
         /** Precisam dos pés na imagem. */
-        val FEET = setOf(Mode.JUMP, Mode.HURDLE, Mode.JACKS, Mode.KNEES, Mode.QUICK, Mode.SQUATJUMP, Mode.BURPEE, Mode.SHUTTLE, Mode.SHADOW, Mode.FOUR, Mode.LASER, Mode.SKATER, Mode.REBOUND, Mode.CORNERS, Mode.CIRCUIT, Mode.LEVELS)
+        val FEET = setOf(Mode.JUMP, Mode.HURDLE, Mode.JACKS, Mode.KNEES, Mode.QUICK, Mode.SQUATJUMP, Mode.BURPEE, Mode.SHUTTLE, Mode.SHADOW, Mode.FOUR, Mode.LASER, Mode.SKATER, Mode.REBOUND, Mode.CORNERS, Mode.CIRCUIT, Mode.LEVELS) + FLOOR
         val NAMES = mapOf(Mode.SINGLE to "Alvo único", Mode.DOUBLE to "Alvo duplo", Mode.CONTROL to "Controle de bola", Mode.CROSS to "Crossover", Mode.HESITATE to "Hesitação",
-            Mode.JACKS to "Polichinelo", Mode.SKATER to "Patinador", Mode.SQUATJUMP to "Agacha e salta", Mode.KNEES to "Joelhos altos", Mode.SHUTTLE to "Vai e volta", Mode.BURPEE to "Burpee")
+            Mode.JACKS to "Polichinelo", Mode.SKATER to "Patinador", Mode.SQUATJUMP to "Agacha e salta", Mode.KNEES to "Joelhos altos", Mode.SHUTTLE to "Vai e volta", Mode.BURPEE to "Burpee",
+            Mode.SITUP to "Abdominal", Mode.BICYCLE to "Bicicleta", Mode.VUP to "Canivete", Mode.CLIMBER to "Escalador", Mode.PLANK to "Prancha")
         private val WORDS = listOf("BOLA", "ARO", "CESTA", "PASSE", "DRIBLE", "TIME", "JOGO", "QUADRA", "REDE", "ATAQUE", "DEFESA", "TREINO"); private const val LETTERS = "ABCDEFGIJLMNOPQRSTUV"
     }
 }

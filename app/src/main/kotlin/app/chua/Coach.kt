@@ -13,7 +13,7 @@ import kotlin.math.exp
 import kotlin.math.min
 import kotlin.math.sin
 
-/** Voz, sons e vibração: com o celular no tripé, é assim que o jogador sabe do placar. */
+/** Sons, vibração e voz: com o celular no tripé, é pelo som que o jogador sabe se entrou. A voz só dá ordens, nunca diz acerto ou erro. */
 class Coach(ctx: Context, private val store: Store) {
     private var ready = false
     private var tts: TextToSpeech? = null
@@ -21,6 +21,11 @@ class Coach(ctx: Context, private val store: Store) {
 
     // Sons feitos na hora, sem arquivos: cada nota é (frequência, início, duração, volume).
     private val hitS = sound(listOf(N(880f, 0f, .16f), N(1318f, .05f, .2f)))
+    // Os do arremesso são arquivos (ferramentas/sons): rede, aro, vento, fogo, apito e buzina.
+    private val pool = android.media.SoundPool.Builder().setMaxStreams(4).setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build()
+    private val net = pool.load(ctx, R.raw.cesta, 1); private val goldS = pool.load(ctx, R.raw.cesta_ouro, 1); private val rim = pool.load(ctx, R.raw.aro, 1); private val wide = pool.load(ctx, R.raw.passou_longe, 1)
+    private val fireS = pool.load(ctx, R.raw.fogo, 1); private val outS = pool.load(ctx, R.raw.apagou, 1); private val nextS = pool.load(ctx, R.raw.troca, 1); private val hornS = pool.load(ctx, R.raw.fim, 1)
+    private fun ring(id: Int) { if (store.sound) pool.play(id, 1f, 1f, 1, 0, 1f) }
     private val topS = sound(listOf(N(1046f, 0f, .14f), N(1568f, .05f, .16f), N(2093f, .1f, .24f)))
     private val badS = sound(listOf(N(196f, 0f, .22f, .9f), N(147f, .09f, .26f, .9f)))
     private val tickS = sound(listOf(N(660f, 0f, .11f)))
@@ -51,7 +56,13 @@ class Coach(ctx: Context, private val store: Store) {
 
     fun say(text: String) { if (store.voice && ready) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "chua") }
     fun make() { play(topS); buzz(40) }
-    fun miss() = play(badS)
+    /** Cesta: a bola na rede. [fire] = a que acende a sequência; [gold] = bola que vale 2. */
+    fun net(fire: Boolean, gold: Boolean) { ring(if (fire) fireS else if (gold) goldS else net); buzz(40) }
+    /** Erro: bateu no ferro ou passou longe; [out] = apagou a sequência em chamas. */
+    fun iron(far: Boolean, out: Boolean) = ring(if (out) outS else if (far) wide else rim)
+    /** Troca de lugar na quadra. */
+    fun move() = ring(nextS)
+    fun horn() { ring(hornS); buzz(300) }
     fun hit(great: Boolean) { play(if (great) topS else hitS); buzz(20) }
     fun bad() { play(badS); buzz(90) }
     fun level() = play(levelS)
@@ -59,5 +70,5 @@ class Coach(ctx: Context, private val store: Store) {
     fun go() = play(goS)
     fun end() { play(endS); buzz(300) }
     private fun buzz(ms: Long) { runCatching { vib?.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE)) } }
-    fun close() { tts?.shutdown(); for (s in listOf(hitS, topS, badS, tickS, goS, levelS, endS)) s?.release() }
+    fun close() { tts?.shutdown(); pool.release(); for (s in listOf(hitS, topS, badS, tickS, goS, levelS, endS)) s?.release() }
 }

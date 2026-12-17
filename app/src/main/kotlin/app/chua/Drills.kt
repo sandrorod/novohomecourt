@@ -27,7 +27,7 @@ enum class Spot(val label: String, val points: Int, val x: Float, val y: Float) 
 }
 
 enum class Group(val title: String, val about: String) {
-    HARD("Treino intenso", "Corpo inteiro. Só mexer os braços não conta"),
+    HARD("Treino intenso", "Corpo inteiro e abdominais. Só mexer os braços não conta"),
     FALL("Objetos em movimento", "Corra, agache e salte para pegar com a mão"), BALL("Drible", "Toque nos alvos sem parar de driblar"), SHOOT("Arremesso", "Conta acertos e erros sozinho"),
     MOVE("Agilidade e reação", "Pernas rápidas, sem bola"), MIND("Mente rápida", "Pense enquanto corre de um lado ao outro")
 }
@@ -42,14 +42,18 @@ data class Drill(
     val seconds: Int? = null, val shots: Int? = null, val makes: Int? = null, val endOnMiss: Boolean = false,
     val route: List<Spot> = emptyList(), val perSpot: Int = 0, val duel: Boolean = false,
     val steps: List<String> = emptyList(), val stars: List<Int> = emptyList(), val hard: Int = 1,
+    /** Desafio de 3 pontos: vale a soma dos carrinhos, com a bola de ouro valendo 2. */ val contest: Boolean = false,
 ) {
-    val length get() = when { seconds != null -> "$seconds s"; makes != null -> "$makes cestas"; mode == Mode.JUMP -> "$shots saltos"; mode == Mode.SURVIVE -> "3 vidas"; shots != null -> if (duel) "10 + 10" else "$shots bolas"; endOnMiss -> "Até errar"; else -> "Livre" }
+    val length get() = when { contest -> "$shots bolas, $seconds s"; seconds != null -> "$seconds s"; makes != null -> "$makes cestas"; mode == Mode.JUMP -> "$shots saltos"; mode == Mode.SURVIVE -> "3 vidas"; shots != null -> if (duel) "10 + 10" else "$shots bolas"; endOnMiss -> "Até errar"; else -> "Livre" }
     fun starsFor(v: Float) = stars.count { v >= it }
 }
 
 object Drills {
     val shooting = listOf(
         Drill("livre", "Arremesso livre", "Sem limite. Conta acertos e erros até você parar.", Group.SHOOT),
+        Drill("tres_pontos", "Desafio de 3 pontos", "Cinco posições, cinco bolas em cada uma, 70 segundos. A última bola de cada carrinho é de ouro e vale 2.", Group.SHOOT, seconds = 70, shots = 25,
+            route = listOf(Spot.CORNER_L, Spot.WING_L, Spot.TOP, Spot.WING_R, Spot.CORNER_R), perSpot = 5, stars = listOf(8, 14, 20), hard = 3, contest = true,
+            steps = listOf("Deixe cinco bolas em cada posição, ou tenha alguém para devolver a bola.", "Comece na zona morta esquerda. Depois de cada cinco arremessos o apito toca: vá para a próxima posição.", "As quatro primeiras valem 1 ponto. A quinta é a bola de ouro e vale 2. O máximo é 30.", "O relógio não para. A buzina encerra aos 70 segundos ou na última bola.")),
         Drill("minuto", "Um minuto", "Quantas cestas você faz em 60 segundos?", Group.SHOOT, seconds = 60, stars = listOf(4, 8, 13)),
         Drill("lance_livre", "Lances livres", "10 arremessos da linha, com calma.", Group.SHOOT, shots = 10, route = listOf(Spot.FREE), perSpot = 10, stars = listOf(4, 6, 8)),
         Drill("volta", "Volta ao arco", "5 bolas de cada um dos 5 pontos da linha de 3.", Group.SHOOT, shots = 25,
@@ -66,6 +70,18 @@ object Drills {
             "Polichinelo, patinador, agacha e salta, joelhos altos, vai e volta e burpee.", "O nome do próximo é falado e aparece na tela.", "Não pare nas trocas: o relógio não para."),
         move("burpee", "Burpee", "Mãos no chão, pernas atrás, volte e salte com os braços para cima.", Group.HARD, Mode.BURPEE, 60, listOf(50, 100, 160), 3,
             "Apareça de corpo inteiro e agache até pôr as mãos no chão.", "Leve as pernas para trás e volte.", "Salte com as duas mãos acima da cabeça. Quanto mais rápido, mais vale."),
+        move("abdominal", "Abdominal", "Do chão até sentar, com controle na descida.", Group.HARD, Mode.SITUP, 45, listOf(60, 110, 160), 1,
+            "Deite o celular e fique de lado para ele, com o corpo inteiro na imagem.", "Joelhos dobrados, pés no chão, mãos na cabeça sem puxar o pescoço.", "Suba até sentar e desça até encostar as costas. Meia subida não conta."),
+        move("bicicleta", "Bicicleta no chão", "Cotovelo no joelho contrário, alternando sem parar.", Group.HARD, Mode.BICYCLE, 40, listOf(70, 140, 220), 2,
+            "Deitado de lado para o celular, tire os ombros do chão.", "Traga um joelho até o peito enquanto a outra perna estica.", "Repetir a mesma perna não conta."),
+        move("canivete", "Canivete", "Tronco e pernas sobem juntos e as mãos buscam os pés.", Group.HARD, Mode.VUP, 40, listOf(50, 95, 150), 3,
+            "Deite esticado, de lado para o celular, braços atrás da cabeça.", "Suba o tronco e as pernas ao mesmo tempo.", "Volte a esticar tudo antes da próxima."),
+        move("escalador", "Escalador", "Na posição de flexão, corra com os joelhos até o peito.", Group.HARD, Mode.CLIMBER, 40, listOf(90, 180, 280), 2,
+            "Apoie as mãos no chão, braços esticados, de lado para o celular.", "Leve um joelho ao peito de cada vez, o mais rápido que der.", "Mantenha o quadril baixo."),
+        move("prancha", "Prancha", "Corpo reto, apoiado nos antebraços. Aguente firme.", Group.HARD, Mode.PLANK, 60, listOf(80, 160, 230), 2,
+            "Apoie os antebraços e a ponta dos pés, de lado para o celular.", "Ombro, quadril e tornozelo na mesma linha.", "Se o quadril cair ou subir demais, a tela avisa e os pontos param."),
+        move("circuito_abdominal", "Circuito abdominal", "Cinco abdominais seguidos, 20 segundos cada, sem descanso.", Group.HARD, Mode.CORE, 100, listOf(160, 300, 460), 3,
+            "Abdominal, escalador, bicicleta, canivete e prancha.", "Fique de lado para o celular o tempo todo.", "O nome do próximo é falado e aparece na tela."),
         move("agacha_salta", "Agacha e salta", "Agache fundo e exploda para cima.", Group.HARD, Mode.SQUATJUMP, 45, listOf(60, 110, 170), 2,
             "Pés na largura dos ombros. Agache até a tela pedir o salto.", "Salte com os dois pés.", "Agachar mais fundo vale mais."),
         move("vai_volta", "Vai e volta", "Corra de uma ponta à outra e toque no chão.", Group.HARD, Mode.SHUTTLE, 60, listOf(90, 170, 270), 3,

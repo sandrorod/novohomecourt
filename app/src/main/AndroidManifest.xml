@@ -14,5 +14,9 @@
             android:windowSoftInputMode="adjustResize">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
         </activity>
+        <!-- Entrega ao app escolhido só a imagem do story, e só enquanto a pessoa compartilha. -->
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.story" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/story" />
+        </provider>
     </application>
 </manifest>

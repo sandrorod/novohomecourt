@@ -23,7 +23,6 @@ import android.view.Surface
 import app.chua.core.EngineState
 import app.chua.core.Frame
 import app.chua.core.Reel
-import app.chua.core.smoothArc
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -118,9 +117,11 @@ class Recorder(private val ctx: Context, fw: Int, fh: Int, private val cut: Bool
     /** Desenho em coordenadas do quadro da câmera. */
     private fun scene(c: Canvas, st: EngineState) {
         val hp = st.hoop; val u = hp.w
-        history?.let { all -> stroke.strokeWidth = u * .05f
+        // O mesmo traço do arremesso com metade da largura, no miolo e no brilho.
+        history?.let { all ->
             for ((pts, ok) in all) if (pts.size > 1 && st.hoopSeen) { val p = Path(); pts.forEachIndexed { i, (x, y) -> val px = hp.cx + x * u; val py = hp.cy + y * u; if (i == 0) p.moveTo(px, py) else p.lineTo(px, py) }
-                stroke.color = if (ok) green else orange; stroke.alpha = 150; stroke.pathEffect = if (ok) null else DashPathEffect(floatArrayOf(u * .2f, u * .16f), 0f); c.drawPath(p, stroke) }
+                stroke.color = if (ok) green else orange; stroke.alpha = 50; stroke.strokeWidth = u * .14f; stroke.pathEffect = null; c.drawPath(p, stroke)
+                stroke.alpha = 200; stroke.strokeWidth = u * .05f; stroke.pathEffect = if (ok) null else DashPathEffect(floatArrayOf(u * .2f, u * .16f), 0f); c.drawPath(p, stroke) }
             stroke.pathEffect = null; stroke.alpha = 255 }
         if (st.inFlight || st.flying) last = last?.takeIf { SystemClock.elapsedRealtime() - it.third < 1600 }?.copy(first = emptyList())
         val arc = last?.takeIf { SystemClock.elapsedRealtime() - it.third < ARC_MS && !st.inFlight && !st.flying }
@@ -131,7 +132,7 @@ class Recorder(private val ctx: Context, fw: Int, fh: Int, private val cut: Bool
             stroke.pathEffect = null
         }
         if ((st.inFlight || st.flying) && st.trail.size > 2) {
-            val q = smoothArc(st.trail, u * .35f); val p = Path(); q.forEachIndexed { i, a -> if (i == 0) p.moveTo(a.x, a.y) else p.lineTo(a.x, a.y) }
+            val q = st.trail; val p = Path(); q.forEachIndexed { i, a -> if (i == 0) p.moveTo(a.x, a.y) else p.lineTo(a.x, a.y) }
             if (fire) { stroke.color = 0xFFE0381C.toInt(); stroke.alpha = 90; stroke.strokeWidth = u * .32f; c.drawPath(p, stroke); stroke.color = 0xFFFF7A1A.toInt(); stroke.alpha = 210; stroke.strokeWidth = u * .16f; c.drawPath(p, stroke); stroke.color = 0xFFFFE08A.toInt(); stroke.alpha = 255; stroke.strokeWidth = u * .06f; c.drawPath(p, stroke) }
             else { stroke.color = orange; stroke.alpha = 70; stroke.strokeWidth = u * .28f; c.drawPath(p, stroke); stroke.alpha = 255; stroke.strokeWidth = u * .1f; c.drawPath(p, stroke) }
         }
@@ -141,7 +142,7 @@ class Recorder(private val ctx: Context, fw: Int, fh: Int, private val cut: Bool
             fill.alpha = 255 }
     }
 
-    /** Placar, relógio e o aviso de cesta, em coordenadas do vídeo. */
+    /** Placar, mapa e o aviso de cesta, em coordenadas do vídeo. */
     private fun hud(c: Canvas) {
         val s = minOf(w, h) / 360f; val m = 14 * s
         // Placar compacto no canto, no mesmo estilo da tela.
@@ -158,16 +159,11 @@ class Recorder(private val ctx: Context, fw: Int, fh: Int, private val cut: Bool
         text.textSize = 15 * s; text.color = 0xFFFFFFFF.toInt(); c.drawText(pct, tx, m + 24 * s, text)
         text.textSize = 11 * s; text.color = if (fire) 0xFFFF7A1A.toInt() else 0xFF959CA5.toInt(); c.drawText(note, tx, m + 39 * s, text)
         map(c, s, m)
-        // Marca e tempo de gravação no canto oposto.
-        val tag = "CHUÁ  %d:%02d".format(seconds / 60, seconds % 60); text.textSize = 15 * s; val tw = text.measureText(tag)
-        fill.color = 0xB80A0B0D.toInt(); c.drawRoundRect(RectF(w - m - tw - 34 * s, m, w - m, m + 30 * s), 15 * s, 15 * s, fill)
-        fill.color = 0xFFFF3B30.toInt(); c.drawCircle(w - m - tw - 19 * s, m + 15 * s, 5 * s, fill)
-        text.color = 0xFFFFFFFF.toInt(); c.drawText(tag, w - m - tw - 9 * s, m + 20.5f * s, text)
         last?.takeIf { SystemClock.elapsedRealtime() - it.third < 1600 }?.let { (_, ok, _) ->
-            val word = if (ok) "CESTA!" else "ERROU"; text.textSize = 52 * s; val ww = text.measureText(word)
-            val r = RectF(w / 2f - ww / 2 - 22 * s, h * .62f - 44 * s, w / 2f + ww / 2 + 22 * s, h * .62f + 18 * s)
-            fill.color = if (ok) green else 0xD80D0E10.toInt(); c.drawRoundRect(r, 14 * s, 14 * s, fill)
-            text.color = if (ok) 0xFF0D0E10.toInt() else 0xFFFFFFFF.toInt(); c.drawText(word, w / 2f - ww / 2, h * .62f + 3 * s, text)
+            val word = if (ok) "CESTA!" else "ERROU"; text.textSize = 24 * s; val ww = text.measureText(word)
+            val r = RectF(w - m - ww - 24 * s, m, w - m, m + 34 * s)
+            fill.color = if (ok) green else 0xD80D0E10.toInt(); c.drawRoundRect(r, 9 * s, 9 * s, fill)
+            text.color = if (ok) 0xFF0D0E10.toInt() else 0xFFFFFFFF.toInt(); c.drawText(word, w - m - ww - 12 * s, m + 25.5f * s, text)
         }
     }
 

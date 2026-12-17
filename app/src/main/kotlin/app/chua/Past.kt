@@ -29,6 +29,7 @@ class Measure(val unit: String, /** Em "Vinte cestas" vale terminar antes. */ va
     fun best(l: List<Float>) = if (less) l.min() else l.max()
 }
 fun Drill.measure() = when {
+    contest -> Measure("pontos", false) { it.score ?: 0f }
     mode == Mode.JUMP -> Measure("cm", false) { it.score ?: 0f }
     mode != null -> Measure("pontos", false) { it.score ?: 0f }
     makes != null -> Measure("tempo", true) { it.seconds.toFloat() }
@@ -52,13 +53,13 @@ fun List<Session>.of(d: Drill) = filter { it.drill == d.id && (d.makes == null |
         Column(Modifier.weight(1f)) { Text(s.day.format(DAY).replaceFirstChar { it.uppercase() }, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
             Text(if (s.total > 0) "${s.made} de ${s.total} em ${s.seconds / 60}:%02d".format(s.seconds % 60) else s.detail.split(";").mapNotNull { f -> f.split("|").takeIf { it.size == 2 }?.let { "${it[1]} ${it[0]}" } }.take(2).joinToString(", "), color = Soft, fontSize = 14.sp, maxLines = 1) }
         if (s === record) Text("Recorde", Modifier.padding(end = 10.dp).background(Gold, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp), Dark, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        Column(horizontalAlignment = Alignment.End) { Num(m.text(x), 26); if (d.stars.isNotEmpty() && d.mode != null) Stars(d.starsFor(x), 11, Modifier.padding(top = 4.dp)) } }; HorizontalDivider(color = Rule) }
+        Column(horizontalAlignment = Alignment.End) { Num(m.text(x), 26); if (d.stars.isNotEmpty() && (d.mode != null || d.contest)) Stars(d.starsFor(x), 11, Modifier.padding(top = 4.dp)) } }; HorizontalDivider(color = Rule) }
 }
 
 /** Uma barra por vez, da mais antiga à mais nova; a linha tracejada é a próxima estrela. Toque numa barra para ler. */
 @Composable private fun Trend(d: Drill, l: List<Session>, m: Measure) {
     var sel by remember(l.size) { mutableIntStateOf(l.lastIndex) }; val v = l.map(m.of); val best = m.best(v)
-    val goal = if (d.mode != null) d.stars.firstOrNull { it > best }?.toFloat() else null
+    val goal = if (d.mode != null || d.contest) d.stars.firstOrNull { it > best }?.toFloat() else null
     val top = maxOf(v.max(), if (m.unit == "%") 100f else 1f, goal?.takeIf { it < best * 1.6f } ?: 0f)
     Text("${l[sel].day.format(DAY).replaceFirstChar { it.uppercase() }}: ${m.text(v[sel])}${if (m.unit == "pontos" || m.unit == "cestas") " ${m.unit}" else ""}", color = Soft)
     Box(Modifier.fillMaxWidth().height(160.dp).padding(top = 10.dp)) {

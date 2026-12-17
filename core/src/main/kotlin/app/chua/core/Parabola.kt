@@ -40,17 +40,3 @@ class Parabola(val t0: Long, val x0: Float, val vx: Float, val y0: Float, val vy
         }
     }
 }
-
-/** Arco pronto para desenhar: a curva ajustada se ela explica bem os pontos, ou os próprios pontos. */
-fun smoothArc(points: List<ArcPoint>, tolerance: Float): List<ArcPoint> {
-    if (points.size < 5) return points
-    val fit = Parabola.fit(points)
-    if (fit == null || fit.error > tolerance || fit.a <= 0f) {
-        // Bateu no aro ou a câmera girou: não é uma parábola só. Tira o tremor sem mudar o caminho.
-        var p = points
-        repeat(3) { p = p.mapIndexed { i, q -> if (i == 0 || i == p.lastIndex) q else ArcPoint((p[i - 1].x + 2 * q.x + p[i + 1].x) / 4, (p[i - 1].y + 2 * q.y + p[i + 1].y) / 4, q.tMs) } }
-        return p
-    }
-    val a = points.first().tMs; val b = points.last().tMs
-    return List(33) { i -> val t = a + (b - a) * i / 32; ArcPoint(fit.x(t), fit.y(t), t) }
-}

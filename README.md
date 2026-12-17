@@ -6,6 +6,19 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.10
+
+- **Arco só do arremesso:** a linha é uma curva física única, do momento em que a bola sai da mão até o aro (`Flight.kt`). Subida com a bola na mão, drible e autopasse não viram risco. Se a bola quase não foi vista, o app prefere não desenhar.
+- **Histórico de arcos** com metade da largura da linha do arremesso.
+- **Vídeo gravado** sem a área de tempo, e mensagem de cesta ou erro pequena.
+- **Tabelinha** que cai no meio do aro conta como cesta; bola quicando longe do aro não vira erro.
+- **Desafio de 3 pontos:** cinco posições, cinco bolas em cada uma, 70 segundos, última bola vale 2.
+- **Abdominais** na seção de treino intenso (5 exercícios e um circuito).
+- **Demonstração própria de cada exercício**, com cronômetro nos que têm tempo.
+- **Story do resultado:** números sobre uma foto, fundo transparente para colar, ou a arte do app.
+- **Sons** de rede, ferro e bola passando longe no lugar da voz dizendo acertou ou errou (`ferramentas/sons/sons.py`).
+- **Tela deitada** redesenhada e números grandes em tamanhos mais equilibrados. O treino do dia saiu.
+
 ## Como decide acerto ou erro
 1. O modelo de visão acha o aro (ou o usuário toca nele, se preferir); a largura dele (45,7 cm) dá a escala da imagem.
 2. Um objeto do tamanho da bola que cai com a gravidade esperada e passa acima do aro vira arremesso.

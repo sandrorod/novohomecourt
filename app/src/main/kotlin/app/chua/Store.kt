@@ -84,6 +84,8 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 3) {
     })
     fun setPlace(shot: Long, spot: Spot?, x: Float, y: Float) { writableDatabase.update("shot", ContentValues().apply { put("spot", spot?.name); put("x", x); put("y", y) }, "id=$shot", null) }
     fun setMade(shot: Long, made: Boolean) { writableDatabase.update("shot", ContentValues().apply { put("made", if (made) 1 else 0) }, "id=$shot", null) }
+    /** Refaz os pontos do desafio depois de uma correção no histórico. */
+    fun rescore(session: Long) { val l = shots(session); writableDatabase.update("session", ContentValues().apply { put("score", app.chua.core.Contest.score(l.map { it.made }).toFloat()) }, "id=$session", null); version++ }
     fun deleteShot(id: Long) { writableDatabase.delete("shot", "id=$id", null) }
 
     fun sessions(player: Long): List<Session> {
@@ -115,7 +117,6 @@ class Progress(store: Store, player: Player) {
     val total = sessions.sumOf { it.total }
     val week = sessions.filter { it.day > today.minusDays(7) }
     val todayShots = sessions.filter { it.day == today }.sumOf { it.total }
-    val doneToday = sessions.filter { it.day == today }.map { it.drill }.toSet()
     val dayStreak: Int = run {
         val days = sessions.map { it.day }.toSet()
         var d = if (today in days) today else today.minusDays(1); var n = 0
@@ -141,12 +142,6 @@ class Progress(store: Store, player: Player) {
         "Drible" to skill(Group.BALL), "Físico" to skill(Group.HARD), "Agilidade" to skill(Group.MOVE, Group.FALL), "Mente rápida" to skill(Group.MIND),
         "Volume na semana" to Ratings.volume(week.sumOf { it.total }),
     )
-    /** Treino do dia: um intenso, um drible, um de agilidade ou mente e um arremesso, mudando com a data. */
-    val daily: List<Drill> = run {
-        val k = today.toEpochDay().toInt(); fun of(vararg g: Group) = Drills.body.filter { it.group in g }
-        val shoot = Drills.shooting.filter { it.id in setOf("minuto", "lance_livre", "volta", "meia", "vinte") }
-        listOf(of(Group.HARD), of(Group.BALL), of(Group.FALL, Group.MOVE, Group.MIND), shoot).map { it[(k * 5 + 2) % it.size] }
-    }
     val medals: List<Triple<String, String, Boolean>> = listOf(
         Triple("Primeira cesta", "Faça 1 cesta", made >= 1),
         Triple("Mão quente", "5 cestas seguidas", bestRun >= 5),
@@ -155,6 +150,8 @@ class Progress(store: Store, player: Player) {
         Triple("Mil bolas", "1.000 arremessos", total >= 1000),
         Triple("Semana cheia", "7 dias seguidos treinando", dayStreak >= 7),
         Triple("Linha perfeita", "10 de 10 em lances livres", sessions.any { it.drill == "lance_livre" && it.made >= 10 }),
+        Triple("Mão de ouro", "20 pontos no Desafio de 3 pontos", (bests["tres_pontos"] ?: 0f) >= 20f),
+        Triple("Abdômen de ferro", "3 estrelas no Circuito abdominal", (bests["circuito_abdominal"] ?: 0f) >= 460f),
         Triple("Voo", "Salto de 50 cm", (bestJump ?: 0f) >= 50f),
         Triple("Mãos rápidas", "150 dribles em Ritmo máximo", (bests["ritmo"] ?: 0f) >= 150f),
         Triple("Cabeça erguida", "3 estrelas em Alvo único", (bests["drible_alvo"] ?: 0f) >= 360f),

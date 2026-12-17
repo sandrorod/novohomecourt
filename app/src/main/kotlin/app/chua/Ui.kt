@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -52,18 +53,23 @@ private val Sans = FontFamily(Font(DeviceFontFamilyName("sans-serif"), weight = 
         surfaceVariant = Raised, onSurfaceVariant = Soft, outline = Rule, secondary = Lime, onSecondary = Dark, secondaryContainer = Raised, onSecondaryContainer = Ink,
         surfaceContainer = Card, surfaceContainerHigh = Card, surfaceContainerHighest = Raised, error = Color(0xFFFF7B72)),
     typography = Typography().run { copy(
-        headlineLarge = headlineLarge.copy(fontFamily = Sans, fontWeight = FontWeight.Bold, fontSize = 30.sp, lineHeight = 34.sp, letterSpacing = (-.4).sp),
-        headlineSmall = headlineSmall.copy(fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 21.sp, lineHeight = 26.sp),
-        titleLarge = titleLarge.copy(fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 19.sp, letterSpacing = (-.1).sp), titleMedium = titleMedium.copy(fontWeight = FontWeight.SemiBold)) },
+        headlineLarge = headlineLarge.copy(fontFamily = Sans, fontWeight = FontWeight.Bold, fontSize = 25.sp, lineHeight = 30.sp, letterSpacing = (-.3).sp),
+        headlineSmall = headlineSmall.copy(fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 19.sp, lineHeight = 24.sp),
+        titleLarge = titleLarge.copy(fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, letterSpacing = (-.1).sp), titleMedium = titleMedium.copy(fontWeight = FontWeight.SemiBold)) },
     content = { CompositionLocalProvider(LocalContentColor provides Ink, content = content) })
 
 /** Celular deitado. */
 @Composable fun wide(): Boolean = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
 
+/**
+ * Escala das letras grandes. Antes cada tela escolhia a sua, até 220; agora são seis tamanhos, e o maior é só da contagem regressiva,
+ * que se lê de longe. Ninguém deve usar outro número.
+ */
+object Big { const val COUNT = 132; const val RESULT = 68; const val LIVE = 48; const val FLASH = 22; const val SCORE = 34; const val STAT = 26; const val ROW = 21 }
 @Composable fun Num(text: String, size: Int, color: Color = Ink, modifier: Modifier = Modifier) =
     Text(text, modifier, color = color, maxLines = 1, softWrap = false, style = TextStyle(fontFamily = Board, fontWeight = FontWeight.Bold, fontSize = size.sp, lineHeight = size.sp, fontFeatureSettings = "tnum"))
 
-@Composable fun Stat(value: String, label: String, modifier: Modifier = Modifier, color: Color = Ink) = Column(modifier) { Num(value, 32, color); Text(label, color = Soft, fontSize = 13.sp, maxLines = 1, softWrap = false) }
+@Composable fun Stat(value: String, label: String, modifier: Modifier = Modifier, color: Color = Ink) = Column(modifier) { Num(value, Big.STAT, color); Text(label, color = Soft, fontSize = 13.sp, maxLines = 1, softWrap = false) }
 
 @Composable fun Head(title: String, back: (() -> Unit)? = null, action: @Composable () -> Unit = {}) = Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp)) {
     if (back != null) Row(verticalAlignment = Alignment.CenterVertically) { RoundIcon("Voltar", back) { drawLine(Ink, Offset(size.width * .6f, size.height * .32f), Offset(size.width * .42f, size.height * .5f), 2.5.dp.toPx(), StrokeCap.Round); drawLine(Ink, Offset(size.width * .42f, size.height * .5f), Offset(size.width * .6f, size.height * .68f), 2.5.dp.toPx(), StrokeCap.Round) }; Spacer(Modifier.weight(1f)); action() }
@@ -89,7 +95,7 @@ private val Sans = FontFamily(Font(DeviceFontFamilyName("sans-serif"), weight = 
     Box(Modifier.padding(horizontal = 13.dp, vertical = 10.dp), Alignment.Center) { Text(text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1) }
 }
 /** Placar de canto, legível de longe. */
-@Composable fun ScoreBox(text: String, modifier: Modifier = Modifier, color: Color = Lime, size: Int = 60, under: String? = null) = Column(modifier.background(Glass, RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 8.dp)) { Num(text, size, color); if (under != null) Text(under, color = Color.White, fontSize = 13.sp) }
+@Composable fun ScoreBox(text: String, modifier: Modifier = Modifier, color: Color = Lime, size: Int = Big.LIVE, under: String? = null) = Column(modifier.background(Glass, RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 8.dp)) { Num(text, size, color); if (under != null) Text(under, color = Color.White, fontSize = 13.sp) }
 
 @Composable fun Stars(n: Int, size: Int = 14, modifier: Modifier = Modifier) = Canvas(modifier.size((size * 3 + 8).dp, size.dp).semantics { contentDescription = "$n de 3 estrelas" }) {
     val r = size.dp.toPx() / 2
@@ -108,6 +114,9 @@ private fun DrawScope.courtLines(c: Color, t: Float) { val m = size.width / 15; 
     drawLine(Color.White, p(-.9f, 1.2f), p(.9f, 1.2f), t * 1.5f); drawCircle(Color.White, .3f * m, p(0f, 1.575f), style = s) }
 /** Arremessos no lugar exato em que a câmera viu. */
 private fun DrawScope.shotDots(l: List<SavedShot>, r: Float) { for (x in l) if (x.x != null && x.y != null) { val k = size.width / 15; mark(x.made, Offset(((7.5f - x.x) * k).coerceIn(r * 1.3f, size.width - r * 1.3f), ((x.y + 1.575f) * k).coerceIn(r * 1.3f, size.height - r * 1.3f)), r) } }
+
+/** Meia quadra com os arremessos, numa parte qualquer de uma imagem. */
+fun DrawScope.courtArt(o: Offset, w: Float, l: List<SavedShot>) = inset(o.x, o.y, size.width - o.x - w, size.height - o.y - w / 1.15f) { clipRect { courtLines(Color.White.copy(alpha = .55f), w * .012f) }; shotDots(l, w * .028f) }
 
 /** Meia quadra vista de cima. [stats] = acertos e total por ponto; [dots] = cada arremesso no seu lugar. */
 @Composable fun CourtMap(stats: Map<Spot, Pair<Int, Int>>, selected: Spot?, modifier: Modifier = Modifier, dots: List<SavedShot> = emptyList(), onPick: ((Spot) -> Unit)? = null) {

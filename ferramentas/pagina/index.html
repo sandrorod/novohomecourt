@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<title>Chuá ao vivo</title>
+<meta name="claude:search" content="Página de acompanhamento da criação do app de basquete Chuá. Mostra a versão em andamento, o que já ficou pronto, o que está sendo feito agora, um diário com horários e as versões entregues, e se atualiza sozinha. Visual de placar de ginásio, laranja e grafite. Também: painel de progresso, status do projeto, changelog.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#141210);--ink:light-dark(#1b1714,#f6f1ec);--soft:light-dark(#655c55,#aea49b);--line:light-dark(#e4ddd6,#322d29);--ball:#f26a1b;--deep:light-dark(#b9430a,#ff9350);--ok:light-dark(#0c7a48,#4fd695)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.n{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;line-height:1.05;margin:0}
+.in{max-width:1080px;margin:auto;padding:0 max(5vw,18px)}
+header{background:var(--ball);color:#1b0d04;position:relative;overflow:hidden}
+header .in{position:relative;padding-block:clamp(26px,5vw,56px);display:grid;gap:18px}
+header svg{position:absolute;right:-70px;top:-50px;width:min(56vw,430px);opacity:.9}
+h1{font-size:clamp(34px,6vw,52px);max-width:12em;text-wrap:balance}
+#nota{max-width:34em;margin:0;font-weight:500}
+.placar{display:flex;align-items:end;gap:14px;flex-wrap:wrap}.placar .n{font-size:clamp(84px,17vw,150px);line-height:.8}
+.placar p{margin:0;font-weight:600}
+.bar{height:14px;border-radius:7px;background:#1b0d0433;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#1b0d04;border-radius:7px;transition:width .6s}
+#vivo{display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px}#vivo b{width:11px;height:11px;border-radius:50%;background:#1b0d04;flex:none}
+#vivo.on b{animation:p 1.6s infinite}@keyframes p{50%{opacity:.25}}
+main{display:grid;gap:clamp(32px,5vw,64px);padding-block:clamp(30px,5vw,56px)}
+h2{font-size:30px;margin-bottom:12px}
+ol,ul{list-style:none;margin:0;padding:0}
+#etapas li{display:grid;grid-template-columns:30px 1fr auto;gap:12px;padding:14px 0;border-top:1px solid var(--line);align-items:start}
+#etapas svg{width:26px;height:26px}#etapas strong{display:block;font-weight:600;font-size:17px}
+#etapas small,.q{color:var(--soft);font-size:14px}#etapas .agora strong{color:var(--deep)}#etapas .espera strong{color:var(--soft);font-weight:500}
+.q{white-space:nowrap}.duas{display:grid;gap:clamp(32px,5vw,56px)}@media(min-width:860px){.duas{grid-template-columns:1.2fr 1fr}}
+#diario li{display:grid;grid-template-columns:62px 1fr;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+#versoes li{padding:14px 0;border-top:1px solid var(--line)}#versoes .n{font-size:26px}#versoes p{margin:4px 0}
+a{color:var(--deep);font-weight:600;display:inline-block;padding:8px 14px 8px 0}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<header><svg viewBox="0 0 200 200" aria-hidden="true"><defs><radialGradient id="g" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#ffa25c"/><stop offset=".6" stop-color="#e5590f"/><stop offset="1" stop-color="#a83a06"/></radialGradient><clipPath id="c"><circle cx="100" cy="100" r="96"/></clipPath></defs><circle cx="100" cy="100" r="96" fill="url(#g)"/><g clip-path="url(#c)" fill="none" stroke="#1b0d04" stroke-width="5" transform="rotate(-24 100 100)"><path d="M0 100h200M100 0v200"/><circle cx="-28" cy="100" r="92"/><circle cx="228" cy="100" r="92"/></g></svg>
+<div class="in"><div id="vivo" role="status"><b></b><span>Conectando</span></div><h1 id="titulo">Criação do app Chuá</h1>
+<div class="placar"><span class="n" id="pct">–</span><p id="feito"></p></div><div class="bar"><i id="barra"></i></div><p id="nota"></p></div></header>
+<main class="in"><section><h2>O que está sendo feito</h2><ol id="etapas"><li><span></span><span>As etapas aparecem aqui quando a atualização começar.</span></li></ol></section>
+<div class="duas"><section><h2>Diário</h2><ul id="diario"></ul></section><section><h2>Versões entregues</h2><ul id="versoes"></ul></section></div></main>
+<script>{
+const $=i=>document.getElementById(i),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const ms=v=>typeof v==='number'?v:Date.parse(v)||0,hora=v=>ms(v)?new Date(ms(v)).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'',dia=v=>new Date(ms(v)).toLocaleDateString('pt-BR',{day:'numeric',month:'short'});
+const ic={pronto:'<circle cx="13" cy="13" r="12" fill="var(--ok)"/><path d="M7 13.5l4 4 8-9" fill="none" stroke="var(--bg)" stroke-width="3"/>',agora:'<circle cx="13" cy="13" r="11" fill="none" stroke="var(--line)" stroke-width="4"/><path d="M13 2a11 11 0 0 1 11 11" fill="none" stroke="var(--ball)" stroke-width="4"/>',espera:'<circle cx="13" cy="13" r="11" fill="none" stroke="var(--line)" stroke-width="3"/>'};
+let st={},ts=[];
+const vivo=(t,on)=>{$('vivo').className=on?'on':'';$('vivo').lastElementChild.textContent=t};
+function topo(){const l=ts.filter(t=>t.versao===st.versao),ok=l.filter(t=>t.estado==='pronto').length,p=l.length?Math.round(ok*100/l.length):0;
+ $('titulo').textContent=st.titulo||'Criação do app Chuá';$('nota').textContent=st.nota||'';$('pct').textContent=l.length?p+'%':'–';$('barra').style.width=p+'%';$('feito').textContent=l.length?`${ok} de ${l.length} etapas prontas`:'';
+ if(st.em)vivo((st.ativo?'Trabalhando agora':'Parado no momento')+', atualizado '+dia(st.em)+' às '+hora(st.em),!!st.ativo);
+ if(l.length)$('etapas').replaceChildren(...l.sort((a,b)=>a.ordem-b.ordem).map(t=>{const e=ic[t.estado]?t.estado:'espera',li=el('li',e),i=el('span'),m=el('div');i.innerHTML='<svg viewBox="0 0 26 26" role="img" aria-label="'+({pronto:'Pronto',agora:'Fazendo agora',espera:'Na fila'})[e]+'">'+ic[e]+'</svg>';m.append(el('strong','',t.nome),el('small','',t.nota||''));li.append(i,m,el('span','q',e==='pronto'?hora(t.em):e==='agora'?'agora':''));return li}))}
+(async()=>{const tm=setTimeout(()=>vivo('Sem conexão com os dados. Entre na sua conta Claude e abra de novo.'),12000);
+ const db=await claude.use('db');if(!db){clearTimeout(tm);vivo('Entre na sua conta Claude para ver os dados.');return}
+ const bad=()=>vivo('A conexão caiu. Abra a página de novo.');
+ db.doc('painel/agora').onSnapshot(s=>{clearTimeout(tm);if(s.exists){st=s.data();topo()}else vivo('Nada em andamento')},bad);
+ db.collection('etapas').onSnapshot(s=>{ts=s.docs.map(d=>d.data());topo()},bad);
+ db.collection('diario').onSnapshot(s=>$('diario').replaceChildren(...s.docs.map(d=>d.data()).sort((a,b)=>ms(b.em)-ms(a.em)).slice(0,40).map(x=>{const l=el('li');l.append(el('span','q',hora(x.em)),el('span','',x.texto));return l})),bad);
+ db.collection('versoes').onSnapshot(s=>$('versoes').replaceChildren(...s.docs.map(d=>d.data()).sort((a,b)=>ms(b.em)-ms(a.em)).map(x=>{const l=el('li');l.append(el('div','n','Versão '+x.numero),el('p','',x.texto));for(const k of x.links||[])if(/^https:\/\//.test(k.url)){const a=el('a','',k.nome);a.href=k.url;l.append(a)}return l})),bad);
+})()}</script></body></html>
