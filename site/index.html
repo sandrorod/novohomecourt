@@ -380,7 +380,7 @@ footer a{color:#efece6}
 </div></section>
 </main>
 <a class="b fixa grande" href="https://github.com/sandrorod/novohomecourt/raw/main/apk/Chua-arm64.apk">Baixar o Chuá</a>
-<footer class="band" style="padding-block:32px"><div class="in"><span>Chuá, treino de basquete pela câmera</span>
+<footer class="band" style="padding-block:32px"><div class="in"><span>© <span id="ano">2026</span> Chuá. Todos os direitos reservados.</span>
 </div></footer>
 <script>
 {const $=i=>document.getElementById(i);
@@ -396,6 +396,7 @@ const mapa=()=>{$('q').innerHTML=fundo+pts.map(([x,y,m,z])=>{const o=sel<0||sel=
 $('zs').innerHTML=[['Quadra toda',60,34],...Z].map(([n,t,m],i)=>`<button type="button" id="z${i}" data-z="${i-1}" aria-pressed="${sel===i-1}" aria-label="${n}: ${m} de ${t}"><span>${n}</span><b>${m}/${t}</b><i style="--p:${Math.round(m/t*100)}%"></i></button>`).join('');borda()};
 const borda=()=>{const z=$('zs');z.classList.toggle('fim',z.scrollLeft+z.clientWidth>=z.scrollWidth-4)};$('zs').addEventListener('scroll',borda,{passive:true});
 $('zs').onclick=e=>{const b=e.target.closest('button');if(b){sel=+b.dataset.z;mapa();const n=$('z'+(sel+1));n.focus({preventScroll:true});n.scrollIntoView({block:'nearest',inline:'nearest'})}};mapa();
+$('ano').textContent=new Date().getFullYear();
 // planos: você / time, calculadora por jogador
 {const tp=document.querySelector('.tipo');tp.onclick=e=>{const b=e.target.closest('button');if(!b)return;tp.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));$('p-eu').hidden=b.dataset.t!=='eu';$('p-time').hidden=b.dataset.t!=='time'};
 const brl=v=>v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
