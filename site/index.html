@@ -107,8 +107,9 @@ header .b{min-height:42px;padding:0 18px;font-size:15px}
 .fita .c{background:var(--or);color:#141414}.fita .x{background:var(--line);color:var(--soft);text-decoration:line-through}
 /* story */
 /* dúvidas */
-details{border-bottom:1px solid var(--line);padding:18px 0}
-summary{cursor:pointer;font-weight:600;font-size:19px;list-style:none;display:flex;justify-content:space-between;gap:16px;min-height:44px;align-items:center}
+details{border-bottom:1px solid var(--line);padding:18px 0 0}
+details[open]{padding-bottom:14px}
+summary{cursor:pointer;font-weight:600;font-size:19px;list-style:none;display:flex;justify-content:space-between;gap:16px;min-height:44px;align-items:flex-end;padding-bottom:2px}
 summary::after{content:"+";font-size:26px;color:var(--or)}
 details[open] summary::after{content:"–"}
 details p{color:var(--soft);margin-top:8px}
@@ -217,9 +218,9 @@ footer a{color:#efece6}
 
 <section class="band noite" id="treinos"><div class="in duas">
 <div class="mosaico">
-<figure class="foto"><img src="fotos/drible.webp" alt="Jogador driblando baixo num ginásio de piso de madeira" width="1400" height="2100" loading="lazy" style="object-position:50% 60%"></figure>
-<figure class="foto"><img src="fotos/agilidade.webp" alt="Homem fazendo exercício de agilidade com os pés numa escada no chão" width="1400" height="933" loading="lazy"></figure>
-<figure class="foto"><img src="fotos/pesado.webp" alt="Atleta driblando baixo e com força numa quadra de rua, em preto e branco" width="1200" height="1800" loading="lazy" style="object-position:50% 40%"></figure>
+<figure class="foto"><img src="fotos/drible.webp" alt="Jogador driblando baixo num ginásio claro de piso de madeira, olhando para a câmera" width="1662" height="2496" loading="lazy" style="object-position:50% 55%"></figure>
+<figure class="foto"><img src="fotos/agilidade.webp" alt="Homem fazendo exercício de agilidade numa escada no chão, ao ar livre" width="2496" height="1662" loading="lazy" style="object-position:35% 50%"></figure>
+<figure class="foto"><img src="fotos/pesado.webp" alt="Atleta driblando baixo e com força numa praça, em preto e branco" width="1662" height="2496" loading="lazy" style="object-position:55% 28%"></figure>
 </div>
 <div><h2>61 treinos. Nenhuma desculpa.</h2>
 <p class="soft" style="margin-top:14px">Drible, agilidade, cardio, abdominal e reação. A câmera confere o corpo inteiro, então mexer só os braços não pontua. Antes de cada treino, uma animação mostra o movimento.</p>
@@ -278,7 +279,7 @@ footer a{color:#efece6}
 <p class="creditos">Fotos da <a href="https://unsplash.com">Unsplash</a>, pela Licença Unsplash: <span id="cr"></span>.</p></div></footer>
 <script>
 {const $=i=>document.getElementById(i);
-const FOT=[["Tom Briskey","tombriskey"],["Omar Abozeid","omar_abozeid"],["Gabin Vallet","gabinvallet"],["Chris McIntosh","chrismcintosh"],["Steven Abraham","stevenabraham"],["Markus Spiske","markusspiske"],["Mira Kireeva","solarfri"],["Josh Kahen","joshkahen"]];
+const FOT=[["Tom Briskey","tombriskey"],["Steven Abraham","stevenabraham"],["Markus Spiske","markusspiske"],["Mira Kireeva","solarfri"],["Josh Kahen","joshkahen"]];
 $('cr').innerHTML=FOT.map(([n,u])=>`<a href="https://unsplash.com/@${u}">${n}</a>`).join(', ');
 const CAT=[["Intenso e abdominal",17],["Drible",11],["Arremesso",9],["Agilidade",9],["Mente rápida",9],["Bolas no ar",6]];
 $('br').innerHTML=CAT.map(([n,k])=>`<div><span style="background:none;height:auto;overflow:visible">${n}</span><span><i style="width:${k/17*100}%"></i></span><b>${k}</b></div>`).join('');
