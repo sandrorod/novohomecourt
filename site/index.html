@@ -107,10 +107,10 @@ header .b{min-height:42px;padding:0 18px;font-size:15px}
 .fita .c{background:var(--or);color:#141414}.fita .x{background:var(--line);color:var(--soft);text-decoration:line-through}
 /* story */
 /* dúvidas */
-details{border-bottom:1px solid var(--line);padding:18px 0 0}
+details{border-bottom:1px solid var(--line);padding:0}
 details[open]{padding-bottom:14px}
-summary{cursor:pointer;font-weight:600;font-size:19px;list-style:none;display:flex;justify-content:space-between;gap:16px;min-height:44px;align-items:flex-end;padding-bottom:2px}
-summary::after{content:"+";font-size:26px;color:var(--or)}
+summary{cursor:pointer;font-weight:600;font-size:19px;list-style:none;display:flex;justify-content:space-between;gap:16px;align-items:center;padding:6px 0 3px;line-height:1.35}
+summary::after{content:"+";font-size:26px;line-height:1;color:var(--or)}
 details[open] summary::after{content:"–"}
 details p{color:var(--soft);margin-top:8px}
 .qs{margin-top:28px}
@@ -162,7 +162,7 @@ details p{color:var(--soft);margin-top:8px}
 .modos{gap:8px;margin:16px 0}.modos div{padding:10px 12px}.barras{gap:6px}.voz{padding:12px 14px}.passos{gap:14px;margin-top:20px}.passos div{padding-top:10px}
 body{font-size:15.5px}h1{font-size:clamp(32px,9.6vw,40px)}h2{font-size:clamp(25px,7.4vw,30px)}h3{font-size:clamp(19px,5.6vw,22px)}
 .b,.b.grande{font-size:16px;min-height:50px;padding:0 20px}.nums .n{font-size:clamp(40px,13vw,56px)}.nums span{font-size:14px}summary{font-size:16.5px}details p{font-size:15px}
-.logo{font-size:24px}.modos strong{font-size:19px}.tag b{font-size:24px}.tag{padding:8px 12px}.tag span{font-size:12.5px}.hero ul{font-size:14px}.voz p{font-size:14.5px}.creditos{font-size:13px}
+.logo{font-size:24px}.modos strong{font-size:19px}.tag b{font-size:24px}.tag{padding:8px 12px}.tag span{font-size:12.5px}.hero ul{font-size:14px}.voz p{font-size:14.5px}
 .zs{margin-top:10px}.zs button{min-height:58px;padding:7px 9px}.zs button b{font-size:19px}.cel figure{border-width:5px;border-radius:20px}.selo{font-size:16px;padding:8px 10px}}
 .vs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:28px}
 .vs div{background:rgb(14 15 17/.72);border:1px solid rgb(255 255 255/.14);border-top:4px solid var(--or);border-radius:16px;padding:20px;backdrop-filter:blur(4px)}
@@ -173,7 +173,8 @@ body{font-size:15.5px}h1{font-size:clamp(32px,9.6vw,40px)}h2{font-size:clamp(25p
 footer{background:var(--night);color:#a9a59d;font-size:14px}
 footer .in{display:flex;flex-wrap:wrap;gap:10px 28px;justify-content:space-between}
 footer a{color:#efece6}
-.creditos{flex-basis:100%;line-height:1.7}
+/* tablet: fotos mais altas, sem virar faixa fina */
+@media(min-width:600px) and (max-width:860px){.hero figure{height:42svh}.alta,.media,.baixar .foto{height:min(40svh,440px)}.mosaico{height:min(44svh,480px)}}
 </style></head>
 <body>
 <header><div class="in"><a class="logo" href="#topo"><i></i>Chuá</a>
@@ -186,7 +187,7 @@ footer a{color:#efece6}
 <p>Apoie o celular na beira da quadra e jogue. O Chuá vê a bola, marca cada cesta e cada erro, mostra de onde você acerta e corta o vídeo só com os lances. Você só tem um trabalho: acertar.</p>
 <div class="acoes"><a class="b grande" href="#baixar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 21h14"/></svg>Baixar grátis</a><a class="b o grande" href="#como">Ver como funciona</a></div>
 </div>
-<figure><img src="fotos/capa.webp" alt="Jogador de costas num ginásio de tijolos, braço estendido depois do arremesso, com a bola indo para a cesta" width="1664" height="2420" fetchpriority="high">
+<figure><img src="fotos/capa.webp" srcset="fotos/capa-480.webp 480w, fotos/capa-960.webp 960w, fotos/capa-1440.webp 1440w, fotos/capa.webp 1664w" sizes="(max-width:860px) 100vw, 52vw" alt="Jogador de costas num ginásio de tijolos, braço estendido depois do arremesso, com a bola indo para a cesta" width="1664" height="2420" fetchpriority="high">
 <div class="tag a"><b>19 / 25</b><span>contagem de exemplo</span></div>
 <div class="tag c"><b>Cesta</b><span>marcada na hora</span></div></figure>
 </section>
@@ -199,7 +200,7 @@ footer a{color:#efece6}
 </div></div></section>
 
 <section class="band" id="como"><div class="in duas">
-<figure class="foto alta"><img src="fotos/arco.webp" alt="Mão estendida embaixo de uma bola que voa em direção ao aro contra o céu" width="1200" height="1800" loading="lazy"></figure>
+<figure class="foto alta"><img src="fotos/arco.webp" srcset="fotos/arco-480.webp 480w, fotos/arco-960.webp 960w, fotos/arco.webp 1512w" sizes="(max-width:860px) 100vw, 45vw" alt="Bola de basquete chegando ao aro com rede de corrente, contra o céu azul" width="1512" height="2688" loading="lazy" style="object-position:50% 35%"></figure>
 <div><h2>Ele segue a bola da sua mão até a rede</h2>
 <p class="soft" style="margin-top:14px">O arco é desenhado enquanto a bola voa e fica um segundo na tela depois que ela cai. Com o histórico ligado, a última bola aparece forte e as anteriores mais claras.</p>
 <div class="lista">
@@ -218,9 +219,9 @@ footer a{color:#efece6}
 
 <section class="band noite" id="treinos"><div class="in duas">
 <div class="mosaico">
-<figure class="foto"><img src="fotos/drible.webp" alt="Jogador driblando baixo num ginásio claro de piso de madeira, olhando para a câmera" width="1662" height="2496" loading="lazy" style="object-position:50% 55%"></figure>
-<figure class="foto"><img src="fotos/agilidade.webp" alt="Homem fazendo exercício de agilidade numa escada no chão, ao ar livre" width="2496" height="1662" loading="lazy" style="object-position:35% 50%"></figure>
-<figure class="foto"><img src="fotos/pesado.webp" alt="Atleta driblando baixo e com força numa praça, em preto e branco" width="1662" height="2496" loading="lazy" style="object-position:55% 28%"></figure>
+<figure class="foto"><img src="fotos/drible.webp" srcset="fotos/drible-480.webp 480w, fotos/drible-960.webp 960w, fotos/drible-1440.webp 1440w, fotos/drible.webp 1662w" sizes="(max-width:860px) 55vw, 30vw" alt="Jogador driblando baixo num ginásio claro de piso de madeira, olhando para a câmera" width="1662" height="2496" loading="lazy" style="object-position:50% 55%"></figure>
+<figure class="foto"><img src="fotos/agilidade.webp" srcset="fotos/agilidade-480.webp 480w, fotos/agilidade-960.webp 960w, fotos/agilidade-1440.webp 1440w, fotos/agilidade.webp 2496w" sizes="(max-width:860px) 45vw, 26vw" alt="Homem fazendo exercício de agilidade numa escada no chão, ao ar livre" width="2496" height="1662" loading="lazy" style="object-position:35% 50%"></figure>
+<figure class="foto"><img src="fotos/pesado.webp" srcset="fotos/pesado-480.webp 480w, fotos/pesado-960.webp 960w, fotos/pesado-1440.webp 1440w, fotos/pesado.webp 1662w" sizes="(max-width:860px) 45vw, 26vw" alt="Atleta driblando baixo e com força numa praça, em preto e branco" width="1662" height="2496" loading="lazy" style="object-position:55% 28%"></figure>
 </div>
 <div><h2>61 treinos. Nenhuma desculpa.</h2>
 <p class="soft" style="margin-top:14px">Drible, agilidade, cardio, abdominal e reação. A câmera confere o corpo inteiro, então mexer só os braços não pontua. Antes de cada treino, uma animação mostra o movimento.</p>
@@ -229,7 +230,7 @@ footer a{color:#efece6}
 <p>Uma voz acompanha o ritmo: “sobe”, “desce”, “salta”. Voz e sons têm chaves separadas para silenciar.</p></div>
 </div></div></section>
 
-<section class="band desafio"><img src="fotos/quadra.webp" alt="" loading="lazy"><div class="in">
+<section class="band desafio"><img src="fotos/quadra.webp" srcset="fotos/quadra-480.webp 480w, fotos/quadra-960.webp 960w, fotos/quadra.webp 1200w" sizes="100vw" alt="" loading="lazy"><div class="in">
 <h2>Chame a galera. O celular é o juiz.</h2>
 <p style="margin-top:12px;color:#d6d2ca">Sem discussão sobre quem acertou mais: o Chuá conta, marca e mostra quem ganhou.</p>
 <div class="vs">
@@ -239,13 +240,13 @@ footer a{color:#efece6}
 </div></div></section>
 
 <section class="band" id="gravar"><div class="in duas inv">
-<figure class="foto media"><img src="fotos/rede.webp" alt="Bola de basquete caindo pela rede numa arena" width="1400" height="913" loading="lazy"></figure>
+<figure class="foto media"><img src="fotos/rede.webp" srcset="fotos/rede-480.webp 480w, fotos/rede-960.webp 960w, fotos/rede.webp 1400w" sizes="(max-width:860px) 100vw, 50vw" alt="Bola de basquete caindo pela rede numa arena" width="1400" height="913" loading="lazy"></figure>
 <div><h2>O vídeo do treino, só com os lances</h2>
 <p class="soft" style="margin-top:14px">Toque em gravar e o app corta o tempo parado. Cada lance começa 1 segundo antes do arremesso e termina 1,5 segundo depois que a bola cai, com o placar, o arco e os sons do app no vídeo. O arquivo fica na galeria do seu celular.</p>
 <div class="fita" aria-label="Exemplo de corte: só os lances ficam no vídeo"><div class="x">buscando a bola</div><div class="c">lance</div><div class="x">parado</div><div class="c">lance</div><div class="c">lance</div></div>
 </div></div></section>
 
-<section class="band st"><img src="fotos/arremesso.webp" alt="" loading="lazy"><div class="in">
+<section class="band st"><img src="fotos/arremesso.webp" srcset="fotos/arremesso-480.webp 480w, fotos/arremesso-960.webp 960w, fotos/arremesso-1440.webp 1440w, fotos/arremesso.webp 1662w" sizes="100vw" alt="" loading="lazy"><div class="in">
 <div><h2>Fez 24 de 30? Agora todo mundo vai saber.</h2>
 <p style="margin-top:14px;color:#d6d2ca">O treino acaba e o story está pronto: placar, aproveitamento, sequência e o arco dos seus arremessos. Um toque para postar.</p>
 <div class="modos"><div><b>1</b><strong>Sobre a sua foto</strong><span>Escolha uma foto da galeria e os números vão por cima.</span></div><div><b>2</b><strong>Sem fundo</strong><span>Cole o resultado em cima de qualquer imagem ou vídeo.</span></div><div><b>3</b><strong>Arte do app</strong><span>Pronta, com a quadra e o seu arco.</span></div></div>
@@ -271,16 +272,14 @@ footer a{color:#efece6}
 <p style="margin-top:14px;font-size:19px">Baixe agora, apoie o celular e faça o primeiro arremesso em um minuto. Grátis, sem cadastro e sem internet.</p>
 <div class="acoes"><a class="b grande" href="https://github.com/sandrorod/novohomecourt/raw/main/apk/Chua-arm64.apk">Baixar para Android</a></div>
 <p style="margin-top:16px">Versão 0.12, 81 MB, Android 8 ou mais novo.</p></div>
-<figure class="foto"><img src="fotos/porsol.webp" alt="Silhueta de um jogador arremessando numa quadra ao pôr do sol" width="1400" height="2100" loading="lazy" style="object-position:50% 70%"></figure>
+<figure class="foto"><img src="fotos/porsol.webp" srcset="fotos/porsol-480.webp 480w, fotos/porsol-960.webp 960w, fotos/porsol.webp 1400w" sizes="(max-width:860px) 100vw, 45vw" alt="Silhueta de um jogador arremessando numa quadra ao pôr do sol" width="1400" height="2100" loading="lazy" style="object-position:50% 70%"></figure>
 </div></section>
 </main>
 <a class="b fixa grande" href="https://github.com/sandrorod/novohomecourt/raw/main/apk/Chua-arm64.apk">Baixar o Chuá grátis</a>
 <footer class="band" style="padding-block:32px"><div class="in"><span>Chuá, treino de basquete pela câmera</span><a href="https://github.com/sandrorod/novohomecourt">Código do app</a>
-<p class="creditos">Fotos da <a href="https://unsplash.com">Unsplash</a>, pela Licença Unsplash: <span id="cr"></span>.</p></div></footer>
+</div></footer>
 <script>
 {const $=i=>document.getElementById(i);
-const FOT=[["Tom Briskey","tombriskey"],["Steven Abraham","stevenabraham"],["Markus Spiske","markusspiske"],["Mira Kireeva","solarfri"],["Josh Kahen","joshkahen"]];
-$('cr').innerHTML=FOT.map(([n,u])=>`<a href="https://unsplash.com/@${u}">${n}</a>`).join(', ');
 const CAT=[["Intenso e abdominal",17],["Drible",11],["Arremesso",9],["Agilidade",9],["Mente rápida",9],["Bolas no ar",6]];
 $('br').innerHTML=CAT.map(([n,k])=>`<div><span style="background:none;height:auto;overflow:visible">${n}</span><span><i style="width:${k/17*100}%"></i></span><b>${k}</b></div>`).join('');
 // mapa: meia quadra (aro em 750,157), pontos de exemplo
