@@ -26,21 +26,21 @@ VARIANTES = {
         night="#0b110e", card="#141c18", card2="#131a16", card3="#18221d", card4="#223029", card5="#0e1511", card6="#070b09",
         line="#28362f", bg="#f0f5f1", inkSoft="#4b5a52", lineL="#d2e0d7", light="#ecf5ef", soft="#9db3a6", soft2="#cfe0d5", soft3="#bcd1c4"),
     # Layout e cores originais, mas cada parte laranja com um tom próprio, todos mais claros que o original.
-    "lp4": dict(nome="Laranjas claros", desc="Original com cada seção laranja num tom diferente e mais claro.", accent="#ffad73", css="""
-:root{--orD:#ff8f4d}
-header{--or:#ffab70;--orD:#ff9658}
-.hero{--or:#ff9c5e;--orD:#ff8746}
-.band.or:not(#baixar){--or:#ffc195}
-#como{--or:#ff9452}
-#mapa{--or:#ffa262}
-#treinos{--or:#ffb070}
-.desafio{--or:#ff9d66}
-#gravar{--or:#ffb87f}
-.st{--or:#ffa875}
-#planos{--or:#ffc48c;--orD:#ffb070}
-#duvidas{--or:#ff9a5a}
-#baixar{--or:#ffa96d}
-.fixa{--or:#ffa063;--orD:#ff8c4a}
+    "lp4": dict(nome="Laranjas em tons", desc="Original com cada seção laranja num tom diferente.", accent="#ff8e4f", css="""
+:root{--orD:#f0702a}
+header{--or:#ff8a45;--orD:#f0732e}
+.hero{--or:#ff7a35;--orD:#ea6420}
+.band.or:not(#baixar){--or:#ffa05f}
+#como{--or:#f97a30}
+#mapa{--or:#ff8640}
+#treinos{--or:#ff944d}
+.desafio{--or:#fb8244}
+#gravar{--or:#ff9a58}
+.st{--or:#ff8c52}
+#planos{--or:#ffa265;--orD:#f58a46}
+#duvidas{--or:#f4773a}
+#baixar{--or:#ff8e4f}
+.fixa{--or:#ff8442;--orD:#ee6d2a}
 """),
 }
 
