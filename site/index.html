@@ -68,12 +68,12 @@ header .b{min-height:42px;padding:0 18px;font-size:15px}
 /* mapa */
 .quadra{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px}
 .quadra svg{width:100%;height:auto;display:block}
-.zs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(84px,1fr);gap:6px;margin-top:14px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-mask:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
+.zs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(86px,1fr);gap:6px;margin-top:14px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-mask:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
 .zs::-webkit-scrollbar{display:none}
 .zs.fim{-webkit-mask:none}
 .zs button{font:inherit;text-align:left;scroll-snap-align:start;min-height:64px;padding:8px 10px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer;display:grid;grid-template-rows:1fr auto auto;gap:2px;align-content:stretch}
 .zs button span{align-self:start}.zs button b{align-self:end;margin-top:4px;font-variant-numeric:tabular-nums}
-.zs button span{font-size:13px;line-height:1.15;white-space:nowrap;opacity:.8}
+.zs button span{font-size:13px;line-height:1.15;white-space:normal;overflow-wrap:anywhere;hyphens:auto;opacity:.8}
 .zs button b{font:800 21px/1 "Barlow Condensed",sans-serif}
 .zs button i{display:block;height:4px;border-radius:2px;background:var(--line);margin-top:4px;overflow:hidden}
 .zs button i::after{content:"";display:block;height:100%;width:var(--p);background:var(--or)}
