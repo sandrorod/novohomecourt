@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><title>Chuá basquete</title>
-<meta name="claude:search" content="Página do Chuá, app Android de treino de basquete que conta cestas e erros pela câmera do celular. Mostra fotos de atletas arremessando, driblando e fazendo cardio, como o app acompanha a bola, um mapa de quadra de exemplo para filtrar por região, os 61 treinos com voz guiando, os duelos entre amigos e o desafio de 3 pontos, a gravação só dos lances e o link para baixar. Visual escuro de ginásio com faixas laranja. Landing page, site de vendas, LP do aplicativo.">
+<meta name="claude:search" content="Página do Chuá, app Android de treino de basquete que conta cestas e erros pela câmera do celular. Mostra fotos de atletas arremessando, driblando e fazendo cardio, como o app acompanha a bola, um mapa de quadra de exemplo para filtrar por região, os 61 treinos com voz guiando, os duelos entre amigos e o desafio de 3 pontos, a gravação só dos lances, os planos Pro e Time (mensal e anual) e o link para baixar. Visual escuro de ginásio com faixas laranja. Landing page, site de vendas, LP do aplicativo.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="App Android que conta cestas e erros pela câmera, marca de onde saiu cada arremesso e traz 61 treinos com voz guiando. Funciona sem internet.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Barlow:wght@400;500;600&display=swap">
@@ -176,6 +176,19 @@ footer a{color:#efece6}
 /* tablet: fotos mais altas, sem virar faixa fina */
 @media(min-width:600px) and (max-width:860px){.hero figure{height:42svh}.alta,.media,.baixar .foto{height:min(40svh,440px)}.mosaico{height:min(44svh,480px)}}
 /* planos */
+.tipo{display:inline-flex;gap:4px;padding:4px;margin-top:14px;border:1px solid #2a2b2f;border-radius:999px;background:#17181b}
+.tipo button{font:600 15px Barlow,sans-serif;min-height:42px;padding:0 20px;border-radius:999px;border:0;background:transparent;color:#efece6;cursor:pointer}
+.tipo button[aria-pressed=true]{background:#efece6;color:#141414}
+.tipo button span{color:var(--or);font-weight:600}.tipo button[aria-pressed=true] span{color:var(--orD)}
+.cards[hidden]{display:none}
+.mais{font:800 22px/1 "Barlow Condensed",sans-serif;margin-top:6px}.mais em{font-style:normal;font-size:16px;opacity:.75;font-family:Barlow,sans-serif;font-weight:500}
+.calc{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:15px;flex-wrap:wrap}
+.calc .st2{display:inline-flex;align-items:center;border:1px solid rgb(255 255 255/.18);border-radius:999px}
+.plano.top .calc .st2{border-color:rgb(20 20 20/.3)}
+.calc button{width:36px;height:36px;border:0;background:transparent;color:inherit;font:700 20px Barlow,sans-serif;cursor:pointer;border-radius:50%}
+.calc output{min-width:28px;text-align:center;font-weight:700}
+.calc b{font-weight:700}
+
 .planos{padding-block:clamp(36px,3.8vw,52px)}.planos h2{max-width:24ch}
 .planos .topo{display:flex;justify-content:space-between;align-items:end;gap:24px;flex-wrap:wrap}
 .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:22px}
@@ -195,7 +208,7 @@ footer a{color:#efece6}
 .plano li b{font-weight:600}
 .plano .b{margin-top:auto;width:100%}
 .plano.top .b{background:#141414;border-color:#141414;color:#efece6}.plano.top .b:hover{background:#000}
-@media(max-width:760px){.cards{grid-template-columns:1fr;gap:26px}.plano{padding:24px 20px 22px}.plano.top{order:-1}.plano li{font-size:15px}}
+@media(max-width:760px){.tipo{display:flex}.tipo button{flex:1;padding:0 12px}.tipo button span{display:none}.cards{grid-template-columns:1fr;gap:26px}.plano{padding:24px 20px 22px}.plano.top{order:-1}.plano li{font-size:15px}}
 </style></head>
 <body>
 <header><div class="in"><a class="logo" href="#topo"><i></i>Chuá</a>
@@ -206,7 +219,7 @@ footer a{color:#efece6}
 <div class="t">
 <h1>Pare de contar no dedo. Arremesse.</h1>
 <p>Apoie o celular na beira da quadra e jogue. O Chuá vê a bola, marca cada cesta e cada erro, mostra de onde você acerta e corta o vídeo só com os lances. Você só tem um trabalho: acertar.</p>
-<div class="acoes"><a class="b grande" href="#baixar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 21h14"/></svg>Baixar grátis</a><a class="b o grande" href="#como">Ver como funciona</a></div>
+<div class="acoes"><a class="b grande" href="#baixar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 21h14"/></svg>Baixar o app</a><a class="b o grande" href="#como">Ver como funciona</a></div>
 </div>
 <figure><img src="fotos/capa.webp" srcset="fotos/capa-480.webp 480w, fotos/capa-960.webp 960w, fotos/capa-1440.webp 1440w, fotos/capa.webp 1664w" sizes="(max-width:860px) 100vw, 52vw" alt="Jogador de costas num ginásio de tijolos, braço estendido depois do arremesso, com a bola indo para a cesta" width="1664" height="2420" fetchpriority="high">
 <div class="tag a"><b>19 / 25</b><span>contagem de exemplo</span></div>
@@ -279,8 +292,9 @@ footer a{color:#efece6}
 
 <section class="band noite planos" id="planos"><div class="in">
 <div class="topo"><h2>Treine sério. Pague menos que uma bola por mês.</h2>
-<p class="soft" style="max-width:42ch">A contagem de cestas é grátis para sempre. O Pro libera tudo o que faz você evoluir de verdade. Pagamento seguro e sem fidelidade no mensal.</p></div>
-<div class="cards">
+<div><p class="soft" style="max-width:44ch">Libere tudo o que faz você evoluir. Pagamento seguro, sem fidelidade nos mensais.</p>
+<div class="tipo" role="group" aria-label="Tipo de plano"><button type="button" data-t="eu" aria-pressed="true">Para você</button><button type="button" data-t="time" aria-pressed="false">Para o time <span>· técnicos e escolinhas</span></button></div></div></div>
+<div class="cards" id="p-eu">
 <article class="plano">
 <h3>Pro Mensal</h3><p class="sub">Para testar o ritmo sem compromisso</p>
 <div class="preco"><small>R$</small><b>29,80</b><span>/mês</span></div>
@@ -296,7 +310,7 @@ footer a{color:#efece6}
 <a class="b o" href="#baixar">Assinar o mensal</a>
 </article>
 <article class="plano top">
-<span class="selo2">Melhor valor · 2 meses e meio grátis</span>
+<span class="selo2">Melhor valor · economize 22%</span>
 <h3>Pro Anual</h3><p class="sub">Para quem quer ver a evolução da temporada</p>
 <div class="preco"><small>R$</small><b>279,80</b><span>/ano</span></div>
 <p class="conta"><b>Sai por R$ 23,32 por mês.</b> Economia de R$ 77,80 no ano.</p>
@@ -308,6 +322,37 @@ footer a{color:#efece6}
 <li><span><b>Preço travado</b> enquanto a assinatura estiver ativa</span></li>
 </ul>
 <a class="b" href="#baixar">Quero o anual</a>
+</article>
+</div>
+<div class="cards" id="p-time" hidden>
+<article class="plano">
+<h3>Time Mensal</h3><p class="sub">Para o técnico acompanhar o elenco mês a mês</p>
+<div class="preco"><small>R$</small><b>19,90</b><span>/mês</span></div>
+<p class="mais">+ R$ 5,90 <em>por jogador</em></p>
+<div class="calc" data-base="19.90" data-j="5.90" data-u="mês"><span class="st2"><button type="button" aria-label="Menos jogadores">−</button><output>10</output><button type="button" aria-label="Mais jogadores">+</button></span><span>jogadores = <b>R$ 78,90/mês</b></span></div>
+<ul>
+<li><span><b>Pro completo para cada jogador</b>, no celular de cada um</span></li>
+<li><span><b>Painel do técnico</b> com cestas, erros e aproveitamento de todos</span></li>
+<li><span><b>Treinos enviados para o time</b>, com voz guiando cada atleta</span></li>
+<li><span><b>Ranking semanal</b> do elenco para puxar a competição</span></li>
+<li><span><b>Duelos entre jogadores</b> do mesmo time</span></li>
+</ul>
+<a class="b o" href="#baixar">Assinar o time mensal</a>
+</article>
+<article class="plano top">
+<span class="selo2">Melhor para a temporada</span>
+<h3>Time Anual</h3><p class="sub">Para fechar a temporada inteira com o elenco</p>
+<div class="preco"><small>R$</small><b>179,80</b><span>/ano</span></div>
+<p class="mais">+ R$ 39,90 <em>por jogador no ano</em></p>
+<div class="calc" data-base="179.80" data-j="39.90" data-u="ano"><span class="st2"><button type="button" aria-label="Menos jogadores">−</button><output>10</output><button type="button" aria-label="Mais jogadores">+</button></span><span>jogadores = <b>R$ 578,80/ano</b></span></div>
+<ul>
+<li><span><b>Tudo do time mensal</b>, o ano inteiro</span></li>
+<li><span><b>Até 44% mais barato</b> por jogador que no mensal</span></li>
+<li><span><b>Relatório da temporada</b> de cada atleta</span></li>
+<li><span><b>Troque jogadores</b> a qualquer momento do ano</span></li>
+<li><span><b>Preço travado</b> enquanto a assinatura estiver ativa</span></li>
+</ul>
+<a class="b" href="#baixar">Quero o time anual</a>
 </article>
 </div>
 </div></section>
@@ -325,13 +370,13 @@ footer a{color:#efece6}
 
 <section class="band or" id="baixar"><div class="in baixar">
 <div><h2>Seu próximo treino já começa contando.</h2>
-<p style="margin-top:14px;font-size:19px">Baixe agora, apoie o celular e faça o primeiro arremesso em um minuto. Grátis, sem cadastro e sem internet.</p>
+<p style="margin-top:14px;font-size:19px">Baixe agora, apoie o celular e faça o primeiro arremesso em um minuto. Funciona sem internet.</p>
 <div class="acoes"><a class="b grande" href="https://github.com/sandrorod/novohomecourt/raw/main/apk/Chua-arm64.apk">Baixar para Android</a></div>
 <p style="margin-top:16px">Versão 0.12, 81 MB, Android 8 ou mais novo.</p></div>
 <figure class="foto"><img src="fotos/final.webp" srcset="fotos/final-480.webp 480w, fotos/final-960.webp 960w, fotos/final-1440.webp 1440w, fotos/final.webp 2496w" sizes="(max-width:860px) 100vw, 45vw" alt="Jogador driblando num ginásio de tijolos com luz de fim de tarde, de fone de ouvido" width="2496" height="1664" loading="lazy" style="object-position:52% 40%"></figure>
 </div></section>
 </main>
-<a class="b fixa grande" href="https://github.com/sandrorod/novohomecourt/raw/main/apk/Chua-arm64.apk">Baixar o Chuá grátis</a>
+<a class="b fixa grande" href="https://github.com/sandrorod/novohomecourt/raw/main/apk/Chua-arm64.apk">Baixar o Chuá</a>
 <footer class="band" style="padding-block:32px"><div class="in"><span>Chuá, treino de basquete pela câmera</span>
 </div></footer>
 <script>
@@ -348,6 +393,11 @@ const mapa=()=>{$('q').innerHTML=fundo+pts.map(([x,y,m,z])=>{const o=sel<0||sel=
 $('zs').innerHTML=[['Quadra toda',60,34],...Z].map(([n,t,m],i)=>`<button type="button" id="z${i}" data-z="${i-1}" aria-pressed="${sel===i-1}" aria-label="${n}: ${m} de ${t}"><span>${n}</span><b>${m}/${t}</b><i style="--p:${Math.round(m/t*100)}%"></i></button>`).join('');borda()};
 const borda=()=>{const z=$('zs');z.classList.toggle('fim',z.scrollLeft+z.clientWidth>=z.scrollWidth-4)};$('zs').addEventListener('scroll',borda,{passive:true});
 $('zs').onclick=e=>{const b=e.target.closest('button');if(b){sel=+b.dataset.z;mapa();const n=$('z'+(sel+1));n.focus({preventScroll:true});n.scrollIntoView({block:'nearest',inline:'nearest'})}};mapa();
+// planos: você / time, calculadora por jogador
+{const tp=document.querySelector('.tipo');tp.onclick=e=>{const b=e.target.closest('button');if(!b)return;tp.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));$('p-eu').hidden=b.dataset.t!=='eu';$('p-time').hidden=b.dataset.t!=='time'};
+const brl=v=>v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+document.querySelectorAll('.calc').forEach(c=>{const o=c.querySelector('output'),t=c.querySelector('b');let n=10;const up=()=>{o.textContent=n;t.textContent=`R$ ${brl(+c.dataset.base+n*c.dataset.j)}/${c.dataset.u}`};
+c.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{n=Math.min(60,Math.max(1,n+(i?1:-1)));up()})})}
 }
 </script>
 </body></html>
