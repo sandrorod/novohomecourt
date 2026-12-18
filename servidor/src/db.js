@@ -1,0 +1,75 @@
+// Banco do Chuá. Regra do projeto: toda tabela começa com chua_.
+export const SCHEMA = `
+CREATE TABLE IF NOT EXISTS chua_contas (
+  id SERIAL PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  senha TEXT NOT NULL,
+  nome TEXT NOT NULL DEFAULT '',
+  altura INTEGER NOT NULL DEFAULT 170,
+  visual TEXT,
+  criada_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS chua_logins (
+  token TEXT PRIMARY KEY,
+  conta_id INTEGER NOT NULL,
+  aparelho TEXT NOT NULL DEFAULT '',
+  ativo BOOLEAN NOT NULL DEFAULT true,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS chua_assinaturas (
+  id SERIAL PRIMARY KEY,
+  kiwify_assinatura TEXT NOT NULL UNIQUE,
+  email TEXT NOT NULL,
+  conta_id INTEGER,
+  plano TEXT NOT NULL,
+  vagas INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL,
+  vence_em BIGINT NOT NULL,
+  kiwify_plano TEXT,
+  atualizada_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS chua_kiwify_eventos (
+  id SERIAL PRIMARY KEY,
+  chave TEXT NOT NULL UNIQUE,
+  tipo TEXT,
+  corpo TEXT NOT NULL,
+  resultado TEXT,
+  recebido_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS chua_times (
+  id SERIAL PRIMARY KEY,
+  admin_id INTEGER NOT NULL UNIQUE,
+  nome TEXT NOT NULL DEFAULT 'Meu time'
+);
+CREATE TABLE IF NOT EXISTS chua_membros (
+  id SERIAL PRIMARY KEY,
+  time_id INTEGER NOT NULL,
+  conta_id INTEGER,
+  nome TEXT NOT NULL,
+  altura INTEGER NOT NULL DEFAULT 170,
+  visual TEXT,
+  ativo BOOLEAN NOT NULL DEFAULT true,
+  convite TEXT NOT NULL DEFAULT 'aceito',
+  criado_em BIGINT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS chua_treinos (
+  id TEXT PRIMARY KEY,
+  conta_id INTEGER,
+  membro_id INTEGER,
+  exercicio TEXT NOT NULL,
+  inicio BIGINT NOT NULL,
+  segundos INTEGER NOT NULL DEFAULT 0,
+  pontos REAL,
+  cestas INTEGER NOT NULL DEFAULT 0,
+  total INTEGER NOT NULL DEFAULT 0,
+  detalhe TEXT NOT NULL DEFAULT '',
+  arremessos TEXT NOT NULL DEFAULT '[]',
+  enviado_por INTEGER,
+  recebido_em BIGINT NOT NULL
+);
+`
+
+/** Cria as tabelas que faltarem. */
+export async function migrate(db) {
+  for (const sql of SCHEMA.split(';').map(s => s.trim()).filter(Boolean)) await db.query(sql)
+}
