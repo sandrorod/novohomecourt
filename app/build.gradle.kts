@@ -7,11 +7,13 @@ android {
     namespace = "app.chua"
     compileSdk = 36
     defaultConfig {
+        // Endereço do servidor: -PchuaApi=https://... ou chuaApi=... em gradle.properties. Vazio: só no aparelho.
+        buildConfigField("String", "API_URL", "\"${(project.findProperty("chuaApi") as String?) ?: ""}\"")
         applicationId = "app.chua.basquete"
         minSdk = 26
         targetSdk = 36
-        versionCode = 14
-        versionName = "0.14"
+        versionCode = 15
+        versionName = "0.15"
     }
     buildTypes {
         // "prova": rápida como a final, mas abre um treino direto com um vídeo no lugar da câmera.

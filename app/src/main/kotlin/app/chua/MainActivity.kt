@@ -18,6 +18,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -87,6 +89,10 @@ class MainActivity : ComponentActivity() {
 
 @Composable private fun Root(store: Store, first: Screen?) {
     val ctx = LocalContext.current; val coach = remember { Coach(ctx, store) }; DisposableEffect(Unit) { onDispose { coach.close() } }
+    // Conta: plano, time e treinos sobem e descem sozinhos enquanto houver internet.
+    val account = remember { Account(store) }
+    LaunchedEffect(account.token) { while (account.signedIn) { account.sync(); delay(30_000) } }
+    var block by remember { mutableStateOf<String?>(null) }
     var screen by remember { mutableStateOf(first ?: Screen.Tabs) }; var tab by remember { mutableIntStateOf(0) }
     // Guardados aqui, fora das telas: ao voltar de um treino, a lista está no mesmo ponto em que ficou.
     val keep = remember { Keep() }
@@ -96,7 +102,7 @@ class MainActivity : ComponentActivity() {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) pending?.let { screen = it } else denied = true; pending = null }
     fun withCamera(s: Screen) { if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) screen = s else { pending = s; ask.launch(Manifest.permission.CAMERA) } }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) screen = Screen.Shoot(Drills.shooting.first(), listOf(store.player), u) }
-    fun start(d: Drill) { if (d.mode != null) withCamera(Screen.Moves(d)) else if (d.duel) rival = d else withCamera(Screen.Shoot(d, listOf(store.player))) }
+    fun start(d: Drill) { store.blocked(d)?.let { block = it; return }; if (d.mode != null) withCamera(Screen.Moves(d)) else if (d.duel) rival = d else withCamera(Screen.Shoot(d, listOf(store.player))) }
     fun open(d: Drill) { screen = Screen.Intro(d) }
 
     // A câmera fica sempre no escuro; fora dela vale o tema escolhido. Trocar o tema refaz as telas, mas listas e período continuam em [keep].
@@ -118,10 +124,13 @@ class MainActivity : ComponentActivity() {
             if (side) NavigationRail(containerColor = Card) { Spacer(Modifier.weight(1f)); listOf("Treinar", "Histórico", "Evolução", "Ajustes").forEachIndexed { i, t ->
                 NavigationRailItem(tab == i, { tab = i }, { TabIcon(i, tab == i) }, label = { Text(t) }, colors = NavigationRailItemDefaults.colors(indicatorColor = Raised, selectedTextColor = Ink, unselectedTextColor = Soft)) }; Spacer(Modifier.weight(1f)) }
             when (tab) {
-            0 -> TrainTab(store, keep, ::open, { start(Drills.shooting.first()) }, { screen = Screen.Past(Drills.shooting.first()) }) { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
+            0 -> TrainTab(store, keep, ::open, { start(Drills.shooting.first()) }, { screen = Screen.Past(Drills.shooting.first()) }) { store.blocked(Drills.shooting.first())?.let { block = it } ?: pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
             1 -> HistoryTab(store, keep) { screen = Screen.Detail(it) }
-            2 -> ProgressTab(store); else -> SettingsTab(store) } } } }
+            2 -> ProgressTab(store); else -> SettingsTab(store, account) } } } }
     }
+    block?.let { m -> AlertDialog({ block = null }, { TextButton({ block = null }) { Text("Entendi") } }, title = { Text("Treino bloqueado") }, text = { Text(m) }) }
+    if (account.kicked) AlertDialog({ account.kicked = false }, { TextButton({ account.kicked = false }) { Text("Entendi") } }, title = { Text("Conta aberta em outro celular") },
+        text = { Text("Sua conta só fica aberta em um celular por vez. Os treinos deste aparelho continuam salvos aqui; entre de novo em Ajustes, Conta, para voltar a usá-la neste celular.") })
     if (denied) AlertDialog({ denied = false }, { TextButton({ denied = false; ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null))) }) { Text("Abrir ajustes") } },
         dismissButton = { TextButton({ denied = false }) { Text("Agora não") } }, title = { Text("O app precisa da câmera") }, text = { Text("É por ela que os arremessos são contados. As imagens não saem do celular.") })
     rival?.let { d -> val others = store.players().filter { it.id != store.player.id }
@@ -147,7 +156,7 @@ class Keep { val train = ScrollState(0); val trainSide = ScrollState(0); val row
 @Composable private fun Page(scroll: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize().background(Ground).safeDrawingPadding(), Alignment.TopCenter) { Column(Modifier.widthIn(max = 720.dp).fillMaxSize().verticalScroll(scroll).padding(horizontal = 18.dp).padding(bottom = 24.dp), content = content) }
 @Composable private fun TabPage(content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize(), Alignment.TopCenter) { Column(Modifier.widthIn(max = 720.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 24.dp), content = content) }
 /** Moldura de uma seção dos Ajustes: título, ações à direita na mesma linha e o conteúdo. */
-@Composable private fun Section(title: String, actions: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) =
+@Composable fun Section(title: String, actions: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(18.dp)).background(Card).border(1.dp, Rule, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 10.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) { Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold); actions() }
         content() }
@@ -334,43 +343,34 @@ private fun Session.headline() = when { Drills.byId(drill).contest -> "%.0f pts"
     HorizontalDivider(color = Rule); Legend()
 }
 
-@Composable private fun SettingsTab(store: Store) {
+@Composable private fun SettingsTab(store: Store, account: Account) {
+    val scope = rememberCoroutineScope()
     var edit by remember { mutableStateOf<Player?>(null) }; var dress by remember { mutableStateOf<Player?>(null) }
     TabPage {
         Head("Ajustes")
         var aba by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
-        Row(Modifier.fillMaxWidth().then(Modifier.horizontalScroll(rememberScrollState())).padding(bottom = 12.dp), Arrangement.spacedBy(8.dp)) { listOf("Jogadores", "Treino", "Gravação", "App").forEachIndexed { i, t -> Chip(t, aba == i) { aba = i } } }
+        Row(Modifier.fillMaxWidth().then(Modifier.horizontalScroll(rememberScrollState())).padding(bottom = 12.dp), Arrangement.spacedBy(8.dp)) { listOf("Jogadores", "Conta", "Treino", "Gravação", "App").forEachIndexed { i, t -> Chip(t, aba == i) { aba = i } } }
         when (aba) {
-            0 -> Section("Jogadores", { if (store.seatsLeft() > 0) AddIcon("Adicionar jogador") { edit = Player(0, "", 170) } }) {
-                store.seatsNote()?.let { Text(it, color = Soft, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp)) }
-                for (p in store.players()) { val on = p.id == store.player.id
-                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(14.dp)).border(if (on) 2.dp else 1.dp, if (on) Ball else Rule, RoundedCornerShape(14.dp)).clickable(onClickLabel = "Escolher ${p.name}") { store.select(p) }.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(p.name, Modifier.weight(1f, fill = false), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                        Text("  %d,%02d m".format(p.heightCm / 100, p.heightCm % 100), color = Soft, fontSize = 13.sp, maxLines = 1)
-                        Spacer(Modifier.weight(.01f))
-                        if (on) Text("Treinando", Modifier.padding(end = 6.dp).background(Ball.copy(alpha = .16f), RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 2.dp), color = Ball, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                        Avatar(p.look, Modifier.size(38.dp), label = "Personagem de ${p.name}") { dress = p }
-                        Spacer(Modifier.width(6.dp))
-                        EditIcon("Editar ${p.name}", Modifier.size(38.dp)) { edit = p } } }
-                Text("Toque para escolher quem treina. O boneco muda o visual; o lápis, nome e altura.", color = Soft, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
-            1 -> { Section("Tela") { Row(Modifier.padding(bottom = 4.dp), Arrangement.spacedBy(8.dp)) { Chip("Escuro", !store.light) { store.light = false }; Chip("Claro", store.light) { store.light = true } }
+            0 -> PlayersSection(store, account, { dress = it }) { edit = it }
+            1 -> AccountSection(store, account)
+            2 -> { Section("Tela") { Row(Modifier.padding(bottom = 4.dp), Arrangement.spacedBy(8.dp)) { Chip("Escuro", !store.light) { store.light = false }; Chip("Claro", store.light) { store.light = true } }
                     Text("A tela da câmera fica sempre escura, para ver melhor a quadra.", color = Soft, fontSize = 13.sp) }
                 Section("Durante o treino") {
                     Toggle("Arco da bola", store.showArc, { store.showArc = it }, "Desenha a trajetória na tela"); Toggle("Histórico de arcos", store.arcHistory, { store.arcHistory = it }, "Deixa na tela o arco de todos os arremessos do treino")
                     Toggle("Esqueleto do jogador", store.showSkeleton, { store.showSkeleton = it }, "Linhas sobre o corpo. Gasta mais bateria")
                     Toggle("Voz", store.voice, { store.voice = it }, "Dá as ordens dos exercícios e diz a próxima posição. Não fala acerto nem erro"); Toggle("Sons", store.sound, { store.sound = it }, "Rede, aro, fogo, apito e buzina")
                     Toggle("Câmera de lado", store.sideView, { store.sideView = it }, "Ligue se o celular filma da lateral da quadra. O mapa usa isso para calcular o lugar, e só assim dá para medir ângulos.") } }
-            2 -> Section("Na gravação") {
+            3 -> Section("Na gravação") {
                 Text("O que entra no vídeo quando você grava o treino. Vale mesmo com a voz ou os sons desligados.", color = Soft, fontSize = 13.sp)
                 Toggle("Voz", store.recVoice, { store.recVoice = it }); Toggle("Rede e aro", store.recNet, { store.recNet = it }, "Cesta, ferro e bola longe")
                 Toggle("Fogo", store.recFire, { store.recFire = it }, "Quando a sequência pega fogo e quando apaga"); Toggle("Apito, buzina e contagem", store.recCall, { store.recCall = it }, "Início, fim, troca de lugar e relógio") }
             else -> { Section("Como posicionar o celular") { Text("Use um tripé ou apoie firme. O aro, a tabela e o arremessador precisam aparecer, com espaço acima do aro para o arco. Quanto maior o aro na imagem, melhor a contagem. Evite sol direto na lente.", color = Soft) }
-                Section("Privacidade") { Text("As imagens são analisadas no celular e não são enviadas para lugar nenhum. Só ficam guardadas se você tocar em Gravar treino: aí o vídeo vai para a galeria do próprio celular.", color = Soft) } }
+                Section("Privacidade") { Text("As imagens são analisadas no celular e não são enviadas para lugar nenhum. Só ficam guardadas se você tocar em Gravar treino: aí o vídeo vai para a galeria do próprio celular. Com a conta ligada, só os números dos treinos (cestas, pontos, arcos) vão para a sua conta, para você ver em outro celular e o técnico acompanhar.", color = Soft) } }
         }
     }
-    dress?.let { p -> LookEditor(p, { store.savePlayer(p.copy(look = it)); dress = null }) { dress = null } }
+    dress?.let { p -> LookEditor(p, { lk -> store.savePlayer(p.copy(look = lk)); dress = null; scope.launch { account.savePlayer(p.copy(look = lk)) } }) { dress = null } }
     edit?.let { p -> var name by remember(p) { mutableStateOf(p.name) }; var h by remember(p) { mutableStateOf("${p.heightCm}") }; val cm = h.toIntOrNull()
-        AlertDialog({ edit = null }, { TextButton({ if (p.id == 0L) store.select(store.addPlayer(name.trim(), cm!!)) else store.savePlayer(p.copy(name = name.trim(), heightCm = cm!!)); edit = null }, enabled = name.isNotBlank() && cm != null && cm in 80..250) { Text("Salvar") } },
+        AlertDialog({ edit = null }, { TextButton({ if (p.id == 0L) store.select(store.addPlayer(name.trim(), cm!!)) else { val np = p.copy(name = name.trim(), heightCm = cm!!); store.savePlayer(np); scope.launch { account.savePlayer(np) } }; edit = null }, enabled = name.isNotBlank() && cm != null && cm in 80..250) { Text("Salvar") } },
             dismissButton = { TextButton({ edit = null }) { Text("Cancelar") } }, title = { Text(if (p.id == 0L) "Novo jogador" else "Editar jogador") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { OutlinedTextField(name, { name = it.take(24) }, label = { Text("Nome") }, singleLine = true); OutlinedTextField(h, { h = it.filter(Char::isDigit).take(3) }, label = { Text("Altura em cm") }, supportingText = { Text("Usada para medir o salto") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)) } }) }
 }

@@ -173,4 +173,5 @@ object Drills {
     )
     val all = shooting + body
     fun byId(id: String) = all.firstOrNull { it.id == id } ?: shooting.first()
+    fun byIdOrNull(id: String) = all.firstOrNull { it.id == id }
 }

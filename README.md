@@ -6,6 +6,13 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.15
+
+- Conta com e-mail e senha, aberta em um celular por vez; ao entrar num celular novo, o histórico vem junto.
+- Plano de time: o técnico cria atletas (com e-mail e senha para o celular deles) ou convida quem já tem conta; ativos e inativos conforme as vagas; o treino do atleta aparece para o técnico assim que termina.
+- Planos pela Kiwify (servidor em `servidor/`), grátis com um teste de arremessos e um exercício de cada série por semana, 3 dias de carência depois do vencimento. Só passa a valer quando o servidor estiver no ar e o endereço entrar no app.
+- Ajustes em abas com molduras; exercícios espalham os alvos por mais área da tela.
+
 ## Novidades da 0.14
 
 - Ajustes: cada jogador num cartão com o rosto do próprio boneco (abre o visual) e um lápis (nome e altura); altura em metros e selo de quem está treinando.

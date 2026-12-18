@@ -3,12 +3,12 @@
     <uses-feature android:name="android.hardware.camera.any" android:required="true" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- Nada sai do aparelho: remove a internet que as bibliotecas pedem. -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <!-- Internet só para a conta: entrar, plano e números dos treinos. Imagens e vídeos nunca saem do aparelho. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
     <queries><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries>
     <application android:name=".ChuaApp" android:label="Chuá" android:icon="@mipmap/ic_launcher" android:theme="@style/Chua"
-        android:allowBackup="true" android:supportsRtl="true">
+        android:allowBackup="true" android:supportsRtl="true" android:networkSecurityConfig="@xml/rede">
         <activity android:name=".MainActivity" android:exported="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode"
             android:windowSoftInputMode="adjustResize">
