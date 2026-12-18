@@ -43,7 +43,7 @@ header .b{min-height:42px;padding:0 18px;font-size:15px}
 .hero ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:8px 22px;font-size:15px;color:#a9a59d}
 .hero ul li::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--or);margin-right:8px;vertical-align:1px}
 .hero figure{position:relative;overflow:hidden}
-.hero figure img{width:100%;height:100%;object-fit:cover;object-position:55% 30%}
+.hero figure img{width:100%;height:100%;object-fit:cover;object-position:55% 0}
 .hero figure::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--night),transparent 22%)}
 .tag{position:absolute;z-index:1;background:rgb(14 15 17/.82);border:1px solid #2a2b2f;border-radius:14px;padding:12px 16px;color:#efece6;backdrop-filter:blur(6px)}
 .tag b{font:800 34px/1 "Barlow Condensed",sans-serif;display:block}
@@ -170,7 +170,7 @@ body{font-size:15.5px}h1{font-size:clamp(32px,9.6vw,40px)}h2{font-size:clamp(25p
 .vs b{font:800 28px/1.05 "Barlow Condensed",sans-serif;display:block;margin-bottom:8px}
 .vs span{color:#d6d2ca}
 @media(max-width:860px){.vs{grid-template-columns:1fr;gap:10px;margin-top:18px}.vs div{padding:12px 14px}.vs b{font-size:21px;margin-bottom:4px}.vs span{font-size:15px}
-.selo{display:none}.hero figure img{object-position:50% 12%}.st .b{display:none}.cel{max-height:20svh;width:min(100%,calc(20svh*10/9))}.st .in>div>p{font-size:15px}.modos{gap:6px;margin:12px 0}.modos div{padding:8px 12px}}
+.selo{display:none}.hero figure img{object-position:50% 0}.st .b{display:none}.cel{max-height:20svh;width:min(100%,calc(20svh*10/9))}.st .in>div>p{font-size:15px}.modos{gap:6px;margin:12px 0}.modos div{padding:8px 12px}}
 footer{background:var(--night);color:#a9a59d;font-size:14px}
 footer .in{display:flex;flex-wrap:wrap;gap:10px 28px;justify-content:space-between}
 footer a{color:#efece6}
@@ -230,12 +230,12 @@ header{--or:#ff7c33;--orD:#ec651f}
 .fixa{--or:#ff7632;--orD:#e6601c}
 @media(min-width:861px){#gravar .duas{align-items:stretch}#gravar .media{height:auto;min-height:0}}
 /* capa no celular e no tablet */
-@media(max-width:860px){.hero figure{height:min(50svh,560px)}.hero figure img{object-position:60% 28%}.hero figure::after{background:linear-gradient(0deg,var(--night) 0,rgb(14 15 17/.55) 16%,transparent 38%)}
+@media(max-width:860px){.hero figure{height:min(50svh,560px)}.hero figure img{object-position:60% 0}.hero figure::after{background:linear-gradient(0deg,var(--night) 0,rgb(14 15 17/.55) 16%,transparent 38%)}
 .tag{padding:7px 11px;border-radius:12px}.tag b{font-size:22px}.tag span{font-size:12px}.tag.a{left:16px;bottom:16px}.tag.c{right:16px;bottom:16px}
 .hero .t{padding-top:22px;gap:14px}.hero h1{font-size:clamp(34px,9vw,52px);line-height:1}
 .hero .acoes{flex-wrap:nowrap;gap:10px}.hero .acoes .b{flex:1 1 0;padding:0 12px;min-height:50px;font-size:15.5px;white-space:nowrap}.hero .acoes .b svg{width:18px;height:18px;margin-right:6px}}
-@media(min-width:600px) and (max-width:860px){.hero figure{height:min(56svh,620px)}.hero figure img{object-position:55% 8%}.tag b{font-size:28px}.tag span{font-size:13px}.tag.a{left:24px;bottom:24px}.tag.c{right:24px;bottom:24px}.hero .t{padding:26px 24px 34px}.hero p{font-size:17px;max-width:62ch}.hero .acoes .b{flex:0 0 auto;padding:0 26px;font-size:17px;min-height:54px}}
-@media(max-width:599px) and (max-height:740px){.hero figure{height:40svh}.hero figure img{object-position:60% 22%}}
+@media(min-width:600px) and (max-width:860px){.hero figure{height:min(56svh,620px)}.hero figure img{object-position:55% 0}.tag b{font-size:28px}.tag span{font-size:13px}.tag.a{left:24px;bottom:24px}.tag.c{right:24px;bottom:24px}.hero .t{padding:26px 24px 34px}.hero p{font-size:17px;max-width:62ch}.hero .acoes .b{flex:0 0 auto;padding:0 26px;font-size:17px;min-height:54px}}
+@media(max-width:599px) and (max-height:740px){.hero figure{height:40svh}.hero figure img{object-position:60% 0}}
 </style></head>
 <body>
 <header><div class="in"><a class="logo" href="#topo"><i></i>Chuá</a>
@@ -249,7 +249,7 @@ header{--or:#ff7c33;--orD:#ec651f}
 <p>Apoie o celular na beira da quadra e jogue. O Chuá vê a bola, marca cada cesta e cada erro, mostra de onde você acerta e corta o vídeo só com os lances. Você só tem um trabalho: acertar.</p>
 <div class="acoes"><a class="b grande" href="#baixar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 21h14"/></svg>Baixar o app</a><a class="b o grande" href="#como">Ver como funciona</a></div>
 </div>
-<figure><img src="fotos/capa.webp" srcset="fotos/capa-480.webp 480w, fotos/capa-960.webp 960w, fotos/capa-1440.webp 1440w, fotos/capa.webp 1664w" sizes="(max-width:860px) 100vw, 52vw" alt="Jogador de costas num ginásio de tijolos, braço estendido depois do arremesso, com a bola indo para a cesta" width="1664" height="2420" fetchpriority="high">
+<figure><img src="fotos/capa.webp" srcset="fotos/capa-480.webp 480w, fotos/capa-960.webp 960w, fotos/capa-1440.webp 1440w, fotos/capa.webp 1664w" sizes="(max-width:860px) 100vw, 52vw" alt="Jogador de costas num ginásio de tijolos, braço estendido depois do arremesso, com a bola indo para a cesta" width="1664" height="2158" fetchpriority="high">
 <div class="tag a"><b>19 / 25</b><span>contagem de exemplo</span></div>
 <div class="tag c"><b>Cesta</b><span>marcada na hora</span></div></figure>
 </section>
