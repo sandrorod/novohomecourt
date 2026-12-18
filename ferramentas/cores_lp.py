@@ -25,6 +25,23 @@ VARIANTES = {
         accent="#3ddc84", accentD="#22b86a", accent2="#b6f36a", accent3="#12a3a0", onAccentSoft="#0b3a22", blue="#12a3a0",
         night="#0b110e", card="#141c18", card2="#131a16", card3="#18221d", card4="#223029", card5="#0e1511", card6="#070b09",
         line="#28362f", bg="#f0f5f1", inkSoft="#4b5a52", lineL="#d2e0d7", light="#ecf5ef", soft="#9db3a6", soft2="#cfe0d5", soft3="#bcd1c4"),
+    # Layout e cores originais, mas cada parte laranja com um tom próprio, todos mais claros que o original.
+    "lp4": dict(nome="Laranjas claros", desc="Original com cada seção laranja num tom diferente e mais claro.", accent="#ffad73", css="""
+:root{--orD:#ff8f4d}
+header{--or:#ffab70;--orD:#ff9658}
+.hero{--or:#ff9c5e;--orD:#ff8746}
+.band.or:not(#baixar){--or:#ffc195}
+#como{--or:#ff9452}
+#mapa{--or:#ffa262}
+#treinos{--or:#ffb070}
+.desafio{--or:#ff9d66}
+#gravar{--or:#ffb87f}
+.st{--or:#ffa875}
+#planos{--or:#ffc48c;--orD:#ffb070}
+#duvidas{--or:#ff9a5a}
+#baixar{--or:#ffa96d}
+.fixa{--or:#ffa063;--orD:#ff8c4a}
+"""),
 }
 
 
@@ -34,6 +51,9 @@ def rgb(h):
 
 def gerar(nome, p, src):
     s = src
+    if "css" in p:
+        s = s.replace("</style></head>", "\n/* variação %s: %s */%s</style></head>" % (nome, p["nome"], p["css"]), 1)
+        return re.sub(r"<title>[^<]*</title>", "<title>Chuá basquete · %s</title>" % p["nome"], s, count=1)
     for k, v in BASE.items():
         if k in p: s = re.sub(re.escape(v) + r"\b", p[k], s, flags=re.I)
     a = rgb(p["accent"]); n = rgb(p["night"])
