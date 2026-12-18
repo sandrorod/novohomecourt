@@ -692,7 +692,7 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
     }
 
     /** O que aconteceu com a bola abaixo do aro. Null = sem pontos para medir. */
-    class Net(val lag: Float?, val accel: Float?, val drift: Float?, val off: Float, val depth: Float, val side: Int, val n: Int)
+    class Net(val lag: Float?, val accel: Float?, val drift: Float?, val off: Float, val depth: Float, val side: Int, val n: Int, /** Onde a bola cruzou a altura do aro, em larguras do centro. */ val cross: Float? = null, /** Onde a parábola do voo dizia que ia cruzar. */ val pred: Float? = null)
 
     private fun measure(at: Attempt): Net {
         val low = at.below.maxByOrNull { it.y }!!; val depth = (low.y - hy) / w
@@ -713,7 +713,7 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
         val acc = if (inNet.size >= 4 && inNet.zipWithNext().all { (a, b) -> b.y > a.y }) Parabola.fit(inNet)?.let { it.a / g } else null
         val vBelow = if (inNet.size >= 3) line(inNet.map { (it.tMs - inNet.first().tMs) / 1000f }, inNet.map { it.x }).second / w else null
         val drift = vBelow?.let { b -> vAbove?.let { a -> if (abs(a) > 1.2f) b / a else null } }
-        return Net(lag, acc, drift, abs(low.x - hx) / w, depth, at.side, at.below.size)
+        return Net(lag, acc, drift, abs(low.x - hx) / w, depth, at.side, at.below.size, at.crossDx, (at.crossX - hx) / w)
     }
 
     private fun line(t: List<Float>, v: List<Float>): Triple<Float, Float, Float> {
@@ -729,7 +729,7 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
      */
     private fun throughNet(at: Attempt): Boolean {
         val m = measure(at)
-        log?.invoke("REDE lag=${m.lag} acc=${m.accel} drift=${m.drift} off=${m.off} depth=${m.depth} side=${m.side} n=${m.n}")
+        log?.invoke("REDE lag=${m.lag} acc=${m.accel} drift=${m.drift} off=${m.off} depth=${m.depth} side=${m.side} n=${m.n} cruza=${m.cross} prev=${m.pred}")
         return netVote(m) > 0f
     }
 
@@ -742,14 +742,20 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
         m.lag?.let { v += ((it - 0.3f) / 0.2f).coerceIn(-1.5f, 1.5f) }
         m.accel?.let { v += ((0.72f - it) / 0.3f).coerceIn(-1f, 1f) }
         m.drift?.let { v += ((0.65f - it) / 0.3f).coerceIn(-1f, 1f) }
-        if (v == 0f) v = 0.45f - m.off
+        // Onde a bola cruzou a altura do aro (medido com ela inteira) ou, sem isso, onde a parábola do voo dizia que ia cruzar.
+        val c = m.cross ?: m.pred
+        c?.let { v += .5f * ((.35f - abs(it)) / .15f).coerceIn(-1f, 1f) }
+        // Poucos quadros dentro da rede (câmera lenta) e nada medido: vale o cruzamento ou, por último, o ponto mais baixo visto.
+        if (v == 0f) v = c?.let { .35f - abs(it) } ?: (0.45f - m.off)
+        // A rede puxa a bola para o meio: caiu centrada pesa um pouco a favor.
+        v += .25f * ((.4f - m.off) / .2f).coerceIn(-1f, 1f)
         return v
     }
 
     private fun open(t: Long) {
         for (tr in tracks) {
             val fit = tr.fit ?: continue
-            val seen = tr.last.tMs == t && tr.last.y < hy - 0.3f * w
+            val seen = tr.last.tMs == t && tr.last.y < hy - 0.15f * w
             if (!seen && !(coasting(tr) && t - tr.last.tMs > 100 && fit.speedY(t) > 0f)) continue
             val at = Attempt(tr, fit, ArrayList(tr.pts))
             if (!crossing(at, t)) continue

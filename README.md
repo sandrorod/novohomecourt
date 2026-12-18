@@ -6,6 +6,14 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.13
+
+- **Apuração do arremesso mais precisa**, medida em 900 arremessos simulados (câmera a 15, 30 e 60 quadros por segundo): em celulares lentos os erros de contagem caíram pela metade (de 16% para 7%). Com poucos quadros dentro da rede, vale onde a bola cruzou o aro; arremessos bem retos agora também abrem o lance.
+- **Histórico de arcos novo:** cada arco é um cometa que nasce transparente na mão e termina num ponto (cesta) ou num × (erro). Só os últimos 8 ficam na tela, o mais recente mais forte. Igual no vídeo gravado.
+- **Menu antes do play:** ao analisar um vídeo ou treino ao vivo, o menu aparece já no carregamento, para ligar gravação e arcos antes do primeiro arremesso.
+- **Personagem certo em toda a demonstração:** dois quadros do arremesso mostravam o visual antigo; corrigido.
+- **Exercícios:** em "Cortar no ar", bolas sumiam ao nascer e contavam como perdidas a partir do nível 2; no salto vertical, aterrissar um passo à frente travava a contagem. Os dois corrigidos, com testes.
+
 ## Novidades da 0.12
 
 - Arco nasce na mão do atleta, acompanha a bola em tempo real e fica 1 segundo depois da queda. Com o histórico ligado, o último arco fica forte e os anteriores mais claros.
