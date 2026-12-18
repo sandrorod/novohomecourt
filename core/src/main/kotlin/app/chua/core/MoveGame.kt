@@ -101,7 +101,7 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
             Mode.SLIDE -> slide(b)
             Mode.SPLIT -> split(t, b)
             Mode.HURDLE -> hurdle(t, b)
-            Mode.JUMP -> jump(b)
+            Mode.JUMP -> jump(t, b)
             Mode.MATH -> math(t, b)
             Mode.SPELL -> spell(t, b)
             Mode.CATCH, Mode.SURVIVE -> { grab(t, b); rain(t, b) }
@@ -206,7 +206,8 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
     private fun lose(at: Pt, pts: Int) { streak = 0; score = max(0f, score - pts); ev += Ev.Bad(at, -pts) }
     private fun grow(every: Int) { val n = 1 + hits / every; if (n > level) { level = n; ev += Ev.Level(n) } }
     private fun touch(t: Long, b: Pose) { targets.firstOrNull { g -> reach(b, g)?.let { active(it, b) } == true }?.let { win(t, it) } }
-    private fun expire(t: Long) { for (g in targets.filter { it.moving && (it.at.y > 1f + it.r || it.at.x < -.2f || it.at.x > ratio + .2f) }) fallen(t, g)
+    // Só sai por baixo o que está descendo: o que é jogado de baixo para cima nasce abaixo da borda.
+    private fun expire(t: Long) { for (g in targets.filter { it.moving && (it.at.y > 1f + it.r && it.v.y >= 0f || it.at.x < -.2f || it.at.x > ratio + .2f) }) fallen(t, g)
         targets.filter { t - it.born > it.life }.forEach { targets.remove(it); streak = 0; ev += Ev.Gone(it.at); nextAt = t + 200 } }
 
     private fun tube(t: Long, b: Pose) { val g = targets.firstOrNull() ?: return; val d = if (g.at.x > b.hips!!.x) 1 else -1
@@ -363,14 +364,16 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
             if (t - max(liftL, liftR) < 500) { hits++; streak++; best = max(best, streak); score += 5; ev += Ev.Hit(at, 5, Tint.LIME); grow(10) } else lose(at, 2) }
     }
 
-    private var base = 0f; private var tall = 0f; private var still = 0; private var air = 0f; private var flying = false
-    private fun jump(b: Pose) {
+    private var base = 0f; private var tall = 0f; private var still = 0; private var air = 0f; private var flying = false; private var upAt = 0L
+    private fun jump(t: Long, b: Pose) {
         val foot = b.feet?.y ?: return; val head = b[0]?.y ?: return
         if (!flying) { if (abs(foot - base) < .012f) still++ else still = 0; base += .2f * (foot - base); if (still > 8) tall = foot - head }
         if (tall <= 0f) return
         // Do tornozelo ao nariz vai cerca de 87% da altura da pessoa.
         val cm = (base - foot) / tall * heightCm * .87f
-        if (!flying && cm > 8f && still == 0) { flying = true; air = cm }
+        if (!flying && cm > 8f && still == 0) { flying = true; air = cm; upAt = t }
+        // Ninguém fica 1,5 s no ar: deu um passo ou chegou perto da câmera. Recomeça a medir o chão.
+        else if (flying && t - upAt > 1500) { flying = false; still = 0; base = foot }
         else if (flying) { air = max(air, cm); if (cm < 4f) { flying = false; still = 0; if (air in 10f..120f) { jumps = jumps + air; hits++; score = max(score, air); ev += Ev.Jump(air) } } }
     }
 

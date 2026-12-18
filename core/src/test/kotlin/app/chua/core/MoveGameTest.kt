@@ -61,6 +61,27 @@ class MoveGameTest {
     /** Andar de um lado ao outro com os braços soltos atravessa alvos com o corpo: nada pode contar. */
     @Test fun corpoNaoConta() { for (m in listOf(Mode.CATCH, Mode.COLORS, Mode.SLICE, Mode.BOUNCE, Mode.SUMS, Mode.REACT, Mode.MATH)) { val h = chase(m, false, sway = true).hits; assertTrue("$m contou $h sem a mão", h <= 1) } }
     @Test fun maoTrocada() = assertTrue(chase(Mode.COLORS, true, wrong = true).hits <= 4)
+    /** Bolas jogadas de baixo nascem abaixo da borda: nenhuma pode sumir antes de subir. */
+    @Test fun cortarNaoSomeAoNascer() {
+        val g = MoveGame(Mode.SLICE, ratio, seed = 5); val p = Player(ratio, ball = false); var t = 1000L; var cedo = 0
+        while (t < 61_000) { val a = g.targets.filter { it.thing != Thing.BOMB && it.at.y > .05f && it.at.y < .8f }.maxByOrNull { it.at.y }
+            var l: Pt? = null; var r: Pt? = null; if (a != null) { if (a.at.x < p.x) l = a.at else r = a.at }
+            val antes = g.missed; g.step(t, p.pose(t, l, r, .06f), false)
+            // Perdida no mesmo quadro em que a onda nasceu: sumiu sem nunca ter subido.
+            if (g.missed > antes && g.targets.any { it.born == t }) cedo++
+            t += 50 }
+        assertEquals("bolas que sumiram ao nascer", 0, cedo)
+        // Toda bola perdida subiu antes de cair: com o jogador alcançando quase todas, quase nenhuma se perde.
+        println("cortar: pegos=${g.hits} perdidos=${g.missed} nivel=${g.level}"); assertTrue("nível ${g.level}", g.level >= 2); assertTrue("perdeu ${g.missed} de ${g.hits + g.missed}", g.missed * 4 < g.hits)
+    }
+    /** Depois de aterrissar um passo atrás, o salto seguinte ainda conta. */
+    @Test fun saltoDepoisDeUmPasso() {
+        val g = MoveGame(Mode.JUMP, ratio, seed = 1); val p = Player(ratio, ball = false, noise = .001f); var t = 0L; var chao = 0f
+        while (t < 20_000) { val k = t % 2500; p.lift = chao + if (k in 1500..1900) .1f * sin(PI.toFloat() * (k - 1500) / 400f) else 0f
+            if (t >= 4100L) chao = .06f
+            g.step(t, p.pose(t, null, null), false); t += 33 }
+        println("saltos ${g.jumps}"); assertTrue("só ${g.jumps.size} saltos", g.jumps.size >= 5)
+    }
     @Test fun pernas() {
         val s = MoveGame(Mode.SLIDE, ratio, seed = 1); val h = MoveGame(Mode.HURDLE, ratio, seed = 1); val h2 = MoveGame(Mode.HURDLE, ratio, seed = 1); val sp = MoveGame(Mode.SPLIT, ratio, seed = 1)
         val p = Player(ratio, ball = false); val q = Player(ratio, ball = false); var t = 0L
