@@ -18,6 +18,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -145,6 +146,11 @@ class Keep { val train = ScrollState(0); val trainSide = ScrollState(0); val row
 
 @Composable private fun Page(scroll: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize().background(Ground).safeDrawingPadding(), Alignment.TopCenter) { Column(Modifier.widthIn(max = 720.dp).fillMaxSize().verticalScroll(scroll).padding(horizontal = 18.dp).padding(bottom = 24.dp), content = content) }
 @Composable private fun TabPage(content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize(), Alignment.TopCenter) { Column(Modifier.widthIn(max = 720.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 24.dp), content = content) }
+/** Moldura de uma seção dos Ajustes: título, ações à direita na mesma linha e o conteúdo. */
+@Composable private fun Section(title: String, actions: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) =
+    Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(18.dp)).background(Card).border(1.dp, Rule, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) { Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold); actions() }
+        content() }
 @Composable private fun H(t: String) = Text(t, Modifier.padding(top = 24.dp, bottom = 8.dp), style = MaterialTheme.typography.titleLarge)
 
 /** Cartaz de um treino: a cena ocupa tudo e o nome fica embaixo. */
@@ -332,31 +338,35 @@ private fun Session.headline() = when { Drills.byId(drill).contest -> "%.0f pts"
     var edit by remember { mutableStateOf<Player?>(null) }; var dress by remember { mutableStateOf<Player?>(null) }
     TabPage {
         Head("Ajustes")
-        Text("Jogadores", style = MaterialTheme.typography.titleLarge)
-        Text("Toque para escolher quem treina. O boneco abre o visual; o lápis, nome e altura.", color = Soft, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp))
-        for (p in store.players()) { val on = p.id == store.player.id
-            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(18.dp)).background(Card).border(if (on) 2.dp else 1.dp, if (on) Ball else Rule, RoundedCornerShape(18.dp)).clickable(onClickLabel = "Escolher ${p.name}") { store.select(p) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Avatar(p.look, label = "Personagem de ${p.name}") { dress = p }
-                Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                    Text(p.name, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, maxLines = 1)
-                    Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("%d,%02d m".format(p.heightCm / 100, p.heightCm % 100), color = Soft, fontSize = 14.sp)
-                        if (on) Text("Treinando", Modifier.padding(start = 10.dp).background(Ball.copy(alpha = .16f), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp), color = Ball, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) } }
-                EditIcon("Editar ${p.name}") { edit = p } } }
-        TextButton({ edit = Player(0, "", 170) }) { Text("Adicionar jogador") }
-        H("Tela")
-        Row(Modifier.padding(bottom = 4.dp), Arrangement.spacedBy(8.dp)) { Chip("Escuro", !store.light) { store.light = false }; Chip("Claro", store.light) { store.light = true } }
-        Text("A tela da câmera fica sempre escura, para ver melhor a quadra.", color = Soft, fontSize = 13.sp)
-        H("Durante o treino")
-        Toggle("Arco da bola", store.showArc, { store.showArc = it }, "Desenha a trajetória na tela"); Toggle("Histórico de arcos", store.arcHistory, { store.arcHistory = it }, "Deixa na tela o arco de todos os arremessos do treino"); Toggle("Esqueleto do jogador", store.showSkeleton, { store.showSkeleton = it }, "Linhas sobre o corpo. Gasta mais bateria")
-        Toggle("Voz", store.voice, { store.voice = it }, "Dá as ordens dos exercícios e diz a próxima posição. Não fala acerto nem erro"); Toggle("Sons", store.sound, { store.sound = it }, "Rede, aro, fogo, apito e buzina")
-        Toggle("Câmera de lado", store.sideView, { store.sideView = it }, "Ligue se o celular filma da lateral da quadra. O mapa usa isso para calcular o lugar, e só assim dá para medir ângulos.")
-        H("Na gravação")
-        Text("O que entra no vídeo quando você grava o treino. Vale mesmo com a voz ou os sons desligados acima.", color = Soft, fontSize = 13.sp)
-        Toggle("Voz", store.recVoice, { store.recVoice = it }); Toggle("Rede e aro", store.recNet, { store.recNet = it }, "Cesta, ferro e bola longe")
-        Toggle("Fogo", store.recFire, { store.recFire = it }, "Quando a sequência pega fogo e quando apaga"); Toggle("Apito, buzina e contagem", store.recCall, { store.recCall = it }, "Início, fim, troca de lugar e relógio")
-        H("Como posicionar o celular"); Text("Use um tripé ou apoie firme. O aro, a tabela e o arremessador precisam aparecer, com espaço acima do aro para o arco. Quanto maior o aro na imagem, melhor a contagem. Evite sol direto na lente.", color = Soft)
-        H("Privacidade"); Text("As imagens são analisadas no celular e não são enviadas para lugar nenhum. Só ficam guardadas se você tocar em Gravar treino: aí o vídeo vai para a galeria do próprio celular. O app não usa internet.", color = Soft)
+        var aba by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
+        Row(Modifier.fillMaxWidth().then(Modifier.horizontalScroll(rememberScrollState())).padding(bottom = 12.dp), Arrangement.spacedBy(8.dp)) { listOf("Jogadores", "Treino", "Gravação", "App").forEachIndexed { i, t -> Chip(t, aba == i) { aba = i } } }
+        when (aba) {
+            0 -> Section("Jogadores", { if (store.seatsLeft() > 0) AddIcon("Adicionar jogador") { edit = Player(0, "", 170) } }) {
+                store.seatsNote()?.let { Text(it, color = Soft, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp)) }
+                for (p in store.players()) { val on = p.id == store.player.id
+                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(14.dp)).border(if (on) 2.dp else 1.dp, if (on) Ball else Rule, RoundedCornerShape(14.dp)).clickable(onClickLabel = "Escolher ${p.name}") { store.select(p) }.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(p.name, Modifier.weight(1f, fill = false), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Text("  %d,%02d m".format(p.heightCm / 100, p.heightCm % 100), color = Soft, fontSize = 13.sp, maxLines = 1)
+                        Spacer(Modifier.weight(.01f))
+                        if (on) Text("Treinando", Modifier.padding(end = 6.dp).background(Ball.copy(alpha = .16f), RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 2.dp), color = Ball, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Avatar(p.look, Modifier.size(38.dp), label = "Personagem de ${p.name}") { dress = p }
+                        Spacer(Modifier.width(6.dp))
+                        EditIcon("Editar ${p.name}", Modifier.size(38.dp)) { edit = p } } }
+                Text("Toque para escolher quem treina. O boneco muda o visual; o lápis, nome e altura.", color = Soft, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
+            1 -> { Section("Tela") { Row(Modifier.padding(bottom = 4.dp), Arrangement.spacedBy(8.dp)) { Chip("Escuro", !store.light) { store.light = false }; Chip("Claro", store.light) { store.light = true } }
+                    Text("A tela da câmera fica sempre escura, para ver melhor a quadra.", color = Soft, fontSize = 13.sp) }
+                Section("Durante o treino") {
+                    Toggle("Arco da bola", store.showArc, { store.showArc = it }, "Desenha a trajetória na tela"); Toggle("Histórico de arcos", store.arcHistory, { store.arcHistory = it }, "Deixa na tela o arco de todos os arremessos do treino")
+                    Toggle("Esqueleto do jogador", store.showSkeleton, { store.showSkeleton = it }, "Linhas sobre o corpo. Gasta mais bateria")
+                    Toggle("Voz", store.voice, { store.voice = it }, "Dá as ordens dos exercícios e diz a próxima posição. Não fala acerto nem erro"); Toggle("Sons", store.sound, { store.sound = it }, "Rede, aro, fogo, apito e buzina")
+                    Toggle("Câmera de lado", store.sideView, { store.sideView = it }, "Ligue se o celular filma da lateral da quadra. O mapa usa isso para calcular o lugar, e só assim dá para medir ângulos.") } }
+            2 -> Section("Na gravação") {
+                Text("O que entra no vídeo quando você grava o treino. Vale mesmo com a voz ou os sons desligados.", color = Soft, fontSize = 13.sp)
+                Toggle("Voz", store.recVoice, { store.recVoice = it }); Toggle("Rede e aro", store.recNet, { store.recNet = it }, "Cesta, ferro e bola longe")
+                Toggle("Fogo", store.recFire, { store.recFire = it }, "Quando a sequência pega fogo e quando apaga"); Toggle("Apito, buzina e contagem", store.recCall, { store.recCall = it }, "Início, fim, troca de lugar e relógio") }
+            else -> { Section("Como posicionar o celular") { Text("Use um tripé ou apoie firme. O aro, a tabela e o arremessador precisam aparecer, com espaço acima do aro para o arco. Quanto maior o aro na imagem, melhor a contagem. Evite sol direto na lente.", color = Soft) }
+                Section("Privacidade") { Text("As imagens são analisadas no celular e não são enviadas para lugar nenhum. Só ficam guardadas se você tocar em Gravar treino: aí o vídeo vai para a galeria do próprio celular.", color = Soft) } }
+        }
     }
     dress?.let { p -> LookEditor(p, { store.savePlayer(p.copy(look = it)); dress = null }) { dress = null } }
     edit?.let { p -> var name by remember(p) { mutableStateOf(p.name) }; var h by remember(p) { mutableStateOf("${p.heightCm}") }; val cm = h.toIntOrNull()

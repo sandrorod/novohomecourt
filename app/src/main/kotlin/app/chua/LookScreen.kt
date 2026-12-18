@@ -85,11 +85,18 @@ import kotlinx.coroutines.withContext
         img?.let { drawImage(it, srcOffset = IntOffset(103, 124), srcSize = IntSize(170, 170), dstSize = IntSize(size.width.toInt(), size.height.toInt()), filterQuality = FilterQuality.High) } }
 }
 /** Lápis: editar nome e altura. */
-@Composable fun EditIcon(label: String, click: () -> Unit) = RoundIcon(label, click) {
+@Composable fun EditIcon(label: String, modifier: Modifier = Modifier, click: () -> Unit) = RoundIcon(label, click, modifier) {
     val W = size.width; val a = androidx.compose.ui.geometry.Offset(W * .27f, W * .73f); val b = androidx.compose.ui.geometry.Offset(W * .71f, W * .29f)
     val len = (b - a).getDistance(); val d = (b - a) / len; val n = androidx.compose.ui.geometry.Offset(-d.y, d.x) * (W * .085f)
     val t0 = a + d * (len * .24f); val e = b - d * (len * .2f); val sw = 1.8.dp.toPx()
     val st = androidx.compose.ui.graphics.drawscope.Stroke(sw, join = androidx.compose.ui.graphics.StrokeJoin.Round)
     drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(a.x, a.y); lineTo(t0.x + n.x, t0.y + n.y); lineTo(b.x + n.x, b.y + n.y); lineTo(b.x - n.x, b.y - n.y); lineTo(t0.x - n.x, t0.y - n.y); close() }, Ink, style = st)
     drawLine(Ink, t0 + n, t0 - n, sw); drawLine(Ink, e + n, e - n, sw)
+}
+
+/** Mais: adicionar. */
+@Composable fun AddIcon(label: String, click: () -> Unit) = RoundIcon(label, click, Modifier.size(38.dp), color = Ball) {
+    val w = 2.2.dp.toPx(); val c = size.width / 2; val r = size.width * .22f
+    drawLine(Color.White, androidx.compose.ui.geometry.Offset(c - r, c), androidx.compose.ui.geometry.Offset(c + r, c), w, androidx.compose.ui.graphics.StrokeCap.Round)
+    drawLine(Color.White, androidx.compose.ui.geometry.Offset(c, c - r), androidx.compose.ui.geometry.Offset(c, c + r), w, androidx.compose.ui.graphics.StrokeCap.Round)
 }

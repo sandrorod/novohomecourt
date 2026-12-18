@@ -169,8 +169,8 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
         for (k in 0 until 24) {
             val g = h?.sign ?: if (rnd.nextBoolean()) 1f else -1f
             // Longe do braço parado: pede um passo, um agachamento ou um salto. Sem a bola, mais ainda.
-            val far = if (usesBall) .9f + rnd.nextFloat() * .9f else 1.25f + rnd.nextFloat() * 1.45f
-            p = Pt((s.x + g * b.torso * far).coerceIn(.08f, ratio - .08f), (s.y + b.torso * if (usesBall) -.6f + rnd.nextFloat() * 1.5f else -1.25f + rnd.nextFloat() * 2.9f).coerceIn(.1f, .88f))
+            val far = if (usesBall) 1.1f + rnd.nextFloat() * 1.2f else 1.6f + rnd.nextFloat() * 1.9f
+            p = Pt((s.x + g * b.torso * far).coerceIn(.06f, ratio - .06f), (s.y + b.torso * if (usesBall) -.8f + rnd.nextFloat() * 1.9f else -1.6f + rnd.nextFloat() * 3.6f).coerceIn(.07f, .9f))
             val clear = targets.none { it.at.to(p) < b.torso * .75f } && Hand.entries.none { b.hand(it)?.let { q -> q.to(p) < b.torso * .45f } == true }
             if (clear && (old == null || old.to(p) > b.torso * .4f)) break
         }
@@ -257,7 +257,7 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
     }
     /** Três respostas: uma em cada ponta da imagem, para correr até ela, e uma embaixo, para agachar. */
     private fun choices(t: Long, b: Pose, l: List<Pair<String, Boolean>>, life: Long) { val s = b.shoulders!!; val d = b.torso
-        val side = min(ratio / 2 - .09f, d * 2.6f); val spots = listOf(Pt(ratio / 2 - side, s.y + d * .1f), Pt(s.x.coerceIn(ratio / 2 - side * .35f, ratio / 2 + side * .35f), s.y + d * 2.1f), Pt(ratio / 2 + side, s.y + d * .1f))
+        val side = min(ratio / 2 - .07f, d * 3.2f); val spots = listOf(Pt(ratio / 2 - side, s.y + d * .1f), Pt(s.x.coerceIn(ratio / 2 - side * .35f, ratio / 2 + side * .35f), s.y + d * 2.1f), Pt(ratio / 2 + side, s.y + d * .1f))
         l.forEachIndexed { i, (txt, ok) -> val p = spots[if (l.size == 2) i * 2 else i]; targets += Target(ids++, Pt(p.x.coerceIn(.1f, ratio - .1f), p.y.coerceIn(.2f, .88f)), max(.06f, d * .3f), t, life, if (i == 0) Tint.CYAN else if (i == 1) Tint.WHITE else Tint.LIME, label = txt, right = ok) } }
     /** Resposta só vale se a mão ficar um instante, para não contar quando passa por cima. */
     private fun press(t: Long, b: Pose): Target? { for (g in targets) { val h = reach(b, g); if (h == null) g.inside = -1 else if (g.inside < 0) { if (active(h, b)) g.inside = t } else if (t - g.inside > 130) return g }; return null }
@@ -279,7 +279,7 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
         val speed = (.24f + .24f * rnd.nextFloat()) * hurry() * (if (star) 1.5f else if (easy) .8f else 1f)
         val hand = if (mode == Mode.COLORS && !bomb) Hand.entries[rnd.nextInt(2)] else null
         // Na cor da mão, o objeto cai do lado dela para o braço não cruzar o corpo.
-        val x = if (hand != null) (b.shoulders!!.x + hand.sign * b.torso * (.5f + rnd.nextFloat() * 1.9f)).coerceIn(.09f, ratio - .09f) else column(b, if (easy) 1.9f else 3.2f)
+        val x = if (hand != null) (b.shoulders!!.x + hand.sign * b.torso * (.5f + rnd.nextFloat() * 1.9f)).coerceIn(.09f, ratio - .09f) else column(b, if (easy) 2.4f else 4f)
         val r = bulk(b) * if (star) .85f else 1f
         targets += Target(ids++, Pt(x, -r), r, t, 30_000, if (hand == Hand.L) Tint.CYAN else if (hand == Hand.R) Tint.LIME else if (star) Tint.AMBER else Tint.WHITE, thing = if (bomb) Thing.BOMB else if (star) Thing.STAR else if (hand != null) Thing.DOT else Thing.BALL, v = Pt(0f, speed), g = .1f * hurry(), label = hand?.let { if (it == Hand.L) "E" else "D" }.orEmpty())
         nextAt = t + ((if (easy) 1500 else 950) / hurry() * (.7f + .6f * rnd.nextFloat())).toLong()
@@ -290,7 +290,7 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
         if (t < nextAt || targets.size >= 7) return
         wave++; val n = 1 + rnd.nextInt(min(4, 1 + level)); val r = bulk(b) * 1.05f; val g = 1.05f * hurry()
         for (i in 0 until n) { val bomb = n > 1 && i == 0 && rnd.nextFloat() < danger() * 1.6f; val star = !bomb && rnd.nextFloat() < .12f
-            val x = column(b, 3.2f); val top = .62f + .28f * rnd.nextFloat(); val away = if (x < b.shoulders!!.x) 1 else -1
+            val x = column(b, 4f); val top = .62f + .28f * rnd.nextFloat(); val away = if (x < b.shoulders!!.x) 1 else -1
             targets += Target(ids++, Pt(x, 1f + r * (.2f + .7f * i)), r, t, 30_000, if (star) Tint.AMBER else Tint.WHITE, thing = if (bomb) Thing.BOMB else if (star) Thing.STAR else Thing.BALL, v = Pt(away * .12f * rnd.nextFloat(), -kotlin.math.sqrt(2 * g * top)), g = g) }
         nextAt = t + (2100 / hurry()).toLong()
     }
@@ -301,7 +301,7 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
         for (g in targets) if (g.thing == Thing.BLOCK && !g.hurt && parts.any { it.to(g.at) < g.r + b.torso * .12f }) { g.hurt = true; lose(g.at, 5) }
         if (t < nextAt || targets.size >= 5) return
         val star = rnd.nextInt(3) == 0; val r = if (star) bulk(b) * .9f else b.torso * .36f
-        val x = if (star) column(b, 2.6f) else (b.hips!!.x + (rnd.nextFloat() - .5f) * .5f * b.torso).coerceIn(r, ratio - r)
+        val x = if (star) column(b, 3.3f) else (b.hips!!.x + (rnd.nextFloat() - .5f) * .5f * b.torso).coerceIn(r, ratio - r)
         targets += Target(ids++, Pt(x, -r), r, t, 30_000, if (star) Tint.AMBER else Tint.RED, thing = if (star) Thing.STAR else Thing.BLOCK, v = Pt(0f, (.34f + .14f * rnd.nextFloat()) * hurry()), g = .12f)
         nextAt = t + (1500 / hurry()).toLong()
     }
@@ -386,7 +386,7 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
     private fun fast(ms: Long) = if (ms < 900) 10 else if (ms < 1400) 8 else if (ms < 2100) 6 else 4
     private fun over(b: Pose) = Pt(b.shoulders!!.x, b.shoulders.y - .9f * b.torso)
     /** Meia largura que o corpo percorre de um lado ao outro, sem sair da imagem. */
-    private fun reachX(d: Float) = min(ratio / 2 - .09f, d * 2.6f)
+    private fun reachX(d: Float) = min(ratio / 2 - .07f, d * 3.2f)
 
     /** Polichinelo: braços e pernas abrem juntos e voltam a fechar. */
     private fun jacks(t: Long, b: Pose) { if (!legs.seen) return
@@ -550,7 +550,7 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
     /** Memória: as luzes acendem uma de cada vez e depois é a sua vez de tocar na mesma ordem. */
     private fun memory(t: Long, b: Pose) { val s = b.shoulders!!; val d = b.torso
         if (spots.isEmpty() || order.isEmpty()) { if (t < nextAt) return
-            val side = min(ratio / 2 - .09f, d * 2.3f); spots = listOf(Pt(ratio / 2 - side, s.y - d * .1f), Pt(ratio / 2 + side, s.y - d * .1f), Pt(ratio / 2 - side * .8f, s.y + d * 2.15f), Pt(ratio / 2 + side * .8f, s.y + d * 2.15f)).map { Pt(it.x.coerceIn(.1f, ratio - .1f), it.y.coerceIn(.15f, .88f)) }
+            val side = min(ratio / 2 - .07f, d * 2.9f); spots = listOf(Pt(ratio / 2 - side, s.y - d * .1f), Pt(ratio / 2 + side, s.y - d * .1f), Pt(ratio / 2 - side * .8f, s.y + d * 2.15f), Pt(ratio / 2 + side * .8f, s.y + d * 2.15f)).map { Pt(it.x.coerceIn(.1f, ratio - .1f), it.y.coerceIn(.15f, .88f)) }
             val n = 2 + min(level, 4); val l = ArrayList<Int>(); while (l.size < n) { val k = rnd.nextInt(4); if (l.lastOrNull() != k) l += k }; order = l; phase = 0; since = t; prompt = "OLHE"; targets.clear(); held = null; return }
         val show = 750L
         if (targets.isEmpty() && prompt == "OLHE") { val i = ((t - since) / show).toInt(); flash = if (i < order.size && (t - since) % show < 520) spots[order[i]] else null
