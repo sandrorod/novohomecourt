@@ -231,10 +231,10 @@ private fun DrawScope.shootProps(d: Drill, done: Int, hold: Boolean, u: Float, f
             val fy = size.height * foot; backdrop(foot); val u = size.height * .72f * scale / 1.9f
             // Escala comum a todos os movimentos: o atleta (1,9 m) ocupa 72% da altura vezes [scale].
             val hh = u * m.ortho; val ww = hh * .8f; val top = fy - hh * m.floor; val left = size.width * ax - ww / 2; val feet = Offset(size.width * ax, fy)
-            val want = (hh * if (run) 1f else .75f).toInt().coerceIn(120, 900); if (want != px && (px == 0 || abs(want - px) > 60)) px = want
+            val want = hh.toInt().coerceIn(120, 900); if (want != px && (px == 0 || abs(want - px) > 60)) px = want
             val rel = m.release; val k = if (rel != null && fi > rel) (fi - rel) / 14f else if (!run) .55f else 0f; val done = loop + if (k >= 1f) 1 else 0; val s = if (run) (t.value % (m.n / m.fps.toFloat())) else m.still / m.fps.toFloat()
             if (shot) { hoopArt(rim(foot), size.minDimension * .17f); shootProps(d, done, rel != null && fi in (rel / 3)..(rel + 14), u, feet, foot, tm, true) } else scene(now!!, s, cx, scale, foot, t.value, loop, tm, true)
-            img?.let { drawImage(it, dstOffset = IntOffset(left.toInt(), top.toInt()), dstSize = IntSize(ww.toInt(), hh.toInt()), filterQuality = FilterQuality.Medium) }
+            img?.let { drawImage(it, dstOffset = IntOffset(left.toInt(), top.toInt()), dstSize = IntSize(ww.toInt(), hh.toInt()), filterQuality = FilterQuality.High) }
             if (shot) { flight(foot, rel?.let { Offset(left + m.x * ww, top + m.y * hh) }, k, t.value * -160); shootProps(d, done, false, u, feet, foot, tm, false) }
             else scene(now!!, s, cx, scale, foot, t.value, loop, tm, false, !run)
             // Nos treinos que juntam vários: qual é a vez e quantos faltam.

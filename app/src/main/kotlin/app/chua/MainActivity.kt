@@ -170,7 +170,7 @@ class Keep { val train = ScrollState(0); val trainSide = ScrollState(0); val row
         Column(Modifier.align(Alignment.BottomStart).padding(if (side) 14.dp else 18.dp)) {
             Text("Arremesso livre", color = Ink, fontWeight = FontWeight.Bold, fontSize = if (side) 19.sp else 22.sp, letterSpacing = (-.2).sp)
             if (!side) Text(if (p.todayShots == 0) "A câmera conta cada cesta e cada erro" else "${p.todayShots} ${if (p.todayShots == 1) "arremesso" else "arremessos"} hoje", Modifier.padding(top = 2.dp), Ink)
-            Row(Modifier.padding(top = if (side) 8.dp else 14.dp), Arrangement.spacedBy(10.dp)) { BigButton("Arremessar", if (side) Modifier.weight(1.25f) else Modifier, click = shoot); BigButton(if (side) "Vídeo" else "Usar vídeo", if (side) Modifier.weight(1f) else Modifier, strong = false, click = video) }
+            Row(Modifier.fillMaxWidth().padding(top = if (side) 8.dp else 14.dp), Arrangement.spacedBy(10.dp)) { BigButton("Arremessar", Modifier.weight(1f), click = shoot); BigButton(if (side) "Vídeo" else "Usar vídeo", Modifier.weight(1f), strong = false, click = video) }
             TextButton(past, contentPadding = PaddingValues(0.dp)) { Text("Ver histórico", color = Ink, fontSize = 15.sp) }
         } } }
     val lists = @Composable { pad: androidx.compose.ui.unit.Dp -> for ((i, g) in Group.entries.withIndex()) {
@@ -333,7 +333,16 @@ private fun Session.headline() = when { Drills.byId(drill).contest -> "%.0f pts"
     TabPage {
         Head("Ajustes")
         Text("Jogadores", style = MaterialTheme.typography.titleLarge)
-        for (p in store.players()) Row(Modifier.fillMaxWidth().clickable { store.select(p) }, verticalAlignment = Alignment.CenterVertically) { RadioButton(p.id == store.player.id, { store.select(p) }); Column(Modifier.weight(1f)) { Text(p.name); Text("${p.heightCm} cm", color = Soft, fontSize = 13.sp) }; TextButton({ dress = p }) { Text("Personagem") }; TextButton({ edit = p }) { Text("Editar") } }
+        Text("Toque para escolher quem treina. O boneco abre o visual; o lápis, nome e altura.", color = Soft, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp))
+        for (p in store.players()) { val on = p.id == store.player.id
+            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(18.dp)).background(Card).border(if (on) 2.dp else 1.dp, if (on) Ball else Rule, RoundedCornerShape(18.dp)).clickable(onClickLabel = "Escolher ${p.name}") { store.select(p) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Avatar(p.look, label = "Personagem de ${p.name}") { dress = p }
+                Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                    Text(p.name, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, maxLines = 1)
+                    Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("%d,%02d m".format(p.heightCm / 100, p.heightCm % 100), color = Soft, fontSize = 14.sp)
+                        if (on) Text("Treinando", Modifier.padding(start = 10.dp).background(Ball.copy(alpha = .16f), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp), color = Ball, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) } }
+                EditIcon("Editar ${p.name}") { edit = p } } }
         TextButton({ edit = Player(0, "", 170) }) { Text("Adicionar jogador") }
         H("Tela")
         Row(Modifier.padding(bottom = 4.dp), Arrangement.spacedBy(8.dp)) { Chip("Escuro", !store.light) { store.light = false }; Chip("Claro", store.light) { store.light = true } }

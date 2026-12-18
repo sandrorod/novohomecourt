@@ -76,3 +76,20 @@ import kotlinx.coroutines.withContext
         img?.let { drawImage(it, dstOffset = IntOffset(((size.width - ww) / 2).toInt(), top.toInt()), dstSize = IntSize(ww.toInt(), hh.toInt()), filterQuality = FilterQuality.Medium) }
     }
 }
+
+/** Rosto e ombros do boneco do jogador, num círculo: o atalho para trocar o visual dele. */
+@Composable fun Avatar(look: Look, modifier: Modifier = Modifier, label: String = "Personagem", click: () -> Unit) {
+    val ctx = LocalContext.current; var img by remember(look) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(look) { img = withContext(Dispatchers.IO) { Athlete.frame(ctx, "drible", 0, 450, look) } }
+    Canvas(modifier.size(56.dp).clip(CircleShape).background(Raised).clickable(onClickLabel = label, onClick = click).semantics { contentDescription = label }) {
+        img?.let { drawImage(it, srcOffset = IntOffset(103, 124), srcSize = IntSize(170, 170), dstSize = IntSize(size.width.toInt(), size.height.toInt()), filterQuality = FilterQuality.High) } }
+}
+/** Lápis: editar nome e altura. */
+@Composable fun EditIcon(label: String, click: () -> Unit) = RoundIcon(label, click) {
+    val W = size.width; val a = androidx.compose.ui.geometry.Offset(W * .27f, W * .73f); val b = androidx.compose.ui.geometry.Offset(W * .71f, W * .29f)
+    val len = (b - a).getDistance(); val d = (b - a) / len; val n = androidx.compose.ui.geometry.Offset(-d.y, d.x) * (W * .085f)
+    val t0 = a + d * (len * .24f); val e = b - d * (len * .2f); val sw = 1.8.dp.toPx()
+    val st = androidx.compose.ui.graphics.drawscope.Stroke(sw, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+    drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(a.x, a.y); lineTo(t0.x + n.x, t0.y + n.y); lineTo(b.x + n.x, b.y + n.y); lineTo(b.x - n.x, b.y - n.y); lineTo(t0.x - n.x, t0.y - n.y); close() }, Ink, style = st)
+    drawLine(Ink, t0 + n, t0 - n, sw); drawLine(Ink, e + n, e - n, sw)
+}

@@ -83,7 +83,7 @@ fun DrawScope.backdrop(foot: Float) {
 object Athlete {
     class Meta(val n: Int, val fps: Int, val floor: Float, val release: Int?, val x: Float, val y: Float, val still: Int, /** Altura da imagem em metros (câmera ortográfica). */ val ortho: Float = 2.75f)
     private val metas = HashMap<String, Meta>()
-    private val cache = object : android.util.LruCache<String, ImageBitmap>(20 * 1024 * 1024) { override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4 }
+    private val cache = object : android.util.LruCache<String, ImageBitmap>(32 * 1024 * 1024) { override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4 }
     fun meta(ctx: android.content.Context, clip: String): Meta = synchronized(metas) { metas.getOrPut(clip) {
         runCatching { val o = org.json.JSONObject(ctx.assets.open("atleta/$clip/meta.json").bufferedReader().readText()); val n = o.getInt("n")
             Meta(n, o.optInt("fps", 12), o.optDouble("floor", .913).toFloat(), if (o.has("release")) o.getInt("release") else null, o.optDouble("x", .5).toFloat(), o.optDouble("y", .4).toFloat(), o.optInt("still", n / 2), o.optDouble("ortho", 2.75).toFloat()) }
@@ -92,7 +92,7 @@ object Athlete {
     /** Visual do jogador escolhido; as telas que mostram o boneco releem quando muda. */
     var look by mutableStateOf(Look())
     fun frame(ctx: android.content.Context, clip: String, i: Int, px: Int, look: Look = this.look): ImageBitmap? {
-        val o = android.graphics.BitmapFactory.Options(); o.inSampleSize = if (px < 260) 2 else 1; o.inMutable = true
+        val o = android.graphics.BitmapFactory.Options(); o.inSampleSize = if (px < 130) 2 else 1; o.inMutable = true
         val key = "$clip/$i/${o.inSampleSize}/${look.code()}"; cache.get(key)?.let { return it }
         return runCatching {
             val b = ctx.assets.open("atleta/$clip/%02d.webp".format(i)).use { android.graphics.BitmapFactory.decodeStream(it, null, o) }!!
