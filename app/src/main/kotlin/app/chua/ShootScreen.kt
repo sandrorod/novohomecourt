@@ -340,13 +340,14 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
                     if (anchor[2] == 0f || hypot(h.cx - anchor[0], h.cy - anchor[1]) > .6f * h.w || abs(h.w / anchor[2] - 1f) > .2f) { anchor[0] = h.cx; anchor[1] = h.cy; anchor[2] = h.w }
                     val ax = anchor[0]; val ay = anchor[1]; val aw = anchor[2]
                     // Histórico: todos os arcos do treino. O da última bola fica forte; os anteriores, cada vez mais claros.
-                    if (store.arcHistory) game?.shots?.drop(box.scene)?.let { all -> all.forEachIndexed { i, e -> val a = e.shot.arc; if (a.size > 1) { val q = a.map { Offset((ax + it.first * aw) * kx, (ay + it.second * aw) * ky) }
-                        val age = all.size - 1 - i; val k = if (age == 0) 1f else (.55f - .07f * (age - 1)).coerceAtLeast(.18f); val c = if (e.shot.made) Lime else Miss
-                        if (age == 0 && !st.inFlight && !st.flying) line(q, c, 14.dp.toPx(), alpha = .22f)
-                        line(q, c, if (age == 0) 5.dp.toPx() else 2.5.dp.toPx(), dashed = !e.shot.made, alpha = k) } } }
+                    if (store.arcHistory) game?.shots?.drop(box.scene)?.let { all -> val air = st.inFlight || st.flying
+                        for (i in maxOf(0, all.size - ARCS) until all.size) { val e = all[i]; val a = e.shot.arc; if (a.size < 2) continue; val age = all.size - 1 - i
+                            val q = a.map { Offset((ax + it.first * aw) * kx, (ay + it.second * aw) * ky) }
+                            // Bola no ar: o histórico recua para o arremesso novo aparecer.
+                            arcTrail(q, if (e.shot.made) Lime else Miss, if (age == 0) 4.5.dp.toPx() else 2.2.dp.toPx(), arcFade(age) * if (air) .55f else 1f, glow = age == 0 && !air, miss = !e.shot.made) } }
                     if (store.showArc) {
                         if (!store.arcHistory && !st.inFlight && !st.flying && st.hoopSeen) lastArc?.let { (p, m) -> val q = p.map { Offset((ax + it.first * aw) * kx, (ay + it.second * aw) * ky) }
-                            line(q, if (m) Lime else Miss, 14.dp.toPx(), alpha = .22f); line(q, if (m) Lime else Miss, 5.dp.toPx(), dashed = !m) }
+                            arcTrail(q, if (m) Lime else Miss, 4.5.dp.toPx(), glow = true, miss = !m) }
                         if (st.trail.size > 2 && (st.inFlight || st.flying)) { box.keep = st.trail; box.keepAt = SystemClock.elapsedRealtime() }
                         else box.keep?.takeIf { lastArc == null && SystemClock.elapsedRealtime() - box.keepAt < 1500 }?.let { k -> val q = k.map { Offset(it.x * kx, it.y * ky) }; line(q, Ball, 14.dp.toPx(), alpha = .22f); line(q, Ball, 5.dp.toPx()) }
                         if (st.trail.size > 2 && (st.inFlight || st.flying)) { val q = st.trail.map { Offset(it.x * kx, it.y * ky) }
@@ -394,6 +395,12 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
                     }
                 }
                 Stage.COUNT -> { Num("$count", Big.COUNT, Lime, Modifier.align(Alignment.Center)); if (!manual && video == null) Scene3(eyes.sight, eyes.court != null, Modifier.align(Alignment.TopCenter)) }
+                else -> {}
+            }
+            // Antes do play o menu já está ali; no treino ele faz parte do placar (Hud).
+            if (stage != Stage.LIVE) Box(Modifier.align(Alignment.BottomStart).padding(bottom = if (stage == Stage.SETUP) 72.dp else 0.dp)) {
+                ShootMenu(store, recording, "Sair", before = true, rec = { recNote = null; recording = !recording; box.wantRec = recording }, end = { done(null) }) }
+            when (stage) {
                 Stage.LIVE -> game?.let { g -> Hud(g, store, drill, left.takeIf { drill.seconds != null && video == null }, wide, recording, { recNote = null; recording = !recording; box.wantRec = recording }) { askEnd = true }
                     if (recording) Row(Modifier.align(if (wide) Alignment.TopCenter else Alignment.BottomCenter).padding(bottom = if (wide) 0.dp else 64.dp).background(Glass, Round).padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                         Canvas(Modifier.size(10.dp)) { drawCircle(Color(0xFFFF3B30)) }; Text("Gravando %d:%02d".format(recSec / 60, recSec % 60), Modifier.padding(start = 8.dp), Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
@@ -404,6 +411,7 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
                         g.shots.lastOrNull()?.shot?.let { s -> if (s.x != null && s.y != null && s.spot != null) Text("%s, %.1f m".format(Spot.at(Pt(s.x, s.y)).label, hypot(s.x, s.y)), color = if (m) Dark else Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                         if (store.sideView) last?.releaseAngle?.let { Text("Saída a %.0f°".format(it), color = if (m) Dark else Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) } } }
                 }
+                else -> {}
             }
             recNote?.let { Text(it, Modifier.align(Alignment.TopCenter).padding(top = 44.dp).background(Glass, Round).padding(horizontal = 14.dp, vertical = 8.dp), Color.White, fontSize = 14.sp) }
             error?.let { Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) { Note("Não deu certo", it); BigButton("Voltar", Modifier.padding(top = 14.dp)) { done(null) } } }
@@ -513,6 +521,25 @@ fun DrawScope.onFire(c: Offset, r: Float, d: Offset) {
         for (f in Fire.flames(c.x, c.y, r, 0f, 1f, t)) drawCircle(Color(f.color), f.r, Offset(f.x, f.y), alpha = f.alpha) }
 }
 
+/** Menu do treino: o botão redondo e, aberto, as opções para o lado. Já aparece antes de o treino começar
+ * (procurando o aro, ajustando a linha, contagem), para ligar a gravação e o arco antes do primeiro arremesso. */
+@Composable fun ShootMenu(store: Store, recording: Boolean, endLabel: String, before: Boolean = false, rec: () -> Unit, end: () -> Unit, more: @Composable RowScope.() -> Unit = {}) {
+    var open by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        MenuButton(open, recording) { open = !open }
+        // Os botões ficam guardados e abrem para o lado, deixando a imagem livre.
+        AnimatedVisibility(open, enter = expandHorizontally(expandFrom = Alignment.Start) + fadeIn(), exit = shrinkHorizontally(shrinkTowards = Alignment.Start) + fadeOut()) {
+            Row(Modifier.padding(start = 8.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
+                GlassButton(endLabel) { end() }
+                GlassButton(if (!recording) "Gravar treino" else if (before) "Gravação ligada" else "Parar gravação", on = recording) { rec() }
+                more()
+                GlassButton("Arco", on = store.showArc) { store.showArc = !store.showArc }
+                GlassButton(if (store.arcHistory) "Todos os arcos: sim" else "Todos os arcos: não", on = store.arcHistory) { store.arcHistory = !store.arcHistory }
+            }
+        }
+    }
+}
+
 /** Botão redondo do menu: três traços fechado, um X aberto; ponto vermelho enquanto grava. */
 @Composable private fun MenuButton(open: Boolean, recording: Boolean, click: () -> Unit) = Box(Modifier.size(48.dp).clip(CircleShape).background(if (open) Color.White else Glass).clickable(onClickLabel = if (open) "Fechar menu" else "Abrir menu") { click() }, Alignment.Center) {
     Canvas(Modifier.size(20.dp)) { val c = if (open) Dark else Color.White; val t = 2.2.dp.toPx(); val w = size.width
@@ -541,19 +568,9 @@ fun DrawScope.onFire(c: Offset, r: Float, d: Offset) {
             GlassButton("+ Cesta") { g.add(true) }; GlassButton("+ Erro") { g.add(false) }
             if (g.shots.isNotEmpty()) { GlassButton("Trocar último") { g.flipLast() }; GlassButton("Apagar último") { g.dropLast() } }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            MenuButton(open, recording) { open = !open }
-            // Os botões ficam guardados e abrem para o lado, deixando a imagem livre.
-            AnimatedVisibility(open, enter = expandHorizontally(expandFrom = Alignment.Start) + fadeIn(), exit = shrinkHorizontally(shrinkTowards = Alignment.Start) + fadeOut()) {
-                Row(Modifier.padding(start = 8.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
-                    GlassButton("Encerrar") { end() }
-                    GlassButton(if (recording) "Parar gravação" else "Gravar treino", on = recording) { rec() }
-                    GlassButton("Corrigir", on = fix) { fix = !fix }
-                    GlassButton("Arco", on = store.showArc) { store.showArc = !store.showArc }
-                    GlassButton(if (store.arcHistory) "Todos os arcos: sim" else "Todos os arcos: não", on = store.arcHistory) { store.arcHistory = !store.arcHistory }
-                    if (drill.route.isEmpty() && !drill.duel) GlassButton(g.spot?.label ?: "Posição") { place = true }
-                }
-            }
+        ShootMenu(store, recording, "Encerrar", rec = rec, end = end) {
+            GlassButton("Corrigir", on = fix) { fix = !fix }
+            if (drill.route.isEmpty() && !drill.duel) GlassButton(g.spot?.label ?: "Posição") { place = true }
         }
     }
     if (place) AlertDialog({ place = false }, { TextButton({ g.pick(null); place = false }) { Text("Automática") } }, title = { Text("De onde vai arremessar?") }, text = { CourtMap(emptyMap(), g.spot) { g.pick(it); place = false } })

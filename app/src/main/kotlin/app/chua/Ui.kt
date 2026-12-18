@@ -18,6 +18,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -171,6 +172,23 @@ fun DrawScope.courtArt(o: Offset, w: Float, l: List<SavedShot>) = inset(o.x, o.y
         for (s in arcs) line(s.arc.map { Offset(ox + it.first * k, oy + it.second * k) }, if (s.made) Make else Miss, 2.dp.toPx(), dashed = !s.made, alpha = .75f)
         drawLine(Ink, Offset(ox - .5f * k, oy), Offset(ox + .5f * k, oy), 4.dp.toPx(), StrokeCap.Round)
     }
+}
+
+/** Histórico de arcos: só os últimos [ARCS] ficam na tela; o mais novo forte, os outros cada vez mais claros. */
+const val ARCS = 8
+fun arcFade(age: Int) = if (age == 0) 1f else (.6f - .07f * (age - 1)).coerceAtLeast(.16f)
+
+/** Arco como um cometa: nasce transparente na mão e ganha cor até o aro, onde termina num ponto (cesta) ou num x (erro).
+ * Assim os começos, que se amontoam perto do arremessador, não viram um borrão. */
+fun DrawScope.arcTrail(p: List<Offset>, color: Color, width: Float, alpha: Float = 1f, glow: Boolean = false, miss: Boolean = false) {
+    if (p.size < 2 || alpha <= 0f) return
+    val path = Path().apply { moveTo(p[0].x, p[0].y); for (i in 1 until p.size) lineTo(p[i].x, p[i].y) }
+    val a = p.first(); val z = p.last(); val st = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    if (glow) drawPath(path, Brush.linearGradient(0f to color.copy(alpha = 0f), 1f to color.copy(alpha = .28f * alpha), start = a, end = z), style = Stroke(width * 3.2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    drawPath(path, Brush.linearGradient(0f to color.copy(alpha = 0f), .3f to color.copy(alpha = .5f * alpha), 1f to color.copy(alpha = alpha), start = a, end = z), style = st)
+    val c = color.copy(alpha = alpha)
+    if (miss) { val r = width * 1.25f; drawLine(c, z - Offset(r, r), z + Offset(r, r), width * .85f, StrokeCap.Round); drawLine(c, z + Offset(-r, r), z + Offset(r, -r), width * .85f, StrokeCap.Round) }
+    else { drawCircle(c, width * 1.15f, z); drawCircle(Color.White.copy(alpha = .9f * alpha), width * .45f, z) }
 }
 
 fun DrawScope.line(p: List<Offset>, color: Color, width: Float, dashed: Boolean = false, alpha: Float = 1f) {
