@@ -40,12 +40,12 @@ header .b{min-height:42px;padding:0 18px;font-size:15px}
 .hero ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:8px 22px;font-size:15px;color:#a9a59d}
 .hero ul li::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--or);margin-right:8px;vertical-align:1px}
 .hero figure{position:relative;overflow:hidden}
-.hero figure img{width:100%;height:100%;object-fit:cover;object-position:50% 38%}
+.hero figure img{width:100%;height:100%;object-fit:cover;object-position:55% 30%}
 .hero figure::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--night),transparent 22%)}
 .tag{position:absolute;z-index:1;background:rgb(14 15 17/.82);border:1px solid #2a2b2f;border-radius:14px;padding:12px 16px;color:#efece6;backdrop-filter:blur(6px)}
 .tag b{font:800 34px/1 "Barlow Condensed",sans-serif;display:block}
 .tag span{font-size:14px;color:#a9a59d}
-.tag.a{left:8%;bottom:9%}.tag.c{right:6%;top:10%}.tag.c b{color:var(--or)}
+.tag.a{left:8%;bottom:9%}.tag.c{right:6%;bottom:9%}.tag.c b{color:var(--or)}
 @media(max-width:860px){.hero{grid-template-columns:1fr}.hero figure{height:56vh;order:-1}.hero figure::after{background:linear-gradient(0deg,var(--night),transparent 40%)}}
 /* passos */
 .or{background:var(--or);color:#141414}
@@ -168,7 +168,7 @@ body{font-size:15.5px}h1{font-size:clamp(32px,9.6vw,40px)}h2{font-size:clamp(25p
 .vs b{font:800 28px/1.05 "Barlow Condensed",sans-serif;display:block;margin-bottom:8px}
 .vs span{color:#d6d2ca}
 @media(max-width:860px){.vs{grid-template-columns:1fr;gap:10px;margin-top:18px}.vs div{padding:12px 14px}.vs b{font-size:21px;margin-bottom:4px}.vs span{font-size:15px}
-.selo{display:none}.st .b{display:none}.cel{max-height:20svh;width:min(100%,calc(20svh*10/9))}.st .in>div>p{font-size:15px}.modos{gap:6px;margin:12px 0}.modos div{padding:8px 12px}}
+.selo{display:none}.hero figure img{object-position:50% 12%}.st .b{display:none}.cel{max-height:20svh;width:min(100%,calc(20svh*10/9))}.st .in>div>p{font-size:15px}.modos{gap:6px;margin:12px 0}.modos div{padding:8px 12px}}
 footer{background:var(--night);color:#a9a59d;font-size:14px}
 footer .in{display:flex;flex-wrap:wrap;gap:10px 28px;justify-content:space-between}
 footer a{color:#efece6}
@@ -185,7 +185,7 @@ footer a{color:#efece6}
 <p>Apoie o celular na beira da quadra e jogue. O Chuá vê a bola, marca cada cesta e cada erro, mostra de onde você acerta e corta o vídeo só com os lances. Você só tem um trabalho: acertar.</p>
 <div class="acoes"><a class="b grande" href="#baixar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 21h14"/></svg>Baixar grátis</a><a class="b o grande" href="#como">Ver como funciona</a></div>
 </div>
-<figure><img src="fotos/capa.webp" alt="Jogador saltando para arremessar num ginásio, com a bola saindo da mão em direção à cesta" width="1800" height="2700" fetchpriority="high" style="object-position:42% 30%">
+<figure><img src="fotos/capa.webp" alt="Jogador de costas num ginásio de tijolos, braço estendido depois do arremesso, com a bola indo para a cesta" width="1664" height="2420" fetchpriority="high">
 <div class="tag a"><b>19 / 25</b><span>contagem de exemplo</span></div>
 <div class="tag c"><b>Cesta</b><span>marcada na hora</span></div></figure>
 </section>
@@ -278,7 +278,7 @@ footer a{color:#efece6}
 <p class="creditos">Fotos da <a href="https://unsplash.com">Unsplash</a>, pela Licença Unsplash: <span id="cr"></span>.</p></div></footer>
 <script>
 {const $=i=>document.getElementById(i);
-const FOT=[["Gurdaas Malik","flicksbygurdaas"],["Tom Briskey","tombriskey"],["Omar Abozeid","omar_abozeid"],["Gabin Vallet","gabinvallet"],["Chris McIntosh","chrismcintosh"],["Steven Abraham","stevenabraham"],["Markus Spiske","markusspiske"],["Mira Kireeva","solarfri"],["Josh Kahen","joshkahen"]];
+const FOT=[["Tom Briskey","tombriskey"],["Omar Abozeid","omar_abozeid"],["Gabin Vallet","gabinvallet"],["Chris McIntosh","chrismcintosh"],["Steven Abraham","stevenabraham"],["Markus Spiske","markusspiske"],["Mira Kireeva","solarfri"],["Josh Kahen","joshkahen"]];
 $('cr').innerHTML=FOT.map(([n,u])=>`<a href="https://unsplash.com/@${u}">${n}</a>`).join(', ');
 const CAT=[["Intenso e abdominal",17],["Drible",11],["Arremesso",9],["Agilidade",9],["Mente rápida",9],["Bolas no ar",6]];
 $('br').innerHTML=CAT.map(([n,k])=>`<div><span style="background:none;height:auto;overflow:visible">${n}</span><span><i style="width:${k/17*100}%"></i></span><b>${k}</b></div>`).join('');
