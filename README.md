@@ -6,6 +6,12 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.14
+
+- Ajustes: cada jogador num cartão com o rosto do próprio boneco (abre o visual) e um lápis (nome e altura); altura em metros e selo de quem está treinando.
+- Tela inicial: Arremessar e Usar vídeo do mesmo tamanho, ocupando a linha inteira; bonecos sem redução de resolução.
+- Página: capa inteira no celular, passos em cartões numerados, cada plano numa tela e total do time na linha do seletor.
+
 ## Novidades da 0.13
 
 - **Apuração do arremesso mais precisa**, medida em 900 arremessos simulados (câmera a 15, 30 e 60 quadros por segundo): em celulares lentos os erros de contagem caíram pela metade (de 16% para 7%). Com poucos quadros dentro da rede, vale onde a bola cruzou o aro; arremessos bem retos agora também abrem o lance.
