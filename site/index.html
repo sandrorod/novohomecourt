@@ -175,10 +175,31 @@ footer .in{display:flex;flex-wrap:wrap;gap:10px 28px;justify-content:space-betwe
 footer a{color:#efece6}
 /* tablet: fotos mais altas, sem virar faixa fina */
 @media(min-width:600px) and (max-width:860px){.hero figure{height:42svh}.alta,.media,.baixar .foto{height:min(40svh,440px)}.mosaico{height:min(44svh,480px)}}
+/* planos */
+.planos{padding-block:clamp(36px,3.8vw,52px)}.planos h2{max-width:24ch}
+.planos .topo{display:flex;justify-content:space-between;align-items:end;gap:24px;flex-wrap:wrap}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:22px}
+.plano{position:relative;display:flex;flex-direction:column;background:#17181b;border:1px solid #2a2b2f;border-radius:22px;padding:20px 28px 20px}
+.plano.top{background:var(--or);color:#141414;border-color:var(--or);box-shadow:0 24px 60px -24px rgb(255 90 31/.55)}
+.plano .selo2{position:absolute;top:-14px;right:22px;background:#efece6;color:#141414;font:800 15px/1 "Barlow Condensed",sans-serif;letter-spacing:.04em;text-transform:uppercase;padding:8px 12px;border-radius:999px}
+.plano h3{font-size:30px;text-transform:uppercase;letter-spacing:.02em}
+.plano .sub{margin-top:4px;font-size:15px;color:#a9a59d}.plano.top .sub{color:#3a1a0c}
+.preco{display:flex;align-items:baseline;gap:6px;margin-top:12px;font-family:"Barlow Condensed",sans-serif;font-weight:800}
+.preco small{font-size:22px}.preco b{font-size:clamp(54px,5.4vw,68px);line-height:.9}.preco span{font-size:20px;opacity:.75}
+.conta{margin-top:8px;font-size:15px;min-height:1.5em}.plano:not(.top) .conta{color:#a9a59d}
+.plano ul{list-style:none;padding:0;margin:16px 0 20px;display:grid;gap:7px;border-top:1px solid rgb(255 255 255/.12);padding-top:16px}
+.plano.top ul{border-top-color:rgb(20 20 20/.2)}
+.plano li{display:grid;grid-template-columns:22px 1fr;gap:10px;line-height:1.35;font-size:16px}
+.plano li::before{content:"";width:22px;height:22px;border-radius:50%;background:var(--or) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23141414' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E") center/14px no-repeat}
+.plano.top li::before{background-color:#141414;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ff5a1f' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E")}
+.plano li b{font-weight:600}
+.plano .b{margin-top:auto;width:100%}
+.plano.top .b{background:#141414;border-color:#141414;color:#efece6}.plano.top .b:hover{background:#000}
+@media(max-width:760px){.cards{grid-template-columns:1fr;gap:26px}.plano{padding:24px 20px 22px}.plano.top{order:-1}.plano li{font-size:15px}}
 </style></head>
 <body>
 <header><div class="in"><a class="logo" href="#topo"><i></i>Chuá</a>
-<nav><a href="#como">Como conta</a><a href="#mapa">Mapa</a><a href="#treinos">Treinos</a><a href="#gravar">Gravação</a><a href="#duvidas">Dúvidas</a></nav>
+<nav><a href="#como">Como conta</a><a href="#mapa">Mapa</a><a href="#treinos">Treinos</a><a href="#gravar">Gravação</a><a href="#planos">Planos</a><a href="#duvidas">Dúvidas</a></nav>
 <a class="b" href="#baixar">Baixar</a></div></header>
 <main>
 <section class="hero" id="topo">
@@ -254,6 +275,41 @@ footer a{color:#efece6}
 <p style="margin-top:14px;font-size:14px;color:#a9a59d">Imagens geradas pelo próprio app, com resultados de exemplo.</p></div>
 <div class="cel"><figure class="f1"><img src="img/story4.webp" alt="Story de arremesso livre: 25 de 40 cestas, 62% de aproveitamento" width="540" height="960" loading="lazy"></figure><figure class="f2"><img src="img/story2.webp" alt="Story do desafio de 3 pontos: 24 de 30 pontos" width="540" height="960" loading="lazy"></figure>
 <div class="selo s1">62% de acerto</div><div class="selo s2">Postar no story</div></div>
+</div></section>
+
+<section class="band noite planos" id="planos"><div class="in">
+<div class="topo"><h2>Treine sério. Pague menos que uma bola por mês.</h2>
+<p class="soft" style="max-width:42ch">A contagem de cestas é grátis para sempre. O Pro libera tudo o que faz você evoluir de verdade. Pagamento seguro e sem fidelidade no mensal.</p></div>
+<div class="cards">
+<article class="plano">
+<h3>Pro Mensal</h3><p class="sub">Para testar o ritmo sem compromisso</p>
+<div class="preco"><small>R$</small><b>29,80</b><span>/mês</span></div>
+<p class="conta">Cancele quando quiser.</p>
+<ul>
+<li><span><b>61 treinos guiados por voz</b>: arremesso, drible, agilidade e condicionamento</span></li>
+<li><span><b>Mapa da quadra</b> com o seu aproveitamento por região</span></li>
+<li><span><b>Gravação só dos lances</b>, com cortes e som de torcida</span></li>
+<li><span><b>Duelos com amigos</b> e desafio de 3 pontos</span></li>
+<li><span><b>Stories prontos</b> com placar e o arco dos seus arremessos</span></li>
+<li><span><b>Histórico completo</b> de cada treino</span></li>
+</ul>
+<a class="b o" href="#baixar">Assinar o mensal</a>
+</article>
+<article class="plano top">
+<span class="selo2">Melhor valor · 2 meses e meio grátis</span>
+<h3>Pro Anual</h3><p class="sub">Para quem quer ver a evolução da temporada</p>
+<div class="preco"><small>R$</small><b>279,80</b><span>/ano</span></div>
+<p class="conta"><b>Sai por R$ 23,32 por mês.</b> Economia de R$ 77,80 no ano.</p>
+<ul>
+<li><span><b>Tudo do plano mensal</b>, o ano inteiro</span></li>
+<li><span><b>Personagem personalizável</b> com cabelo, uniforme e tênis</span></li>
+<li><span><b>Comparativo da temporada</b>: veja quanto seu aproveitamento subiu</span></li>
+<li><span><b>Novos treinos primeiro</b>, assim que saírem</span></li>
+<li><span><b>Preço travado</b> enquanto a assinatura estiver ativa</span></li>
+</ul>
+<a class="b" href="#baixar">Quero o anual</a>
+</article>
+</div>
 </div></section>
 
 <section class="band" id="duvidas"><div class="in">
