@@ -8,7 +8,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
     <queries><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries>
     <application android:name=".ChuaApp" android:label="Chuá" android:icon="@mipmap/ic_launcher" android:theme="@style/Chua"
-        android:allowBackup="true" android:supportsRtl="true" android:networkSecurityConfig="@xml/rede">
+        android:allowBackup="false" android:supportsRtl="true" android:networkSecurityConfig="@xml/${rede}">
         <activity android:name=".MainActivity" android:exported="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode"
             android:windowSoftInputMode="adjustResize">

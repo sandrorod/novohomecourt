@@ -9,11 +9,13 @@ android {
     defaultConfig {
         // Endereço do servidor: -PchuaApi=https://... ou chuaApi=... em gradle.properties. Vazio: só no aparelho.
         buildConfigField("String", "API_URL", "\"${(project.findProperty("chuaApi") as String?) ?: ""}\"")
+        // http só na versão de teste, que fala com o servidor local do emulador.
+        manifestPlaceholders["rede"] = if ((project.findProperty("chuaApi") as String?)?.startsWith("http://") == true) "rede_teste" else "rede"
         applicationId = "app.chua.basquete"
         minSdk = 26
         targetSdk = 36
-        versionCode = 16
-        versionName = "0.16"
+        versionCode = 17
+        versionName = "0.17"
     }
     buildTypes {
         // "prova": rápida como a final, mas abre um treino direto com um vídeo no lugar da câmera.

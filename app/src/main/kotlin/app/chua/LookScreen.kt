@@ -100,3 +100,16 @@ import kotlinx.coroutines.withContext
     drawLine(Color.White, androidx.compose.ui.geometry.Offset(c - r, c), androidx.compose.ui.geometry.Offset(c + r, c), w, androidx.compose.ui.graphics.StrokeCap.Round)
     drawLine(Color.White, androidx.compose.ui.geometry.Offset(c, c - r), androidx.compose.ui.geometry.Offset(c, c + r), w, androidx.compose.ui.graphics.StrokeCap.Round)
 }
+
+/** Claro ou escuro: sol e lua, lado a lado. O escolhido fica laranja. */
+@Composable fun ThemeIcons(light: Boolean, set: (Boolean) -> Unit) = androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+    val ink = Ink
+    RoundIcon(if (light) "Tela clara, em uso" else "Tela clara", { set(true) }, Modifier.size(38.dp), color = if (light) Ball else Raised) {
+        val c = center; val r = size.width * .15f; val p = if (light) Color.White else ink; val w = 1.9.dp.toPx()
+        drawCircle(p, r, c, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+        for (i in 0 until 8) { val a = i * Math.PI / 4; val d = androidx.compose.ui.geometry.Offset(kotlin.math.cos(a).toFloat(), kotlin.math.sin(a).toFloat()); drawLine(p, c + d * (r * 1.6f), c + d * (r * 2.15f), w, androidx.compose.ui.graphics.StrokeCap.Round) } }
+    RoundIcon(if (light) "Tela escura" else "Tela escura, em uso", { set(false) }, Modifier.size(38.dp), color = if (light) Raised else Ball) {
+        val c = center; val r = size.width * .25f; val o = androidx.compose.ui.geometry.Offset(r * .55f, -r * .4f)
+        val full = androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(c, r)) }; val cut = androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(c + o, r * .85f)) }
+        drawPath(androidx.compose.ui.graphics.Path.combine(androidx.compose.ui.graphics.PathOperation.Difference, full, cut), if (light) ink else Color.White) }
+}

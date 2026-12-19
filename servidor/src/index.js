@@ -2,11 +2,19 @@ import pg from 'pg'
 import { criarApp } from './app.js'
 import { migrate } from './db.js'
 
+// Aceita aspas, ponto e vírgula e espaços que costumam vir junto ao colar no painel.
+const semAspas = v => String(v ?? '').trim().replace(/^["']+|["']+$/g, '').trim()
 const db = new pg.Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_SSL === '1' ? { rejectUnauthorized: false } : undefined })
 await migrate(db)
-let kiwifyPlanos = {}
-try { kiwifyPlanos = JSON.parse(process.env.KIWIFY_PLANOS || '{}') } catch { console.error('KIWIFY_PLANOS não é um JSON válido') }
-const masters = String(process.env.MASTER_EMAILS ?? '').split(',').map(s => s.trim()).filter(Boolean)
-const app = criarApp(db, { kiwifyToken: process.env.KIWIFY_TOKEN, kiwifyPlanos, masters })
+let greennPlanos = {}
+try { greennPlanos = JSON.parse(semAspas(process.env.GREENN_PLANOS) || '{}') } catch { console.error('GREENN_PLANOS não é um JSON válido') }
+const greennSegredo = semAspas(process.env.GREENN_SEGREDO)
+const masters = String(process.env.MASTER_EMAILS ?? '').split(/[,;\s]+/).map(semAspas).filter(Boolean)
+const app = criarApp(db, { greennSegredo, greennPlanos, masters })
+console.log(masters.length ? `Master: ${masters.map(e => e.replace(/^(.).*(@.*)$/, '$1***$2')).join(', ')}` : 'Master: nenhum e-mail em MASTER_EMAILS')
+console.log(greennSegredo.length >= 16 ? `Greenn: ligada, ${Object.keys(greennPlanos).length} produto(s)` : 'Greenn: desligada (GREENN_SEGREDO precisa de 16 caracteres ou mais)')
+try { await app.prepararMaster(semAspas(process.env.MASTER_SENHA)) } catch (e) { console.error('MASTER_SENHA não usada:', e.message) }
+const limpar = () => app.limpar().catch(e => console.error('limpeza:', e.message))
+limpar(); setInterval(limpar, 86_400_000).unref()
 const porta = Number(process.env.PORT || 3000)
 app.listen(porta, () => console.log(`Chuá servidor na porta ${porta}`))

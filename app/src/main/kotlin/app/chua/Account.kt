@@ -41,6 +41,8 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
     var plans by mutableStateOf(readPlans(store.text("treinos_tecnico"))); private set
     var payments by mutableStateOf<List<Payment>>(emptyList()); private set
     var teamPayments by mutableStateOf<List<Payment>>(emptyList()); private set
+    /** Falta aceitar os termos de uso (conta criada pelo técnico, conta antiga ou termos novos). */
+    var mustAccept by mutableStateOf(store.text("aceite_pendente") == "1"); private set
     /** Aviso de que a conta foi aberta em outro celular. */
     var kicked by mutableStateOf(false)
     val signedIn get() = token != null
@@ -61,7 +63,7 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
     }
 
     private fun signedOut(other: Boolean) {
-        token = null; store.putText("conta_token", null); members = emptyList(); invites = emptyList(); teamName = null; setPlans(JSONArray()); payments = emptyList(); teamPayments = emptyList()
+        token = null; store.putText("conta_token", null); members = emptyList(); invites = emptyList(); teamName = null; setPlans(JSONArray()); payments = emptyList(); teamPayments = emptyList(); joined = emptyList(); pending(false)
         store.savePlan(Plan()); if (other) kicked = true
     }
     private fun keep(r: Reply) {
@@ -74,7 +76,7 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
     private fun aparelho() = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
 
     suspend fun signUp(email: String, password: String, name: String, height: Int): Reply =
-        call("POST", "/contas", JSONObject().put("email", email).put("senha", password).put("nome", name).put("altura", height).put("aparelho", aparelho()), auth = false).also { if (it.ok) { keep(it); sync() } }
+        call("POST", "/contas", JSONObject().put("email", email).put("senha", password).put("nome", name).put("altura", height).put("aceite", true).put("aparelho", aparelho()), auth = false).also { if (it.ok) { keep(it); sync() } }
     suspend fun signIn(email: String, password: String): Reply =
         call("POST", "/entrar", JSONObject().put("email", email).put("senha", password).put("aparelho", aparelho()), auth = false).also { if (it.ok) { keep(it); sync() } }
     suspend fun signOut() { if (signedIn) call("POST", "/sair"); signedOut(false) }
@@ -86,11 +88,24 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
         push(); pull()
     }
 
+    /** Times de que esta conta participa como atleta: id e nome. */
+    var joined by mutableStateOf<List<Pair<Long, String>>>(emptyList()); private set
+    suspend fun leaveTeam(id: Long): Reply = call("DELETE", "/times/$id").also { if (it.ok) it.obj?.let(::apply) }
+    suspend fun changePassword(old: String, new: String): Reply = call("POST", "/eu/senha", JSONObject().put("atual", old).put("nova", new))
+    private fun pending(on: Boolean) { mustAccept = on; store.putText("aceite_pendente", if (on) "1" else null) }
+    suspend fun accept(): Reply = call("POST", "/eu/aceite", JSONObject()).also { if (it.ok) it.obj?.let(::apply) }
+    /** Cópia de tudo o que o servidor guarda da conta, em JSON. null se não deu. */
+    suspend fun myData(): String? = call("GET", "/eu/dados").let { if (it.ok) it.obj?.toString(2) else null }
+    /** Apaga a conta no servidor e os treinos dela neste celular. */
+    suspend fun deleteAccount(password: String): Reply = call("POST", "/eu/excluir", JSONObject().put("senha", password)).also { if (it.ok) { store.wipe(); store.putText("conta_email", null); email = null; signedOut(false) } }
+
     private fun apply(eu: JSONObject) {
+        pending(eu.optBoolean("termos_pendentes", false))
         val p = eu.getJSONObject("plano")
         val tier = when (p.getString("tipo")) { "TEAM" -> Tier.TEAM; "PRO" -> Tier.PRO; else -> Tier.FREE }
         store.savePlan(Plan(tier, p.optInt("vagas", 1), p.optLong("vence_em", 0L), p.optString("nome", "Grátis")))
         invites = eu.optJSONArray("convites")?.let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o -> Invite(o.getLong("id"), o.getString("time")) } } }.orEmpty()
+        joined = eu.optJSONArray("times")?.let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o -> o.getLong("id") to o.optString("nome") } } }.orEmpty()
         fun pays(k: String) = eu.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o ->
             Payment(o.optLong("em"), o.optString("nome"), o.optInt("vagas", 1), o.optString("status"), if (o.has("valor_centavos") && !o.isNull("valor_centavos")) o.getInt("valor_centavos") else null, o.optString("time").takeIf { t -> t.isNotEmpty() }) } } }.orEmpty()
         payments = pays("pagamentos"); teamPayments = pays("pagamentos_do_time")

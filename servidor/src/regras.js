@@ -49,8 +49,14 @@ export function vagasLivres(membros, vagas) {
   return Math.max(0, vagas - membros.filter(m => m.ativo && m.convite === 'aceito' && !m.paga).length)
 }
 
-/** Data de vencimento a partir da periodicidade da Kiwify, quando não vem next_payment. */
-export function proximoVencimento(desde, frequencia) {
-  const dias = { weekly: 7, monthly: 31, bimonthly: 62, quarterly: 93, 'semi-annually': 184, annually: 366 }[frequencia] ?? 31
-  return desde + dias * DIA
+/** Fim do período pago quando a Greenn não manda a data: um mês ou um ano (com um dia de folga). */
+export const proximoVencimento = (desde, plano) => desde + (plano.endsWith('anual') ? 366 : 31) * DIA
+
+/** Preço do plano de time em centavos, igual ao da página: base + valor por jogador. */
+const PRECO_TIME = { time_mensal: [1990, 590], time_anual: [17980, 3990] }
+/** Quantos jogadores esse valor paga. null se não bate com nenhum número (cupom, por exemplo). */
+export function vagasPeloValor(plano, centavos) {
+  const p = PRECO_TIME[plano]; if (!p || centavos == null) return null
+  const n = (centavos - p[0]) / p[1]
+  return Number.isInteger(n) && n >= 1 && n <= 500 ? n : null
 }

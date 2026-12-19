@@ -44,6 +44,7 @@ ul{margin:0;padding-left:18px}li{margin:2px 0}
     <p class="suave" style="margin:0 0 6px">Use o e-mail e a senha da sua conta do app. O e-mail precisa estar em MASTER_EMAILS no servidor.</p>
     <input id="email" type="email" placeholder="E-mail" autocomplete="username" required>
     <input id="senha" type="password" placeholder="Senha" autocomplete="current-password" required>
+    <input id="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Código do autenticador" hidden>
     <button>Entrar</button><div class="erro" id="erroEntrar"></div>
   </form>
   <div id="painel" hidden>
@@ -53,6 +54,10 @@ ul{margin:0;padding-left:18px}li{margin:2px 0}
     <p class="suave" id="contagem"></p>
     <h2 style="font-size:18px;margin:26px 0 10px">Histórico de pagamentos</h2>
     <div class="cartao rolar"><table><thead><tr><th>Data</th><th>Conta</th><th>Plano</th><th>Situação</th><th>Valor</th></tr></thead><tbody id="pagamentos"></tbody></table></div>
+    <h2 style="font-size:18px;margin:26px 0 10px">Segurança</h2>
+    <div class="cartao" id="etapas"></div>
+    <details class="cartao" style="margin-top:12px"><summary>Avisos recebidos da Greenn</summary><ul id="avisos" style="margin-top:10px"></ul></details>
+    <details class="cartao" style="margin-top:12px"><summary>O que o master fez</summary><ul id="acoes" style="margin-top:10px"></ul></details>
   </div>
 </main>
 <aside id="detalhe"></aside>
@@ -69,7 +74,7 @@ async function api(metodo, caminho, corpo) {
   const r = await fetch(BASE + caminho, { method: metodo, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: corpo ? JSON.stringify(corpo) : undefined })
   const j = await r.json().catch(() => ({}))
   if (r.status === 401 && caminho !== '/entrar') { token = ''; sessionStorage.removeItem('chuaMaster'); mostrar(); throw new Error('Sessão encerrada') }
-  if (!r.ok) throw new Error(j.mensagem || j.erro || 'Erro')
+  if (!r.ok) throw Object.assign(new Error(j.mensagem || j.erro || 'Erro'), { codigo: j.erro })
   return j
 }
 function planoTag(p) {
@@ -85,19 +90,35 @@ function mostrar() {
 $('#entrar').onsubmit = async e => {
   e.preventDefault(); $('#erroEntrar').textContent = ''
   try {
-    const j = await api('POST', '/entrar', { email: $('#email').value, senha: $('#senha').value })
-    token = j.token; sessionStorage.setItem('chuaMaster', token); sessionStorage.setItem('chuaMasterEmail', j.email); $('#senha').value = ''; mostrar()
-  } catch (err) { $('#erroEntrar').textContent = err.message }
+    const j = await api('POST', '/entrar', { email: $('#email').value, senha: $('#senha').value, codigo: $('#codigo').value || undefined })
+    token = j.token; sessionStorage.setItem('chuaMaster', token); sessionStorage.setItem('chuaMasterEmail', j.email); $('#senha').value = ''; $('#codigo').value = ''; $('#codigo').hidden = true; mostrar()
+  } catch (err) { $('#erroEntrar').textContent = err.message; if (err.codigo === 'pede_codigo') { $('#codigo').hidden = false; $('#codigo').focus() } }
 }
 $('#sair').onclick = async () => { try { await api('POST', '/sair') } catch {} token = ''; sessionStorage.removeItem('chuaMaster'); fechar(); mostrar() }
 async function carregar() {
   try {
     const r = await api('GET', '/resumo')
-    $('#numeros').innerHTML = [['Contas', r.contas], ['Grátis', r.por_plano.FREE], ['Pro', r.por_plano.PRO], ['Time', r.por_plano.TEAM], ['Treinos salvos', r.treinos], ['Recebido (Kiwify)', reais(r.recebido_centavos)]]
+    $('#numeros').innerHTML = [['Contas', r.contas], ['Grátis', r.por_plano.FREE], ['Pro', r.por_plano.PRO], ['Time', r.por_plano.TEAM], ['Treinos salvos', r.treinos], ['Recebido (Greenn)', reais(r.recebido_centavos)], ['Senhas erradas em 24 h', r.senhas_erradas_24h]]
       .map(([k, v]) => `<div><small>${k}</small><strong>${v}</strong></div>`).join('')
     $('#pagamentos').innerHTML = linhasPagamento(r.pagamentos, true) || '<tr><td colspan="5" class="suave">Nenhum pagamento ainda</td></tr>'
+    const hora = ms => new Date(ms).toLocaleString('pt-BR')
+    $('#avisos').innerHTML = r.eventos.map(e => `<li>${hora(e.recebido_em)} · ${esc(e.tipo)} · ${esc(e.resultado)}</li>`).join('') || '<li class="suave">Nenhum ainda</li>'
+    $('#acoes').innerHTML = r.acoes.map(a => `<li>${hora(a.em)} · ${esc(a.acao)}${a.alvo ? ` · conta ${a.alvo}` : ''} · ${esc(a.ip)}</li>`).join('') || '<li class="suave">Nada ainda</li>'
+    etapas(r.duas_etapas)
     await listar()
   } catch (err) { aviso(err.message) }
+}
+function etapas(ligada) {
+  const e = $('#etapas')
+  if (ligada) { e.textContent = 'Verificação em duas etapas ligada: além da senha, o painel pede o código do aplicativo autenticador.'; return }
+  e.innerHTML = '<p style="margin:0 0 10px">Ligue a verificação em duas etapas. Mesmo com a sua senha, ninguém entra sem o código do seu celular.</p><button id="ligar2">Ligar</button>'
+  $('#ligar2').onclick = async () => {
+    try {
+      const j = await api('POST', '/2fa/novo')
+      e.innerHTML = `<p style="margin:0 0 8px">1. No celular, abra o Google Authenticator (ou outro autenticador), toque em + e em "Inserir chave de configuração". Cole esta chave:</p><p style="word-break:break-all"><b>${esc(j.segredo)}</b></p><p><a style="color:var(--laranja)" href="${esc(j.link)}">Abrir direto no autenticador deste celular</a></p><p>2. Digite o código de 6 números que ele mostrar:</p><div class="linha"><input id="cod2" inputmode="numeric" maxlength="6" placeholder="000000"><button id="conf2">Confirmar</button></div>`
+      $('#conf2').onclick = async () => { try { await api('POST', '/2fa/ligar', { codigo: $('#cod2').value }); aviso('Verificação em duas etapas ligada'); etapas(true) } catch (err) { aviso(err.message) } }
+    } catch (err) { aviso(err.message) }
+  }
 }
 async function listar() {
   const j = await api('GET', '/contas?busca=' + encodeURIComponent($('#busca').value))
@@ -120,7 +141,7 @@ async function abrir(id) {
   <section><h3>Plano valendo</h3>${planoTag(c.plano)}
     <ul style="margin-top:8px">${c.assinaturas.map(a => `<li>${esc(a.origem)}: ${esc(a.plano)}${a.plano.startsWith('time') ? ` (${a.vagas} vagas)` : ''}, ${esc(a.status)}, vence ${data(a.vence_em)}</li>`).join('') || '<li class="suave">Nenhuma assinatura</li>'}</ul></section>
   <section><h3>Pagamentos</h3><div class="rolar"><table><tbody>${linhasPagamento(c.pagamentos, false) || '<tr><td class="suave">Nenhum pagamento</td></tr>'}</tbody></table></div></section>
-  <section><h3>Dar plano (sem Kiwify)</h3><div class="linha">
+  <section><h3>Dar plano (sem Greenn)</h3><div class="linha">
     <select id="pPlano"><option value="pro_mensal">Pro</option><option value="time_mensal">Time</option></select>
     <input id="pVagas" type="number" min="1" max="500" value="5" title="Vagas (só time)" placeholder="Vagas">
     <input id="pDias" type="number" min="1" max="3650" value="30" title="Dias" placeholder="Dias">
@@ -130,7 +151,7 @@ async function abrir(id) {
     ${c.times.length ? `<div>${c.times.map(t => `Atleta de ${esc(t.nome)} (${t.convite === 'pendente' ? 'convite' : t.ativo ? 'ativo' : 'inativo'})`).join('<br>')}</div>` : ''}${!c.time && !c.times.length ? '<span class="suave">Não está em time</span>' : ''}</section>
   <section><h3>Últimos treinos (${c.treinos} no total)</h3><ul>${listaTreinos(c) || '<li class="suave">Nenhum</li>'}</ul></section>
   <section><h3>Acesso</h3><div class="suave" style="margin-bottom:8px">${c.celular ? 'Aberta em: ' + esc(c.celular) : 'Nenhum celular conectado'}</div>
-    <div class="linha"><input id="novaSenha" type="text" placeholder="Nova senha (mín. 6)" autocomplete="off"><button class="leve" id="trocarSenha">Trocar senha</button></div>
+    <div class="linha"><input id="novaSenha" type="text" placeholder="Nova senha (mín. 8)" autocomplete="off"><button class="leve" id="trocarSenha">Trocar senha</button></div>
     <div class="linha" style="margin-top:8px"><button class="leve" id="desconectar">Desconectar celular</button></div></section>
   <section><h3>Apagar conta</h3><p class="suave" style="margin:0 0 8px;font-size:13px">Apaga a conta, o time dela e os treinos. Não dá para desfazer. O registro das compras fica guardado.</p>
     <div class="linha"><input id="confirma" placeholder="Digite o e-mail para confirmar"><button class="perigo" id="apagar">Apagar</button></div></section>`

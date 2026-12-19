@@ -18,23 +18,52 @@ CREATE TABLE IF NOT EXISTS chua_logins (
 );
 CREATE TABLE IF NOT EXISTS chua_assinaturas (
   id SERIAL PRIMARY KEY,
-  kiwify_assinatura TEXT NOT NULL UNIQUE,
+  codigo TEXT NOT NULL UNIQUE,
   email TEXT NOT NULL,
   conta_id INTEGER,
   plano TEXT NOT NULL,
   vagas INTEGER NOT NULL DEFAULT 1,
   status TEXT NOT NULL,
   vence_em BIGINT NOT NULL,
-  kiwify_plano TEXT,
+  produto TEXT,
   atualizada_em TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-CREATE TABLE IF NOT EXISTS chua_kiwify_eventos (
+CREATE TABLE IF NOT EXISTS chua_greenn_eventos (
   id SERIAL PRIMARY KEY,
   chave TEXT NOT NULL UNIQUE,
   tipo TEXT,
-  corpo TEXT NOT NULL,
+  resumo TEXT NOT NULL,
   resultado TEXT,
-  recebido_em TIMESTAMPTZ NOT NULL DEFAULT now()
+  recebido_em BIGINT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS chua_consentimentos (
+  id SERIAL PRIMARY KEY,
+  conta_id INTEGER NOT NULL,
+  versao TEXT NOT NULL,
+  ip TEXT,
+  em BIGINT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS chua_acessos (
+  id SERIAL PRIMARY KEY,
+  conta_id INTEGER,
+  acao TEXT NOT NULL,
+  ip TEXT,
+  aparelho TEXT,
+  em BIGINT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS chua_master_acoes (
+  id SERIAL PRIMARY KEY,
+  master_id INTEGER NOT NULL,
+  acao TEXT NOT NULL,
+  alvo INTEGER,
+  ip TEXT,
+  em BIGINT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS chua_master_2fa (
+  conta_id INTEGER PRIMARY KEY,
+  segredo TEXT NOT NULL,
+  ativo BOOLEAN NOT NULL DEFAULT false,
+  ultimo_passo BIGINT NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS chua_times (
   id SERIAL PRIMARY KEY,
@@ -91,7 +120,7 @@ CREATE TABLE IF NOT EXISTS chua_pagamentos (
   vagas INTEGER NOT NULL DEFAULT 1,
   valor_centavos INTEGER,
   status TEXT NOT NULL,
-  origem TEXT NOT NULL DEFAULT 'kiwify',
+  origem TEXT NOT NULL DEFAULT 'greenn',
   pago_em BIGINT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS chua_master_sessoes (
@@ -101,7 +130,14 @@ CREATE TABLE IF NOT EXISTS chua_master_sessoes (
 );
 `
 
-/** Cria as tabelas que faltarem. */
+/** Cria as tabelas que faltarem e traz o banco da versão com Kiwify (0.15 e 0.16) para a atual. */
 export async function migrate(db) {
+  const colunas = (await db.query("SELECT column_name FROM information_schema.columns WHERE table_name='chua_assinaturas'")).rows.map(r => r.column_name)
+  if (colunas.includes('kiwify_assinatura')) await db.query('ALTER TABLE chua_assinaturas RENAME COLUMN kiwify_assinatura TO codigo')
+  if (colunas.includes('kiwify_plano')) await db.query('ALTER TABLE chua_assinaturas RENAME COLUMN kiwify_plano TO produto')
   for (const sql of SCHEMA.split(';').map(s => s.trim()).filter(Boolean)) await db.query(sql)
+  // RLS: só o dono das tabelas (este servidor) lê e escreve; outro usuário do banco não vê nenhuma linha.
+  for (const [, tabela] of SCHEMA.matchAll(/CREATE TABLE IF NOT EXISTS (chua_\w+)/g)) {
+    try { await db.query(`ALTER TABLE ${tabela} ENABLE ROW LEVEL SECURITY`) } catch (e) { if (process.env.DATABASE_URL) console.error(`RLS em ${tabela}:`, e.message) }
+  }
 }

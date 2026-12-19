@@ -2,10 +2,14 @@ import express from 'express'
 import crypto from 'node:crypto'
 import { promisify } from 'node:util'
 import { readFileSync } from 'node:fs'
-import { DIA, PLANOS, vigente, resumo, excedentes, vagasLivres, proximoVencimento } from './regras.js'
+import { limitador, novoSegredo, passoTotp, ipDe } from './seguranca.js'
+import { DIA, PLANOS, vigente, resumo, excedentes, vagasLivres, proximoVencimento, vagasPeloValor } from './regras.js'
 
 const scrypt = promisify(crypto.scrypt)
 const PAGINA_MASTER = readFileSync(new URL('./master.html', import.meta.url), 'utf8')
+/** Mudou o texto dos termos ou da privacidade: mude a versão, e o app pede um novo aceite. */
+export const VERSAO_TERMOS = '1'
+const COMUNS = new Set(['123456', '1234567', '12345678', '123456789', 'senha123', 'password', 'qwerty', 'qwerty123', '11111111', '00000000', 'basquete'])
 const sha = s => crypto.createHash('sha256').update(s).digest('hex')
 const limpa = e => String(e ?? '').trim().toLowerCase()
 const emailOk = e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)
@@ -20,27 +24,61 @@ async function confere(senha, guardada) {
   return crypto.timingSafeEqual(novo, Buffer.from(h, 'hex'))
 }
 
+/** Comparada quando o e-mail não existe, para a resposta demorar o mesmo tempo. */
+const FALSA = await hashSenha('x')
+
 class Erro extends Error { constructor(status, codigo, msg) { super(msg ?? codigo); this.status = status; this.codigo = codigo } }
 
 /**
  * Servidor do Chuá.
  * db: objeto com query(sql, params) -> { rows } (pg.Pool ou pg-mem).
- * opcoes: { kiwifyToken, kiwifyPlanos: { [id do plano ou produto]: { plano, vagas } }, masters: [e-mails], agora: () => ms }
+ * opcoes: { greennSegredo, greennPlanos: { [id do produto]: { plano, vagas } }, masters: [e-mails], agora: () => ms }
  */
 export function criarApp(db, opcoes = {}) {
   const agora = opcoes.agora ?? (() => Date.now())
-  const planosKiwify = opcoes.kiwifyPlanos ?? {}
+  const planosGreenn = opcoes.greennPlanos ?? {}
   const masters = new Set((opcoes.masters ?? []).map(e => String(e).trim().toLowerCase()).filter(Boolean))
   const q = async (sql, p = []) => (await db.query(sql, p)).rows
   const um = async (sql, p) => (await q(sql, p))[0]
   const app = express()
 
-  // A Kiwify assina o corpo cru: ler antes de interpretar o JSON.
-  app.post('/kiwify', express.raw({ type: '*/*', limit: '1mb' }), (req, res, next) => kiwify(req, res).catch(next))
-  app.use(express.json({ limit: '5mb' }))
+  app.disable('x-powered-by')
+  app.set('trust proxy', 1) // um proxy na frente (Easypanel)
+  app.use((_req, res, next) => {
+    res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'Strict-Transport-Security': 'max-age=31536000', 'Cache-Control': 'no-store' })
+    next()
+  })
+  const limite = limitador(agora)
+  const barra = (chave, max, janela) => { if (!limite(chave, max, janela)) throw new Erro(429, 'muitas_tentativas', 'Muitas tentativas. Espere alguns minutos e tente de novo.') }
+  app.use((req, _res, next) => { try { barra(`geral:${ipDe(req)}`, 600, 60_000); next() } catch (e) { next(e) } })
+  app.use('/treinos', express.json({ limit: '5mb' }))
+  app.use(express.json({ limit: '200kb' }))
+  app.post('/greenn/:segredo', (req, res, next) => greenn(req, res).catch(next))
 
   const rota = f => (req, res, next) => f(req, res).catch(next)
   app.get('/', (_req, res) => res.json({ ok: true, servico: 'chua' }))
+
+  // ---------- registros de segurança (apagados sozinhos depois do prazo)
+  const registrar = (req, acao, contaId = null, aparelho = null) => q('INSERT INTO chua_acessos(conta_id, acao, ip, aparelho, em) VALUES($1,$2,$3,$4,$5)', [contaId, acao, ipDe(req), aparelho, agora()])
+  app.limpar = async () => {
+    const t = agora()
+    await q('DELETE FROM chua_acessos WHERE em<$1', [t - 183 * DIA])
+    await q('DELETE FROM chua_master_acoes WHERE em<$1', [t - 366 * DIA])
+    await q('DELETE FROM chua_master_sessoes WHERE expira_em<$1', [t])
+    await q('DELETE FROM chua_greenn_eventos WHERE recebido_em<$1', [t - 5 * 366 * DIA])
+    await q('DELETE FROM chua_pagamentos WHERE pago_em<$1', [t - 5 * 366 * DIA])
+    await q('DELETE FROM chua_logins WHERE ativo=false AND criado_em<$1', [new Date(t - 183 * DIA)])
+  }
+  /** Confere e-mail e senha com limite de tentativas por pessoa e por endereço. */
+  async function conferirSenha(req, email, senha) {
+    const ip = ipDe(req)
+    barra(`senha:${ip}:${email}`, 8, 15 * 60_000); barra(`senha:${email}`, 40, 15 * 60_000); barra(`senha:${ip}`, 60, 15 * 60_000)
+    const c = await um('SELECT id, senha FROM chua_contas WHERE email=$1', [email])
+    const ok = await confere(String(senha ?? ''), c?.senha ?? FALSA)
+    if (c && ok) { limite.zerar(`senha:${ip}:${email}`); return c.id }
+    await registrar(req, 'senha_errada', c?.id)
+    return null
+  }
 
   // ---------- contas
   async function novoLogin(contaId, aparelho) {
@@ -50,10 +88,17 @@ export function criarApp(db, opcoes = {}) {
     await q('INSERT INTO chua_logins(token, conta_id, aparelho) VALUES($1,$2,$3)', [sha(token), contaId, String(aparelho ?? '').slice(0, 80)])
     return token
   }
+  function senhaOk(senha) {
+    senha = String(senha ?? '')
+    if (senha.length < 8) throw new Erro(400, 'senha_curta', 'A senha precisa ter pelo menos 8 caracteres')
+    if (senha.length > 200) throw new Erro(400, 'senha_longa', 'Senha longa demais')
+    if (COMUNS.has(senha.toLowerCase())) throw new Erro(400, 'senha_fraca', 'Essa senha é muito fácil de adivinhar. Escolha outra.')
+  }
+  const aceitar = (req, contaId) => q('INSERT INTO chua_consentimentos(conta_id, versao, ip, em) VALUES($1,$2,$3,$4)', [contaId, VERSAO_TERMOS, ipDe(req), agora()])
   async function criarConta({ email, senha, nome, altura }) {
     email = limpa(email)
     if (!emailOk(email)) throw new Erro(400, 'email_invalido', 'E-mail inválido')
-    if (String(senha ?? '').length < 6) throw new Erro(400, 'senha_curta', 'A senha precisa ter pelo menos 6 caracteres')
+    senhaOk(senha)
     if (await um('SELECT id FROM chua_contas WHERE email=$1', [email])) throw new Erro(409, 'email_em_uso', 'Já existe uma conta com esse e-mail')
     const c = await um('INSERT INTO chua_contas(email, senha, nome, altura) VALUES($1,$2,$3,$4) RETURNING id', [email, await hashSenha(senha), String(nome ?? '').slice(0, 40), alturaOk(altura)])
     await q('UPDATE chua_assinaturas SET conta_id=$1 WHERE email=$2', [c.id, email]) // comprou antes de criar a conta
@@ -63,32 +108,85 @@ export function criarApp(db, opcoes = {}) {
   const alturaOk = a => Math.min(250, Math.max(80, parseInt(a) || 170))
 
   app.post('/contas', rota(async (req, res) => {
+    barra(`contas:${ipDe(req)}`, 30, 3600_000)
     const id = await criarConta(req.body ?? {})
+    if (req.body.aceite === true) await aceitar(req, id)
+    await registrar(req, 'conta_criada', id, String(req.body.aparelho ?? '').slice(0, 80))
     res.status(201).json({ token: await novoLogin(id, req.body.aparelho), conta: await eu(id) })
   }))
   app.post('/entrar', rota(async (req, res) => {
-    const c = await um('SELECT id, senha FROM chua_contas WHERE email=$1', [limpa(req.body?.email)])
-    if (!c || !(await confere(String(req.body?.senha ?? ''), c.senha))) throw new Erro(401, 'senha_errada', 'E-mail ou senha errados')
-    res.json({ token: await novoLogin(c.id, req.body.aparelho), conta: await eu(c.id) })
+    const id = await conferirSenha(req, limpa(req.body?.email), req.body?.senha)
+    if (!id) throw new Erro(401, 'senha_errada', 'E-mail ou senha errados')
+    await registrar(req, 'entrou', id, String(req.body.aparelho ?? '').slice(0, 80))
+    res.json({ token: await novoLogin(id, req.body.aparelho), conta: await eu(id) })
   }))
+
+  /** Apaga a conta, o time dela e os treinos. O registro dos pagamentos fica, pelo prazo fiscal, sem ligação com a conta. */
+  async function apagarConta(id) {
+    const t = await timeDe(id)
+    if (t) {
+      for (const p of await q('SELECT id FROM chua_planos_treino WHERE time_id=$1', [t.id])) await q('DELETE FROM chua_planos_treino_atletas WHERE plano_id=$1', [p.id])
+      await q('DELETE FROM chua_planos_treino WHERE time_id=$1', [t.id])
+      // Atleta sem conta própria só existe neste time: os treinos dele saem junto.
+      for (const m of await q('SELECT id FROM chua_membros WHERE time_id=$1', [t.id])) await q('DELETE FROM chua_treinos WHERE membro_id=$1 AND conta_id IS NULL', [m.id])
+      await q('DELETE FROM chua_membros WHERE time_id=$1', [t.id])
+      await q('DELETE FROM chua_times WHERE id=$1', [t.id])
+    }
+    for (const m of await q('SELECT id FROM chua_membros WHERE conta_id=$1', [id])) await q('DELETE FROM chua_planos_treino_atletas WHERE membro_id=$1', [m.id])
+    for (const tabela of ['chua_membros', 'chua_treinos', 'chua_logins', 'chua_consentimentos', 'chua_master_sessoes', 'chua_master_2fa']) await q(`DELETE FROM ${tabela} WHERE conta_id=$1`, [id])
+    for (const tabela of ['chua_assinaturas', 'chua_pagamentos', 'chua_acessos']) await q(`UPDATE ${tabela} SET conta_id=NULL WHERE conta_id=$1`, [id])
+    await q('DELETE FROM chua_contas WHERE id=$1', [id])
+  }
 
   // ---------- master: página e rotas para ver e administrar todas as contas.
   // Quem é master vem da variável MASTER_EMAILS (nunca do banco nem do app). A sessão do master
   // é separada da do celular: entrar aqui não derruba o celular.
   // Mesma página e rotas em /master e em /lps (o site chua.maisbasquete.com.br/lps encaminha para cá).
   const painel = express.Router()
-  painel.get('/', (_req, res) => res.type('html').set('cache-control', 'no-store').send(PAGINA_MASTER))
+  painel.get('/', (_req, res) => {
+    const nonce = crypto.randomBytes(16).toString('base64')
+    res.type('html').set('Content-Security-Policy', `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`)
+      .send(PAGINA_MASTER.replace('<script>', `<script nonce="${nonce}">`))
+  })
   painel.post('/entrar', rota(async (req, res) => {
-    const email = limpa(req.body?.email)
-    let c = await um('SELECT id, senha FROM chua_contas WHERE email=$1', [email])
+    const email = limpa(req.body?.email), senha = req.body?.senha
+    if (!masters.size) throw new Erro(503, 'sem_master_configurado', 'O servidor está sem MASTER_EMAILS. Confira a variável no Easypanel, salve e faça o Deploy.')
+    let id = null
     // Primeiro acesso de um e-mail master que ainda não tem conta: cria a conta com essa senha.
-    if (masters.has(email) && !c) { await criarConta({ email, senha: req.body?.senha, nome: 'Master' }); c = await um('SELECT id, senha FROM chua_contas WHERE email=$1', [email]) }
-    if (!masters.has(email) || !c || !(await confere(String(req.body?.senha ?? ''), c.senha))) throw new Erro(401, 'senha_errada', 'E-mail ou senha errados, ou conta sem acesso master')
+    if (masters.has(email) && !(await um('SELECT id FROM chua_contas WHERE email=$1', [email]))) id = await criarConta({ email, senha, nome: 'Master' })
+    else id = await conferirSenha(req, email, senha)
+    if (!id || !masters.has(email)) throw new Erro(401, 'senha_errada', 'E-mail ou senha errados, ou conta sem acesso master')
+    const f = await um('SELECT * FROM chua_master_2fa WHERE conta_id=$1 AND ativo=true', [id])
+    if (f) {
+      if (!req.body?.codigo) throw new Erro(401, 'pede_codigo', 'Digite o código do aplicativo autenticador')
+      barra(`codigo:${id}`, 10, 15 * 60_000)
+      const passo = passoTotp(f.segredo, req.body.codigo, agora())
+      if (!passo || passo <= Number(f.ultimo_passo)) throw new Erro(401, 'codigo_errado', 'Código errado ou já usado')
+      await q('UPDATE chua_master_2fa SET ultimo_passo=$2 WHERE conta_id=$1', [id, passo])
+    }
     const token = crypto.randomBytes(32).toString('hex')
-    await q('DELETE FROM chua_master_sessoes WHERE expira_em<$1', [agora()])
-    await q('INSERT INTO chua_master_sessoes(token, conta_id, expira_em) VALUES($1,$2,$3)', [sha(token), c.id, agora() + 12 * 3600_000])
+    await q('INSERT INTO chua_master_sessoes(token, conta_id, expira_em) VALUES($1,$2,$3)', [sha(token), id, agora() + 12 * 3600_000])
+    req.master = id; await anotar(req, 'entrou')
     res.json({ token, email })
   }))
+  // Verificação em duas etapas do master (aplicativo autenticador).
+  painel.post('/2fa/novo', (req, res, next) => master(async (req, res) => {
+    if (await um('SELECT conta_id FROM chua_master_2fa WHERE conta_id=$1 AND ativo=true', [req.master])) throw new Erro(409, 'ja_ativo', 'A verificação em duas etapas já está ligada')
+    const segredo = novoSegredo()
+    await q('DELETE FROM chua_master_2fa WHERE conta_id=$1', [req.master])
+    await q('INSERT INTO chua_master_2fa(conta_id, segredo) VALUES($1,$2)', [req.master, segredo])
+    res.json({ segredo, link: `otpauth://totp/Chua%20Master?secret=${segredo}&issuer=Chua` })
+  })(req, res, next))
+  painel.post('/2fa/ligar', (req, res, next) => master(async (req, res) => {
+    barra(`codigo:${req.master}`, 10, 15 * 60_000)
+    const f = await um('SELECT * FROM chua_master_2fa WHERE conta_id=$1', [req.master])
+    const passo = f && passoTotp(f.segredo, req.body?.codigo, agora())
+    if (!passo) throw new Erro(400, 'codigo_errado', 'Código errado. Confira a hora do celular e tente de novo.')
+    await q('UPDATE chua_master_2fa SET ativo=true, ultimo_passo=$2 WHERE conta_id=$1', [req.master, passo])
+    await anotar(req, 'ligou_2fa'); res.json({ ok: true })
+  })(req, res, next))
+  /** Toda ação do master fica registrada. */
+  const anotar = (req, acao, alvo = null) => q('INSERT INTO chua_master_acoes(master_id, acao, alvo, ip, em) VALUES($1,$2,$3,$4,$5)', [req.master, acao, alvo, ipDe(req), agora()])
   const master = rota => (req, res, next) => (async () => {
     const t = (req.get('authorization') ?? '').replace(/^Bearer /, '')
     const s = t && await um('SELECT m.conta_id, c.email FROM chua_master_sessoes m JOIN chua_contas c ON c.id=m.conta_id WHERE m.token=$1 AND m.expira_em>$2', [sha(t), agora()])
@@ -119,23 +217,24 @@ export function criarApp(db, opcoes = {}) {
   const contaOu404 = async id => { const c = await um('SELECT id, email, nome, criada_em FROM chua_contas WHERE id=$1', [id]); if (!c) throw new Erro(404, 'sem_conta', 'Conta não encontrada'); return c }
   painel.get('/contas/:id', master(async (req, res) => {
     const c = await contaOu404(req.params.id)
-    const assinaturas = (await assinaturasDe(c.id)).map(a => ({ id: a.id, origem: a.kiwify_assinatura.startsWith('manual:') ? 'manual' : 'kiwify', plano: a.plano, vagas: a.vagas, status: a.status, vence_em: Number(a.vence_em) }))
+    const assinaturas = (await assinaturasDe(c.id)).map(a => ({ id: a.id, origem: a.codigo.startsWith('manual:') ? 'manual' : 'greenn', plano: a.plano, vagas: a.vagas, status: a.status, vence_em: Number(a.vence_em) }))
     const t = await timeDe(c.id)
     const membros = t ? await Promise.all((await membrosDoTime(t.id)).map(membroPublico)) : []
     const ultimos_treinos = (await q('SELECT id, exercicio, inicio, cestas, total, pontos FROM chua_treinos WHERE conta_id=$1 ORDER BY inicio DESC LIMIT 30', [c.id])).map(r => ({ ...r, inicio: Number(r.inicio) }))
     res.json({ ...(await contaMaster(c)), assinaturas, membros, ultimos_treinos, pagamentos: await pagamentosDe(c.id) })
   }))
-  // Dar um plano sem passar pela Kiwify (cortesia, teste, acerto). dias=0 tira o plano manual.
+  // Dar um plano sem passar pela Greenn (cortesia, teste, acerto). dias=0 tira o plano manual.
   painel.post('/contas/:id/plano', master(async (req, res) => {
     const c = await contaOu404(req.params.id); const b = req.body ?? {}
     const chave = `manual:${c.id}`
+    await anotar(req, b.plano ? `deu_plano ${String(b.plano).slice(0, 20)} ${parseInt(b.dias) || 30} dias` : 'tirou_plano', c.id)
     if (!b.plano) {
-      await q("UPDATE chua_assinaturas SET vence_em=$2, status='removida' WHERE kiwify_assinatura=$1", [chave, agora() - 4 * DIA])
+      await q("UPDATE chua_assinaturas SET vence_em=$2, status='removida' WHERE codigo=$1", [chave, agora() - 4 * DIA])
     } else {
       if (!PLANOS[b.plano]) throw new Erro(400, 'plano_invalido', 'Plano inválido')
       const dias = Math.min(3650, Math.max(1, parseInt(b.dias) || 30))
-      await q(`INSERT INTO chua_assinaturas(kiwify_assinatura, email, conta_id, plano, vagas, status, vence_em) VALUES($1,$2,$3,$4,$5,'manual',$6)
-               ON CONFLICT (kiwify_assinatura) DO UPDATE SET plano=EXCLUDED.plano, vagas=EXCLUDED.vagas, status='manual', vence_em=EXCLUDED.vence_em, atualizada_em=now()`,
+      await q(`INSERT INTO chua_assinaturas(codigo, email, conta_id, plano, vagas, status, vence_em) VALUES($1,$2,$3,$4,$5,'manual',$6)
+               ON CONFLICT (codigo) DO UPDATE SET plano=EXCLUDED.plano, vagas=EXCLUDED.vagas, status='manual', vence_em=EXCLUDED.vence_em, atualizada_em=now()`,
         [chave, c.email, c.id, b.plano, Math.max(1, Math.min(500, parseInt(b.vagas) || 1)), agora() + dias * DIA])
       await registrarPagamento({ chave: `manual:${c.id}:${agora()}`, conta_id: c.id, email: c.email, assinatura: chave, evento: 'cortesia', plano: b.plano,
         vagas: PLANOS[b.plano].tipo === 'TEAM' ? Math.max(1, parseInt(b.vagas) || 1) : 1, valor: 0, status: `cortesia de ${dias} dias`, origem: 'manual', em: agora() })
@@ -146,45 +245,34 @@ export function criarApp(db, opcoes = {}) {
   }))
   painel.post('/contas/:id/senha', master(async (req, res) => {
     const c = await contaOu404(req.params.id)
-    if (String(req.body?.senha ?? '').length < 6) throw new Erro(400, 'senha_curta', 'A senha precisa ter pelo menos 6 caracteres')
+    senhaOk(req.body?.senha); await anotar(req, 'trocou_senha', c.id)
     await q('UPDATE chua_contas SET senha=$2 WHERE id=$1', [c.id, await hashSenha(req.body.senha)])
     await q('UPDATE chua_logins SET ativo=false WHERE conta_id=$1', [c.id])
     res.json({ ok: true })
   }))
   painel.post('/contas/:id/desconectar', master(async (req, res) => {
     const c = await contaOu404(req.params.id)
-    await q('UPDATE chua_logins SET ativo=false WHERE conta_id=$1', [c.id])
+    await q('UPDATE chua_logins SET ativo=false WHERE conta_id=$1', [c.id]); await anotar(req, 'desconectou', c.id)
     res.json({ ok: true })
   }))
-  // Apaga a conta, o time dela e os treinos. O registro das compras fica (sem ligação com a conta).
   painel.delete('/contas/:id', master(async (req, res) => {
     const c = await contaOu404(req.params.id)
     if (c.id === req.master) throw new Erro(400, 'voce_mesmo', 'Não dá para apagar a própria conta master')
-    const t = await timeDe(c.id)
-    if (t) {
-      for (const p of await q('SELECT id FROM chua_planos_treino WHERE time_id=$1', [t.id])) await q('DELETE FROM chua_planos_treino_atletas WHERE plano_id=$1', [p.id])
-      await q('DELETE FROM chua_planos_treino WHERE time_id=$1', [t.id])
-      await q('DELETE FROM chua_membros WHERE time_id=$1', [t.id])
-      await q('DELETE FROM chua_times WHERE id=$1', [t.id])
-    }
-    for (const m of await q('SELECT id FROM chua_membros WHERE conta_id=$1', [c.id])) await q('DELETE FROM chua_planos_treino_atletas WHERE membro_id=$1', [m.id])
-    await q('DELETE FROM chua_membros WHERE conta_id=$1', [c.id])
-    await q('DELETE FROM chua_treinos WHERE conta_id=$1', [c.id])
-    await q('DELETE FROM chua_logins WHERE conta_id=$1', [c.id])
-    await q('UPDATE chua_assinaturas SET conta_id=NULL WHERE conta_id=$1', [c.id])
-    await q('UPDATE chua_pagamentos SET conta_id=NULL WHERE conta_id=$1', [c.id])
-    await q('DELETE FROM chua_contas WHERE id=$1', [c.id])
+    await apagarConta(c.id); await anotar(req, 'apagou_conta', c.id)
     res.json({ ok: true })
   }))
-  painel.get('/resumo', master(async (_req, res) => {
+  painel.get('/resumo', master(async (req, res) => {
     const cs = await q('SELECT id FROM chua_contas')
     const por = { FREE: 0, PRO: 0, TEAM: 0 }
     for (const c of cs) { const a = await planoProprio(c.id); por[a ? PLANOS[a.plano].tipo : 'FREE']++ }
-    const eventos = (await q('SELECT tipo, resultado, recebido_em FROM chua_kiwify_eventos ORDER BY id DESC LIMIT 20'))
+    const eventos = (await q('SELECT tipo, resultado, recebido_em FROM chua_greenn_eventos ORDER BY id DESC LIMIT 20')).map(e => ({ ...e, recebido_em: Number(e.recebido_em) }))
     const treinos = (await um('SELECT COUNT(*)::int AS n FROM chua_treinos')).n
     const pagamentos = (await q('SELECT p.*, COALESCE(c.email, p.email) AS email_conta FROM chua_pagamentos p LEFT JOIN chua_contas c ON c.id=p.conta_id ORDER BY p.pago_em DESC, p.id DESC LIMIT 100')).map(r => pagamentoPublico(r))
-    const recebido = (await um("SELECT COALESCE(SUM(valor_centavos),0)::int AS v FROM chua_pagamentos WHERE origem='kiwify'")).v
-    res.json({ contas: cs.length, por_plano: por, treinos, eventos, pagamentos, recebido_centavos: recebido })
+    const recebido = (await um("SELECT COALESCE(SUM(valor_centavos),0)::int AS v FROM chua_pagamentos WHERE origem='greenn'")).v
+    res.json({ contas: cs.length, por_plano: por, treinos, eventos, pagamentos, recebido_centavos: recebido,
+      senhas_erradas_24h: (await um("SELECT COUNT(*)::int AS n FROM chua_acessos WHERE acao='senha_errada' AND em>$1", [agora() - DIA])).n,
+      acoes: (await q('SELECT a.acao, a.alvo, a.ip, a.em, c.email FROM chua_master_acoes a LEFT JOIN chua_contas c ON c.id=a.master_id ORDER BY a.id DESC LIMIT 30')).map(r => ({ ...r, em: Number(r.em) })),
+      duas_etapas: !!(await um('SELECT conta_id FROM chua_master_2fa WHERE conta_id=$1 AND ativo=true', [req.master])) })
   }))
 
   app.use('/master', painel); app.use('/lps', painel)
@@ -208,6 +296,41 @@ export function criarApp(db, opcoes = {}) {
     await q('UPDATE chua_contas SET nome=COALESCE($2,nome), altura=COALESCE($3,altura), visual=COALESCE($4,visual) WHERE id=$1',
       [req.conta, b.nome == null ? null : String(b.nome).slice(0, 40), b.altura == null ? null : alturaOk(b.altura), b.visual ?? null])
     res.json(await eu(req.conta))
+  }))
+
+  app.post('/eu/aceite', rota(async (req, res) => { await aceitar(req, req.conta); res.json(await eu(req.conta)) }))
+  // Direitos do titular (LGPD, art. 18): cópia de tudo e exclusão.
+  app.get('/eu/dados', rota(async (req, res) => {
+    barra(`dados:${req.conta}`, 10, 3600_000)
+    const id = req.conta
+    res.json({ gerado_em: new Date(agora()).toISOString(), ...(await eu(id)),
+      treinos: (await q('SELECT * FROM chua_treinos WHERE conta_id=$1 ORDER BY inicio', [id])).map(treinoPublico),
+      aceites: await q('SELECT versao, em FROM chua_consentimentos WHERE conta_id=$1 ORDER BY id', [id]),
+      acessos: await q('SELECT acao, ip, aparelho, em FROM chua_acessos WHERE conta_id=$1 ORDER BY id', [id]) })
+  }))
+  // Sair de um time: o técnico deixa de ver os treinos, que continuam com o atleta.
+  app.delete('/times/:id', rota(async (req, res) => {
+    for (const m of await q('SELECT id FROM chua_membros WHERE time_id=$1 AND conta_id=$2', [req.params.id, req.conta])) {
+      await q('DELETE FROM chua_planos_treino_atletas WHERE membro_id=$1', [m.id])
+      await q('UPDATE chua_treinos SET membro_id=NULL WHERE membro_id=$1 AND conta_id=$2', [m.id, req.conta])
+      await q('DELETE FROM chua_membros WHERE id=$1', [m.id])
+    }
+    res.json(await eu(req.conta))
+  }))
+  app.post('/eu/senha', rota(async (req, res) => {
+    const c = await um('SELECT email FROM chua_contas WHERE id=$1', [req.conta])
+    if (await conferirSenha(req, c.email, req.body?.atual) !== req.conta) throw new Erro(403, 'senha_errada', 'A senha atual está errada')
+    senhaOk(req.body?.nova)
+    await q('UPDATE chua_contas SET senha=$2 WHERE id=$1', [req.conta, await hashSenha(String(req.body.nova))])
+    await q('DELETE FROM chua_master_sessoes WHERE conta_id=$1', [req.conta])
+    await registrar(req, 'trocou_senha', req.conta)
+    res.json({ ok: true })
+  }))
+  app.post('/eu/excluir', rota(async (req, res) => {
+    const c = await um('SELECT email FROM chua_contas WHERE id=$1', [req.conta])
+    if (await conferirSenha(req, c.email, req.body?.senha) !== req.conta) throw new Erro(403, 'senha_errada', 'Senha errada')
+    if (masters.has(c.email)) throw new Erro(400, 'conta_master', 'A conta master não pode ser excluída pelo app')
+    await apagarConta(req.conta); res.json({ ok: true })
   }))
 
   // ---------- planos
@@ -249,18 +372,12 @@ export function criarApp(db, opcoes = {}) {
   }
 
   // ---------- pagamentos
-  /** Valor da Kiwify em centavos: número inteiro já vem em centavos; texto com vírgula ou ponto vem em reais. */
-  function centavos(v) {
-    if (v == null || v === '') return null
-    if (typeof v === 'number') return Number.isInteger(v) ? v : Math.round(v * 100)
-    const t = String(v).trim().replace(/[^\d,.-]/g, '')
-    if (/[.,]\d{1,2}$/.test(t)) return Math.round(parseFloat(t.replace(/\.(?=\d{3})/g, '').replace(',', '.')) * 100)
-    const n = parseInt(t); return isNaN(n) ? null : n
-  }
+  /** A Greenn manda o valor em reais (99.9 ou "99.90"). */
+  const centavos = v => v == null || v === '' || isNaN(Number(v)) ? null : Math.round(Number(v) * 100)
   async function registrarPagamento(p) {
     await q(`INSERT INTO chua_pagamentos(chave, conta_id, email, assinatura, pedido, evento, plano, vagas, valor_centavos, status, origem, pago_em)
              VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (chave) DO NOTHING`,
-      [p.chave, p.conta_id ?? null, p.email, p.assinatura ?? null, p.pedido ?? null, p.evento, p.plano ?? null, p.vagas ?? 1, p.valor ?? null, p.status, p.origem ?? 'kiwify', p.em])
+      [p.chave, p.conta_id ?? null, p.email, p.assinatura ?? null, p.pedido ?? null, p.evento, p.plano ?? null, p.vagas ?? 1, p.valor ?? null, p.status, p.origem ?? 'greenn', p.em])
   }
   const pagamentoPublico = (r, comValor = true) => ({ id: r.id, em: Number(r.pago_em), evento: r.evento, plano: r.plano, nome: PLANOS[r.plano]?.nome ?? r.plano, vagas: r.vagas,
     status: r.status, origem: r.origem, ...(comValor ? { valor_centavos: r.valor_centavos } : {}), ...(r.email_conta ? { email: r.email_conta } : {}) })
@@ -287,7 +404,8 @@ export function criarApp(db, opcoes = {}) {
     const pagamentos_do_time = []
     for (const t of times) { const adm = await um('SELECT admin_id FROM chua_times WHERE id=$1', [t.id])
       for (const r of await q('SELECT * FROM chua_pagamentos WHERE conta_id=$1 ORDER BY pago_em DESC, id DESC LIMIT 50', [adm.admin_id])) pagamentos_do_time.push({ ...pagamentoPublico(r, false), time: t.nome }) }
-    return { conta: c, plano, time, convites, times, treinos_do_tecnico: recebidos, pagamentos, pagamentos_do_time }
+    return { conta: c, plano, time, convites, times, treinos_do_tecnico: recebidos, pagamentos, pagamentos_do_time,
+      termos_pendentes: !(await um('SELECT id FROM chua_consentimentos WHERE conta_id=$1 AND versao=$2 LIMIT 1', [id, VERSAO_TERMOS])) }
   }
   const planoPublico = p => ({ id: p.id, titulo: p.titulo, exercicios: JSON.parse(p.exercicios || '[]'), criado_em: Number(p.criado_em), ...(p.time_nome ? { time: p.time_nome } : {}), ...(p.membros ? { membros: p.membros } : {}) })
   async function planosDoTime(timeId) {
@@ -435,69 +553,106 @@ export function criarApp(db, opcoes = {}) {
     res.json(rows.filter(r => !vistos.has(r.id) && vistos.add(r.id)).map(r => ({ ...treinoPublico(r), membro_id: r.do_membro })))
   }))
 
-  // ---------- Kiwify
-  function planoDoPedido(b) {
-    const chaves = [b?.Subscription?.plan?.id, b?.Product?.product_id, b?.Product?.id, b?.product_id, b?.Product?.product_name, b?.Subscription?.plan?.name].filter(Boolean).map(String)
-    for (const k of chaves) if (planosKiwify[k]) return planosKiwify[k]
-    return null
-  }
-  async function kiwify(req, res) {
-    const cru = Buffer.isBuffer(req.body) ? req.body : Buffer.from('')
-    const assinatura = String(req.query.signature ?? '')
-    const esperado = crypto.createHmac('sha1', opcoes.kiwifyToken ?? '').update(cru).digest('hex')
-    if (!opcoes.kiwifyToken || assinatura.length !== esperado.length || !crypto.timingSafeEqual(Buffer.from(assinatura), Buffer.from(esperado)))
-      return res.status(401).json({ erro: 'assinatura_invalida' })
-    let b; try { b = JSON.parse(cru.toString('utf8')) } catch { return res.status(400).json({ erro: 'json_invalido' }) }
-    const tipo = b.webhook_event_type ?? 'desconhecido'
-    const chave = `${b.order_id ?? ''}:${b.subscription_id ?? b?.Subscription?.id ?? ''}:${tipo}:${b?.Subscription?.next_payment ?? ''}`
-    if (await um('SELECT id FROM chua_kiwify_eventos WHERE chave=$1', [chave])) return res.json({ ok: true, repetido: true })
-    const resultado = await aplicarKiwify(b, tipo)
-    await q('INSERT INTO chua_kiwify_eventos(chave, tipo, corpo, resultado) VALUES($1,$2,$3,$4)', [chave, tipo, cru.toString('utf8').slice(0, 100_000), resultado])
+  // ---------- Greenn
+  // A Greenn não documenta assinatura nos avisos. Por isso o endereço leva uma chave secreta: /greenn/<GREENN_SEGREDO>.
+  async function greenn(req, res) {
+    const segredo = opcoes.greennSegredo ?? ''
+    if (segredo.length < 16 || !crypto.timingSafeEqual(Buffer.from(sha(req.params.segredo)), Buffer.from(sha(segredo)))) {
+      barra(`greenn:${ipDe(req)}`, 20, 15 * 60_000)
+      return res.status(401).json({ erro: 'chave_invalida' })
+    }
+    const b = req.body ?? {}
+    const venda = b.currentSale ?? b.sale ?? {}
+    // Guardamos só o que o plano precisa: o aviso também traz CPF, telefone e endereço, que não usamos.
+    const r = { evento: String(b.event ?? b.type ?? 'desconhecido').slice(0, 40), status: String(b.currentStatus ?? '').toLowerCase().slice(0, 40), produto: String(b.product?.id ?? ''), tipo: String(b.product?.type ?? ''),
+      contrato: b.contract?.id ? String(b.contract.id) : null, venda: venda.id ? String(venda.id) : null, status_venda: String(venda.status ?? '').toLowerCase(), valor: venda.amount ?? null,
+      vence: b.contract?.current_period_end || null, pago_em: venda.created_at || null, email: limpa(b.client?.email) }
+    const chave = [r.evento, r.contrato, r.produto, r.venda, r.status, r.status_venda, r.vence].join(':')
+    if (await um('SELECT id FROM chua_greenn_eventos WHERE chave=$1', [chave])) return res.json({ ok: true, repetido: true })
+    const resultado = await aplicarGreenn(r)
+    // Plano desconhecido não é marcado como recebido: depois de arrumar GREENN_PLANOS, o reenvio funciona.
+    const { email, ...semEmail } = r
+    await q('INSERT INTO chua_greenn_eventos(chave, tipo, resumo, resultado, recebido_em) VALUES($1,$2,$3,$4,$5) ON CONFLICT (chave) DO NOTHING',
+      [resultado === 'plano_nao_configurado' ? `${chave}:${agora()}` : chave, `${r.evento} ${r.status}`, JSON.stringify(semEmail), resultado, agora()])
     res.json({ ok: true, resultado })
   }
-  async function aplicarKiwify(b, tipo) {
-    const email = limpa(b?.Customer?.email ?? b?.Customer?.Email ?? b?.customer?.email)
-    const idAss = String(b.subscription_id ?? b?.Subscription?.id ?? b.order_id ?? '')
-    if (!email || !idAss) return 'sem_email_ou_id'
-    const conhecido = await um('SELECT * FROM chua_assinaturas WHERE kiwify_assinatura=$1', [idAss])
-    const mapa = planoDoPedido(b) ?? (conhecido ? { plano: conhecido.plano, vagas: conhecido.vagas } : null)
+  /** "2026-12-18 10:00:00" sem fuso é horário de Brasília; só a data vale até o fim do dia. */
+  function quando(v) {
+    if (!v) return null
+    let t = String(v).trim().replace(' ', 'T')
+    if (/^\d{4}-\d{2}-\d{2}$/.test(t)) t += 'T23:59:59'
+    if (!/(Z|[+-]\d{2}:?\d{2})$/.test(t)) t += '-03:00'
+    const n = Date.parse(t); return isNaN(n) ? null : n
+  }
+  const DEVOLVIDO = new Set(['refunded', 'chargedback'])
+  async function aplicarGreenn(r) {
+    const t = agora(), contrato = r.evento === 'contractUpdated'
+    if (!contrato && r.evento !== 'saleUpdated') return 'ignorado'
+    const devolvido = DEVOLVIDO.has(r.status) ? r.status : DEVOLVIDO.has(r.status_venda) ? r.status_venda : null
+    // Produto por assinatura: quem libera é o aviso do contrato. O da venda só interessa se devolver o dinheiro.
+    if (!contrato && !devolvido && (r.status !== 'paid' || /subscription/i.test(r.tipo))) return 'ignorado'
+    let conhecida = null
+    if (contrato && r.contrato) conhecida = await um('SELECT * FROM chua_assinaturas WHERE codigo=$1', [`greenn:${r.contrato}`])
+    if (!contrato && r.venda) {
+      const pg = await um("SELECT assinatura FROM chua_pagamentos WHERE pedido=$1 AND origem='greenn' ORDER BY id LIMIT 1", [r.venda])
+      conhecida = pg ? await um('SELECT * FROM chua_assinaturas WHERE codigo=$1', [pg.assinatura]) : null
+    }
+    const codigo = conhecida?.codigo ?? (contrato ? r.contrato && `greenn:${r.contrato}` : r.venda && `greenn:venda:${r.venda}`)
+    const email = r.email || conhecida?.email
+    if (!email || !codigo) return 'sem_email_ou_id'
+    const mapa = planosGreenn[r.produto] ?? (conhecida ? { plano: conhecida.plano, vagas: conhecida.vagas } : null)
     if (!mapa || !PLANOS[mapa.plano]) return 'plano_nao_configurado'
-    const t = agora()
-    const prox = b?.Subscription?.next_payment ? Date.parse(b.Subscription.next_payment) : null
-    const aprovado = b.approved_date ? Date.parse(String(b.approved_date).replace(' ', 'T')) : t
+    const valor = centavos(r.valor)
+    // Vagas: as do produto, ou contadas pelo valor pago (R$ 19,90 + R$ 5,90 por jogador, por exemplo).
+    let vagas = 1, conferir = false
+    if (PLANOS[mapa.plano].tipo === 'TEAM') {
+      vagas = parseInt(mapa.vagas) || vagasPeloValor(mapa.plano, valor) || conhecida?.vagas || 0
+      if (!vagas) { vagas = 1; conferir = true }
+    }
+    const fim = quando(r.vence), pagoEm = Math.min(quando(r.pago_em) ?? t, t)
+    const antes = Number(conhecida?.vence_em ?? fim ?? t)
     let status, vence
-    switch (tipo) {
-      case 'order_approved': case 'subscription_renewed':
-        status = 'ativa'; vence = prox ?? proximoVencimento(isNaN(aprovado) ? t : aprovado, b?.Subscription?.plan?.frequency ?? (mapa.plano.endsWith('anual') ? 'annually' : 'monthly')); break
-      case 'subscription_late': status = 'atrasada'; vence = Number(conhecido?.vence_em ?? t); break // a carência conta do vencimento
-      case 'subscription_canceled': status = 'cancelada'; vence = prox ?? Number(conhecido?.vence_em ?? t); break // vale até o fim do período pago
-      case 'order_refunded': case 'chargeback': status = tipo === 'chargeback' ? 'chargeback' : 'reembolsada'; vence = t - 4 * DIA; break // corta na hora, sem carência
+    if (devolvido) { status = devolvido === 'refunded' ? 'reembolsada' : 'chargeback'; vence = t - 4 * DIA } // corta na hora, sem carência
+    else if (conhecida && ['reembolsada', 'chargeback'].includes(conhecida.status) && r.status !== 'paid') return 'ja_devolvida'
+    else switch (r.status) {
+      case 'paid': status = 'ativa'; vence = fim && fim > pagoEm + 2 * DIA ? fim : proximoVencimento(pagoEm, mapa.plano); break
+      case 'trialing': status = 'teste'; vence = fim ?? t + 7 * DIA; break
+      case 'pending_payment': case 'unpaid': status = 'atrasada'; vence = antes; break // a carência conta do vencimento
+      case 'canceled': case 'cancelled': case 'ended': status = 'cancelada'; vence = conhecida ? antes : (fim ?? t - 4 * DIA); break // vale até o fim do período pago
       default: return 'ignorado'
     }
+    if (status === 'atrasada' && !conhecida) return 'ainda_nao_paga' // primeira cobrança em aberto não libera nada
     const conta = await um('SELECT id FROM chua_contas WHERE email=$1', [email])
-    await q(`INSERT INTO chua_assinaturas(kiwify_assinatura, email, conta_id, plano, vagas, status, vence_em, kiwify_plano)
+    await q(`INSERT INTO chua_assinaturas(codigo, email, conta_id, plano, vagas, status, vence_em, produto)
              VALUES($1,$2,$3,$4,$5,$6,$7,$8)
-             ON CONFLICT (kiwify_assinatura) DO UPDATE SET email=EXCLUDED.email, conta_id=EXCLUDED.conta_id, plano=EXCLUDED.plano, vagas=EXCLUDED.vagas, status=EXCLUDED.status, vence_em=EXCLUDED.vence_em, kiwify_plano=EXCLUDED.kiwify_plano, atualizada_em=now()`,
-      [idAss, email, conta?.id ?? null, mapa.plano, Math.max(1, mapa.vagas | 0 || 1), status, vence, String(b?.Subscription?.plan?.id ?? '')])
-    if (['order_approved', 'subscription_renewed', 'order_refunded', 'chargeback'].includes(tipo)) {
-      const cm = b?.Commissions ?? {}
-      const valor = centavos(cm.charge_amount ?? cm.product_base_price ?? b?.Product?.price ?? b?.charge_amount)
-      await registrarPagamento({ chave: `kiwify:${b.order_id ?? ''}:${tipo}:${b?.Subscription?.next_payment ?? ''}`, conta_id: conta?.id, email, assinatura: idAss, pedido: b.order_id ? String(b.order_id) : null,
-        evento: tipo, plano: mapa.plano, vagas: Math.max(1, mapa.vagas | 0 || 1), valor: valor == null ? null : (tipo === 'order_refunded' || tipo === 'chargeback' ? -Math.abs(valor) : valor),
-        status: { order_approved: 'pago', subscription_renewed: 'renovado', order_refunded: 'reembolsado', chargeback: 'chargeback' }[tipo], em: tipo === 'order_approved' && !isNaN(aprovado) ? aprovado : t })
+             ON CONFLICT (codigo) DO UPDATE SET email=EXCLUDED.email, conta_id=EXCLUDED.conta_id, plano=EXCLUDED.plano, vagas=EXCLUDED.vagas, status=EXCLUDED.status, vence_em=EXCLUDED.vence_em, produto=EXCLUDED.produto, atualizada_em=now()`,
+      [codigo, email, conta?.id ?? null, mapa.plano, vagas, status, vence, r.produto])
+    if (status === 'ativa' || devolvido) {
+      await registrarPagamento({ chave: `greenn:${r.venda ?? `${codigo}:${r.vence ?? ''}`}:${devolvido ?? 'paid'}`, conta_id: conta?.id, email, assinatura: codigo, pedido: r.venda, evento: r.evento, plano: mapa.plano, vagas,
+        valor: valor == null ? null : devolvido ? -Math.abs(valor) : valor, status: devolvido === 'refunded' ? 'reembolsado' : devolvido ? 'chargeback' : conhecida ? 'renovado' : 'pago', em: devolvido ? t : pagoEm })
     }
     if (conta) {
       await ajustarTime(conta.id)
       // Atleta que deixou de pagar volta a ocupar vaga no time: ajusta os times dele também.
-      for (const r of await q("SELECT t.admin_id FROM chua_membros m JOIN chua_times t ON t.id=m.time_id WHERE m.conta_id=$1 AND m.convite='aceito'", [conta.id])) await ajustarTime(r.admin_id, conta.id)
+      for (const x of await q("SELECT t.admin_id FROM chua_membros m JOIN chua_times t ON t.id=m.time_id WHERE m.conta_id=$1 AND m.convite='aceito'", [conta.id])) await ajustarTime(x.admin_id, conta.id)
     }
-    return status
+    return conferir ? `${status}: confira as vagas` : status
+  }
+
+  /** MASTER_SENHA: define (ou recupera) a senha da conta do primeiro e-mail master. */
+  app.prepararMaster = async senha => {
+    const email = [...masters][0]; if (!email || !senha) return
+    senhaOk(senha)
+    const c = await um('SELECT id, senha FROM chua_contas WHERE email=$1', [email])
+    if (!c) await criarConta({ email, senha, nome: 'Master' })
+    else if (!(await confere(senha, c.senha))) await q('UPDATE chua_contas SET senha=$2 WHERE id=$1', [c.id, await hashSenha(senha)])
   }
 
   app.use((err, _req, res, _next) => {
     if (err instanceof Erro) return res.status(err.status).json({ erro: err.codigo, mensagem: err.message })
     if (err?.type === 'entity.parse.failed') return res.status(400).json({ erro: 'json_invalido', mensagem: 'Pedido com JSON inválido' })
-    console.error(err)
+    if (err?.type === 'entity.too.large') return res.status(413).json({ erro: 'grande_demais', mensagem: 'Pedido grande demais' })
+    console.error(err?.stack ?? err)
     res.status(500).json({ erro: 'interno', mensagem: 'Erro no servidor' })
   })
   return app

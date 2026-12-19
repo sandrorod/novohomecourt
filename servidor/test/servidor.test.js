@@ -4,32 +4,29 @@ import crypto from 'node:crypto'
 import { newDb } from 'pg-mem'
 import { criarApp } from '../src/app.js'
 import { migrate, SCHEMA } from '../src/db.js'
-import { DIA } from '../src/regras.js'
+import { DIA, vagasPeloValor } from '../src/regras.js'
+import { codigoTotp, passoTotp } from '../src/seguranca.js'
 
-const TOKEN = 'token-de-teste'
+const TOKEN = 'chave-secreta-de-teste'
 const PLANOS = { 'plano-pro-m': { plano: 'pro_mensal' }, 'plano-time-10': { plano: 'time_mensal', vagas: 10 }, 'plano-time-2': { plano: 'time_mensal', vagas: 2 }, 'plano-time-1': { plano: 'time_mensal', vagas: 1 } }
 
-async function servidor() {
+async function servidor(mais = {}) {
   const mem = newDb(); const { Pool } = mem.adapters.createPg(); const db = new Pool()
   await migrate(db)
   const relogio = { t: Date.parse('2026-12-18T12:00:00Z') }
-  const app = criarApp(db, { kiwifyToken: TOKEN, kiwifyPlanos: PLANOS, masters: ['chefe@exemplo.com'], agora: () => relogio.t })
+  const app = criarApp(db, { greennSegredo: TOKEN, greennPlanos: { ...PLANOS, ...mais }, masters: ['chefe@exemplo.com'], agora: () => relogio.t })
   const s = app.listen(0); const base = `http://127.0.0.1:${s.address().port}`
   const chamar = async (metodo, caminho, corpo, token) => {
     const r = await fetch(base + caminho, { method: metodo, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: corpo === undefined ? undefined : JSON.stringify(corpo) })
     return { status: r.status, json: await r.json() }
   }
-  const kiwify = async (corpo, assinatura) => {
-    const cru = JSON.stringify(corpo)
-    const sig = assinatura ?? crypto.createHmac('sha1', TOKEN).update(cru).digest('hex')
-    const r = await fetch(`${base}/kiwify?signature=${sig}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: cru })
-    return { status: r.status, json: await r.json() }
-  }
-  const compra = (email, plano, id, tipo = 'order_approved', proximo = relogio.t + 30 * DIA) => kiwify({
-    order_id: `${id}-${tipo}-${proximo}`, order_status: 'paid', webhook_event_type: tipo, subscription_id: id,
-    Customer: { email }, Subscription: { id, status: 'active', next_payment: new Date(proximo).toISOString(), plan: { id: plano, frequency: 'monthly' } },
-  })
-  return { db, relogio, chamar, kiwify, compra, fechar: () => s.close() }
+  const greenn = (corpo, chave = TOKEN) => chamar('POST', `/greenn/${chave}`, corpo)
+  // Aviso de assinatura no formato da documentação da Greenn.
+  const compra = (email, plano, id, status = 'paid', fim = relogio.t + 30 * DIA, venda = {}) => greenn({
+    type: 'contract', event: 'contractUpdated', oldStatus: 'created', currentStatus: status, product: { id: plano, type: 'SUBSCRIPTION' },
+    contract: { id, status, current_period_end: new Date(fim).toISOString() }, client: { email, cpf_cnpj: '11122233344', street: 'Rua Secreta' },
+    currentSale: { id: `${id}-${fim}`, status: 'paid', created_at: new Date(relogio.t).toISOString(), ...venda } })
+  return { app, base, db, relogio, chamar, greenn, compra, fechar: () => s.close() }
 }
 const conta = async (S, email, extra = {}) => (await S.chamar('POST', '/contas', { email, senha: 'segredo1', nome: email.split('@')[0], ...extra })).json
 
@@ -39,18 +36,13 @@ test('todas as tabelas começam com chua_', () => {
   for (const n of nomes) assert.match(n, /^chua_/)
 })
 
-test('assinatura da Kiwify confere com o exemplo da documentação', () => {
-  const corpo = '{"order_id":"9b1c2d3e-0000-4000-8000-000000000001","order_status":"paid","webhook_event_type":"order_approved"}'
-  assert.equal(crypto.createHmac('sha1', 'kiwify-token-de-teste').update(corpo).digest('hex'), 'bf18f352a4f981b91dfa3f6d8742a81080ab8c86')
-})
-
 test('conta nova é grátis e um celular derruba o outro', async () => {
   const S = await servidor()
   try {
     const a = await conta(S, 'Ana@Exemplo.com')
     assert.equal(a.conta.plano.tipo, 'FREE')
     assert.equal(a.conta.conta.email, 'ana@exemplo.com')
-    assert.equal((await S.chamar('POST', '/contas', { email: 'ana@exemplo.com', senha: 'outra12' })).status, 409)
+    assert.equal((await S.chamar('POST', '/contas', { email: 'ana@exemplo.com', senha: 'outra123' })).status, 409)
     const b = (await S.chamar('POST', '/entrar', { email: 'ana@exemplo.com', senha: 'segredo1', aparelho: 'celular 2' })).json
     const velho = await S.chamar('GET', '/eu', undefined, a.token)
     assert.equal(velho.status, 401); assert.equal(velho.json.erro, 'outro_celular')
@@ -59,13 +51,13 @@ test('conta nova é grátis e um celular derruba o outro', async () => {
   } finally { S.fechar() }
 })
 
-test('Kiwify: assinatura falsa é recusada; compra libera; vencido tem 3 dias de carência', async () => {
+test('Greenn: chave errada é recusada; compra libera; vencido tem 3 dias de carência', async () => {
   const S = await servidor()
   try {
     const a = await conta(S, 'bia@x.com')
-    assert.equal((await S.kiwify({ webhook_event_type: 'order_approved' }, 'falsa')).status, 401)
-    assert.equal((await S.compra('bia@x.com', 'plano-pro-m', 'sub1', 'order_approved', S.relogio.t + 30 * DIA)).json.resultado, 'ativa')
-    assert.equal((await S.compra('bia@x.com', 'plano-pro-m', 'sub1', 'order_approved', S.relogio.t + 30 * DIA)).json.repetido, true)
+    assert.equal((await S.greenn({ event: 'contractUpdated' }, 'falsa')).status, 401)
+    assert.equal((await S.compra('bia@x.com', 'plano-pro-m', 'sub1', 'paid', S.relogio.t + 30 * DIA)).json.resultado, 'ativa')
+    assert.equal((await S.compra('bia@x.com', 'plano-pro-m', 'sub1', 'paid', S.relogio.t + 30 * DIA)).json.repetido, true)
     let eu = (await S.chamar('GET', '/eu', undefined, a.token)).json
     assert.equal(eu.plano.tipo, 'PRO')
     S.relogio.t += 31 * DIA // venceu ontem
@@ -74,7 +66,7 @@ test('Kiwify: assinatura falsa é recusada; compra libera; vencido tem 3 dias de
     S.relogio.t += 3 * DIA // passou a carência
     eu = (await S.chamar('GET', '/eu', undefined, a.token)).json
     assert.equal(eu.plano.tipo, 'FREE')
-    await S.compra('bia@x.com', 'plano-pro-m', 'sub1', 'subscription_renewed', S.relogio.t + 30 * DIA) // renovou
+    await S.compra('bia@x.com', 'plano-pro-m', 'sub1', 'paid', S.relogio.t + 30 * DIA) // renovou
     assert.equal((await S.chamar('GET', '/eu', undefined, a.token)).json.plano.tipo, 'PRO')
   } finally { S.fechar() }
 })
@@ -85,7 +77,7 @@ test('compra antes de criar a conta, reembolso corta na hora, plano desconhecido
     await S.compra('caio@x.com', 'plano-pro-m', 'sub2')
     const c = await conta(S, 'caio@x.com')
     assert.equal(c.conta.plano.tipo, 'PRO')
-    await S.compra('caio@x.com', 'plano-pro-m', 'sub2', 'order_refunded')
+    await S.compra('caio@x.com', 'plano-pro-m', 'sub2', 'canceled', undefined, { status: 'refunded' })
     assert.equal((await S.chamar('GET', '/eu', undefined, c.token)).json.plano.tipo, 'FREE')
     assert.equal((await S.compra('dani@x.com', 'plano-que-nao-existe', 'sub3')).json.resultado, 'plano_nao_configurado')
   } finally { S.fechar() }
@@ -125,7 +117,7 @@ test('time: vagas, atleta com conta própria, convite, inativos ao diminuir o pl
     eu = (await S.chamar('GET', '/eu', undefined, adm.token)).json
     assert.equal(eu.time.membros.length, 3); assert.equal(eu.time.livres, 0)
     // Mia para de pagar: volta a ocupar vaga e, sem vaga, fica inativa (e grátis na conta dela)
-    await S.compra('mia@x.com', 'plano-pro-m', 'subM', 'order_refunded')
+    await S.compra('mia@x.com', 'plano-pro-m', 'subM', 'canceled', undefined, { status: 'refunded' })
     eu = (await S.chamar('GET', '/eu', undefined, adm.token)).json
     assert.equal(eu.time.membros.find(m => m.nome === 'mia').ativo, false)
     assert.equal((await S.chamar('GET', '/eu', undefined, mia.token)).json.plano.tipo, 'FREE')
@@ -135,7 +127,7 @@ test('time: vagas, atleta com conta própria, convite, inativos ao diminuir o pl
     await S.chamar('PATCH', `/time/membros/${rui.id}`, { ativo: false }, adm.token)
     assert.equal((await S.chamar('PATCH', `/time/membros/${miaM.id}`, { ativo: true }, adm.token)).status, 200)
     // plano diminui de 2 para 1 vaga: sobra fica inativa, mas continua na lista
-    await S.compra('tecnico@x.com', 'plano-time-1', 'subT', 'subscription_renewed')
+    await S.compra('tecnico@x.com', 'plano-time-1', 'subT')
     eu = (await S.chamar('GET', '/eu', undefined, adm.token)).json
     assert.equal(eu.time.membros.length, 3)
     assert.equal(eu.time.membros.filter(m => m.ativo).length, 1)
@@ -240,15 +232,13 @@ test('histórico de pagamentos para a conta, o atleta do time e o master', async
   const S = await servidor()
   try {
     const tec = await conta(S, 'tec@exemplo.com')
-    await S.kiwify({ order_id: 'p1', webhook_event_type: 'order_approved', subscription_id: 'sP', Customer: { email: 'tec@exemplo.com' }, Commissions: { charge_amount: 4990 },
-      Subscription: { id: 'sP', next_payment: new Date(S.relogio.t + 30 * DIA).toISOString(), plan: { id: 'plano-time-10' } } })
-    await S.kiwify({ order_id: 'p1', webhook_event_type: 'order_approved', subscription_id: 'sP', Customer: { email: 'tec@exemplo.com' }, Commissions: { charge_amount: 4990 },
-      Subscription: { id: 'sP', next_payment: new Date(S.relogio.t + 30 * DIA).toISOString(), plan: { id: 'plano-time-10' } } }) // repetido não duplica
-    await S.kiwify({ order_id: 'p2', webhook_event_type: 'subscription_renewed', subscription_id: 'sP', Customer: { email: 'tec@exemplo.com' }, Commissions: { charge_amount: '49,90' },
-      Subscription: { id: 'sP', next_payment: new Date(S.relogio.t + 60 * DIA).toISOString(), plan: { id: 'plano-time-10' } } })
+    const fim = S.relogio.t + 30 * DIA
+    await S.compra('tec@exemplo.com', 'plano-time-10', 'sP', 'paid', fim, { amount: 78.9 })
+    await S.compra('tec@exemplo.com', 'plano-time-10', 'sP', 'paid', fim, { amount: 78.9 }) // repetido não duplica
+    await S.compra('tec@exemplo.com', 'plano-time-10', 'sP', 'paid', fim + 30 * DIA, { amount: '78.90' })
     const eu = (await S.chamar('GET', '/eu', undefined, tec.token)).json
     assert.equal(eu.pagamentos.length, 2)
-    assert.deepEqual(eu.pagamentos.map(p => p.valor_centavos).sort(), [4990, 4990])
+    assert.deepEqual(eu.pagamentos.map(p => p.valor_centavos).sort(), [7890, 7890])
     await S.chamar('POST', '/time/membros', { nome: 'Bia', email: 'bia@exemplo.com', senha: 'segredo1' }, tec.token)
     const bia = (await S.chamar('POST', '/entrar', { email: 'bia@exemplo.com', senha: 'segredo1' })).json.conta
     assert.equal(bia.pagamentos.length, 0)
@@ -260,6 +250,114 @@ test('histórico de pagamentos para a conta, o atleta do time e o master', async
     await conta(S, 'chefe@exemplo.com')
     const m = (await S.chamar('POST', '/master/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json
     const r = (await S.chamar('GET', '/master/resumo', undefined, m.token)).json
-    assert.equal(r.pagamentos.length, 3); assert.equal(r.recebido_centavos, 9980)
+    assert.equal(r.pagamentos.length, 3); assert.equal(r.recebido_centavos, 15780)
   } finally { S.fechar() }
+})
+
+test('Greenn: vagas pelo valor pago, atraso, cancelamento e devolução', async () => {
+  assert.equal(vagasPeloValor('time_mensal', 7890), 10); assert.equal(vagasPeloValor('time_anual', 57880), 10); assert.equal(vagasPeloValor('time_mensal', 7000), null)
+  const S = await servidor({ 'time-livre': { plano: 'time_mensal' } })
+  try {
+    const t = await conta(S, 'tec@x.com'); const eu = async () => (await S.chamar('GET', '/eu', undefined, t.token)).json
+    const fim = S.relogio.t + 30 * DIA
+    assert.equal((await S.compra('tec@x.com', 'time-livre', 'c1', 'pending_payment', fim, { status: 'waiting_payment', amount: 78.9 })).json.resultado, 'ainda_nao_paga')
+    assert.equal((await eu()).plano.tipo, 'FREE')
+    await S.compra('tec@x.com', 'time-livre', 'c1', 'paid', fim, { amount: 78.9 })
+    assert.equal((await eu()).plano.vagas, 10)
+    await S.compra('tec@x.com', 'time-livre', 'c1', 'canceled', fim, { amount: 78.9 }) // cancelou: vale até o fim do que pagou
+    assert.equal((await eu()).plano.tipo, 'TEAM')
+    // devolução pelo aviso de venda, sem o contrato junto
+    assert.equal((await S.greenn({ type: 'sale', event: 'saleUpdated', currentStatus: 'refunded', product: { id: 'time-livre', type: 'SUBSCRIPTION' }, client: { email: 'tec@x.com' }, sale: { id: `c1-${fim}`, status: 'refunded', amount: 78.9 } })).json.resultado, 'reembolsada')
+    assert.equal((await eu()).plano.tipo, 'FREE'); assert.equal((await eu()).pagamentos[0].valor_centavos, -7890)
+    assert.equal((await S.compra('tec@x.com', 'time-livre', 'c1', 'canceled', fim + 1, {})).json.resultado, 'ja_devolvida')
+    const cupom = await S.compra('tec@x.com', 'time-livre', 'c2', 'paid', fim, { amount: 70 })
+    assert.equal(cupom.json.resultado, 'ativa: confira as vagas')
+    // CPF e endereço do comprador não ficam guardados
+    const guardado = JSON.stringify((await S.db.query('SELECT * FROM chua_greenn_eventos')).rows)
+    assert.ok(!/11122233344|Rua Secreta|tec@x\.com/.test(guardado))
+    assert.equal((await S.compra('tec@x.com', 'desconhecido', 'c9')).json.resultado, 'plano_nao_configurado')
+  } finally { S.fechar() }
+})
+
+test('LGPD: aceite, cópia dos dados e exclusão', async () => {
+  const S = await servidor()
+  try {
+    const a = await conta(S, 'ana@x.com'); assert.equal(a.conta.termos_pendentes, true)
+    assert.equal((await S.chamar('POST', '/eu/aceite', {}, a.token)).json.termos_pendentes, false)
+    assert.equal((await conta(S, 'bia@x.com', { aceite: true })).conta.termos_pendentes, false)
+    await S.chamar('POST', '/treinos', [{ id: 't1', exercicio: 'minuto', inicio: S.relogio.t }], a.token)
+    const d = (await S.chamar('GET', '/eu/dados', undefined, a.token)).json
+    assert.equal(d.treinos.length, 1); assert.equal(d.aceites.length, 1); assert.ok(!JSON.stringify(d).includes('"senha"'))
+    assert.equal((await S.chamar('POST', '/eu/excluir', { senha: 'nao-e-essa' }, a.token)).status, 403)
+    assert.equal((await S.chamar('POST', '/eu/excluir', { senha: 'segredo1' }, a.token)).status, 200)
+    for (const tabela of ['chua_treinos', 'chua_consentimentos']) assert.equal((await S.db.query(`SELECT * FROM ${tabela} WHERE conta_id=1`)).rows.length, 0)
+    assert.equal((await S.chamar('GET', '/eu', undefined, a.token)).status, 401)
+  } finally { S.fechar() }
+})
+
+test('atleta troca a senha e sai do time; o técnico deixa de ver os treinos', async () => {
+  const S = await servidor()
+  try {
+    const t = await conta(S, 'tec@x.com'); await S.compra('tec@x.com', 'plano-time-10', 'c1')
+    await S.chamar('POST', '/time/membros', { nome: 'Leo', email: 'leo@x.com', senha: 'do-tecnico' }, t.token)
+    const l = (await S.chamar('POST', '/entrar', { email: 'leo@x.com', senha: 'do-tecnico' })).json
+    await S.chamar('POST', '/treinos', [{ id: 'tl', exercicio: 'minuto', inicio: S.relogio.t }], l.token)
+    assert.equal((await S.chamar('POST', '/eu/senha', { atual: 'errada00', nova: 'so-minha-1' }, l.token)).status, 403)
+    assert.equal((await S.chamar('POST', '/eu/senha', { atual: 'do-tecnico', nova: 'so-minha-1' }, l.token)).status, 200)
+    assert.equal((await S.chamar('POST', '/entrar', { email: 'leo@x.com', senha: 'do-tecnico' })).status, 401)
+    const time = l.conta.times[0].id
+    assert.equal((await S.chamar('DELETE', `/times/${time}`, undefined, t.token)).status, 200) // outra conta não tira o Leo
+    assert.equal((await S.chamar('GET', '/eu', undefined, t.token)).json.time.membros.length, 1)
+    assert.equal((await S.chamar('DELETE', `/times/${time}`, undefined, l.token)).json.times.length, 0)
+    assert.equal((await S.chamar('GET', '/eu', undefined, t.token)).json.time.membros.length, 0)
+    const tr = (await S.db.query('SELECT conta_id, membro_id FROM chua_treinos')).rows[0]
+    assert.ok(tr.conta_id); assert.equal(tr.membro_id, null)
+  } finally { S.fechar() }
+})
+
+test('segurança: tentativas limitadas, senha fraca, cabeçalhos e limpeza', async () => {
+  const S = await servidor()
+  try {
+    await conta(S, 'ana@x.com')
+    assert.equal((await S.chamar('POST', '/contas', { email: 'f@x.com', senha: '12345678' })).json.erro, 'senha_fraca')
+    for (let i = 0; i < 8; i++) assert.equal((await S.chamar('POST', '/entrar', { email: 'ana@x.com', senha: 'errada00' })).status, 401)
+    assert.equal((await S.chamar('POST', '/entrar', { email: 'ana@x.com', senha: 'segredo1' })).status, 429)
+    S.relogio.t += 16 * 60_000
+    assert.equal((await S.chamar('POST', '/entrar', { email: 'ana@x.com', senha: 'segredo1' })).status, 200)
+    const r = await fetch(`${S.base}/lps`); const h = await r.text()
+    assert.match(r.headers.get('content-security-policy'), /nonce-/); assert.equal(r.headers.get('x-powered-by'), null)
+    assert.ok(h.includes(`nonce="${r.headers.get('content-security-policy').match(/nonce-([^']+)/)[1]}"`))
+    assert.ok((await S.db.query('SELECT * FROM chua_acessos')).rows.length > 0)
+    S.relogio.t += 200 * DIA; await S.app.limpar()
+    assert.equal((await S.db.query('SELECT * FROM chua_acessos')).rows.length, 0)
+  } finally { S.fechar() }
+})
+
+test('master: duas etapas, registro das ações e MASTER_SENHA', async () => {
+  assert.equal(codigoTotp('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', 1), '287082') // exemplo da RFC 6238
+  const S = await servidor()
+  try {
+    await conta(S, 'chefe@exemplo.com'); await S.app.prepararMaster('senha-nova-1') // recupera o acesso
+    const entrar = extra => S.chamar('POST', '/lps/entrar', { email: 'chefe@exemplo.com', senha: 'senha-nova-1', ...extra })
+    const m = (await entrar()).json; assert.ok(m.token)
+    const { segredo } = (await S.chamar('POST', '/lps/2fa/novo', {}, m.token)).json
+    assert.ok((await entrar()).json.token) // ainda não confirmou
+    const cod = () => codigoTotp(segredo, Math.floor(S.relogio.t / 30_000))
+    assert.equal((await S.chamar('POST', '/lps/2fa/ligar', { codigo: cod() }, m.token)).status, 200)
+    assert.equal((await entrar()).json.erro, 'pede_codigo')
+    assert.equal((await entrar({ codigo: cod() })).json.erro, 'codigo_errado') // já usado
+    S.relogio.t += 60_000
+    assert.ok((await entrar({ codigo: cod() })).json.token)
+    assert.equal(passoTotp(segredo, '12', S.relogio.t), null)
+    const r = (await S.chamar('GET', '/lps/resumo', undefined, m.token)).json
+    assert.equal(r.duas_etapas, true); assert.ok(r.acoes.some(a => a.acao === 'ligou_2fa'))
+  } finally { S.fechar() }
+})
+
+test('banco da versão com Kiwify é atualizado sem perder planos', async () => {
+  const { Pool } = newDb({ noAstCoverageCheck: true }).adapters.createPg(); const db = new Pool()
+  await db.query("CREATE TABLE chua_assinaturas (id SERIAL PRIMARY KEY, kiwify_assinatura TEXT NOT NULL UNIQUE, email TEXT, plano TEXT, kiwify_plano TEXT)")
+  await db.query("INSERT INTO chua_assinaturas(kiwify_assinatura, email, plano) VALUES('manual:1','a@x.com','pro_mensal')")
+  await migrate(db); await migrate(db)
+  assert.equal((await db.query('SELECT codigo FROM chua_assinaturas')).rows[0].codigo, 'manual:1')
 })

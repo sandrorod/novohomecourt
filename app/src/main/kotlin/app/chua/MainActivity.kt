@@ -96,6 +96,7 @@ class MainActivity : ComponentActivity() {
     // Técnico montando um treino (com o atleta escolhido já marcado).
     var planning by remember { mutableStateOf(false) }
     var screen by remember { mutableStateOf(first ?: Screen.Tabs) }; var tab by remember { mutableIntStateOf(0) }
+    val aba = remember { mutableIntStateOf(0) } // aba dos Ajustes: fora do key(light), para trocar o tema sem sair dela
     // Guardados aqui, fora das telas: ao voltar de um treino, a lista está no mesmo ponto em que ficou.
     val keep = remember { Keep() }
     // O boneco dos exercícios usa o visual do jogador escolhido.
@@ -112,7 +113,10 @@ class MainActivity : ComponentActivity() {
     val act = ctx as? ComponentActivity
     LaunchedEffect(light) { act?.enableEdgeToEdge(if (light) SystemBarStyle.light(0, 0) else SystemBarStyle.dark(0), if (light) SystemBarStyle.light(0, 0) else SystemBarStyle.dark(0)) }
     key(light) { ChuaTheme {
-    when (val s = screen) {
+    // Sem conta, o app abre em entrar ou criar conta. Um treino em andamento nunca é interrompido.
+    val gate = account.enabled && !account.signedIn && screen == Screen.Tabs
+    LaunchedEffect(gate) { if (gate) { tab = 0; aba.intValue = 0 } } // quem entra começa pelo início
+    if (gate) WelcomeScreen(store, account) else when (val s = screen) {
         is Screen.Shoot -> key(s) { ShootScreen(s.drill, s.players, s.video, store, coach) { id -> screen = if (id == null) Screen.Tabs else Screen.Detail(id) } }
         is Screen.Intro -> { BackHandler { screen = Screen.Tabs }; IntroScreen(store, s.drill, { screen = Screen.Tabs }, { screen = Screen.Past(s.drill, s) }) { start(s.drill) } }
         is Screen.Moves -> key(s) { BodyScreen(s.drill, store.player, s.video, store, coach, { screen = s.copy(round = s.round + 1) }, { screen = Screen.Past(s.drill) }, { screen = Screen.Story(it, Screen.Tabs) }) { screen = Screen.Tabs } }
@@ -128,9 +132,10 @@ class MainActivity : ComponentActivity() {
             when (tab) {
             0 -> TrainTab(store, account, { planning = true }, keep, ::open, { start(Drills.shooting.first()) }, { screen = Screen.Past(Drills.shooting.first()) }) { store.blocked(Drills.shooting.first())?.let { block = it } ?: pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
             1 -> HistoryTab(store, keep) { screen = Screen.Detail(it) }
-            2 -> ProgressTab(store); else -> SettingsTab(store, account) { planning = true } } } } }
+            2 -> ProgressTab(store); else -> SettingsTab(store, account, aba) { planning = true } } } } }
     }
-    if (planning) PlanEditor(account, account.memberOf(store.player)?.id) { planning = false }
+    if (account.signedIn && account.mustAccept && screen == Screen.Tabs) TermsDialog(account)
+    if (planning && !gate) PlanEditor(account, account.memberOf(store.player)?.id) { planning = false }
     block?.let { m -> AlertDialog({ block = null }, { TextButton({ block = null }) { Text("Entendi") } }, title = { Text("Treino bloqueado") }, text = { Text(m) }) }
     if (account.kicked) AlertDialog({ account.kicked = false }, { TextButton({ account.kicked = false }) { Text("Entendi") } }, title = { Text("Conta aberta em outro celular") },
         text = { Text("Sua conta só fica aberta em um celular por vez. Os treinos deste aparelho continuam salvos aqui; entre de novo em Ajustes, Conta, para voltar a usá-la neste celular.") })
@@ -347,19 +352,17 @@ private fun Session.headline() = when { Drills.byId(drill).contest -> "%.0f pts"
     HorizontalDivider(color = Rule); Legend()
 }
 
-@Composable private fun SettingsTab(store: Store, account: Account, plan: () -> Unit) {
+@Composable private fun SettingsTab(store: Store, account: Account, open: MutableIntState, plan: () -> Unit) {
     val scope = rememberCoroutineScope()
     var edit by remember { mutableStateOf<Player?>(null) }; var dress by remember { mutableStateOf<Player?>(null) }
     TabPage {
         Head("Ajustes")
-        var aba by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
+        var aba by open
         Row(Modifier.fillMaxWidth().then(Modifier.horizontalScroll(rememberScrollState())).padding(bottom = 12.dp), Arrangement.spacedBy(8.dp)) { (listOf("Jogadores", "Conta", "Treino", "Gravação", "App") + if (account.signedIn && account.admin) listOf("Treinos do time") else emptyList()).forEachIndexed { i, t -> Chip(t, aba == i) { aba = i } } }
         when (aba) {
             0 -> PlayersSection(store, account, { dress = it }) { edit = it }
             1 -> AccountSection(store, account)
-            2 -> { Section("Tela") { Row(Modifier.padding(bottom = 4.dp), Arrangement.spacedBy(8.dp)) { Chip("Escuro", !store.light) { store.light = false }; Chip("Claro", store.light) { store.light = true } }
-                    Text("A tela da câmera fica sempre escura, para ver melhor a quadra.", color = Soft, fontSize = 13.sp) }
-                Section("Durante o treino") {
+            2 -> { Section("Durante o treino") {
                     Toggle("Arco da bola", store.showArc, { store.showArc = it }, "Desenha a trajetória na tela"); Toggle("Histórico de arcos", store.arcHistory, { store.arcHistory = it }, "Deixa na tela o arco de todos os arremessos do treino")
                     Toggle("Esqueleto do jogador", store.showSkeleton, { store.showSkeleton = it }, "Linhas sobre o corpo. Gasta mais bateria")
                     Toggle("Voz", store.voice, { store.voice = it }, "Dá as ordens dos exercícios e diz a próxima posição. Não fala acerto nem erro"); Toggle("Sons", store.sound, { store.sound = it }, "Rede, aro, fogo, apito e buzina")
@@ -369,8 +372,11 @@ private fun Session.headline() = when { Drills.byId(drill).contest -> "%.0f pts"
                 Toggle("Voz", store.recVoice, { store.recVoice = it }); Toggle("Rede e aro", store.recNet, { store.recNet = it }, "Cesta, ferro e bola longe")
                 Toggle("Fogo", store.recFire, { store.recFire = it }, "Quando a sequência pega fogo e quando apaga"); Toggle("Apito, buzina e contagem", store.recCall, { store.recCall = it }, "Início, fim, troca de lugar e relógio") }
             5 -> PlansSection(account, plan)
-            else -> { Section("Como posicionar o celular") { Text("Use um tripé ou apoie firme. O aro, a tabela e o arremessador precisam aparecer, com espaço acima do aro para o arco. Quanto maior o aro na imagem, melhor a contagem. Evite sol direto na lente.", color = Soft) }
-                Section("Privacidade") { Text("As imagens são analisadas no celular e não são enviadas para lugar nenhum. Só ficam guardadas se você tocar em Gravar treino: aí o vídeo vai para a galeria do próprio celular. Com a conta ligada, só os números dos treinos (cestas, pontos, arcos) vão para a sua conta, para você ver em outro celular e o técnico acompanhar.", color = Soft) } }
+            else -> { Section("Tela", { ThemeIcons(store.light) { store.light = it } }) { Text("A tela da câmera fica sempre escura, para ver melhor a quadra.", color = Soft, fontSize = 13.sp) }
+                Section("Como posicionar o celular") { Text("Use um tripé ou apoie firme. O aro, a tabela e o arremessador precisam aparecer, com espaço acima do aro para o arco. Quanto maior o aro na imagem, melhor a contagem. Evite sol direto na lente.", color = Soft) }
+                Section("Privacidade") { Text("As imagens são analisadas no celular e não são enviadas para lugar nenhum. Só ficam guardadas se você tocar em Gravar treino: aí o vídeo vai para a galeria do próprio celular. Com a conta ligada, só os números dos treinos (cestas, pontos, arcos) vão para a sua conta, para você ver em outro celular e o técnico acompanhar.", color = Soft); LegalLinks() }
+                Section("Inteligência artificial") { Text("A bola, o aro e os movimentos são reconhecidos por inteligência artificial dentro do celular. Ela pode errar: no fim do treino, toque no arremesso para corrigir.", color = Soft) }
+                Section("Licenças") { Text("Jetpack Compose, CameraX e ONNX Runtime (Apache 2.0 e MIT). ML Kit (Google). Corpo do personagem: MakeHuman (CC0). Movimentos: CMU Graphics Lab Motion Capture. Modelo de visão: Element-Detect-Basketball, feito com Ultralytics YOLOv8 (AGPL-3.0).", color = Soft, fontSize = 13.sp) } }
         }
     }
     dress?.let { p -> LookEditor(p, { lk -> store.savePlayer(p.copy(look = lk)); dress = null; scope.launch { account.savePlayer(p.copy(look = lk)) } }) { dress = null } }

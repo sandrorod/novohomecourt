@@ -1,11 +1,11 @@
 # Servidor do Chuá
 
-Contas, um celular por conta, times, convites, treinos sincronizados e assinaturas pela Kiwify.
+Contas, um celular por conta, times, convites, treinos sincronizados e assinaturas pela Greenn.
 Node 22 + Postgres. **Toda tabela do banco começa com `chua_`.**
 
 ## Regras que o servidor aplica
 
-- **Conta:** e-mail e senha (mínimo 6 caracteres). Entrar em outro celular derruba o anterior: o celular antigo recebe `outro_celular` e volta para a tela de entrar.
+- **Conta:** e-mail e senha (mínimo 8 caracteres). Entrar em outro celular derruba o anterior: o celular antigo recebe `outro_celular` e volta para a tela de entrar.
 - **Grátis:** toda conta sem plano pago. O app libera um teste de arremessos por semana e um exercício de cada série por semana. O histórico nunca é apagado.
 - **Pro (individual):** tudo liberado, um jogador só (não adiciona atletas).
 - **Time:** o admin cria atletas até o número de vagas do plano. Com e-mail e senha, o atleta treina no próprio celular e o treino aparece para o admin assim que chega. Quem já tem conta recebe um convite para aceitar.
@@ -20,9 +20,10 @@ Node 22 + Postgres. **Toda tabela do banco começa com `chua_`.**
    - **Environment:**
      ```
      DATABASE_URL=<a Internal Connection URL do passo 1>
-     KIWIFY_TOKEN=<o token do webhook da Kiwify, passo 4>
-     KIWIFY_PLANOS=<o JSON do passo 5>
+     GREENN_SEGREDO=<uma chave sua, com 16 letras e números ou mais, sem espaço>
+     GREENN_PLANOS=<o JSON do passo 5>
      MASTER_EMAILS=<seu e-mail de master; vários separados por vírgula>
+     MASTER_SENHA=<só para criar ou recuperar a senha do primeiro master; apague depois de entrar>
      ```
    - **Domains:** adicione um domínio (ex.: `api-chua.ijtffp.easypanel.host`), porta **3000**, HTTPS ligado.
    - Clique em **Deploy**. Abrir `https://<seu domínio>/` deve mostrar `{"ok":true,"servico":"chua"}`. As tabelas são criadas sozinhas na primeira vez.
@@ -32,28 +33,31 @@ Node 22 + Postgres. **Toda tabela do banco começa com `chua_`.**
 
 - Endereço: `https://chua.maisbasquete.com.br/lps` (o site encaminha `/lps` para este servidor; também responde direto em `/lps` e `/master` no domínio do servidor).
 - Só entra quem está em `MASTER_EMAILS`. No primeiro acesso, se esse e-mail ainda não tem conta, a conta é criada com a senha digitada. A sessão do painel é separada da do celular: entrar no painel não derruba o app.
-- Mostra todas as contas (plano, time, treinos, celular), o histórico de pagamentos e o total recebido. Para cada conta: dar plano sem Kiwify (cortesia), tirar plano manual, trocar senha, desconectar o celular e apagar a conta.
+- Mostra todas as contas (plano, time, treinos, celular), o histórico de pagamentos e o total recebido. Para cada conta: dar plano sem Greenn (cortesia), tirar plano manual, trocar senha, desconectar o celular e apagar a conta.
 
-## Kiwify
+## Greenn
 
-4. **Webhook:** em **Apps → Webhooks → Criar webhook**:
-   - URL: `https://<seu domínio>/kiwify`
-   - Produtos: os do Chuá.
-   - Eventos: **Compra aprovada, Compra reembolsada, Chargeback, Assinatura cancelada, Assinatura atrasada, Assinatura renovada**.
-   - Copie o **token** que a Kiwify mostra e cole em `KIWIFY_TOKEN` no Easypanel (o token assina cada envio; sem ele o servidor recusa).
-5. **Produtos e planos:** crie um produto de assinatura para cada plano. No time, como a Kiwify cobra um preço fixo por plano, crie um plano por número de atletas (ex.: 5, 10, 15, 20, 30). Pegue o **ID de cada plano** (ou do produto) e monte o JSON, numa linha só:
+4. **Produtos:** crie na Greenn os produtos por assinatura, com os preços da página. Bastam quatro: Pro Mensal, Pro Anual, Time Mensal e Time Anual. Nos dois de time, crie **uma oferta por número de jogadores**, com o preço exato da calculadora da página (mensal: R$ 19,90 + R$ 5,90 por jogador; anual: R$ 179,80 + R$ 39,90 por jogador). O aviso da Greenn não diz qual oferta foi comprada, então o servidor conta as vagas pelo valor pago. Se o valor não bater (cupom, por exemplo), o time entra com 1 vaga e o painel mostra "confira as vagas".
+5. **`GREENN_PLANOS`:** o ID de cada produto, numa linha só:
    ```json
-   {"ID_PRO_MENSAL":{"plano":"pro_mensal"},"ID_PRO_ANUAL":{"plano":"pro_anual"},"ID_TIME_M_10":{"plano":"time_mensal","vagas":10},"ID_TIME_M_20":{"plano":"time_mensal","vagas":20},"ID_TIME_A_10":{"plano":"time_anual","vagas":10}}
+   {"111":{"plano":"pro_mensal"},"222":{"plano":"pro_anual"},"333":{"plano":"time_mensal"},"444":{"plano":"time_anual"}}
    ```
-   Planos válidos: `pro_mensal`, `pro_anual`, `time_mensal`, `time_anual`. O servidor procura nessa ordem: ID do plano da assinatura, ID do produto, nome do produto.
-6. **Teste:** na tela do webhook, use **Testar webhook** e confira em **Ver logs** que a resposta foi 200. O cliente é ligado à conta pelo **e-mail da compra**: ele deve criar a conta no app com o mesmo e-mail (antes ou depois de comprar).
+   Para um produto de time com número fixo de jogadores, acrescente `"vagas":10`.
+6. **Webhook, em cada produto:** Produtos > Meus Produtos > engrenagem > **Entrega e integrações** > **+ Adicionar entrega** > **Webhook** > Adicionar.
+   - Eventos: ligue **todos os de Assinatura** (paga, em trial, aguardando pagamento, não paga, cancelada, finalizada). Se os de Venda aparecerem, ligue também paga, reembolsada e chargeback.
+   - Enviar para a URL: `https://<seu domínio>/greenn/<GREENN_SEGREDO>`. Não mostre esse endereço a ninguém: a Greenn não documenta assinatura nos avisos, e é a chave que prova que o aviso é dela.
+   - Todas as ofertas > **Criar Liberação**.
+7. **Teste:** mande o webhook de teste e veja em `/lps`, "Avisos recebidos da Greenn". `plano_nao_configurado` quer dizer que falta o ID do produto em `GREENN_PLANOS`. O cliente é ligado à conta pelo **e-mail da compra**.
+8. **Botões da página:** os links de checkout ficam em `GREENN`, no fim de `site/index.html`.
+
+Referência: https://greenn.com.br/ajuda/vendo/webhook/
 
 ## Rodar e testar aqui
 
 ```bash
 npm install
 npm test
-DATABASE_URL=postgres://... KIWIFY_TOKEN=... npm start
+DATABASE_URL=postgres://... GREENN_SEGREDO=... npm start
 ```
 
 ## Rotas
@@ -70,4 +74,5 @@ DATABASE_URL=postgres://... KIWIFY_TOKEN=... npm start
 | `POST /time/convites` · `POST /convites/:id/aceitar\|recusar` | convite para quem já tem conta |
 | `POST /time/planos` · `DELETE /time/planos/:id` | técnico cria e apaga treinos para atletas escolhidos |
 | `/lps/...` (= `/master/...`) | painel master: `entrar`, `contas`, `contas/:id`, `plano`, `senha`, `desconectar`, `resumo` |
-| `POST /kiwify?signature=` | webhook da Kiwify (HMAC-SHA1 do corpo com o token) |
+| `POST /greenn/:segredo` | avisos de pagamento da Greenn |
+| `POST /eu/aceite` · `GET /eu/dados` · `POST /eu/excluir` · `POST /eu/senha` · `DELETE /times/:id` | aceite dos termos, cópia dos dados, exclusão da conta, troca de senha e saída do time |

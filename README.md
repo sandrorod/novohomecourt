@@ -6,6 +6,15 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.17
+
+- Sem conta, o app abre em entrar ou criar conta. Senha de 8 caracteres ou mais, com aceite dos termos.
+- Claro e escuro viraram ícones (sol e lua) na linha do título Tela, em Ajustes > App.
+- Cobrança pela Greenn no lugar da Kiwify: vagas do time contadas pelo valor pago.
+- Segurança e LGPD: limite de tentativas, verificação em duas etapas no painel, registro de acessos, cópia dos dados e exclusão da conta no app, termos e privacidade na página. Ver `servidor/REQUISITOS.md` e `servidor/SEGURANCA.md`.
+- No app: trocar a senha e sair do time.
+- Página: foto da capa mais baixa, da bola até a cintura.
+
 ## Novidades da 0.16
 
 - App ligado ao servidor (`dominios-chua-api`): conta, time, sincronia e planos passam a valer. Sem plano pago, vale o grátis.
@@ -17,7 +26,7 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 
 - Conta com e-mail e senha, aberta em um celular por vez; ao entrar num celular novo, o histórico vem junto.
 - Plano de time: o técnico cria atletas (com e-mail e senha para o celular deles) ou convida quem já tem conta; ativos e inativos conforme as vagas; o treino do atleta aparece para o técnico assim que termina.
-- Planos pela Kiwify (servidor em `servidor/`), grátis com um teste de arremessos e um exercício de cada série por semana, 3 dias de carência depois do vencimento. Só passa a valer quando o servidor estiver no ar e o endereço entrar no app.
+- Planos por assinatura (servidor em `servidor/`), grátis com um teste de arremessos e um exercício de cada série por semana, 3 dias de carência depois do vencimento. Só passa a valer quando o servidor estiver no ar e o endereço entrar no app.
 - Ajustes em abas com molduras; exercícios espalham os alvos por mais área da tela.
 
 ## Novidades da 0.14

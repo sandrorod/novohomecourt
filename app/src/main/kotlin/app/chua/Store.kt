@@ -97,6 +97,8 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 6) {
         else writableDatabase.update("session", ContentValues().apply { put("seconds", seconds); put("score", score); put("detail", detail); put("synced", 0) }, "id=$id", null)
         version++
     }
+    /** Conta excluída: apaga jogadores, treinos e arremessos deste celular e recomeça com um jogador novo. */
+    fun wipe() { writableDatabase.run { delete("shot", null, null); delete("session", null, null); delete("player", null, null) }; select(addPlayer("Jogador 1", 170)) }
     fun deleteSession(id: Long) { writableDatabase.delete("shot", "session=$id", null); writableDatabase.delete("session", "id=$id", null); version++ }
     fun addShot(session: Long, s: SavedShot): Long = writableDatabase.insertOrThrow("shot", null, ContentValues().apply {
         put("session", session); put("t", s.tMs); put("made", if (s.made) 1 else 0); put("spot", s.spot?.name)
