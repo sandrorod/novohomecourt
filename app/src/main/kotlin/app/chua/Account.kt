@@ -22,7 +22,7 @@ class Reply(val code: Int, val body: Any?) {
 data class Member(val id: Long, val name: String, val height: Int, val look: String?, val active: Boolean, val invite: String, val email: String?, val paysOwn: Boolean)
 data class Invite(val id: Long, val team: String)
 /** Um pagamento (ou cortesia, reembolso). [cents] nulo: sem valor (atleta vendo o plano do time). */
-data class Payment(val at: Long, val plan: String, val seats: Int, val status: String, val cents: Int?, val team: String?)
+data class Payment(val at: Long, val plan: String, val seats: Int, val status: String, val cents: Int?, val team: String?, /** Pix, cartão… */ val how: String? = null)
 /** Treino montado pelo técnico: exercícios e, para o técnico, os atletas que recebem. */
 data class CoachPlan(val id: Long, val title: String, val drills: List<String>, val created: Long, val members: List<Long>, val team: String?)
 
@@ -114,7 +114,7 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
         invites = eu.optJSONArray("convites")?.let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o -> Invite(o.getLong("id"), o.getString("time")) } } }.orEmpty()
         joined = eu.optJSONArray("times")?.let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o -> o.getLong("id") to o.optString("nome") } } }.orEmpty()
         fun pays(k: String) = eu.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o ->
-            Payment(o.optLong("em"), o.optString("nome"), o.optInt("vagas", 1), o.optString("status"), if (o.has("valor_centavos") && !o.isNull("valor_centavos")) o.getInt("valor_centavos") else null, o.optString("time").takeIf { t -> t.isNotEmpty() }) } } }.orEmpty()
+            Payment(o.optLong("em"), o.optString("nome"), o.optInt("vagas", 1), o.optString("status"), if (o.has("valor_centavos") && !o.isNull("valor_centavos")) o.getInt("valor_centavos") else null, o.optString("time").takeIf { t -> t.isNotEmpty() }, o.optString("forma").takeIf { t -> t.isNotEmpty() && t != "null" }) } } }.orEmpty()
         payments = pays("pagamentos"); teamPayments = pays("pagamentos_do_time")
         val conta = eu.getJSONObject("conta")
         conta.optLong("criada_em", 0L).let { if (it > 0) store.since = it }

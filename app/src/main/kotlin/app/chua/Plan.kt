@@ -1,6 +1,6 @@
 package app.chua
 
-/** Tipo de conta. Grátis: um teste de arremessos e um exercício de cada série por semana. */
+/** Tipo de conta. Grátis: um teste de arremessos e um exercício de cada categoria a cada 7 dias. */
 enum class Tier { FREE, PRO, TEAM }
 
 /**
@@ -23,8 +23,8 @@ data class Plan(val tier: Tier = Tier.FREE, val seats: Int = 1, val until: Long 
     }
 }
 
-/** Por que um treino não pode começar. [until]: quando libera de novo; nulo se não depende do tempo. */
-data class Block(val text: String, val until: Long?)
+/** Por que um treino não pode começar. [until]: quando libera de novo; nulo se não depende do tempo. [choose]: falta escolher o atleta. */
+data class Block(val text: String, val until: Long?, val choose: Boolean = false)
 
 /** Quanto falta, em dias e horas; no último dia, em horas e minutos. */
 fun waitText(ms: Long): String {

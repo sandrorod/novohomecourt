@@ -53,7 +53,7 @@ private fun quando(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefa
         Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(if (create != null) "Treinos do time" else "Treino do técnico", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                if (create != null && list.isEmpty()) Text("Nenhum treino para ${player.name}. Monte um e escolha quem recebe.", color = Soft, fontSize = 13.sp)
+                if (create != null && list.isEmpty()) Text((if (player == NOBODY) "Escolha um atleta para ver os treinos dele, ou monte um" else "Nenhum treino para ${player.name}. Monte um") + " e escolha quem recebe.", color = Soft, fontSize = 13.sp)
             }
             if (create != null) AddIcon("Criar treino", create)
         }

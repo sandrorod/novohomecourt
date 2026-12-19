@@ -395,12 +395,57 @@ test('planos à venda: só links https', () => {
   assert.deepEqual(v.map(p => p.link ?? p.links ?? null), ['https://a.com/x', null, { 10: 'https://a.com/10' }, {}])
 })
 
+test('conta de time não lança treino próprio, só de atleta', async () => {
+  const S = await servidor()
+  try {
+    const t = await conta(S, 'tec@x.com'); await S.compra('tec@x.com', 'plano-time-10', 'c1')
+    const rui = (await S.chamar('POST', '/time/membros', { nome: 'Rui' }, t.token)).json.time.membros[0].id
+    const r = (await S.chamar('POST', '/treinos', [{ id: 'antigo', exercicio: 'livre', inicio: S.relogio.t - 5000 }, { id: 'tec', exercicio: 'livre', inicio: S.relogio.t + 5000 }, { id: 'rui', exercicio: 'livre', inicio: S.relogio.t + 5000, membro_id: rui }], t.token)).json
+    // O master vê quantos jogadores a conta tem e os treinos dos atletas, com o nome de cada um.
+    await conta(S, 'chefe@exemplo.com'); const m = (await S.chamar('POST', '/master/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json.token
+    const l = (await S.chamar('GET', '/master/contas', undefined, m)).json.contas; const c = l.find(x => x.email === 'tec@x.com')
+    assert.equal(c.jogadores, 1); assert.equal(c.treinos, 2); assert.equal(l.find(x => x.email === 'chefe@exemplo.com').jogadores, 1)
+    const tr = (await S.chamar('GET', '/master/contas/' + c.id, undefined, m)).json.ultimos_treinos; assert.equal(tr.find(x => x.id === 'rui').atleta, 'Rui')
+    const cada = (await S.chamar('GET', '/master/contas/' + c.id, undefined, m)).json.membros.find(x => x.nome === 'Rui')
+    const j = (await S.chamar('GET', '/master/membros/' + cada.id, undefined, m)).json; assert.deepEqual([j.nome, j.treinos, j.ultimos_treinos.map(x => x.id), j.conta_id], ['Rui', 1, ['rui'], null])
+    assert.equal((await S.chamar('GET', '/master/membros/' + cada.id)).status, 401); assert.equal((await S.chamar('GET', '/master/membros/999', undefined, m)).status, 404)
+    // Pagamento com a forma escolhida; forma fora da lista não entra.
+    const pg = { plano: 'pro_mensal', valor_centavos: 2980, status: 'pago', em: S.relogio.t }
+    assert.equal((await S.chamar('POST', `/master/contas/${c.id}/pagamentos`, { ...pg, forma: 'Pix' }, m)).status, 200)
+    assert.equal((await S.chamar('POST', `/master/contas/${c.id}/pagamentos`, { ...pg, forma: 'cheque voador' }, m)).status, 400)
+    const ps = async () => (await S.chamar('GET', '/master/contas/' + c.id, undefined, m)).json.pagamentos.find(p => p.origem === 'manual')
+    const p = await ps(); assert.equal(p.forma, 'Pix')
+    await S.chamar('PATCH', `/master/pagamentos/${p.id}`, { ...pg, forma: 'Boleto' }, m); assert.equal((await ps()).forma, 'Boleto')
+    assert.deepEqual(r.salvos, ['antigo', 'rui']); assert.deepEqual(r.recusados, [{ id: 'tec', erro: 'escolha_um_atleta' }])
+  } finally { S.fechar() }
+})
+
+test('histórico do plano: quem mudou, o quê e quando', async () => {
+  const S = await servidor()
+  try {
+    await S.compra('novo@x.com', 'plano-time-10', 'c0'); await conta(S, 'novo@x.com') // comprou antes de ter conta
+    await conta(S, 'ze@x.com'); await S.compra('ze@x.com', 'plano-time-10', 'c1')
+    await conta(S, 'chefe@exemplo.com'); const m = (await S.chamar('POST', '/master/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json.token
+    const l = (await S.chamar('GET', '/master/contas', undefined, m)).json.contas; const id = e => l.find(x => x.email === e).id
+    const h = async e => (await S.chamar('GET', '/master/contas/' + id(e), undefined, m)).json.mudancas
+    assert.deepEqual((await h('novo@x.com')).map(x => [x.quem, x.o_que]), [['cliente', 'assinou antes de criar a conta']])
+    const muda = p => S.chamar('PUT', `/master/contas/${id('ze@x.com')}/plano`, p, m); const ate = S.relogio.t + 30 * 864e5
+    await muda({ plano: 'pro_mensal', vence_em: ate }); await muda({ plano: 'pro_mensal', vence_em: ate }) // igual: não repete
+    await muda({ plano: 'gratis' })
+    const z = await h('ze@x.com'); assert.deepEqual(z.map(x => [x.quem, x.o_que, x.de, x.para]), [['master', 'tirou o plano', 'Pro Mensal', 'Grátis'], ['master', 'trocou o plano', 'Time Mensal', 'Pro Mensal'], ['cliente', 'assinou', 'Grátis', 'Time Mensal']])
+    assert.ok(z.every(x => x.em > 0)); assert.equal((await h('chefe@exemplo.com')).length, 0)
+    await muda({ plano: 'pro_mensal', vence_em: ate }); S.relogio.t += 40 * 864e5
+    const m2 = (await S.chamar('POST', '/master/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json.token
+    const v = (await S.chamar('GET', '/master/contas/' + id('ze@x.com'), undefined, m2)).json.mudancas[0]; assert.deepEqual([v.quem, v.o_que, v.para], ['sistema', 'venceu', 'Grátis'])
+  } finally { S.fechar() }
+})
+
 test('apagar treinos: só os próprios e os de atleta sem conta do próprio time', async () => {
   const S = await servidor()
   try {
     const t = await conta(S, 'tec@x.com'), o = await conta(S, 'outra@x.com'); await S.compra('tec@x.com', 'plano-time-10', 'c1')
     const rui = (await S.chamar('POST', '/time/membros', { nome: 'Rui' }, t.token)).json.time.membros[0].id
-    await S.chamar('POST', '/treinos', [{ id: 'a', exercicio: 'minuto', inicio: S.relogio.t }, { id: 'b', exercicio: 'minuto', inicio: S.relogio.t, membro_id: rui }], t.token)
+    await S.chamar('POST', '/treinos', [{ id: 'a', exercicio: 'minuto', inicio: S.relogio.t - 1000 }, { id: 'b', exercicio: 'minuto', inicio: S.relogio.t, membro_id: rui }], t.token)
     await S.chamar('POST', '/treinos', [{ id: 'c', exercicio: 'minuto', inicio: S.relogio.t }], o.token)
     const ids = async () => (await S.db.query('SELECT id FROM chua_treinos ORDER BY id')).rows.map(r => r.id).join('')
     await S.chamar('POST', '/treinos/apagar', { ids: ['a', 'b'] }, o.token); assert.equal(await ids(), 'abc')

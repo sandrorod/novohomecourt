@@ -1,93 +1,144 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="pt-BR">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <title>Chuá · Master</title>
+<script>try { const t = localStorage.getItem('chuaTema'); if (t) document.documentElement.dataset.theme = t } catch {}</script>
 <style>
-:root{--fundo:#0f1115;--cartao:#181b22;--linha:#2a2f3a;--texto:#eef0f4;--suave:#9aa3b2;--laranja:#ff7a1a;--verde:#3ecf8e;--vermelho:#ff5d5d;--amarelo:#f5c04a}
-[hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;background:var(--fundo);color:var(--texto);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-header{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--linha);position:sticky;top:0;background:var(--fundo);z-index:2}
-header b{font-size:18px}header b span{color:var(--laranja)}header .eu{margin-left:auto;color:var(--suave);font-size:13px}
-main{max-width:1180px;margin:0 auto;padding:20px}
-button,input,select{font:inherit;color:inherit}
-input,select{background:#10131a;border:1px solid var(--linha);border-radius:8px;padding:9px 11px;min-width:0}
-input:focus,select:focus{outline:2px solid var(--laranja);outline-offset:-1px}
-button{background:var(--laranja);color:#1a0e04;border:0;border-radius:8px;padding:9px 14px;font-weight:600;cursor:pointer}
-button.leve{background:transparent;color:var(--texto);border:1px solid var(--linha)}button.perigo{background:transparent;color:var(--vermelho);border:1px solid #5a2a2a}
-button:disabled{opacity:.5;cursor:default}
-.cartao{background:var(--cartao);border:1px solid var(--linha);border-radius:12px;padding:16px}
-#entrar{max-width:360px;margin:12vh auto;display:grid;gap:10px}#entrar h1{margin:0 0 6px;font-size:22px}
-.erro{color:var(--vermelho);font-size:14px;min-height:1.2em}
-.numeros{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
-.numeros div{background:var(--cartao);border:1px solid var(--linha);border-radius:12px;padding:12px 14px}.numeros small{color:var(--suave);display:block}.numeros strong{font-size:24px}
-.barra{display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap}.barra input{flex:1;min-width:220px}
-table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--linha);vertical-align:top}
-th{color:var(--suave);font-weight:500;font-size:13px}tbody tr{cursor:pointer}tbody tr:hover{background:#1e222b}
-.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--linha);white-space:nowrap}
-.FREE{color:var(--suave)}.PRO{color:var(--laranja);border-color:#6b3a14}.TEAM{color:var(--verde);border-color:#1f5a40}.atraso{color:var(--amarelo);border-color:#5d4a1a}
-.suave{color:var(--suave)}.rolar{overflow-x:auto}
-#detalhe{position:fixed;inset:0 0 0 auto;width:min(520px,100%);background:var(--cartao);border-left:1px solid var(--linha);padding:20px;overflow-y:auto;transform:translateX(100%);transition:transform .2s;z-index:3}
-#detalhe.aberto{transform:none}#detalhe h2{margin:0;font-size:20px;word-break:break-all}
-#detalhe section{border-top:1px solid var(--linha);padding-top:14px;margin-top:14px}#detalhe h3{margin:0 0 8px;font-size:14px;color:var(--suave);font-weight:500}
-.linha{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.linha>*{flex:1}.linha button{flex:0 0 auto}
-label{display:grid;gap:4px;font-size:13px;color:var(--suave)}label input,label select{color:var(--texto);font-size:15px;width:100%}.form{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px;padding:12px;border:1px solid var(--linha);border-radius:10px}.form .linha{grid-column:1/-1}
-@media(max-width:560px){#pPlano{flex-basis:100%}.linha>label{flex-basis:130px}}
-ul{margin:0;padding-left:18px}li{margin:2px 0}
-#aviso{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#222833;border:1px solid var(--linha);padding:10px 16px;border-radius:10px;display:none;z-index:4}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#131416);--ink:light-dark(#17181a,#edebe6);--soft:light-dark(#62605b,#a29f98);--line:light-dark(#e3dfd7,#2c2e32);--raised:light-dark(#f6f3ed,#1c1e21);--pop:light-dark(#fff,#191b1e);--or:#ff7c33;--link:light-dark(#b8430b,#ff9a5f);--ok:light-dark(#1b7a45,#63cf93);--bad:light-dark(#b3261e,#ff8a80);--warn:light-dark(#8a5a00,#f0c060)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+[hidden]{display:none!important}*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+h1,h2,h3,p,ul,dl,dd{margin:0}h1{font-size:30px;line-height:1.1;letter-spacing:-.02em}h3{font-size:16px}
+.suave{color:var(--soft)}.mini{font-size:14px}
+/* topo */
+header{background:var(--or);color:#17181a;padding:0 max(4vw,16px)}
+header>div{max-width:1200px;margin:auto;display:flex;align-items:center;gap:6px 24px;flex-wrap:wrap;min-height:60px}
+header strong{font-size:22px;letter-spacing:-.03em}header .fim{margin-left:auto;display:flex;align-items:center;gap:4px;font-size:14px}
+header :focus-visible{outline-color:#17181a}
+.abas{display:flex;overflow-x:auto;scrollbar-width:none}.abas button{flex:none;background:none;border:0;border-bottom:3px solid transparent;padding:0 12px;min-height:44px;font-weight:600;color:inherit;opacity:.72}
+.abas button[aria-selected=true]{opacity:1;border-color:currentColor}
+header .abas button{min-height:60px}
+.icone{width:44px;height:44px;display:grid;place-items:center;background:none;border:0;border-radius:6px}.icone svg,.olho svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.icone[aria-pressed=true]{background:#17181a1f}
+#sair{background:none;border:0;min-height:44px;padding:0 8px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+main{width:min(1200px,100% - 2*max(4vw,16px));margin:auto;padding:28px 0 60px}
+/* campos e botões */
+input,select{background:var(--bg);border:1px solid light-dark(#b9b4a9,#4a4d53);border-radius:6px;padding:0 12px;height:44px;width:100%}
+dialog input,dialog select{background:var(--pop)}
+label{display:grid;gap:5px;font-size:14px;color:var(--soft)}label>*{color:var(--ink);font-size:16px}
+.bt{background:var(--or);color:#17181a;border:0;border-radius:6px;min-height:44px;padding:0 18px;font-weight:650;flex:none}.bt:hover{background:#f06c22}
+.bt.leve{background:none;color:inherit;border:1px solid light-dark(#b9b4a9,#4a4d53)}.bt.leve:hover{background:var(--raised)}
+.bt.perigo{background:none;color:var(--bad);border:1px solid}
+.senha{position:relative;display:block}.senha input{padding-right:48px}.olho{position:absolute;right:0;top:0;width:44px;height:44px;display:grid;place-items:center;background:none;border:0;color:var(--soft)}.olho .risco{display:none}.olho[aria-pressed=true] .risco{display:inline}
+#entrar{max-width:340px;margin:8vh auto;display:grid;gap:12px}.erro{color:var(--bad);font-size:14px;min-height:1.4em}
+/* contas */
+.numeros{display:flex;flex-wrap:wrap;gap:6px 36px;margin:12px 0 26px}.numeros div{display:flex;gap:7px;align-items:baseline}.numeros dt{color:var(--soft);order:2}.numeros dd{font-weight:700;font-size:20px;font-variant-numeric:tabular-nums}
+.barra{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px}.barra input{flex:1 1 240px;width:auto}.barra select{width:auto;flex:0 1 170px}
+table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:13px 16px 13px 0;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+th{font-size:14px;font-weight:500;color:var(--soft);border-color:light-dark(#b9b4a9,#4a4d53);overflow-wrap:normal}small{display:block;font-size:14px;color:var(--soft)}.num{text-align:right}th:last-child,td:last-child{padding-right:0}
+tr[data-id],tr[data-pg]{cursor:pointer}tr[data-id]:hover,tr[data-pg]:hover{background:var(--raised)}
+.nome{background:none;border:0;padding:0;font-weight:650;text-align:left}
+.PRO{color:var(--link);font-weight:650}.TEAM{color:var(--ok);font-weight:650}.atraso{color:var(--warn);font-weight:650}.FREE{color:var(--soft)}
+.lista{list-style:none;padding:0}.lista li{padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}.lista li:last-child{border:0}.lista small{display:block;font-size:14px;color:var(--soft)}
+.duas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px 48px;margin-top:20px}h2{font-size:20px;letter-spacing:-.01em}
+/* popup */
+dialog{width:min(600px,calc(100vw - 24px));height:min(580px,calc(100dvh - 24px));padding:0;border:1px solid var(--line);border-radius:10px;background:var(--pop);color:var(--ink);box-shadow:0 18px 50px #0005}dialog::backdrop{background:#0008}
+dialog[open]{display:flex;flex-direction:column}
+.cab{display:flex;gap:12px;padding:16px 8px 8px 20px}.cab>div{flex:1}.cab h2{overflow-wrap:anywhere}
+dialog .abas{border-bottom:1px solid var(--line);padding:0 8px;flex:none}dialog .abas button[aria-selected=true]{border-color:var(--or)}
+.corpo{flex:1;overflow-y:auto;padding:18px 20px}.corpo>section{display:grid;gap:16px}
+.campos{display:grid;grid-template-columns:1fr 1fr;gap:12px}.todo{grid-column:1/-1}.linha{display:flex;gap:10px;align-items:end;flex-wrap:wrap}.linha>label,.linha>.senha,.linha>input{flex:1 1 200px}
+.risca{border-top:1px solid var(--line);padding-top:16px;display:grid;gap:10px}
+.jogador{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;background:none;border:0;padding:0;text-align:left;font-weight:600}.jogador small{font-weight:400}.jogador svg{flex:none;color:var(--soft)}.jogador:hover span{color:var(--link)}
+.fatos{margin-bottom:16px}.fatos div{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px solid var(--line)}.fatos dt{color:var(--soft)}.fatos dd{text-align:right;overflow-wrap:anywhere}
+summary{cursor:pointer;font-weight:600;min-height:32px}
+#aviso{position:fixed;inset:auto 0 24px;margin:auto;width:fit-content;max-width:90vw;background:var(--ink);color:var(--bg);border:0;padding:12px 18px;border-radius:6px}
+@media(max-width:700px){header .fim{margin-left:auto}header nav{order:3;width:100%;}header .abas button{min-height:44px}#eu{display:none}
+.tab thead{display:none}.tab tr{display:grid;grid-template-columns:1fr auto;gap:2px 14px;padding:12px 0;border-bottom:1px solid var(--line)}.tab td{border:0;padding:0}.tab td:nth-child(2){text-align:right}#lista .num:nth-child(3){text-align:left}.tab td[data-l]::before{content:attr(data-l) " ";color:var(--soft)}.tab .num{text-align:right}.tab .so-largo{display:none}
+dialog{margin-bottom:0;width:100vw;max-width:100vw;height:min(620px,92dvh);border-radius:12px 12px 0 0;border-width:1px 0 0}.abas button{padding:0 8px;font-size:15px}header nav{margin-left:-8px}dialog .abas{padding:0 12px}dialog .abas button{font-size:14px}}
 </style>
 </head>
 <body>
-<header><b>Chuá <span>Master</span></b><span class="eu" id="eu"></span><button class="leve" id="sair" hidden>Sair</button></header>
+<header><div><strong>Chuá</strong>
+  <nav class="abas" role="tablist" aria-label="Painel" id="menu" hidden><button role="tab" data-aba="contas">Contas</button><button role="tab" data-aba="pagamentos">Pagamentos</button><button role="tab" data-aba="registro">Registro</button><button role="tab" data-aba="seguranca">Segurança</button></nav>
+  <div class="fim"><span id="eu"></span>
+    <button class="icone" data-tema="light" aria-label="Tema claro" title="Tema claro"><svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.3M12 19.200v2.300M2.5 12h2.300M19.2 12h2.300M5.3 5.300l1.6 1.600M17.1 17.100l1.6 1.600M5.3 18.700l1.6-1.600M17.1 6.900l1.6-1.6"/></svg></button>
+    <button class="icone" data-tema="dark" aria-label="Tema escuro" title="Tema escuro"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M20 14.500A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.500z"/></svg></button>
+    <button id="sair" hidden>Sair</button></div></div></header>
 <main>
-  <form id="entrar" class="cartao" hidden>
-    <h1>Entrar como master</h1>
-    <p class="suave" style="margin:0 0 6px">Use o e-mail e a senha da sua conta do app. O e-mail precisa estar em MASTER_EMAILS no servidor.</p>
-    <input id="email" type="email" placeholder="E-mail" autocomplete="username" required>
-    <input id="senha" type="password" placeholder="Senha" autocomplete="current-password" required>
-    <input id="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Código do autenticador" hidden>
-    <button>Entrar</button><div class="erro" id="erroEntrar"></div>
+  <form id="entrar" hidden>
+    <h1>Painel master</h1>
+    <p class="suave">Entre com o e-mail e a senha da sua conta do app.</p>
+    <label>E-mail<input id="email" type="email" autocomplete="username" required></label>
+    <label>Senha<span class="senha"><input id="senha" type="password" autocomplete="current-password" required></span></label>
+    <label id="codigoL" hidden>Código do autenticador<input id="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+    <button class="bt">Entrar</button><div class="erro" id="erroEntrar" role="alert"></div>
   </form>
   <div id="painel" hidden>
-    <div class="numeros" id="numeros"></div>
-    <div class="barra"><input id="busca" placeholder="Buscar por e-mail ou nome"><button class="leve" id="atualizar">Atualizar</button></div>
-    <div class="cartao rolar"><table><thead><tr><th>Conta</th><th>Plano</th><th>Time</th><th>Treinos</th><th>Celular</th><th>Criada</th></tr></thead><tbody id="lista"></tbody></table></div>
-    <p class="suave" id="contagem"></p>
-    <h2 style="font-size:18px;margin:26px 0 10px">Histórico de pagamentos</h2>
-    <div class="cartao rolar"><table><thead><tr><th>Data</th><th>Conta</th><th>Plano</th><th>Situação</th><th>Valor</th></tr></thead><tbody id="pagamentos"></tbody></table></div>
-    <h2 style="font-size:18px;margin:26px 0 10px">Segurança</h2>
-    <div class="cartao" id="etapas"></div>
-    <details class="cartao" style="margin-top:12px"><summary>Avisos recebidos da Greenn</summary><ul id="avisos" style="margin-top:10px"></ul></details>
-    <details class="cartao" style="margin-top:12px"><summary>O que o master fez</summary><ul id="acoes" style="margin-top:10px"></ul></details>
+    <section data-painel="contas"><h1>Contas</h1><dl class="numeros" id="numeros"></dl>
+      <div class="barra"><input id="busca" type="search" placeholder="Buscar por nome ou e-mail" aria-label="Buscar por nome ou e-mail"><select id="filtro" aria-label="Filtrar por plano"><option value="">Todos os planos</option><option value="FREE">Grátis</option><option value="PRO">Pro</option><option value="TEAM">Time</option><option value="ATLETA">Atletas de um time</option></select><button class="bt leve" id="atualizar">Atualizar</button></div>
+      <table class="tab"><thead><tr><th>Conta</th><th>Plano</th><th class="num">Jogadores</th><th class="num">Treinos</th><th>Último treino</th><th>Celular</th><th>Criada</th></tr></thead><tbody id="lista"></tbody></table>
+      <p class="suave mini" id="contagem" style="margin-top:12px"></p></section>
+    <section data-painel="pagamentos" hidden><h1>Pagamentos</h1><p class="suave" style="margin:8px 0 18px">Para incluir ou corrigir um pagamento, abra a conta.</p>
+      <table class="tab"><thead><tr><th>Data</th><th>Conta</th><th>Plano</th><th>Situação</th><th>Forma</th><th class="num">Valor</th></tr></thead><tbody id="pagamentos"></tbody></table></section>
+    <section data-painel="registro" hidden><h1>Registro</h1><div class="duas"><div><h2>O que o master fez</h2><ul class="lista" id="acoes"></ul></div><div><h2>Avisos recebidos da Greenn</h2><ul class="lista" id="avisos"></ul></div></div></section>
+    <section data-painel="seguranca" hidden><h1>Segurança</h1><p id="erradas" class="suave" style="margin:8px 0 22px"></p><h2>Verificação em duas etapas</h2><div id="etapas" style="max-width:60ch;margin-top:8px"></div></section>
   </div>
 </main>
-<aside id="detalhe"></aside>
-<div id="aviso"></div>
+<dialog id="detalhe" aria-labelledby="dNome"></dialog>
+<div id="aviso" popover="manual" role="status"></div>
 <script>
-const $ = s => document.querySelector(s)
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)]
 const BASE = location.pathname.startsWith('/lps') ? '/lps' : '/master'
+const DIA = 864e5
 let token = sessionStorage.getItem('chuaMaster') || ''
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 const reais = c => c == null ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const data = ms => ms ? new Date(ms).toLocaleDateString('pt-BR') : '—'
+const quando = ms => ms ? new Date(ms).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', ' às') : '—'
 const dia = ms => new Date(ms - 3 * 36e5).toISOString().slice(0, 10) // dia em Brasília
 const fimDoDia = d => Date.parse(d + 'T23:59:59-03:00')
-const aviso = t => { const a = $('#aviso'); a.textContent = t; a.style.display = 'block'; clearTimeout(aviso.t); aviso.t = setTimeout(() => a.style.display = 'none', 3000) }
+const FORMAS = ['Pix', 'Cartão de crédito', 'Cartão de débito', 'Boleto', 'Transferência', 'Dinheiro', 'Outro']
+const PLANOS = { pro_mensal: 'Pro Mensal', pro_anual: 'Pro Anual', time_mensal: 'Time Mensal', time_anual: 'Time Anual' }
+const opcoesPlano = Object.entries(PLANOS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')
+const nada = t => `<p class="suave">${t}</p>`
+const SETA = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>'
+const OLHO = '<button type="button" class="olho" aria-label="Mostrar senha" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M2 12q10-12.5 20 0q-10 12.5-20 0z"/><circle cx="12" cy="12" r="3.1"/><path class="risco" d="M4 3l16 18"/></svg></button>'
+$('#entrar .senha').insertAdjacentHTML('beforeend', OLHO)
+const aviso = t => { const a = $('#aviso'); a.textContent = t; if (a.matches(':popover-open')) a.hidePopover(); a.showPopover(); clearTimeout(aviso.t); aviso.t = setTimeout(() => a.hidePopover(), 3000) }
+
+// Tema: sol e lua. Sem escolha, segue o aparelho.
+const escuro = matchMedia('(prefers-color-scheme:dark)')
+function marcarTema() { const t = document.documentElement.dataset.theme || (escuro.matches ? 'dark' : 'light'); $$('[data-tema]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tema === t)) }
+$$('[data-tema]').forEach(b => b.onclick = () => { document.documentElement.dataset.theme = b.dataset.tema; try { localStorage.setItem('chuaTema', b.dataset.tema) } catch {} marcarTema() })
+escuro.onchange = marcarTema; marcarTema()
+
+// Abas: as da página e as do popup funcionam igual, também com as setas do teclado.
+function ligarAbas(nav, mudou) {
+  const bs = [...nav.querySelectorAll('[role=tab]')]
+  const ir = (nome, foco) => { bs.forEach(b => { const s = b.dataset.aba === nome; b.setAttribute('aria-selected', s); b.tabIndex = s ? 0 : -1; if (s && foco) b.focus() }); mudou(nome) }
+  bs.forEach((b, i) => { b.onclick = () => ir(b.dataset.aba); b.onkeydown = e => { const p = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (p) ir(bs[(i + p + bs.length) % bs.length].dataset.aba, true) } })
+  return ir
+}
+const irPagina = ligarAbas($('#menu'), n => $$('[data-painel]').forEach(s => s.hidden = s.dataset.painel !== n)); irPagina('contas')
+
+// O olho mostra ou esconde a senha digitada, em qualquer campo de senha.
+document.addEventListener('click', e => { const b = e.target.closest('.olho'); if (!b) return
+  const i = b.parentElement.querySelector('input'), ver = i.type === 'password'
+  i.type = ver ? 'text' : 'password'; b.setAttribute('aria-pressed', ver); b.setAttribute('aria-label', ver ? 'Esconder senha' : 'Mostrar senha') })
+
 async function api(metodo, caminho, corpo) {
   const r = await fetch(BASE + caminho, { method: metodo, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: corpo ? JSON.stringify(corpo) : undefined })
   const j = await r.json().catch(() => ({}))
-  if (r.status === 401 && caminho !== '/entrar') { token = ''; sessionStorage.removeItem('chuaMaster'); mostrar(); throw new Error('Sessão encerrada') }
+  if (r.status === 401 && caminho !== '/entrar') { token = ''; sessionStorage.removeItem('chuaMaster'); fechar(); mostrar(); throw new Error('Sessão encerrada') }
   if (!r.ok) throw Object.assign(new Error(j.mensagem || j.erro || 'Erro'), { codigo: j.erro })
   return j
 }
-function planoTag(p) {
-  if (!p) return ''
-  const venc = p.vence_em ? ` · até ${data(p.vence_em)}` : ''
-  return `<span class="tag ${p.atrasado ? 'atraso' : p.tipo}">${esc(p.nome)}${p.tipo === 'TEAM' ? ` (${p.vagas})` : ''}</span><div class="suave" style="font-size:12px">${p.origem === 'time' ? 'pelo time' : ''}${esc(venc)}${p.atrasado ? ' · carência' : ''}</div>`
-}
 function mostrar() {
-  $('#entrar').hidden = !!token; $('#painel').hidden = !token; $('#sair').hidden = !token
+  $('#entrar').hidden = !!token; for (const s of ['#painel', '#sair', '#menu']) $(s).hidden = !token
   $('#eu').textContent = token ? sessionStorage.getItem('chuaMasterEmail') || '' : ''
   if (token) carregar()
 }
@@ -95,116 +146,147 @@ $('#entrar').onsubmit = async e => {
   e.preventDefault(); $('#erroEntrar').textContent = ''
   try {
     const j = await api('POST', '/entrar', { email: $('#email').value, senha: $('#senha').value, codigo: $('#codigo').value || undefined })
-    token = j.token; sessionStorage.setItem('chuaMaster', token); sessionStorage.setItem('chuaMasterEmail', j.email); $('#senha').value = ''; $('#codigo').value = ''; $('#codigo').hidden = true; mostrar()
-  } catch (err) { $('#erroEntrar').textContent = err.message; if (err.codigo === 'pede_codigo') { $('#codigo').hidden = false; $('#codigo').focus() } }
+    token = j.token; sessionStorage.setItem('chuaMaster', token); sessionStorage.setItem('chuaMasterEmail', j.email); $('#senha').value = ''; $('#codigo').value = ''; $('#codigoL').hidden = true; mostrar()
+  } catch (err) { $('#erroEntrar').textContent = err.message; if (err.codigo === 'pede_codigo') { $('#codigoL').hidden = false; $('#codigo').focus() } }
 }
 $('#sair').onclick = async () => { try { await api('POST', '/sair') } catch {} token = ''; sessionStorage.removeItem('chuaMaster'); fechar(); mostrar() }
+
+const ACOES = { incluiu_pagamento: 'Incluiu pagamento', editou_pagamento: 'Alterou pagamento', apagou_pagamento: 'Apagou pagamento', editou_conta: 'Alterou os dados', definiu_plano: 'Mudou o plano', deu_plano: 'Deu plano', tirou_plano: 'Tirou o plano', trocou_senha: 'Trocou a senha', entrou: 'Entrou no painel' }
+const acao = t => { const [k, ...r] = String(t).split(' '); return esc((ACOES[k] || (k[0] || '').toUpperCase() + k.slice(1).replace(/_/g, ' ')) + (r.length ? ': ' + r.join(' ').replace(/(pro|time)_(mensal|anual)/g, m => PLANOS[m]) : '')) }
 async function carregar() {
   try {
     const r = await api('GET', '/resumo')
-    $('#numeros').innerHTML = [['Contas', r.contas], ['Grátis', r.por_plano.FREE], ['Pro', r.por_plano.PRO], ['Time', r.por_plano.TEAM], ['Treinos salvos', r.treinos], ['Recebido (Greenn)', reais(r.recebido_centavos)], ['Senhas erradas em 24 h', r.senhas_erradas_24h]]
-      .map(([k, v]) => `<div><small>${k}</small><strong>${v}</strong></div>`).join('')
-    $('#pagamentos').innerHTML = linhasPagamento(r.pagamentos, true) || '<tr><td colspan="5" class="suave">Nenhum pagamento ainda</td></tr>'
-    const hora = ms => new Date(ms).toLocaleString('pt-BR')
-    $('#avisos').innerHTML = r.eventos.map(e => `<li>${hora(e.recebido_em)} · ${esc(e.tipo)} · ${esc(e.resultado)}</li>`).join('') || '<li class="suave">Nenhum ainda</li>'
-    $('#acoes').innerHTML = r.acoes.map(a => `<li>${hora(a.em)} · ${esc(a.acao)}${a.alvo ? ` · conta ${a.alvo}` : ''} · ${esc(a.ip)}</li>`).join('') || '<li class="suave">Nada ainda</li>'
+    $('#numeros').innerHTML = [['contas', r.contas], ['no grátis', r.por_plano.FREE], ['no Pro', r.por_plano.PRO], ['no Time', r.por_plano.TEAM], ['treinos', r.treinos], ['recebidos pela Greenn', reais(r.recebido_centavos)]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')
+    $('#pagamentos').innerHTML = linhasPagamento(r.pagamentos, true) || '<tr><td colspan="6" class="suave">Nenhum pagamento ainda</td></tr>'
+    $('#avisos').innerHTML = r.eventos.map(e => `<li>${esc(String(e.tipo).replace('contractUpdated', 'Assinatura').replace('saleUpdated', 'Venda').replace(/\b(paid|unpaid|canceled|refunded|chargedback|trialing|pending_payment|ended)\b/, m => ({ paid: 'paga', unpaid: 'não paga', canceled: 'cancelada', refunded: 'devolvida', chargedback: 'contestada', trialing: 'em teste', pending_payment: 'aguardando pagamento', ended: 'encerrada' })[m]))}<br><span class="suave">Resultado: ${esc(String(e.resultado).replace(/_/g, ' '))}</span><small>${quando(e.recebido_em)}</small></li>`).join('') || '<li class="suave">Nenhum ainda</li>'
+    $('#acoes').innerHTML = r.acoes.map(a => `<li>${acao(a.acao)}${a.alvo ? `, conta ${a.alvo}` : ''}<small>${quando(a.em)}, de ${esc(a.ip)}</small></li>`).join('') || '<li class="suave">Nada ainda</li>'
+    $('#erradas').textContent = r.senhas_erradas_24h === 1 ? '1 senha errada nas últimas 24 horas.' : `${r.senhas_erradas_24h || 'Nenhuma'} ${r.senhas_erradas_24h ? 'senhas erradas' : 'senha errada'} nas últimas 24 horas.`
     etapas(r.duas_etapas)
     await listar()
   } catch (err) { aviso(err.message) }
 }
 function etapas(ligada) {
   const e = $('#etapas')
-  if (ligada) { e.textContent = 'Verificação em duas etapas ligada: além da senha, o painel pede o código do aplicativo autenticador.'; return }
-  e.innerHTML = '<p style="margin:0 0 10px">Ligue a verificação em duas etapas. Mesmo com a sua senha, ninguém entra sem o código do seu celular.</p><button id="ligar2">Ligar</button>'
+  if (ligada) { e.textContent = 'Ligada. Além da senha, o painel pede o código do aplicativo autenticador.'; return }
+  e.innerHTML = '<p style="margin-bottom:14px">Desligada. Com ela ligada, ninguém entra só com a sua senha: precisa também do código do seu celular.</p><button class="bt" id="ligar2">Ligar</button>'
   $('#ligar2').onclick = async () => {
     try {
       const j = await api('POST', '/2fa/novo')
-      e.innerHTML = `<p style="margin:0 0 8px">1. No celular, abra o Google Authenticator (ou outro autenticador), toque em + e em "Inserir chave de configuração". Cole esta chave:</p><p style="word-break:break-all"><b>${esc(j.segredo)}</b></p><p><a style="color:var(--laranja)" href="${esc(j.link)}">Abrir direto no autenticador deste celular</a></p><p>2. Digite o código de 6 números que ele mostrar:</p><div class="linha"><input id="cod2" inputmode="numeric" maxlength="6" placeholder="000000"><button id="conf2">Confirmar</button></div>`
+      e.innerHTML = `<p>No celular, abra o Google Authenticator (ou outro autenticador), toque em + e em "Inserir chave de configuração". Cole esta chave:</p><p style="word-break:break-all;margin:10px 0"><b>${esc(j.segredo)}</b></p><p><a style="color:var(--link)" href="${esc(j.link)}">Abrir direto no autenticador deste celular</a></p><p style="margin:14px 0 8px">Depois digite o código de 6 números que ele mostrar:</p><div class="linha"><input id="cod2" inputmode="numeric" maxlength="6" aria-label="Código de 6 números"><button class="bt" id="conf2">Confirmar</button></div>`
       $('#conf2').onclick = async () => { try { await api('POST', '/2fa/ligar', { codigo: $('#cod2').value }); aviso('Verificação em duas etapas ligada'); etapas(true) } catch (err) { aviso(err.message) } }
     } catch (err) { aviso(err.message) }
   }
 }
+
+// ---------- contas
+let contas = [], total = 0
+const planoTexto = p => `<span class="${p.atrasado ? 'atraso' : p.tipo}">${esc(p.nome)}</span>${p.vence_em ? `<small>${p.atrasado ? 'venceu em' : 'até'} ${data(p.vence_em)}</small>` : ''}`
+const timesDe = c => c.times.map(t => `${t.convite === 'pendente' ? 'convite de' : 'atleta de'} ${esc(t.nome)}${t.convite !== 'pendente' && !t.ativo ? ' (inativo)' : ''}`).join(', ')
 async function listar() {
-  const j = await api('GET', '/contas?busca=' + encodeURIComponent($('#busca').value))
-  $('#lista').innerHTML = j.contas.map(c => `<tr data-id="${c.id}"><td><b>${esc(c.nome || '—')}</b>${c.master ? ' <span class="tag PRO">master</span>' : ''}<div class="suave">${esc(c.email)}</div></td>
-    <td>${planoTag(c.plano)}</td><td>${c.time ? `${esc(c.time.nome)} · ${c.time.atletas} atleta(s)` : c.times.length ? c.times.map(t => `atleta de ${esc(t.nome)}${t.convite === 'pendente' ? ' (convite)' : t.ativo ? '' : ' (inativo)'}`).join('<br>') : '<span class="suave">—</span>'}</td>
-    <td>${c.treinos}<div class="suave" style="font-size:12px">${c.ultimo_treino ? 'último ' + data(c.ultimo_treino) : ''}</div></td><td>${c.celular ? esc(c.celular) : '<span class="suave">desconectado</span>'}</td><td>${data(Date.parse(c.criada_em))}</td></tr>`).join('')
-    || '<tr><td colspan="6" class="suave">Nenhuma conta</td></tr>'
-  $('#contagem').textContent = `${j.contas.length} de ${j.total} conta(s)`
+  const j = await api('GET', '/contas?busca=' + encodeURIComponent($('#busca').value)); contas = j.contas; total = j.total; desenhar()
+}
+function desenhar() {
+  const f = $('#filtro').value, l = contas.filter(c => !f || (f === 'ATLETA' ? c.times.length > 0 : c.plano.tipo === f && c.plano.origem !== 'time'))
+  $('#lista').innerHTML = l.map(c => `<tr data-id="${c.id}"><td><button class="nome">${esc(c.nome || c.email)}</button>${c.master ? ' <span class="suave">(master)</span>' : ''}<small>${esc(c.email)}</small>${c.times.length ? `<small>${timesDe(c)}</small>` : ''}</td>
+    <td>${planoTexto(c.plano)}</td><td class="num" data-l="Jogadores:">${c.jogadores}${c.plano.tipo === 'TEAM' ? ` de ${c.plano.vagas}` : ''}${c.inativos ? `<small>${c.inativos} inativo${c.inativos > 1 ? 's' : ''}</small>` : ''}</td>
+    <td class="num" data-l="Treinos:">${c.treinos}</td><td class="so-largo">${c.ultimo_treino ? quando(c.ultimo_treino) : '<span class="suave">—</span>'}</td><td class="so-largo">${c.celular ? esc(c.celular) : '<span class="suave">desconectado</span>'}</td><td class="so-largo">${data(Date.parse(c.criada_em))}</td></tr>`).join('')
+    || '<tr><td colspan="7" class="suave">Nenhuma conta encontrada</td></tr>'
+  $('#contagem').textContent = `${l.length} de ${total} conta${total === 1 ? '' : 's'}`
 }
 let espera; $('#busca').oninput = () => { clearTimeout(espera); espera = setTimeout(() => listar().catch(e => aviso(e.message)), 250) }
-$('#atualizar').onclick = carregar
+$('#filtro').onchange = desenhar; $('#atualizar').onclick = carregar
 $('#lista').onclick = e => { const tr = e.target.closest('tr[data-id]'); if (tr) abrir(tr.dataset.id) }
-const fechar = () => $('#detalhe').classList.remove('aberto')
-document.addEventListener('keydown', e => { if (e.key === 'Escape') fechar() })
+
+// ---------- popup da conta
+const D = $('#detalhe'), fechar = () => D.close()
+D.onclick = e => { if (e.target === D) fechar() }
+/** A aba e o histórico abertos continuam depois de salvar; outra conta começa em Plano, recolhida. */
+let visto = {}
 async function abrir(id) {
+  if (visto.id !== id || !D.open) visto = { id, aba: 'plano' }
   let c; try { c = await api('GET', '/contas/' + id) } catch (err) { return aviso(err.message) }
-  const d = $('#detalhe')
-  d.innerHTML = `<div class="linha"><h2>${esc(c.nome || c.email)}</h2><button class="leve" id="fechar">Fechar</button></div>
-  <div class="suave">${esc(c.email)} · conta ${c.id} · criada em ${data(Date.parse(c.criada_em))}</div>
-  <section><h3>Plano valendo</h3>${planoTag(c.plano)}
-    <ul style="margin-top:8px">${c.assinaturas.map(a => `<li>${esc(a.origem)}: ${esc(a.plano)}${a.plano.startsWith('time') ? ` (${a.vagas} vagas)` : ''}, ${esc(a.status)}, vence ${data(a.vence_em)}</li>`).join('') || '<li class="suave">Nenhuma assinatura</li>'}</ul></section>
-  <section><h3>Pagamentos (toque para alterar)</h3><div class="rolar"><table><tbody>${linhasPagamento(c.pagamentos, false) || '<tr><td class="suave">Nenhum pagamento</td></tr>'}</tbody></table></div><button class="leve" id="novoPg" style="margin-top:10px">Incluir pagamento</button><div id="formPg"></div></section>
-  <section><h3>Alterar plano</h3><div class="linha">
-    <select id="pPlano"><option value="gratis">Grátis</option><option value="pro_mensal">Pro Mensal</option><option value="pro_anual">Pro Anual</option><option value="time_mensal">Time Mensal</option><option value="time_anual">Time Anual</option></select>
-    <label id="pVagasL">Vagas<input id="pVagas" type="number" min="1" max="500"></label>
-    <label id="pAteL">Vale até<input id="pAte" type="date"></label>
-    <button id="salvarPlano">Salvar</button></div>
-    <p class="suave" style="font-size:13px;margin:8px 0 0">Vale na hora e troca o plano atual. Não muda a cobrança: para parar de cobrar, encerre a assinatura na Greenn. Uma nova cobrança paga lá volta a valer aqui.</p></section>
-  <section><h3>Dados da conta</h3><div class="linha"><label>Nome<input id="cNome" maxlength="40"></label><label>E-mail<input id="cEmail" type="email"></label><button class="leve" id="salvarConta">Salvar</button></div></section>
-  <section><h3>Time</h3>${c.time ? `<b>${esc(c.time.nome)}</b><ul>${c.membros.map(m => `<li>${esc(m.nome)}${m.email ? ` · ${esc(m.email)}` : ''} · ${m.convite === 'pendente' ? 'convite enviado' : m.ativo ? 'ativo' : 'inativo'}${m.paga_proprio ? ' · paga o próprio plano' : ''}</li>`).join('') || '<li class="suave">Sem atletas</li>'}</ul>` : ''}
-    ${c.times.length ? `<div>${c.times.map(t => `Atleta de ${esc(t.nome)} (${t.convite === 'pendente' ? 'convite' : t.ativo ? 'ativo' : 'inativo'})`).join('<br>')}</div>` : ''}${!c.time && !c.times.length ? '<span class="suave">Não está em time</span>' : ''}</section>
-  <section><h3>Últimos treinos (${c.treinos} no total)</h3><ul>${listaTreinos(c) || '<li class="suave">Nenhum</li>'}</ul></section>
-  <section><h3>Acesso</h3><div class="suave" style="margin-bottom:8px">${c.celular ? 'Aberta em: ' + esc(c.celular) : 'Nenhum celular conectado'}</div>
-    <div class="linha"><input id="novaSenha" type="text" placeholder="Nova senha (mín. 8)" autocomplete="off"><button class="leve" id="trocarSenha">Trocar senha</button></div>
-    <div class="linha" style="margin-top:8px"><button class="leve" id="desconectar">Desconectar celular</button></div></section>
-  <section><h3>Apagar conta</h3><p class="suave" style="margin:0 0 8px;font-size:13px">Apaga a conta, o time dela e os treinos. Não dá para desfazer. O registro das compras fica guardado.</p>
-    <div class="linha"><input id="confirma" placeholder="Digite o e-mail para confirmar"><button class="perigo" id="apagar">Apagar</button></div></section>`
-  d.classList.add('aberto')
+  D.innerHTML = `<div class="cab"><div><h2 id="dNome">${esc(c.nome || c.email)}</h2><div class="suave mini">${esc(c.email)}, desde ${data(Date.parse(c.criada_em))}</div></div><button class="icone" id="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <nav class="abas" role="tablist" aria-label="Conta">${[['plano', 'Plano'], ['pagar', 'Pagamentos'], ['treinos', 'Treinos'], ['time', 'Jogadores'], ['conta', 'Conta']].map(([k, v]) => `<button role="tab" data-aba="${k}">${v}</button>`).join('')}</nav>
+  <div class="corpo">
+  <section data-parte="plano"><p>${planoTexto(c.plano)}${c.plano.origem === 'time' ? '<small class="suave">Pago pelo time</small>' : ''}</p>
+    <div class="campos"><label class="todo">Plano<select id="pPlano"><option value="gratis">Grátis</option>${opcoesPlano}</select></label>
+    <label id="pVagasL">Vagas<input id="pVagas" type="number" min="1" max="500"></label><label id="pAteL">Vale até<input id="pAte" type="date"></label></div>
+    <div><button class="bt" id="salvarPlano">Salvar plano</button></div>
+    <p class="suave mini">Vale na hora, mas não muda a cobrança: para parar de cobrar, encerre a assinatura na Greenn.</p>
+    <details class="risca" id="dPl"${visto.dPl ? ' open' : ''}><summary>Histórico do plano (${c.mudancas.length})</summary><ul class="lista">${c.mudancas.map(mudanca).join('') || '<li class="suave">Nenhuma mudança registrada. O registro começou na versão 0.19.</li>'}</ul></details></section>
+  <section data-parte="pagar"><div id="listaPg"><button class="bt leve" id="novoPg">Incluir pagamento</button>${c.pagamentos.length ? `<table class="tab" style="margin-top:8px"><tbody>${linhasPagamento(c.pagamentos)}</tbody></table><p class="suave mini" style="margin-top:10px">Toque num pagamento para alterar.</p>` : `<div style="margin-top:14px">${nada('Nenhum pagamento registrado.')}</div>`}</div><div id="formPg" hidden></div></section>
+  <section data-parte="treinos"><ul class="lista">${c.ultimos_treinos.map(treino).join('') || `<li class="suave">Nenhum treino salvo.</li>`}</ul>${c.treinos > 30 ? nada(`Os 30 mais recentes de ${c.treinos}.`) : ''}</section>
+  <section data-parte="time">${c.time ? `<h3>${esc(c.time.nome)}</h3><ul class="lista">${c.membros.map(m => `<li><button class="jogador" data-m="${m.id}"><span>${esc(m.nome)}<small>${[m.email && esc(m.email), m.convite === 'pendente' ? 'convite enviado' : m.ativo ? 'ativo' : 'inativo', m.paga_proprio && 'paga o próprio plano'].filter(Boolean).join(', ')}</small></span>${SETA}</button></li>`).join('') || '<li class="suave">Nenhum atleta cadastrado.</li>'}</ul>` : nada('Conta individual: treina só o dono da conta.')}${c.times.length ? `<p>${timesDe(c)}</p>` : ''}<div id="jogador" hidden></div></section>
+  <section data-parte="conta"><div class="campos"><label>Nome<input id="cNome" maxlength="40"></label><label>E-mail<input id="cEmail" type="email"></label></div><div><button class="bt" id="salvarConta">Salvar dados</button></div>
+    <div class="risca"><div class="linha"><label>Nova senha, com 8 caracteres ou mais<span class="senha"><input id="novaSenha" type="password" autocomplete="new-password">${OLHO}</span></label><button class="bt leve" id="trocarSenha">Trocar senha</button></div></div>
+    <div class="risca"><p>${c.celular ? 'Aberta em ' + esc(c.celular) : 'Nenhum celular conectado'}</p>${c.celular ? '<div><button class="bt leve" id="desconectar">Desconectar celular</button></div>' : ''}</div>
+    <div class="risca"><h3>Apagar conta</h3><p class="suave mini">Apaga a conta, o time dela e os treinos. Não dá para desfazer. O registro das compras fica guardado.</p><div class="linha"><label>Digite o e-mail para confirmar<input id="confirma" autocomplete="off"></label><button class="bt perigo" id="apagar">Apagar</button></div></div></section>
+  </div>`
+  ligarAbas(D.querySelector('.abas'), n => { visto.aba = n; D.querySelectorAll('[data-parte]').forEach(s => s.hidden = s.dataset.parte !== n); D.querySelector('.corpo').scrollTop = 0 })(visto.aba)
+  if (!D.open) D.showModal()
   const feito = async (p, msg) => { try { await p; aviso(msg); await carregar(); abrir(id) } catch (err) { aviso(err.message) } }
-  $('#fechar').onclick = fechar
+  $('#fechar').onclick = fechar; $('#dPl').ontoggle = e => { visto.dPl = e.target.open }
   // plano
-  const atual = c.plano.origem === 'time' ? null : c.assinaturas.filter(x => x.vence_em > Date.now() - 3 * 864e5).sort((x, y) => y.plano.startsWith('time') - x.plano.startsWith('time') || y.vence_em - x.vence_em)[0]
-  $('#pPlano').value = atual ? atual.plano : 'gratis'; $('#pVagas').value = atual?.vagas || 5; $('#pAte').value = dia(atual?.vence_em || Date.now() + 30 * 864e5)
+  const atual = c.plano.origem === 'time' ? null : c.assinaturas.filter(x => x.vence_em > Date.now() - 3 * DIA).sort((x, y) => y.plano.startsWith('time') - x.plano.startsWith('time') || y.vence_em - x.vence_em)[0]
+  $('#pPlano').value = atual ? atual.plano : 'gratis'; $('#pVagas').value = atual?.vagas || 5; $('#pAte').value = dia(atual?.vence_em || Date.now() + 30 * DIA)
   const campos = () => { const p = $('#pPlano').value; $('#pVagasL').hidden = !p.startsWith('time'); $('#pAteL').hidden = p === 'gratis' }; campos(); $('#pPlano').onchange = campos
   $('#salvarPlano').onclick = () => { const p = $('#pPlano').value
     if (p !== 'gratis' && !$('#pAte').value) return aviso('Escolha até quando vale')
     feito(api('PUT', `/contas/${id}/plano`, { plano: p, vagas: $('#pVagas').value, vence_em: p === 'gratis' ? undefined : fimDoDia($('#pAte').value) }), 'Plano alterado') }
   $('#cNome').value = c.nome || ''; $('#cEmail').value = c.email
   $('#salvarConta').onclick = () => feito(api('PATCH', `/contas/${id}`, { nome: $('#cNome').value, email: $('#cEmail').value }), 'Dados salvos')
-  // pagamentos
-  const form = p => { const f = $('#formPg')
-    f.innerHTML = `<div class="form"><label>Plano<select id="gPlano"><option value="pro_mensal">Pro Mensal</option><option value="pro_anual">Pro Anual</option><option value="time_mensal">Time Mensal</option><option value="time_anual">Time Anual</option></select></label>
-      <label>Vagas (só time)<input id="gVagas" type="number" min="1" max="500"></label><label>Valor em reais<input id="gValor" inputmode="decimal" placeholder="29,80"></label><label>Data<input id="gData" type="date"></label>
-      <label style="grid-column:1/-1">Situação<input id="gStatus" list="situacoes" maxlength="40"><datalist id="situacoes"><option>pago<option>renovado<option>reembolsado<option>chargeback<option>cortesia</datalist></label>
-      <p class="suave" style="grid-column:1/-1;margin:0;font-size:13px">É só o registro: não cobra nem devolve dinheiro.</p>
-      <div class="linha"><button id="gSalvar">Salvar</button><button class="leve" id="gFechar">Cancelar</button>${p ? '<button class="perigo" id="gApagar">Apagar</button>' : ''}</div></div>`
-    $('#gPlano').value = p?.plano || 'pro_mensal'; $('#gVagas').value = p?.vagas || 1; $('#gValor').value = p?.valor_centavos == null ? '' : (p.valor_centavos / 100).toFixed(2).replace('.', ','); $('#gData').value = dia(p?.em || Date.now()); $('#gStatus').value = p?.status || 'pago'
-    $('#gFechar').onclick = () => { f.innerHTML = '' }
+  // pagamentos: o formulário entra no lugar da lista
+  const form = p => { const f = $('#formPg'), volta = () => { f.hidden = true; $('#listaPg').hidden = false }
+    f.innerHTML = `<h3 style="margin-bottom:12px">${p ? 'Alterar pagamento' : 'Incluir pagamento'}</h3><div class="campos"><label>Plano<select id="gPlano">${opcoesPlano}</select></label>
+      <label>Valor em reais<input id="gValor" inputmode="decimal" placeholder="29,80"></label><label id="gVagasL" class="todo">Vagas<input id="gVagas" type="number" min="1" max="500"></label>
+      <label>Forma de pagamento<select id="gForma"><option value="">Não informada</option>${FORMAS.map(x => `<option>${x}</option>`).join('')}</select></label><label>Data<input id="gData" type="date"></label>
+      <label class="todo">Situação<input id="gStatus" list="situacoes" maxlength="40"><datalist id="situacoes"><option>pago<option>renovado<option>reembolsado<option>chargeback<option>cortesia</datalist></label>
+      <p class="suave mini todo">É só o registro: não cobra nem devolve dinheiro.</p>
+      <div class="linha todo"><button class="bt" id="gSalvar">Salvar</button><button class="bt leve" id="gFechar">Cancelar</button>${p ? '<button class="bt perigo" id="gApagar">Apagar</button>' : ''}</div></div>`
+    f.hidden = false; $('#listaPg').hidden = true
+    $('#gPlano').value = p?.plano || 'pro_mensal'; $('#gVagas').value = p?.vagas || 1; $('#gValor').value = p?.valor_centavos == null ? '' : (p.valor_centavos / 100).toFixed(2).replace('.', ','); $('#gData').value = dia(p?.em || Date.now()); $('#gStatus').value = p?.status || 'pago'; $('#gForma').value = p?.forma || ''
+    const vagas = () => { $('#gVagasL').hidden = !$('#gPlano').value.startsWith('time') }; vagas(); $('#gPlano').onchange = vagas
+    $('#gFechar').onclick = volta
     $('#gSalvar').onclick = () => {
       const t = $('#gValor').value.trim(), v = t === '' ? null : Math.round(Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t) * 100)
       if (Number.isNaN(v)) return aviso('Valor inválido'); if (!$('#gData').value) return aviso('Escolha a data')
-      const corpo = { plano: $('#gPlano').value, vagas: $('#gVagas').value, valor_centavos: v, status: $('#gStatus').value, em: p && $('#gData').value === dia(p.em) ? p.em : Date.parse($('#gData').value + 'T12:00:00-03:00') }
+      const corpo = { plano: $('#gPlano').value, vagas: $('#gVagas').value, valor_centavos: v, status: $('#gStatus').value, forma: $('#gForma').value, em: p && $('#gData').value === dia(p.em) ? p.em : Date.parse($('#gData').value + 'T12:00:00-03:00') }
       feito(p ? api('PATCH', `/pagamentos/${p.id}`, corpo) : api('POST', `/contas/${id}/pagamentos`, corpo), 'Pagamento salvo') }
-    if (p) $('#gApagar').onclick = e => { if (e.target.dataset.ok) return feito(api('DELETE', `/pagamentos/${p.id}`), 'Pagamento apagado'); e.target.dataset.ok = 1; e.target.textContent = 'Toque de novo para apagar' }
-    f.scrollIntoView({ block: 'nearest' }) }
+    if (p) $('#gApagar').onclick = e => { if (e.target.dataset.ok) return feito(api('DELETE', `/pagamentos/${p.id}`), 'Pagamento apagado'); e.target.dataset.ok = 1; e.target.textContent = 'Toque de novo para apagar' } }
+  D.querySelectorAll('.jogador').forEach(b => b.onclick = () => abrirJogador(b.dataset.m))
   $('#novoPg').onclick = () => form(null)
-  d.querySelectorAll('tr[data-pg]').forEach(tr => tr.onclick = () => form(c.pagamentos.find(p => p.id === +tr.dataset.pg)))
+  D.querySelectorAll('tr[data-pg]').forEach(tr => tr.onclick = () => form(c.pagamentos.find(p => p.id === +tr.dataset.pg)))
   $('#trocarSenha').onclick = () => feito(api('POST', `/contas/${id}/senha`, { senha: $('#novaSenha').value }), 'Senha trocada; o celular foi desconectado')
-  $('#desconectar').onclick = () => feito(api('POST', `/contas/${id}/desconectar`), 'Celular desconectado')
+  if (c.celular) $('#desconectar').onclick = () => feito(api('POST', `/contas/${id}/desconectar`), 'Celular desconectado')
   $('#apagar').onclick = async () => {
     if ($('#confirma').value.trim().toLowerCase() !== c.email) return aviso('Digite o e-mail exato da conta')
-    try { await api('DELETE', '/contas/' + id); aviso('Conta apagada'); fechar(); carregar() } catch (err) { aviso(err.message) }
+    try { await api('DELETE', '/contas/' + id); fechar(); aviso('Conta apagada'); carregar() } catch (err) { aviso(err.message) }
   }
 }
+/** O jogador entra no lugar da lista, dentro da aba Jogadores. */
+async function abrirJogador(mid) {
+  let m; try { m = await api('GET', '/membros/' + mid) } catch (err) { return aviso(err.message) }
+  const j = $('#jogador'), irmaos = [...j.parentElement.children].filter(x => x !== j), h = Math.floor(m.segundos / 3600), min = Math.round(m.segundos % 3600 / 60)
+  const fatos = [['Situação', m.convite === 'pendente' ? 'convite enviado' : m.ativo ? 'ativo' : 'inativo'], ['Altura', (m.altura / 100).toFixed(2).replace('.', ',') + ' m'], ['E-mail', m.email || 'sem conta própria'], ['No time desde', data(m.desde)], ['Treinos', m.treinos], ['Tempo treinando', h ? `${h} h ${min} min` : `${min} min`], ['Cestas', m.arremessos ? `${m.cestas} de ${m.arremessos} (${Math.round(m.cestas / m.arremessos * 100)}%)` : 'nenhum arremesso']]
+  if (m.paga_proprio) fatos.push(['Plano', 'paga o próprio'])
+  j.innerHTML = `<button class="bt leve" id="voltarJ">Voltar para a lista</button><h3 style="margin:16px 0 4px;font-size:20px">${esc(m.nome)}</h3><dl class="fatos">${fatos.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+    ${m.conta_id ? '<button class="bt leve" id="contaJ">Abrir a conta do jogador</button>' : ''}<details class="risca" style="margin-top:16px"><summary>Histórico de treinos (${m.treinos})</summary><ul class="lista">${m.ultimos_treinos.map(treino).join('') || '<li class="suave">Nenhum treino salvo.</li>'}</ul></details>`
+  irmaos.forEach(x => x.hidden = true); j.hidden = false; D.querySelector('.corpo').scrollTop = 0; $('#voltarJ').focus()
+  $('#voltarJ').onclick = () => { j.hidden = true; irmaos.forEach(x => x.hidden = false); D.querySelector(`[data-m="${mid}"]`)?.focus() }
+  if (m.conta_id) $('#contaJ').onclick = () => abrir(String(m.conta_id))
+}
 function linhasPagamento(l, comConta) {
-  return (l || []).map(p => `<tr data-pg="${p.id}"><td>${data(p.em)}</td>${comConta ? `<td>${esc(p.email || '—')}</td>` : ''}<td>${esc(p.nome || '—')}${p.plano && p.plano.startsWith('time') ? ` (${p.vagas})` : ''}</td>
-    <td><span class="tag ${p.valor_centavos < 0 ? 'atraso' : p.origem === 'manual' ? 'FREE' : 'TEAM'}">${esc(p.status)}</span></td><td>${reais(p.valor_centavos)}</td></tr>`).join('')
+  return (l || []).map(p => `<tr${comConta ? '' : ` data-pg="${p.id}"`}><td>${comConta ? data(p.em) : `<button class="nome">${data(p.em)}</button>`}</td>${comConta ? `<td>${esc(p.email || '—')}</td>` : ''}<td>${esc(p.nome || '—')}${p.plano && p.plano.startsWith('time') ? `, ${p.vagas} vaga${p.vagas === 1 ? '' : 's'}` : ''}</td>
+    <td class="${p.valor_centavos < 0 ? 'atraso' : ''}">${esc(p.status)}</td><td>${p.forma ? esc(p.forma) : '<span class="suave">—</span>'}</td><td class="num">${reais(p.valor_centavos)}</td></tr>`).join('')
 }
-const nomes = { teste: 'Teste de arremessos' }
-function listaTreinos(c) {
-  return (c.ultimos_treinos || []).map(t => `<li>${data(t.inicio)} · ${esc(nomes[t.exercicio] || t.exercicio)} · ${t.total ? `${t.cestas}/${t.total}` : t.pontos != null ? `${t.pontos} pts` : ''}</li>`).join('')
+const QUEM = { cliente: 'Pelo cliente', master: 'Pelo master', greenn: 'Aviso da Greenn', sistema: 'Automático' }
+function mudanca(m) {
+  const p = (n, v) => esc(n) + (n.startsWith('Time') ? ` (${v} vagas)` : ''), de = p(m.de, m.de_vagas), para = p(m.para, m.para_vagas)
+  return `<li>${esc(m.o_que[0].toUpperCase() + m.o_que.slice(1))}: ${de === para ? para : `de ${de} para ${para}`}<small>${esc(QUEM[m.quem] || m.quem)}, ${quando(m.em)}${m.vence_em ? `. Vale até ${data(m.vence_em)}` : ''}</small></li>`
 }
+const nomes = { teste: 'Teste de arremessos', livre: 'Arremesso livre' }
+const nomeEx = k => nomes[k] || (k[0] || '').toUpperCase() + k.slice(1).replace(/_/g, ' ')
+const treino = t => `<li>${esc(nomeEx(String(t.exercicio)))}${t.total ? `, ${t.cestas} de ${t.total} cestas` : t.pontos != null ? `, ${t.pontos} pontos` : ''}<small>${quando(t.inicio)}${t.atleta ? `, ${esc(t.atleta)}` : ''}</small></li>`
 mostrar()
 </script>
 </body>

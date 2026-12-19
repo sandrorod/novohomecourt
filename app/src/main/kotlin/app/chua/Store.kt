@@ -15,6 +15,8 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 data class Player(val id: Long, val name: String, val heightCm: Int, val look: Look = Look(), /** Inativo: aparece, mas não treina (time sem vaga). */ val active: Boolean = true)
+/** Conta de time sem ninguém escolhido. */
+val NOBODY = Player(-1L, "Escolha um atleta", 170)
 data class SavedShot(
     val id: Long, val tMs: Long, val made: Boolean, val spot: Spot?, val release: Float?, val entry: Float?,
     val peak: Float?, /** Pontos x,y em larguras de aro, com o aro na origem. */ val arc: List<Pair<Float, Float>>,
@@ -79,8 +81,14 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 6) {
         Tier.TEAM -> seatsLeft().let { if (it == 0) "Todas as ${plan.seats} vagas do plano estão ocupadas. Desative um jogador para ativar ou criar outro." else "Ainda cabem $it de ${plan.seats} jogadores no plano." }
         else -> "Conta individual: um jogador só. No plano de time você adiciona atletas."
     }
-    val player: Player get() = players().let { l -> l.firstOrNull { it.id == currentId } ?: l.first() }
-    fun select(p: Player) { currentId = p.id; prefs.edit().putLong("jogador", p.id).apply() }
+    /** Conta de time: quem treina é sempre um atleta, nunca a conta do técnico. */
+    val team get() = BuildConfig.API_URL.isNotBlank() && plan.tierAt() == Tier.TEAM
+    /** Quem pode treinar neste aparelho: no time, só os atletas ativos. */
+    fun trainers(): List<Player> = if (!team) players() else remotes().let { r -> players().filter { it.active && r[it.id]?.startsWith("m") == true } }
+    /** Quem treina agora. No time, [NOBODY] até alguém ser escolhido. */
+    val player: Player get() = if (team) trainers().firstOrNull { it.id == currentId } ?: NOBODY else players().let { l -> l.firstOrNull { it.id == currentId } ?: l.first() }
+    /** Escolhe quem treina; nulo tira a escolha (só no time). */
+    fun select(p: Player?) { currentId = p?.id ?: NOBODY.id; prefs.edit().putLong("jogador", currentId).apply() }
     fun addPlayer(name: String, height: Int): Player {
         val id = writableDatabase.insertOrThrow("player", null, ContentValues().apply { put("name", name); put("height", height) })
         version++; return Player(id, name, height)
@@ -195,21 +203,22 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 6) {
     }
     /** Quando a conta foi criada: treinos de antes, feitos neste celular, não contam no limite da semana. */
     var since: Long get() = text("conta_desde")?.toLongOrNull() ?: 0L; set(v) = putText("conta_desde", "$v")
-    /** Treinos do jogador desde segunda-feira desta semana. */
-    fun thisWeek(player: Long): List<Session> { val monday = LocalDate.now().with(java.time.DayOfWeek.MONDAY); return sessions(player).filter { !it.day.isBefore(monday) } }
     /**
      * Por que este treino não pode começar agora, ou null se pode.
-     * Grátis: um teste de arremessos e um exercício de cada série por semana. Atleta inativo não treina.
+     * Grátis: um treino de arremesso e um exercício de cada categoria a cada 7 dias, contados do último que foi feito. Atleta inativo não treina.
      */
-    fun blocked(d: Drill, p: Player = player): Block? {
+    fun blocked(d: Drill, p: Player = player, now: Long = System.currentTimeMillis()): Block? {
+        if (team && p.id == NOBODY.id) return Block("Na conta de time, o treino é sempre de um atleta.", null, choose = true)
         if (!p.active) return Block("${p.name} está inativo no time. Ative o atleta nos Ajustes para treinar.", null)
         // Sem servidor ligado nesta versão, não há como assinar: nada é limitado.
         if (BuildConfig.API_URL.isBlank() || plan.tierAt() != Tier.FREE) return null
-        val monday = LocalDate.now().with(java.time.DayOfWeek.MONDAY).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-        val week = (thisWeek(p.id).map { it.drill to it.start } + usedUp().filter { it.first == p.id && it.third >= monday }.map { it.second to it.third }).filter { it.second >= since }.map { it.first }
-        val free = LocalDate.now().with(java.time.DayOfWeek.MONDAY).plusWeeks(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-        return if (d in Drills.shooting) { if (week.any { s -> Drills.shooting.any { it.id == s } }) Block("Você já fez o treino de arremesso desta semana. No plano grátis vale um por semana.", free) else null }
-        else if (week.any { s -> Drills.byIdOrNull(s)?.group == d.group && Drills.byIdOrNull(s) !in Drills.shooting }) Block("Você já fez o exercício de ${d.group.title} desta semana. No plano grátis vale um de cada categoria por semana.", free) else null
+        val shoot = d in Drills.shooting
+        fun same(id: String) = Drills.byIdOrNull(id)?.let { if (shoot) it in Drills.shooting else it !in Drills.shooting && it.group == d.group } == true
+        val done = sessions(p.id).map { it.drill to it.start } + usedUp().filter { it.first == p.id }.map { it.second to it.third }
+        // Relógio do celular adiantado na hora do treino não pode segurar mais de uma semana.
+        val last = done.filter { it.second >= since && same(it.first) }.maxOfOrNull { minOf(it.second, now) } ?: return null
+        val free = last + 7 * Plan.DAY; if (now >= free) return null
+        return Block(if (shoot) "Você já fez o seu treino de arremesso. No plano grátis vale um a cada 7 dias." else "Você já fez o seu exercício de ${d.group.title}. No plano grátis vale um de cada categoria a cada 7 dias.", free)
     }
     private fun <T> query(sql: String, map: (Cursor) -> T): List<T> = readableDatabase.rawQuery(sql, null).use { c -> buildList { while (c.moveToNext()) add(map(c)) } }
 }

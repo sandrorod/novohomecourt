@@ -72,3 +72,11 @@ export function vagasPeloValor(plano, centavos) {
   const n = (centavos - p[0]) / p[1]
   return Number.isInteger(n) && n >= 1 && n <= 500 ? n : null
 }
+
+/** Como um pagamento foi feito. */
+export const FORMAS = ['Pix', 'Cartão de crédito', 'Cartão de débito', 'Boleto', 'Transferência', 'Dinheiro', 'Outro']
+/** O nome que a Greenn usa (se mandar) na nossa lista; desconhecido fica sem forma. */
+export function formaDe(v) {
+  const t = String(v ?? '').toLowerCase()
+  return /pix/.test(t) ? 'Pix' : /debit|débito/.test(t) ? 'Cartão de débito' : /credit|card|cartao|cartão/.test(t) ? 'Cartão de crédito' : /boleto|billet/.test(t) ? 'Boleto' : null
+}

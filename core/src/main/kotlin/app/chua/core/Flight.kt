@@ -85,6 +85,23 @@ class Flight(val t0: Long, private val p0: Double, private val p1: Double, priva
         }
 
         /**
+         * A bola nunca foi vista na mão, mas sabe-se onde o arremessador estava: ([x], [y]) é o alto da cabeça dele.
+         * Procura a hora da saída que melhor explica a bola vista no ar. Precisa de dois pontos ou mais concordando, e da
+         * maioria deles; senão fica vazio, porque um arco inventado é pior do que nenhum.
+         */
+        fun fromBody(pts: List<ArcPoint>, x: Float, y: Float, to: ArcPoint, air: Long?): List<ArcPoint> {
+            var best = emptyList<ArcPoint>(); var score = 0f
+            for (d in 500L..1700L step 50) {
+                if (air != null && abs(d - air) > 350) continue
+                val t = to.tMs - d; val seen = pts.filter { it.tMs in t + 80..to.tMs - 30 && it.y < y + .5f }; if (seen.size < 2) continue
+                val l = pitch(seen, ArcPoint(x, y, t), to); if (l.isEmpty() || l.minOf { it.y } > -.4f) continue
+                val off = seen.map { q -> val c = l.minBy { abs(it.tMs - q.tMs) }; hypot(c.x - q.x, c.y - q.y) }; val ok = off.filter { it < .8f }
+                if (ok.size < 2 || ok.size < seen.size * .6f) continue
+                val v = ok.size - ok.average().toFloat(); if (v > score) { score = v; best = l } }
+            return best
+        }
+
+        /**
          * Da mão [hand] até o ponto [to] do aro, pela gravidade: serve quando a câmera viu pouco do voo (a bola passou do
          * alto da imagem, ou só a descida foi vista). A curvatura vem dos pontos vistos que concordam com ela; sem nenhum, a da gravidade.
          */

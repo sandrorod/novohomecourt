@@ -243,6 +243,15 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
         log?.invoke("mão %.1f,%.1f@%d alvo %.1f,%.1f@%d arco %.2f (da mão %b) gravidade %.2f".format(hand.x, hand.y, hand.tMs, to.x, to.y, to.tMs, agree(arc), fromHand, agree(p)))
         return if (fromHand && agree(arc) >= .3f && agree(arc) + .1f >= agree(p) || agree(p) < .3f && seen.size >= 3) arc else p
     }
+    /** O arremesso [s] ficou sem arco: tenta de novo a partir do corpo de quem arremessou. */
+    private fun withArc(s: Shot, pts: List<ArcPoint>, end: Long): Shot {
+        val b = s.from; if (s.arc.isNotEmpty() || b == null || b.h <= 0f || b.y <= 0f) return s
+        val all = rim((pts + spots.filter { it.t in end - 2000..end + 90 }.map { ArcPoint(it.x, it.y, it.t) }).sortedBy { it.tMs }).distinctBy { it.tMs }
+        val near = all.filter { abs(it.tMs - end) < 150 && abs(it.x) < 2f && abs(it.y) < 1.5f }.minByOrNull { abs(it.tMs - end) }
+        val to = if (s.result == ShotResult.MAKE || near == null) ArcPoint(0f, -.05f, end) else ArcPoint(near.x, minOf(near.y, .1f), end)
+        val l = Flight.fromBody(all, (b.x - b.hoop.cx) / b.hoop.w, (b.y - 1.1f * b.h - b.hoop.cy) / b.hoop.w, to, b.airMs); log?.invoke("arco pelo corpo: ${l.size}")
+        return if (l.isEmpty()) s else s.copy(arc = l.map { it.toScene().toImage() })
+    }
     /** O arco que a pessoa vê: da saída da mão ao aro, juntando o rastro com a bola que o modelo viu. */
     private fun trace(pts: List<ArcPoint>, end: Long, made: Boolean): List<ArcPoint> {
         val all = rim((pts + spots.filter { it.t in end - 2000..end + 90 }.map { ArcPoint(it.x, it.y, it.t) }).sortedBy { it.tMs }).distinctBy { it.tMs }
@@ -402,7 +411,7 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
             val pts = l.filter { it.t in p.t - 600..q.t + 900 }.map { ArcPoint(it.x, it.y, it.t) }; val end = p.t + ((q.t - p.t) * (-pdy / (qdy - pdy).coerceAtLeast(.2f))).toLong().coerceIn(0, 900); val arc = trace(pts, end, v > 0)
             if (v == 0 && l.none { it.t > q.t && abs((it.x - hx) / w) < 1.5f && (it.y - hy) / w in -.5f..1.5f }) return null
             log?.invoke("arremesso visto só pelo modelo em ${p.t}: $v")
-            return Shot(if (v > 0) ShotResult.MAKE else ShotResult.MISS, p.t, now, arc, null, null, null, shooter(pts, end), end)
+            return withArc(Shot(if (v > 0) ShotResult.MAKE else ShotResult.MISS, p.t, now, arc, null, null, null, shooter(pts, end), end), pts, end)
         }
         // Saiu por cima da imagem (ou sumiu no céu) e reapareceu dentro da rede, caindo: entrou.
         val dx = { s: Spot -> (s.x - hx) / w }
@@ -797,8 +806,8 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
         val whole = Parabola.fit(rise)?.takeIf { it.error < 0.35f * w && 2 * it.a / gravity in 0.35f..2.6f }
         val release = whole?.angle(rise.first().tMs)?.takeIf { it > 5f }
         val peak = rise.minOfOrNull { it.y }?.let { y -> min(whole?.let { p -> p.y0 - p.vy * p.vy / (4 * p.a) } ?: y, y) }
-        return Shot(result, at.arc.first().tMs, t, trace(at.arc, at.crossMs, result == ShotResult.MAKE), release,
-            (-at.fit.angle(at.crossMs)).takeIf { it > 5f }, peak?.let { (hy - it) / w * 0.457f }, shooter(at.arc, at.crossMs), at.crossMs)
+        return withArc(Shot(result, at.arc.first().tMs, t, trace(at.arc, at.crossMs, result == ShotResult.MAKE), release,
+            (-at.fit.angle(at.crossMs)).takeIf { it > 5f }, peak?.let { (hy - it) / w * 0.457f }, shooter(at.arc, at.crossMs), at.crossMs), at.arc, at.crossMs)
     }
     private companion object { val NONE = ByteArray(0); const val GAP = 48L; const val TW = 32; const val TH = 32 }
 }

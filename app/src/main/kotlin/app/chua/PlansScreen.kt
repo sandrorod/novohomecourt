@@ -2,8 +2,11 @@ package app.chua
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,7 +31,7 @@ private fun reais(c: Int) = "R$ " + java.text.NumberFormat.getNumberInstance(jav
     val plan = store.plan; val paid = plan.tierAt() != Tier.FREE
     var team by remember { mutableStateOf(plan.tierAt() == Tier.TEAM) }
     Head(if (paid) "Trocar plano" else "Assinar plano", back)
-    Text(if (paid) "Seu plano agora: ${plan.name}${if (plan.tierAt() == Tier.TEAM) ", ${plan.seats} vagas" else ""}." else "Você está no plano grátis: um treino de arremesso e um exercício de cada categoria por semana. Em qualquer plano pago, treine quantas vezes quiser.", color = Soft)
+    Text(if (paid) "Seu plano agora: ${plan.name}${if (plan.tierAt() == Tier.TEAM) ", ${plan.seats} vagas" else ""}." else "Você está no plano grátis: um treino de arremesso e um exercício de cada categoria a cada 7 dias. Em qualquer plano pago, treine quantas vezes quiser.", color = Soft)
     Row(Modifier.padding(vertical = 14.dp), Arrangement.spacedBy(8.dp)) { Chip("Para você", !team) { team = false }; Chip("Para o time", team) { team = true } }
     for (o in offers.filter { it.team == team }) key(o.id) { OfferCard(o, plan, ready) { runCatching { uri.openUri(it) } } }
     Text("Pague com o e-mail da sua conta${account.email?.let { " ($it)" }.orEmpty()}. Assim que o pagamento for aprovado, o plano entra sozinho no app. Renova sozinho até você cancelar, e você tem 7 dias para desistir.", color = Soft, fontSize = 13.sp, lineHeight = 18.sp)
@@ -60,13 +63,19 @@ private fun reais(c: Int) = "R$ " + java.text.NumberFormat.getNumberInstance(jav
 @Composable private fun Step(t: String, label: String, on: Boolean, click: () -> Unit) = OutlinedButton(click, Modifier.size(48.dp), enabled = on, contentPadding = PaddingValues(0.dp), shape = RoundedCornerShape(14.dp)) {
     Text(t, Modifier.semantics { contentDescription = label }, fontSize = 20.sp) }
 
-/** Limite da semana atingido: contador até liberar e o caminho para assinar. */
+/** Conta de time: escolher o atleta e já começar, ou ir criar o primeiro. */
+@Composable fun ChooseDialog(b: Block, store: Store, close: () -> Unit, create: () -> Unit, pick: (Player) -> Unit) { val l = store.trainers()
+    AlertDialog(close, { if (l.isEmpty()) TextButton(create) { Text("Ir para Jogadores") } }, dismissButton = { TextButton(close) { Text("Cancelar") } }, title = { Text("Quem vai treinar?") },
+        text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) { Text(if (l.isEmpty()) "${b.text} Crie ou ative um atleta para começar." else b.text, Modifier.padding(bottom = 8.dp), color = Soft)
+            for (p in l) Text(p.name, Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { pick(p) }.padding(horizontal = 12.dp, vertical = 14.dp), fontWeight = FontWeight.SemiBold, fontSize = 17.sp) } }) }
+
+/** Limite do grátis atingido: contador até liberar e o caminho para assinar. */
 @Composable fun BlockDialog(b: Block, close: () -> Unit, plans: () -> Unit) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(b) { while (true) { now = System.currentTimeMillis(); if (b.until != null && now >= b.until) { close(); break }; delay(1000) } }
     if (b.until == null) { AlertDialog(close, { TextButton(close) { Text("Entendi") } }, title = { Text("Treino bloqueado") }, text = { Text(b.text) }); return }
     AlertDialog(close, { Column(Modifier.fillMaxWidth()) { BigButton("Assinar plano", Modifier.fillMaxWidth(), click = plans); TextButton(close, Modifier.align(Alignment.CenterHorizontally)) { Text("Agora não") } } },
-        title = { Text("Limite da semana") }, text = { Column(Modifier.fillMaxWidth()) { Text(b.text)
+        title = { Text("Limite do plano grátis") }, text = { Column(Modifier.fillMaxWidth()) { Text(b.text)
             Column(Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(14.dp)).background(Raised).padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Libera de novo em", color = Soft, fontSize = 13.sp); Text(waitText(b.until - now), color = Ball, fontWeight = FontWeight.Bold, fontSize = 24.sp, textAlign = TextAlign.Center) }
             Text("Com um plano pago, você treina quantas vezes quiser.", Modifier.padding(top = 14.dp), color = Soft, fontSize = 14.sp) } })

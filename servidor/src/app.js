@@ -3,7 +3,7 @@ import crypto from 'node:crypto'
 import { promisify } from 'node:util'
 import { readFileSync } from 'node:fs'
 import { limitador, novoSegredo, passoTotp, ipDe } from './seguranca.js'
-import { DIA, PLANOS, vigente, resumo, excedentes, vagasLivres, proximoVencimento, vagasPeloValor, vitrine } from './regras.js'
+import { FORMAS, formaDe, pagaSozinho, DIA, PLANOS, vigente, resumo, excedentes, vagasLivres, proximoVencimento, vagasPeloValor, vitrine } from './regras.js'
 
 const scrypt = promisify(crypto.scrypt)
 const PAGINA_MASTER = readFileSync(new URL('./master.html', import.meta.url), 'utf8')
@@ -104,6 +104,7 @@ export function criarApp(db, opcoes = {}) {
     const c = await um('INSERT INTO chua_contas(email, senha, nome, altura) VALUES($1,$2,$3,$4) RETURNING id', [email, await hashSenha(senha), String(nome ?? '').slice(0, 40), alturaOk(altura)])
     await q('UPDATE chua_assinaturas SET conta_id=$1 WHERE email=$2', [c.id, email]) // comprou antes de criar a conta
     await q('UPDATE chua_pagamentos SET conta_id=$1 WHERE email=$2 AND conta_id IS NULL', [c.id, email])
+    await anotarPlano(c.id, 'cliente', resumo(null), 'assinou antes de criar a conta')
     return c.id
   }
   const alturaOk = a => Math.min(250, Math.max(80, parseInt(a) || 170))
@@ -123,6 +124,24 @@ export function criarApp(db, opcoes = {}) {
   }))
 
   /** Apaga a conta, o time dela e os treinos. O registro dos pagamentos fica, pelo prazo fiscal, sem ligação com a conta. */
+  // ---------- histórico do plano: o que mudou, quando e por quem (cliente, master ou greenn)
+  const planoAgora = async id => resumo(await planoProprio(id), agora())
+  /** Compara o plano de agora com o de [antes]. Nada mudou: não anota, a não ser que [sempre]. [oQue] recebe antes e depois. */
+  async function anotarPlano(id, quem, antes, oQue, sempre = false) {
+    const d = await planoAgora(id)
+    if (!sempre && antes.nome === d.nome && antes.vagas === d.vagas && antes.vence_em === d.vence_em) return
+    await q('INSERT INTO chua_mudancas_plano(conta_id, quem, o_que, de, de_vagas, para, para_vagas, vence_em, em) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+      [id, quem, typeof oQue === 'function' ? oQue(antes, d) : oQue, antes.nome, antes.vagas, d.nome, d.vagas, d.vence_em || null, agora()])
+  }
+  const peloMaster = (a, d) => d.tipo === 'FREE' ? 'tirou o plano' : a.tipo === 'FREE' ? 'deu o plano' : a.nome !== d.nome ? 'trocou o plano' : a.vagas !== d.vagas ? 'mudou as vagas' : 'mudou a validade'
+  async function mudancasDe(id) {
+    const l = (await q('SELECT * FROM chua_mudancas_plano WHERE conta_id=$1 ORDER BY em DESC, id DESC LIMIT 100', [id])).map(r => ({ em: Number(r.em), quem: r.quem, o_que: r.o_que, de: r.de, de_vagas: r.de_vagas, para: r.para, para_vagas: r.para_vagas, vence_em: r.vence_em == null ? null : Number(r.vence_em) }))
+    // Vencer não é um aviso que chega: sai da última mudança, se o prazo e a carência já passaram.
+    const u = l[0], fim = u?.vence_em ? resumo({ plano: 'pro_mensal', vagas: 1, vence_em: u.vence_em }, agora()).carencia_ate : 0
+    if (fim && fim < agora() && (await planoAgora(id)).tipo === 'FREE') l.unshift({ em: fim, quem: 'sistema', o_que: 'venceu', de: u.para, de_vagas: u.para_vagas, para: 'Grátis', para_vagas: 1, vence_em: null })
+    return l
+  }
+
   async function apagarConta(id) {
     const t = await timeDe(id)
     if (t) {
@@ -134,7 +153,7 @@ export function criarApp(db, opcoes = {}) {
       await q('DELETE FROM chua_times WHERE id=$1', [t.id])
     }
     for (const m of await q('SELECT id FROM chua_membros WHERE conta_id=$1', [id])) await q('DELETE FROM chua_planos_treino_atletas WHERE membro_id=$1', [m.id])
-    for (const tabela of ['chua_membros', 'chua_treinos', 'chua_logins', 'chua_consentimentos', 'chua_master_sessoes', 'chua_master_2fa']) await q(`DELETE FROM ${tabela} WHERE conta_id=$1`, [id])
+    for (const tabela of ['chua_mudancas_plano', 'chua_membros', 'chua_treinos', 'chua_logins', 'chua_consentimentos', 'chua_master_sessoes', 'chua_master_2fa']) await q(`DELETE FROM ${tabela} WHERE conta_id=$1`, [id])
     for (const tabela of ['chua_assinaturas', 'chua_pagamentos', 'chua_acessos']) await q(`UPDATE ${tabela} SET conta_id=NULL WHERE conta_id=$1`, [id])
     await q('DELETE FROM chua_contas WHERE id=$1', [id])
   }
@@ -147,7 +166,7 @@ export function criarApp(db, opcoes = {}) {
   painel.get('/', (_req, res) => {
     const nonce = crypto.randomBytes(16).toString('base64')
     res.type('html').set('Content-Security-Policy', `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`)
-      .send(PAGINA_MASTER.replace('<script>', `<script nonce="${nonce}">`))
+      .send(PAGINA_MASTER.replaceAll('<script>', `<script nonce="${nonce}">`))
   })
   painel.post('/entrar', rota(async (req, res) => {
     const email = limpa(req.body?.email), senha = req.body?.senha
@@ -199,14 +218,20 @@ export function criarApp(db, opcoes = {}) {
     await q('DELETE FROM chua_master_sessoes WHERE token=$1', [sha((req.get('authorization') ?? '').replace(/^Bearer /, ''))])
     res.json({ ok: true })
   }))
+  /** Treinos da conta e, se ela tem um time, dos atletas dele. $1 conta, $2 time (0 sem time). */
+  const DO_TIME = '(conta_id=$1 OR membro_id IN (SELECT id FROM chua_membros WHERE time_id=$2))'
   async function contaMaster(c) {
     const plano = await planoDaConta(c.id)
-    const tr = await um('SELECT COUNT(*)::int AS n, MAX(inicio) AS ultimo FROM chua_treinos WHERE conta_id=$1', [c.id])
     const login = await um('SELECT aparelho, criado_em FROM chua_logins WHERE conta_id=$1 AND ativo=true ORDER BY criado_em DESC LIMIT 1', [c.id])
     const t = await timeDe(c.id)
-    const atletas = t ? (await um('SELECT COUNT(*)::int AS n FROM chua_membros WHERE time_id=$1', [t.id])).n : 0
+    const ms = t ? await q('SELECT ativo, convite FROM chua_membros WHERE time_id=$1', [t.id]) : []
+    const atletas = ms.length; const dentro = ms.filter(m => m.convite === 'aceito')
+    // Conta de time: os jogadores são os atletas. Conta individual: um só, o dono.
+    const daqui = plano.tipo === 'TEAM' || dentro.length > 0
+    const tr = await um(`SELECT COUNT(*)::int AS n, MAX(inicio) AS ultimo FROM chua_treinos WHERE ${DO_TIME}`, [c.id, t?.id ?? 0])
     const times = await q("SELECT t.nome, m.ativo, m.convite FROM chua_membros m JOIN chua_times t ON t.id=m.time_id WHERE m.conta_id=$1", [c.id])
     return { id: c.id, email: c.email, nome: c.nome, criada_em: c.criada_em, plano, treinos: tr?.n ?? 0, ultimo_treino: tr?.ultimo ? Number(tr.ultimo) : null,
+      jogadores: daqui ? dentro.length : 1, inativos: daqui ? dentro.filter(m => !m.ativo).length : 0,
       celular: login ? login.aparelho || 'celular' : null, time: t ? { nome: t.nome, atletas } : null, times, master: masters.has(c.email) }
   }
   painel.get('/contas', master(async (req, res) => {
@@ -221,13 +246,23 @@ export function criarApp(db, opcoes = {}) {
     const assinaturas = (await assinaturasDe(c.id)).map(a => ({ id: a.id, origem: a.codigo.startsWith('manual:') ? 'manual' : 'greenn', plano: a.plano, vagas: a.vagas, status: a.status, vence_em: Number(a.vence_em) }))
     const t = await timeDe(c.id)
     const membros = t ? await Promise.all((await membrosDoTime(t.id)).map(membroPublico)) : []
-    const ultimos_treinos = (await q('SELECT id, exercicio, inicio, cestas, total, pontos FROM chua_treinos WHERE conta_id=$1 ORDER BY inicio DESC LIMIT 30', [c.id])).map(r => ({ ...r, inicio: Number(r.inicio) }))
-    res.json({ ...(await contaMaster(c)), assinaturas, membros, ultimos_treinos, pagamentos: await pagamentosDe(c.id) })
+    const ultimos_treinos = (await q(`SELECT id, exercicio, inicio, cestas, total, pontos, membro_id FROM chua_treinos WHERE ${DO_TIME} ORDER BY inicio DESC LIMIT 30`, [c.id, t?.id ?? 0])).map(({ membro_id, ...r }) => ({ ...r, inicio: Number(r.inicio), atleta: membros.find(m => m.id === membro_id)?.nome ?? null }))
+    res.json({ ...(await contaMaster(c)), assinaturas, membros, ultimos_treinos, pagamentos: await pagamentosDe(c.id), mudancas: await mudancasDe(c.id) })
+  }))
+  // Um jogador do time: cadastro, números e treinos dele, tenha conta própria ou não.
+  painel.get('/membros/:id', master(async (req, res) => {
+    const m = await um('SELECT m.*, t.nome AS time, t.admin_id FROM chua_membros m JOIN chua_times t ON t.id=m.time_id WHERE m.id=$1', [parseInt(req.params.id) || 0])
+    if (!m) throw new Erro(404, 'sem_jogador', 'Jogador não encontrado')
+    const dele = '(membro_id=$1 OR conta_id=$2)', quem = [m.id, m.conta_id ?? 0]
+    const n = await um(`SELECT COUNT(*)::int AS treinos, COALESCE(SUM(cestas),0)::int AS cestas, COALESCE(SUM(total),0)::int AS arremessos, COALESCE(SUM(segundos),0)::int AS segundos FROM chua_treinos WHERE ${dele}`, quem)
+    const ultimos_treinos = (await q(`SELECT id, exercicio, inicio, cestas, total, pontos FROM chua_treinos WHERE ${dele} ORDER BY inicio DESC LIMIT 30`, quem)).map(r => ({ ...r, inicio: Number(r.inicio) }))
+    const { visual, ...p } = await membroPublico({ ...m, paga: m.conta_id ? pagaSozinho(await assinaturasDe(m.conta_id), agora()) : false })
+    res.json({ ...p, conta_id: m.conta_id, time: m.time, admin_id: m.admin_id, desde: Number(m.criado_em), ...n, ultimos_treinos })
   }))
   // Dar um plano sem passar pela Greenn (cortesia, teste, acerto). dias=0 tira o plano manual.
   painel.post('/contas/:id/plano', master(async (req, res) => {
     const c = await contaOu404(req.params.id); const b = req.body ?? {}
-    const chave = `manual:${c.id}`
+    const chave = `manual:${c.id}`, antes = await planoAgora(c.id)
     await anotar(req, b.plano ? `deu_plano ${String(b.plano).slice(0, 20)} ${parseInt(b.dias) || 30} dias` : 'tirou_plano', c.id)
     if (!b.plano) {
       await q("UPDATE chua_assinaturas SET vence_em=$2, status='removida' WHERE codigo=$1", [chave, agora() - 4 * DIA])
@@ -240,8 +275,8 @@ export function criarApp(db, opcoes = {}) {
       await registrarPagamento({ chave: `manual:${c.id}:${agora()}`, conta_id: c.id, email: c.email, assinatura: chave, evento: 'cortesia', plano: b.plano,
         vagas: PLANOS[b.plano].tipo === 'TEAM' ? Math.max(1, parseInt(b.vagas) || 1) : 1, valor: 0, status: `cortesia de ${dias} dias`, origem: 'manual', em: agora() })
     }
-    await ajustarTime(c.id)
-    for (const r of await q("SELECT t.admin_id FROM chua_membros m JOIN chua_times t ON t.id=m.time_id WHERE m.conta_id=$1 AND m.convite='aceito'", [c.id])) await ajustarTime(r.admin_id, c.id)
+    await anotarPlano(c.id, 'master', antes, peloMaster)
+    await reajustar(c.id)
     res.json(await contaMaster(c))
   }))
   // Corrigir os dados da conta. Trocar o e-mail muda o login da pessoa.
@@ -262,11 +297,12 @@ export function criarApp(db, opcoes = {}) {
   painel.put('/contas/:id/plano', master(async (req, res) => {
     const c = await contaOu404(req.params.id); const b = req.body ?? {}
     if (b.plano !== 'gratis' && !PLANOS[b.plano]) throw new Erro(400, 'plano_invalido', 'Plano inválido')
-    const vence = b.plano === 'gratis' ? null : prazo(b.vence_em)
+    const vence = b.plano === 'gratis' ? null : prazo(b.vence_em), antes = await planoAgora(c.id)
     await q("UPDATE chua_assinaturas SET status='encerrada pelo master', vence_em=$2, atualizada_em=now() WHERE conta_id=$1 AND vence_em>$2", [c.id, agora() - 4 * DIA])
     if (vence) await q(`INSERT INTO chua_assinaturas(codigo, email, conta_id, plano, vagas, status, vence_em) VALUES($1,$2,$3,$4,$5,'manual',$6)
         ON CONFLICT (codigo) DO UPDATE SET plano=EXCLUDED.plano, vagas=EXCLUDED.vagas, status='manual', vence_em=EXCLUDED.vence_em, atualizada_em=now()`, [`manual:${c.id}`, c.email, c.id, b.plano, vagasOk(b.plano, b.vagas), vence])
     await anotar(req, `definiu_plano ${b.plano}${vence ? ' até ' + new Date(vence).toISOString().slice(0, 10) : ''}`, c.id)
+    await anotarPlano(c.id, 'master', antes, peloMaster)
     await reajustar(c.id); res.json(await contaMaster(c))
   }))
   async function reajustar(id) {
@@ -279,7 +315,8 @@ export function criarApp(db, opcoes = {}) {
     const valor = b.valor_centavos == null || b.valor_centavos === '' ? null : Number(b.valor_centavos)
     if (valor != null && (!Number.isInteger(valor) || Math.abs(valor) > 100_000_000)) throw new Erro(400, 'valor_invalido', 'Valor inválido')
     const status = String(b.status ?? '').trim().slice(0, 40); if (!status) throw new Erro(400, 'sem_situacao', 'Diga a situação do pagamento')
-    return { plano: b.plano, vagas: vagasOk(b.plano, b.vagas), valor, status, em: prazo(b.em) }
+    const forma = b.forma ? String(b.forma) : null; if (forma && !FORMAS.includes(forma)) throw new Erro(400, 'forma_invalida', 'Escolha a forma de pagamento da lista')
+    return { plano: b.plano, vagas: vagasOk(b.plano, b.vagas), valor, status, em: prazo(b.em), forma }
   }
   painel.post('/contas/:id/pagamentos', master(async (req, res) => {
     const c = await contaOu404(req.params.id); const p = pagamentoOk(req.body ?? {})
@@ -289,7 +326,7 @@ export function criarApp(db, opcoes = {}) {
   painel.patch('/pagamentos/:id', master(async (req, res) => {
     const a = await um('SELECT * FROM chua_pagamentos WHERE id=$1', [parseInt(req.params.id) || 0]); if (!a) throw new Erro(404, 'sem_pagamento', 'Pagamento não encontrado')
     const p = pagamentoOk(req.body ?? {})
-    await q('UPDATE chua_pagamentos SET plano=$2, vagas=$3, valor_centavos=$4, status=$5, pago_em=$6 WHERE id=$1', [a.id, p.plano, p.vagas, p.valor, p.status, p.em])
+    await q('UPDATE chua_pagamentos SET plano=$2, vagas=$3, valor_centavos=$4, status=$5, pago_em=$6, forma=$7 WHERE id=$1', [a.id, p.plano, p.vagas, p.valor, p.status, p.em, p.forma])
     await anotar(req, `editou_pagamento ${a.id}: era ${a.plano} ${a.valor_centavos ?? '-'} ${a.status}`.slice(0, 120), a.conta_id); res.json({ ok: true })
   }))
   painel.delete('/pagamentos/:id', master(async (req, res) => {
@@ -359,6 +396,7 @@ export function criarApp(db, opcoes = {}) {
     const id = req.conta
     res.json({ gerado_em: new Date(agora()).toISOString(), ...(await eu(id)),
       treinos: (await q('SELECT * FROM chua_treinos WHERE conta_id=$1 ORDER BY inicio', [id])).map(treinoPublico),
+      mudancas_de_plano: await mudancasDe(id),
       aceites: await q('SELECT versao, em FROM chua_consentimentos WHERE conta_id=$1 ORDER BY id', [id]),
       acessos: await q('SELECT acao, ip, aparelho, em FROM chua_acessos WHERE conta_id=$1 ORDER BY id', [id]) })
   }))
@@ -429,12 +467,12 @@ export function criarApp(db, opcoes = {}) {
   /** A Greenn manda o valor em reais (99.9 ou "99.90"). */
   const centavos = v => v == null || v === '' || isNaN(Number(v)) ? null : Math.round(Number(v) * 100)
   async function registrarPagamento(p) {
-    await q(`INSERT INTO chua_pagamentos(chave, conta_id, email, assinatura, pedido, evento, plano, vagas, valor_centavos, status, origem, pago_em)
-             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (chave) DO NOTHING`,
-      [p.chave, p.conta_id ?? null, p.email, p.assinatura ?? null, p.pedido ?? null, p.evento, p.plano ?? null, p.vagas ?? 1, p.valor ?? null, p.status, p.origem ?? 'greenn', p.em])
+    await q(`INSERT INTO chua_pagamentos(chave, conta_id, email, assinatura, pedido, evento, plano, vagas, valor_centavos, status, origem, pago_em, forma)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT (chave) DO NOTHING`,
+      [p.chave, p.conta_id ?? null, p.email, p.assinatura ?? null, p.pedido ?? null, p.evento, p.plano ?? null, p.vagas ?? 1, p.valor ?? null, p.status, p.origem ?? 'greenn', p.em, p.forma ?? null])
   }
   const pagamentoPublico = (r, comValor = true) => ({ id: r.id, em: Number(r.pago_em), evento: r.evento, plano: r.plano, nome: PLANOS[r.plano]?.nome ?? r.plano, vagas: r.vagas,
-    status: r.status, origem: r.origem, ...(comValor ? { valor_centavos: r.valor_centavos } : {}), ...(r.email_conta ? { email: r.email_conta } : {}) })
+    status: r.status, origem: r.origem, forma: r.forma ?? null, ...(comValor ? { valor_centavos: r.valor_centavos } : {}), ...(r.email_conta ? { email: r.email_conta } : {}) })
   const pagamentosDe = async contaId => (await q('SELECT * FROM chua_pagamentos WHERE conta_id=$1 ORDER BY pago_em DESC, id DESC LIMIT 100', [contaId])).map(r => pagamentoPublico(r))
 
   async function eu(id) {
@@ -444,7 +482,7 @@ export function criarApp(db, opcoes = {}) {
     let time = null
     if (plano.tipo === 'TEAM') {
       await ajustarTime(id)
-      const t = await timeDe(id) ?? await um('INSERT INTO chua_times(admin_id) VALUES($1) RETURNING *', [id])
+      const t = await timeDe(id) ?? await um('INSERT INTO chua_times(admin_id, criado_em) VALUES($1,$2) RETURNING *', [id, new Date(agora())])
       const ms = await membrosDoTime(t.id)
       time = { id: t.id, nome: t.nome, vagas: plano.vagas, livres: vagasLivres(ms, plano.vagas), membros: await Promise.all(ms.map(membroPublico)) }
     }
@@ -477,7 +515,7 @@ export function criarApp(db, opcoes = {}) {
   async function admin(req) {
     const vagas = await vagasDoAdmin(req.conta)
     if (!vagas) throw new Erro(403, 'sem_plano_time', 'Assine um plano de time para gerenciar atletas')
-    const t = await timeDe(req.conta) ?? await um('INSERT INTO chua_times(admin_id) VALUES($1) RETURNING *', [req.conta])
+    const t = await timeDe(req.conta) ?? await um('INSERT INTO chua_times(admin_id, criado_em) VALUES($1,$2) RETURNING *', [req.conta, new Date(agora())])
     return { t, vagas }
   }
   async function temVaga(t, vagas, pagaProprio = false) {
@@ -564,8 +602,11 @@ export function criarApp(db, opcoes = {}) {
   }))
 
   // ---------- treinos: o celular manda assim que tem internet; reenviar não duplica
-  async function podeLancar(req, membroId) {
+  async function podeLancar(req, membroId, inicio) {
     if (membroId == null) {
+      // Conta de time não treina: o treino é sempre de um atleta. Os feitos antes de o time existir continuam entrando.
+      const t = await vagasDoAdmin(req.conta) ? await timeDe(req.conta) : null
+      if (t && Number(inicio) >= new Date(t.criado_em).getTime()) throw new Erro(409, 'escolha_um_atleta', 'Na conta de time, escolha um atleta para treinar')
       // Atleta inativo no time não lança treino pelo time; na própria conta grátis continua.
       return { conta: req.conta, membro: null }
     }
@@ -580,7 +621,7 @@ export function criarApp(db, opcoes = {}) {
     for (const x of lista.slice(0, 200)) {
       if (!x?.id || !x.exercicio || !x.inicio) { recusados.push({ id: x?.id, erro: 'incompleto' }); continue }
       try {
-        const dono = await podeLancar(req, x.membro_id ?? null)
+        const dono = await podeLancar(req, x.membro_id ?? null, x.inicio)
         let membro = dono.membro
         if (membro == null) membro = (await um("SELECT id FROM chua_membros WHERE conta_id=$1 AND convite='aceito' AND ativo=true ORDER BY id LIMIT 1", [req.conta]))?.id ?? null
         await q(`INSERT INTO chua_treinos(id, conta_id, membro_id, exercicio, inicio, segundos, pontos, cestas, total, detalhe, arremessos, enviado_por, recebido_em)
@@ -629,7 +670,7 @@ export function criarApp(db, opcoes = {}) {
     const venda = b.currentSale ?? b.sale ?? {}
     // Guardamos só o que o plano precisa: o aviso também traz CPF, telefone e endereço, que não usamos.
     const r = { evento: String(b.event ?? b.type ?? 'desconhecido').slice(0, 40), status: String(b.currentStatus ?? '').toLowerCase().slice(0, 40), produto: String(b.product?.id ?? ''), tipo: String(b.product?.type ?? ''),
-      contrato: b.contract?.id ? String(b.contract.id) : null, venda: venda.id ? String(venda.id) : null, status_venda: String(venda.status ?? '').toLowerCase(), valor: venda.amount ?? null,
+      contrato: b.contract?.id ? String(b.contract.id) : null, venda: venda.id ? String(venda.id) : null, status_venda: String(venda.status ?? '').toLowerCase(), valor: venda.amount ?? null, forma: formaDe(venda.method ?? venda.payment_method),
       vence: b.contract?.current_period_end || null, pago_em: venda.created_at || null, email: limpa(b.client?.email) }
     const chave = [r.evento, r.contrato, r.produto, r.venda, r.status, r.status_venda, r.vence].join(':')
     if (await um('SELECT id FROM chua_greenn_eventos WHERE chave=$1', [chave])) return res.json({ ok: true, repetido: true })
@@ -688,15 +729,20 @@ export function criarApp(db, opcoes = {}) {
     if (status === 'atrasada' && !conhecida) return 'ainda_nao_paga' // primeira cobrança em aberto não libera nada
     // Assinatura já ligada a uma conta continua nela, mesmo que o e-mail da conta tenha mudado.
     const conta = (conhecida?.conta_id && await um('SELECT id FROM chua_contas WHERE id=$1', [conhecida.conta_id])) || await um('SELECT id FROM chua_contas WHERE email=$1', [email])
+    const planoAntes = conta ? await planoAgora(conta.id) : null
     await q(`INSERT INTO chua_assinaturas(codigo, email, conta_id, plano, vagas, status, vence_em, produto)
              VALUES($1,$2,$3,$4,$5,$6,$7,$8)
              ON CONFLICT (codigo) DO UPDATE SET email=EXCLUDED.email, conta_id=EXCLUDED.conta_id, plano=EXCLUDED.plano, vagas=EXCLUDED.vagas, status=EXCLUDED.status, vence_em=EXCLUDED.vence_em, produto=EXCLUDED.produto, atualizada_em=now()`,
       [codigo, email, conta?.id ?? null, mapa.plano, vagas, status, vence, r.produto])
     if (status === 'ativa' || devolvido) {
-      await registrarPagamento({ chave: `greenn:${r.venda ?? `${codigo}:${r.vence ?? ''}`}:${devolvido ?? 'paid'}`, conta_id: conta?.id, email, assinatura: codigo, pedido: r.venda, evento: r.evento, plano: mapa.plano, vagas,
+      await registrarPagamento({ chave: `greenn:${r.venda ?? `${codigo}:${r.vence ?? ''}`}:${devolvido ?? 'paid'}`, conta_id: conta?.id, email, assinatura: codigo, pedido: r.venda, evento: r.evento, forma: r.forma, plano: mapa.plano, vagas,
         valor: valor == null ? null : devolvido ? -Math.abs(valor) : valor, status: devolvido === 'refunded' ? 'reembolsado' : devolvido ? 'chargeback' : conhecida ? 'renovado' : 'pago', em: devolvido ? t : pagoEm })
     }
     if (conta) {
+      // Assinar e trocar é o cliente que faz; renovação, atraso, cancelamento e devolução chegam da Greenn sem dizer quem pediu.
+      const novo = status === 'ativa' || status === 'teste', comprou = novo && (!conhecida || conhecida.plano !== mapa.plano || conhecida.vagas !== vagas)
+      const oQue = { atrasada: 'cobrança em aberto', cancelada: 'assinatura cancelada', reembolsada: 'pagamento devolvido', chargeback: 'pagamento contestado' }[status]
+      await anotarPlano(conta.id, comprou ? 'cliente' : 'greenn', planoAntes, oQue ?? (a => !comprou ? 'renovou' : status === 'teste' ? 'começou um teste' : a.tipo === 'FREE' ? 'assinou' : 'trocou o plano'), !!oQue && conhecida?.status !== status)
       await ajustarTime(conta.id)
       // Atleta que deixou de pagar volta a ocupar vaga no time: ajusta os times dele também.
       for (const x of await q("SELECT t.admin_id FROM chua_membros m JOIN chua_times t ON t.id=m.time_id WHERE m.conta_id=$1 AND m.convite='aceito'", [conta.id])) await ajustarTime(x.admin_id, conta.id)

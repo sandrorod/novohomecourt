@@ -6,8 +6,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.Paint
-import android.graphics.Shader
-import android.graphics.LinearGradient
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -166,32 +164,31 @@ class Recorder(private val ctx: Context, fw: Int, fh: Int, private val cut: Bool
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD); color = 0xFFFFFFFF.toInt() }
     private val orange = 0xFFFF7A3D.toInt(); private val green = 0xFF3DD68C.toInt()
 
-    /** Arco em cometa (ver arcTrail na tela), em larguras de aro a partir do aro [hp]. */
-    private fun trail(c: Canvas, pts: List<Pair<Float, Float>>, hp: app.chua.core.Hoop, color: Int, w: Float, alpha: Float, glow: Boolean, miss: Boolean) {
+    /** O mesmo desenho de arcTrail na tela, em larguras de aro a partir do aro [hp]. */
+    private fun trail(c: Canvas, pts: List<Pair<Float, Float>>, hp: app.chua.core.Hoop, color: Int, w: Float, alpha: Float, strong: Boolean, miss: Boolean) {
         if (pts.size < 2 || alpha <= 0f) return; val u = hp.w
         val p = Path(); pts.forEachIndexed { i, (x, y) -> val px = hp.cx + x * u; val py = hp.cy + y * u; if (i == 0) p.moveTo(px, py) else p.lineTo(px, py) }
-        val x0 = hp.cx + pts.first().first * u; val y0 = hp.cy + pts.first().second * u; val x1 = hp.cx + pts.last().first * u; val y1 = hp.cy + pts.last().second * u
-        fun tone(a: Float) = (color and 0xFFFFFF) or ((a.coerceIn(0f, 1f) * 255).toInt() shl 24)
-        stroke.pathEffect = null; stroke.alpha = 255
-        if (glow) { stroke.shader = LinearGradient(x0, y0, x1, y1, tone(0f), tone(.28f * alpha), Shader.TileMode.CLAMP); stroke.strokeWidth = w * 3.2f; c.drawPath(p, stroke) }
-        stroke.shader = LinearGradient(x0, y0, x1, y1, intArrayOf(tone(0f), tone(.5f * alpha), tone(alpha)), floatArrayOf(0f, .3f, 1f), Shader.TileMode.CLAMP); stroke.strokeWidth = w; c.drawPath(p, stroke); stroke.shader = null
-        if (miss) { val r = w * 1.25f; stroke.color = tone(alpha); stroke.strokeWidth = w * .85f; c.drawLine(x1 - r, y1 - r, x1 + r, y1 + r, stroke); c.drawLine(x1 - r, y1 + r, x1 + r, y1 - r, stroke) }
-        else { fill.color = tone(alpha); c.drawCircle(x1, y1, w * 1.15f, fill); fill.color = tone(.9f * alpha) or 0xFFFFFF; c.drawCircle(x1, y1, w * .45f, fill) }
+        val x1 = hp.cx + pts.last().first * u; val y1 = hp.cy + pts.last().second * u
+        fun tone(rgb: Int, a: Float) = (rgb and 0xFFFFFF) or ((a.coerceIn(0f, 1f) * 255).toInt() shl 24)
+        stroke.pathEffect = if (miss) android.graphics.DashPathEffect(floatArrayOf(w * 2.6f, w * 2.4f), 0f) else null
+        stroke.color = tone(0, (if (strong) .5f else .32f) * alpha); stroke.strokeWidth = w * 1.7f; c.drawPath(p, stroke)
+        stroke.color = tone(color, alpha); stroke.strokeWidth = w; c.drawPath(p, stroke); stroke.pathEffect = null
+        if (strong && miss) { val r = w * 1.5f; for ((k, z) in listOf(tone(0, .5f) to w * 1.9f, tone(color, 1f) to w)) { stroke.color = k; stroke.strokeWidth = z; c.drawLine(x1 - r, y1 - r, x1 + r, y1 + r, stroke); c.drawLine(x1 - r, y1 + r, x1 + r, y1 - r, stroke) } }
+        else if (strong) { fill.color = tone(0, .5f); c.drawCircle(x1, y1, w * 1.75f, fill); fill.color = tone(color, 1f); c.drawCircle(x1, y1, w * 1.35f, fill); fill.color = -1; c.drawCircle(x1, y1, w * .6f, fill) }
         stroke.alpha = 255; fill.alpha = 255
     }
 
     /** Desenho em coordenadas do quadro da câmera. */
     private fun scene(c: Canvas, st: EngineState) {
         val hp = st.hoop; val u = hp.w
-        // O mesmo traço do arremesso com metade da largura, no miolo e no brilho.
-        // Mesmo desenho da tela: só os últimos arcos, cada um nascendo transparente na mão e terminando num ponto ou num x.
+        // Mesmo desenho da tela: só os últimos arcos, o mais novo forte e os outros finos.
         history?.let { all -> if (st.hoopSeen) { val air = st.inFlight || st.flying
             for (n in maxOf(0, all.size - ARCS) until all.size) { val (pts, ok) = all[n]; val age = all.size - 1 - n
-                trail(c, pts, hp, if (ok) green else orange, if (age == 0) u * .1f else u * .05f, arcFade(age) * if (air) .55f else 1f, age == 0 && !air, !ok) } } }
+                trail(c, pts, hp, if (ok) green else orange, if (age == 0) u * .11f else u * .06f, arcFade(age) * if (air) .45f else 1f, age == 0 && !air, !ok) } } }
         if (st.inFlight || st.flying) last = last?.takeIf { SystemClock.elapsedRealtime() - it.third < 1600 }?.copy(first = emptyList())
         val arc = last?.takeIf { history == null && SystemClock.elapsedRealtime() - it.third < ARC_MS && !st.inFlight && !st.flying }
         if (arc != null && arc.first.size > 1 && st.hoopSeen) {
-            trail(c, arc.first, hp, if (arc.second) green else orange, u * .1f, 1f, true, !arc.second)
+            trail(c, arc.first, hp, if (arc.second) green else orange, u * .11f, 1f, true, !arc.second)
         }
         if ((st.inFlight || st.flying) && st.trail.size > 2) {
             val q = st.trail; val p = Path(); q.forEachIndexed { i, a -> if (i == 0) p.moveTo(a.x, a.y) else p.lineTo(a.x, a.y) }

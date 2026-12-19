@@ -183,7 +183,7 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
     /** Um arremesso decidido pelo motor entra no placar (e no vídeo, se estiver gravando). */
     fun scored(s: Shot, h: Hoop, g: ShootGame, now: Long, spot: Pt? = null, live: Boolean = true) {
         if (BuildConfig.TEST) android.util.Log.d("Chua", "arremesso ${s.result} pés ${s.from}")
-        val arc = cutAtRim(s.arc.map { (it.x - h.cx) / h.w to (it.y - h.cy) / h.w }); val ok = s.result == ShotResult.MAKE
+        val ok = s.result == ShotResult.MAKE; val arc = tidyArc(cutAtRim(s.arc.map { (it.x - h.cx) / h.w to (it.y - h.cy) / h.w }), ok)
         // No vídeo: de 1 s antes de a bola sair da mão até 1,5 s depois de ela cair (no aro), com folga para o aviso de cesta.
         box.rec?.let { it.last = Triple(arc, ok, SystemClock.elapsedRealtime()); it.shot(minOf(s.startMs, s.arc.firstOrNull()?.tMs ?: s.startMs), maxOf(s.rimMs(h), now - 1200)) }
         main.execute { box.keep = null; last = s; lastArc = arc to ok; flash = ok; val id = g.add(ok, s, arc); if (id != null) { if (spot != null) g.place(id, spot) else if (s.from != null && live) { box.feet[id] = s.from!!; box.born[id] = SystemClock.elapsedRealtime(); place(); retry() } } }
@@ -339,15 +339,17 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
                     // Os arcos ficam parados: só acompanham o aro se a câmera de fato mudou de lugar ou de aproximação.
                     if (anchor[2] == 0f || hypot(h.cx - anchor[0], h.cy - anchor[1]) > .6f * h.w || abs(h.w / anchor[2] - 1f) > .2f) { anchor[0] = h.cx; anchor[1] = h.cy; anchor[2] = h.w }
                     val ax = anchor[0]; val ay = anchor[1]; val aw = anchor[2]
-                    // Histórico: todos os arcos do treino. O da última bola fica forte; os anteriores, cada vez mais claros.
+                    // Traço proporcional ao aro: com a cesta longe, um traço grosso cobriria o aro.
+                    val thick = (aw * kx * .11f).coerceIn(2.dp.toPx(), 4.5.dp.toPx())
+                    // Histórico: os últimos arcos do treino. O da última bola fica forte; os anteriores, finos.
                     if (store.arcHistory) game?.shots?.drop(box.scene)?.let { all -> val air = st.inFlight || st.flying
                         for (i in maxOf(0, all.size - ARCS) until all.size) { val e = all[i]; val a = e.shot.arc; if (a.size < 2) continue; val age = all.size - 1 - i
                             val q = a.map { Offset((ax + it.first * aw) * kx, (ay + it.second * aw) * ky) }
                             // Bola no ar: o histórico recua para o arremesso novo aparecer.
-                            arcTrail(q, if (e.shot.made) Lime else Miss, if (age == 0) 4.5.dp.toPx() else 2.2.dp.toPx(), arcFade(age) * if (air) .55f else 1f, glow = age == 0 && !air, miss = !e.shot.made) } }
+                            arcTrail(q, if (e.shot.made) Lime else Miss, if (age == 0) thick else maxOf(thick * .55f, 1.5.dp.toPx()), arcFade(age) * if (air) .45f else 1f, strong = age == 0 && !air, miss = !e.shot.made) } }
                     if (store.showArc) {
                         if (!store.arcHistory && !st.inFlight && !st.flying && st.hoopSeen) lastArc?.let { (p, m) -> val q = p.map { Offset((ax + it.first * aw) * kx, (ay + it.second * aw) * ky) }
-                            arcTrail(q, if (m) Lime else Miss, 4.5.dp.toPx(), glow = true, miss = !m) }
+                            arcTrail(q, if (m) Lime else Miss, thick, strong = true, miss = !m) }
                         if (st.trail.size > 2 && (st.inFlight || st.flying)) { box.keep = st.trail; box.keepAt = SystemClock.elapsedRealtime() }
                         else box.keep?.takeIf { lastArc == null && SystemClock.elapsedRealtime() - box.keepAt < 1500 }?.let { k -> val q = k.map { Offset(it.x * kx, it.y * ky) }; line(q, Ball, 14.dp.toPx(), alpha = .22f); line(q, Ball, 5.dp.toPx()) }
                         if (st.trail.size > 2 && (st.inFlight || st.flying)) { val q = st.trail.map { Offset(it.x * kx, it.y * ky) }
@@ -534,7 +536,7 @@ fun DrawScope.onFire(c: Offset, r: Float, d: Offset) {
                 GlassButton(if (!recording) "Gravar treino" else if (before) "Gravação ligada" else "Parar gravação", on = recording) { rec() }
                 more()
                 GlassButton("Arco", on = store.showArc) { store.showArc = !store.showArc }
-                GlassButton(if (store.arcHistory) "Todos os arcos: sim" else "Todos os arcos: não", on = store.arcHistory) { store.arcHistory = !store.arcHistory }
+                GlassButton(if (store.arcHistory) "Histórico de arcos: sim" else "Histórico de arcos: não", on = store.arcHistory) { store.arcHistory = !store.arcHistory }
             }
         }
     }

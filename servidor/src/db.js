@@ -51,6 +51,18 @@ CREATE TABLE IF NOT EXISTS chua_acessos (
   aparelho TEXT,
   em BIGINT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS chua_mudancas_plano (
+  id SERIAL PRIMARY KEY,
+  conta_id INTEGER NOT NULL,
+  quem TEXT NOT NULL,
+  o_que TEXT NOT NULL,
+  de TEXT NOT NULL,
+  de_vagas INTEGER NOT NULL DEFAULT 1,
+  para TEXT NOT NULL,
+  para_vagas INTEGER NOT NULL DEFAULT 1,
+  vence_em BIGINT,
+  em BIGINT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS chua_master_acoes (
   id SERIAL PRIMARY KEY,
   master_id INTEGER NOT NULL,
@@ -68,7 +80,8 @@ CREATE TABLE IF NOT EXISTS chua_master_2fa (
 CREATE TABLE IF NOT EXISTS chua_times (
   id SERIAL PRIMARY KEY,
   admin_id INTEGER NOT NULL UNIQUE,
-  nome TEXT NOT NULL DEFAULT 'Meu time'
+  nome TEXT NOT NULL DEFAULT 'Meu time',
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS chua_membros (
   id SERIAL PRIMARY KEY,
@@ -121,7 +134,8 @@ CREATE TABLE IF NOT EXISTS chua_pagamentos (
   valor_centavos INTEGER,
   status TEXT NOT NULL,
   origem TEXT NOT NULL DEFAULT 'greenn',
-  pago_em BIGINT NOT NULL
+  pago_em BIGINT NOT NULL,
+  forma TEXT
 );
 CREATE TABLE IF NOT EXISTS chua_master_sessoes (
   token TEXT PRIMARY KEY,
@@ -135,6 +149,12 @@ export async function migrate(db) {
   const colunas = (await db.query("SELECT column_name FROM information_schema.columns WHERE table_name='chua_assinaturas'")).rows.map(r => r.column_name)
   if (colunas.includes('kiwify_assinatura')) await db.query('ALTER TABLE chua_assinaturas RENAME COLUMN kiwify_assinatura TO codigo')
   if (colunas.includes('kiwify_plano')) await db.query('ALTER TABLE chua_assinaturas RENAME COLUMN kiwify_plano TO produto')
+  // Times de antes da 0.19 não tinham data: vale a desta atualização, e os treinos antigos do técnico continuam aceitos.
+  const times = (await db.query("SELECT column_name FROM information_schema.columns WHERE table_name='chua_times'")).rows.map(r => r.column_name)
+  if (times.length && !times.includes('criado_em')) await db.query('ALTER TABLE chua_times ADD COLUMN criado_em TIMESTAMPTZ NOT NULL DEFAULT now()')
+  // Pagamentos de antes da 0.19 não diziam como foram feitos.
+  const pgs = (await db.query("SELECT column_name FROM information_schema.columns WHERE table_name='chua_pagamentos'")).rows.map(r => r.column_name)
+  if (pgs.length && !pgs.includes('forma')) await db.query('ALTER TABLE chua_pagamentos ADD COLUMN forma TEXT')
   for (const sql of SCHEMA.split(';').map(s => s.trim()).filter(Boolean)) await db.query(sql)
   // RLS: só o dono das tabelas (este servidor) lê e escreve; outro usuário do banco não vê nenhuma linha.
   for (const [, tabela] of SCHEMA.matchAll(/CREATE TABLE IF NOT EXISTS (chua_\w+)/g)) {

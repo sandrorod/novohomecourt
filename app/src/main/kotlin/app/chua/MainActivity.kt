@@ -92,7 +92,7 @@ class MainActivity : ComponentActivity() {
     val ctx = LocalContext.current; val coach = remember { Coach(ctx, store) }; DisposableEffect(Unit) { onDispose { coach.close() } }
     // Conta: plano, time e treinos sobem e descem sozinhos enquanto houver internet.
     val account = remember { Account(store) }
-    LaunchedEffect(account.token) { while (account.signedIn) { account.sync(); delay(30_000) } }
+    LaunchedEffect(account.token, account.mustAccept) { while (account.signedIn) { account.sync(); delay(30_000) } }
     var block by remember { mutableStateOf<Block?>(null) }
     // Técnico montando um treino (com o atleta escolhido já marcado).
     var planning by remember { mutableStateOf(false) }
@@ -106,7 +106,10 @@ class MainActivity : ComponentActivity() {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) pending?.let { screen = it } else denied = true; pending = null }
     fun withCamera(s: Screen) { if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) screen = s else { pending = s; ask.launch(Manifest.permission.CAMERA) } }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) screen = Screen.Shoot(Drills.shooting.first(), listOf(store.player), u) }
-    fun start(d: Drill) { store.blocked(d)?.let { block = it; return }; if (d.mode != null) withCamera(Screen.Moves(d)) else if (d.duel) rival = d else withCamera(Screen.Shoot(d, listOf(store.player))) }
+    /** O que fazer depois de escolher o atleta no aviso. */
+    var after by remember { mutableStateOf<(() -> Unit)?>(null) }
+    fun start(d: Drill) { store.blocked(d)?.let { block = it; after = { start(d) }; return }; if (d.mode != null) withCamera(Screen.Moves(d)) else if (d.duel) rival = d else withCamera(Screen.Shoot(d, listOf(store.player))) }
+    fun video() { store.blocked(Drills.shooting.first())?.let { block = it; after = { video() }; return }; pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
     fun open(d: Drill) { screen = Screen.Intro(d) }
 
     // A câmera fica sempre no escuro; fora dela vale o tema escolhido. Trocar o tema refaz as telas, mas listas e período continuam em [keep].
@@ -132,18 +135,18 @@ class MainActivity : ComponentActivity() {
             if (side) NavigationRail(containerColor = Card) { Spacer(Modifier.weight(1f)); listOf("Treinar", "Histórico", "Evolução", "Ajustes").forEachIndexed { i, t ->
                 NavigationRailItem(tab == i, { tab = i }, { TabIcon(i, tab == i) }, label = { Text(t) }, colors = NavigationRailItemDefaults.colors(indicatorColor = Raised, selectedTextColor = Ink, unselectedTextColor = Soft)) }; Spacer(Modifier.weight(1f)) }
             when (tab) {
-            0 -> TrainTab(store, account, { planning = true }, keep, ::open, { start(Drills.shooting.first()) }, { screen = Screen.Past(Drills.shooting.first()) }) { store.blocked(Drills.shooting.first())?.let { block = it } ?: pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
+            0 -> TrainTab(store, account, { planning = true }, keep, ::open, { start(Drills.shooting.first()) }, { screen = Screen.Past(Drills.shooting.first()) }) { video() }
             1 -> HistoryTab(store, keep) { screen = Screen.Detail(it) }
             2 -> ProgressTab(store); else -> SettingsTab(store, account, aba, { screen = Screen.Plans() }) { planning = true } } } } }
     }
     if (account.signedIn && account.mustAccept && screen == Screen.Tabs) TermsDialog(account)
     if (planning && !gate) PlanEditor(account, account.memberOf(store.player)?.id) { planning = false }
-    block?.let { b -> BlockDialog(b, { block = null }) { block = null; screen = Screen.Plans(screen) } }
+    block?.let { b -> if (b.choose) ChooseDialog(b, store, { block = null }, { block = null; tab = 3; aba.intValue = 0; screen = Screen.Tabs }) { p -> store.select(p); block = null; after?.invoke() } else BlockDialog(b, { block = null }) { block = null; screen = Screen.Plans(screen) } }
     if (account.kicked) AlertDialog({ account.kicked = false }, { TextButton({ account.kicked = false }) { Text("Entendi") } }, title = { Text("Conta aberta em outro celular") },
         text = { Text("Sua conta só fica aberta em um celular por vez. Os treinos deste aparelho continuam salvos aqui; entre de novo em Ajustes, Conta, para voltar a usá-la neste celular.") })
     if (denied) AlertDialog({ denied = false }, { TextButton({ denied = false; ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null))) }) { Text("Abrir ajustes") } },
         dismissButton = { TextButton({ denied = false }) { Text("Agora não") } }, title = { Text("O app precisa da câmera") }, text = { Text("É por ela que os arremessos são contados. As imagens não saem do celular.") })
-    rival?.let { d -> val others = store.players().filter { it.id != store.player.id }
+    rival?.let { d -> val others = store.trainers().filter { it.id != store.player.id }
         AlertDialog({ rival = null }, { TextButton({ rival = null }) { Text("Cancelar") } }, title = { Text("Contra quem?") }, text = { Column {
             if (others.isEmpty()) Text("Cadastre outro jogador na aba Ajustes para jogar um duelo.")
             for (o in others) TextButton({ rival = null; withCamera(Screen.Shoot(d, listOf(store.player, o))) }) { Text(o.name) } } }) }
@@ -242,6 +245,8 @@ class Keep { val train = ScrollState(0); val trainSide = ScrollState(0); val row
 }
 
 private val TODAY = DateTimeFormatter.ofPattern("EEEE, d 'de' MMMM", Locale("pt", "BR"))
+/** Dia e hora em que o treino começou. */
+val Session.moment: String get() = day.format(DAY).replaceFirstChar { it.uppercase() } + " às " + java.time.Instant.ofEpochMilli(start).atZone(java.time.ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
 val DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, d 'de' MMM", Locale("pt", "BR"))
 private fun Session.headline() = when { Drills.byId(drill).contest -> "%.0f pts".format(score ?: 0f); total > 0 -> "$made/$total"; drill == "salto" -> "%.0f cm".format(score); else -> "%.0f".format(score ?: 0f) }
 
@@ -257,12 +262,12 @@ private fun Session.headline() = when { Drills.byId(drill).contest -> "%.0f pts"
     Column(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.weight(1f).fillMaxWidth(), st, contentPadding = PaddingValues(horizontal = 18.dp)) {
         item { Head("Histórico") { if (all.isNotEmpty()) TextButton({ picked = if (picked == null) emptySet() else null }) { Text(if (picked == null) "Selecionar" else "Cancelar") } } }
-        if (all.isEmpty()) item { Text("Seus treinos aparecem aqui assim que você terminar o primeiro.", color = Soft) }
+        if (all.isEmpty()) item { Text(if (store.player == NOBODY) "Escolha um atleta em Ajustes, Jogadores, para ver o histórico dele." else "Seus treinos aparecem aqui assim que você terminar o primeiro.", color = Soft) }
         else item { Dates(keep.from, keep.to) { a, b -> keep.from = a; keep.to = b; keep.more = 10 }
             Text(if (list.isEmpty()) "Nenhum treino nesse período." else "${list.size} ${if (list.size == 1) "treino" else "treinos"}", Modifier.padding(top = 4.dp, bottom = 6.dp), Soft, fontSize = 14.sp) }
         items(list.take(keep.more), { it.id }) { s -> Row(Modifier.fillMaxWidth().clickable(picked != null || s.total > 0 || s.detail.isNotEmpty()) { val p = picked; if (p == null) open(s.id) else picked = if (s.id in p) p - s.id else p + s.id }.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             picked?.let { p -> Checkbox(s.id in p, null, Modifier.padding(end = 14.dp), colors = tint) }
-            Column(Modifier.weight(1f)) { Text(Drills.byId(s.drill).name, fontWeight = FontWeight.SemiBold, fontSize = 17.sp); Text(s.day.format(DAY).replaceFirstChar { it.uppercase() }, color = Soft, fontSize = 14.sp) }
+            Column(Modifier.weight(1f)) { Text(Drills.byId(s.drill).name, fontWeight = FontWeight.SemiBold, fontSize = 17.sp); Text(s.moment, color = Soft, fontSize = 14.sp) }
             Column(horizontalAlignment = Alignment.End) { Num(s.headline(), Big.ROW); if (s.total > 0) Text("${s.made * 100 / s.total}%", color = Soft, fontSize = 14.sp) } }; HorizontalDivider(color = Rule) }
         if (keep.more < list.size) item { Text("Carregando mais treinos…", Modifier.fillMaxWidth().padding(vertical = 18.dp), Soft, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
         item { Spacer(Modifier.height(24.dp)) }
@@ -287,7 +292,7 @@ private fun Session.headline() = when { Drills.byId(drill).contest -> "%.0f pts"
         ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t), null)) }
     Head(Drills.byId(s.drill).name, back) { Box { TextButton({ share = true }) { Text("Compartilhar") }
         DropdownMenu(share, { share = false }) { DropdownMenuItem({ Text("Story com o resultado") }, { share = false; story() }); DropdownMenuItem({ Text("Só o texto") }, { share = false; text() }) } } }
-    Text(s.day.format(DAY), color = Soft)
+    Text(s.moment, color = Soft)
     BigButton("Criar story do resultado", Modifier.padding(top = 14.dp).fillMaxWidth(), click = story)
     if (shots.isEmpty()) { val d = Drills.byId(s.drill); val v = s.score ?: 0f
         if (d.stars.isNotEmpty()) Stars(d.starsFor(v), 28, Modifier.padding(top = 20.dp)); Num("%.0f".format(v), Big.RESULT, Lime, Modifier.padding(top = 10.dp)); Text(if (d.mode == app.chua.core.Mode.JUMP) "centímetros" else "pontos", color = Soft)
@@ -303,6 +308,7 @@ private fun Session.headline() = when { Drills.byId(drill).contest -> "%.0f pts"
     Legend()
     val map = @Composable { PlaceMap(shots) }
     map()
+    if (shots.any { it.arc.size >= 4 }) { H("Arcos do treino"); ArcBoard(shots) }
     val ang = shots.mapNotNull { it.release }; val ent = shots.mapNotNull { it.entry }
     if (ang.size >= 2) { H("Ângulos"); val m = ang.average(); val sd = sqrt(ang.sumOf { (it - m) * (it - m) } / ang.size)
         Row(Modifier.fillMaxWidth()) { Stat("%.0f°".format(m), "saída média", Modifier.weight(1f)); Stat("±%.1f°".format(sd), "variação", Modifier.weight(1f)); Stat(if (ent.isEmpty()) "–" else "%.0f°".format(ent.average()), "entrada média", Modifier.weight(1f)) }
@@ -379,7 +385,7 @@ private fun Session.headline() = when { Drills.byId(drill).contest -> "%.0f pts"
             0 -> PlayersSection(store, account, { dress = it }) { edit = it }
             1 -> AccountSection(store, account, offers)
             2 -> { Section("Durante o treino") {
-                    Toggle("Arco da bola", store.showArc, { store.showArc = it }, "Desenha a trajetória na tela"); Toggle("Histórico de arcos", store.arcHistory, { store.arcHistory = it }, "Deixa na tela o arco de todos os arremessos do treino")
+                    Toggle("Arco da bola", store.showArc, { store.showArc = it }, "Desenha a trajetória na tela"); Toggle("Histórico de arcos", store.arcHistory, { store.arcHistory = it }, "Deixa na tela os arcos dos últimos $ARCS arremessos. Todos os do treino aparecem no resultado")
                     Toggle("Esqueleto do jogador", store.showSkeleton, { store.showSkeleton = it }, "Linhas sobre o corpo. Gasta mais bateria")
                     Toggle("Voz", store.voice, { store.voice = it }, "Dá as ordens dos exercícios e diz a próxima posição. Não fala acerto nem erro"); Toggle("Sons", store.sound, { store.sound = it }, "Rede, aro, fogo, apito e buzina")
                     Toggle("Câmera de lado", store.sideView, { store.sideView = it }, "Ligue se o celular filma da lateral da quadra. O mapa usa isso para calcular o lugar, e só assim dá para medir ângulos.") } }
@@ -388,7 +394,9 @@ private fun Session.headline() = when { Drills.byId(drill).contest -> "%.0f pts"
                 Toggle("Voz", store.recVoice, { store.recVoice = it }); Toggle("Rede e aro", store.recNet, { store.recNet = it }, "Cesta, ferro e bola longe")
                 Toggle("Fogo", store.recFire, { store.recFire = it }, "Quando a sequência pega fogo e quando apaga"); Toggle("Apito, buzina e contagem", store.recCall, { store.recCall = it }, "Início, fim, troca de lugar e relógio") }
             5 -> PlansSection(account, plan)
-            else -> { Section("Tela", { ThemeIcons(store.light) { store.light = it } }) { Text("A tela da câmera fica sempre escura, para ver melhor a quadra.", color = Soft, fontSize = 13.sp) }
+            else -> {
+                Section("Versão do app") { Text("Chuá ${BuildConfig.VERSION_NAME}", fontWeight = FontWeight.SemiBold, fontSize = 17.sp); Text("Compilação ${BuildConfig.VERSION_CODE}", color = Soft, fontSize = 13.sp) }
+                Section("Tela", { ThemeIcons(store.light) { store.light = it } }) { Text("A tela da câmera fica sempre escura, para ver melhor a quadra.", color = Soft, fontSize = 13.sp) }
                 Section("Como posicionar o celular") { Text("Use um tripé ou apoie firme. O aro, a tabela e o arremessador precisam aparecer, com espaço acima do aro para o arco. Quanto maior o aro na imagem, melhor a contagem. Evite sol direto na lente.", color = Soft) }
                 Section("Privacidade") { Text("As imagens são analisadas no celular e não são enviadas para lugar nenhum. Só ficam guardadas se você tocar em Gravar treino: aí o vídeo vai para a galeria do próprio celular. Com a conta ligada, só os números dos treinos (cestas, pontos, arcos) vão para a sua conta, para você ver em outro celular e o técnico acompanhar.", color = Soft); LegalLinks() }
                 Section("Inteligência artificial") { Text("A bola, o aro e os movimentos são reconhecidos por inteligência artificial dentro do celular. Ela pode errar: no fim do treino, toque no arremesso para corrigir.", color = Soft) }

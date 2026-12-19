@@ -23,6 +23,11 @@ class FlightTest {
     @Test fun behindTheShooter() { for (k in 1..20) check(Flight.trace(shot(1000, 1950, -.6f, 2.5f, k), 1950, null), 1000, 1950) }
     @Test fun leavesTheTopOfTheImage() { val held = ArcPoint(-5f, 2.2f, 960); for (k in 1..20) check(Flight.trace(shot(1000, 2100, -5f, 2f, k, skip = 1130L..1800L), 2100, held), 1000, 2100) }
     @Test fun fallAloneIsNotAnArc() { assertEquals(0, Flight.trace(shot(1000, 2000, -6f, 2f).filter { it.tMs > 1600 }, 2000, null).size) }
+    /** Sem ver a mão e com poucos pontos, o corpo do arremessador completa o arco; pontos que não são um voo não viram arco. */
+    @Test fun fromTheBody() {
+        for (k in 1..20) { val l = shot(1000, 2000, -5f, 3f, k).filter { it.tMs in 1150..1990 }.filterIndexed { i, _ -> i % 6 == 0 }; check(Flight.fromBody(l, -5f, 3f, ArcPoint(0f, -.05f, 2000), null), 1000, 2000) }
+        val r = Random(3); var bad = 0; repeat(60) { val l = List(5) { ArcPoint(r.nextFloat() * 14 - 7, r.nextFloat() * 8 - 4, 1200L + it * 150) }; if (Flight.fromBody(l, -5f, 3f, ArcPoint(0f, -.05f, 2000), null).isNotEmpty()) bad++ }; assertTrue("inventou $bad", bad <= 3)
+    }
     @Test fun nothingWhileDribbling() { val l = List(40) { ArcPoint(-6f + it * .05f, 4f + 2f * abs(((it * 33) % 660) / 330f - 1f), it * 33L) }; assertEquals(0, Flight.trace(l, 1300, null).size) }
     @Test fun liveArcOnlyAfterRelease() { val l = shot(1000, 2000, -9f, 2f); for (t in 1250L..2000L step 50) { val a = Flight.rising(l.filter { it.tMs <= t }, null); if (a.isNotEmpty()) assertTrue("aos $t começa em ${a.first().tMs}", a.first().tMs >= 850) }; assertTrue(Flight.rising(l.filter { it.tMs <= 1500 }, null).size > 4) }
 }

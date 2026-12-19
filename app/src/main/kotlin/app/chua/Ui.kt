@@ -8,8 +8,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -18,7 +17,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -26,6 +24,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -159,36 +158,76 @@ fun DrawScope.courtArt(o: Offset, w: Float, l: List<SavedShot>) = inset(o.x, o.y
     if (route.isEmpty()) shotDots(dots, 3.5.dp.toPx())
 }
 
-/** Todos os arcos do treino sobrepostos, com o aro no lugar. */
-@Composable fun ArcPlot(shots: List<SavedShot>, modifier: Modifier = Modifier) {
-    val arcs = shots.filter { it.arc.size >= 4 }
-    Canvas(modifier.widthIn(max = 560.dp).fillMaxWidth().aspectRatio(1.6f).clip(RoundedCornerShape(12.dp)).background(Card)
-        .semantics { contentDescription = "Trajetória de ${arcs.size} arremessos até o aro" }) {
-        val all = arcs.flatMap { it.arc }
-        val l = minOf(-2.5f, all.minOfOrNull { it.first } ?: 0f); val r = maxOf(2.5f, all.maxOfOrNull { it.first } ?: 0f)
-        val t = minOf(-3f, all.minOfOrNull { it.second } ?: 0f); val b = maxOf(2f, all.maxOfOrNull { it.second } ?: 0f)
-        val pad = 16.dp.toPx(); val k = minOf((size.width - 2 * pad) / (r - l), (size.height - 2 * pad) / (b - t))
-        val ox = (size.width - (r - l) * k) / 2 - l * k; val oy = (size.height - (b - t) * k) / 2 - t * k
-        for (s in arcs) line(s.arc.map { Offset(ox + it.first * k, oy + it.second * k) }, if (s.made) Make else Miss, 2.dp.toPx(), dashed = !s.made, alpha = .75f)
-        drawLine(Ink, Offset(ox - .5f * k, oy), Offset(ox + .5f * k, oy), 4.dp.toPx(), StrokeCap.Round)
-    }
+/**
+ * Arco pronto para desenhar, em larguras de aro a partir do aro: vai da mão até a altura do aro e para ali.
+ * Numa cesta a ponta é levada ao centro do aro aos poucos, na descida, e todas as cestas se encontram no mesmo lugar.
+ */
+fun tidyArc(a: List<Pair<Float, Float>>, made: Boolean): List<Pair<Float, Float>> {
+    if (a.size < 3) return a
+    val k = a.indices.minBy { a[it].second }; val j = (k + 1 until a.size).firstOrNull { a[it].second >= 0f }
+    val l = if (j == null) a else { val p = a[j - 1]; val q = a[j]; val f = if (q.second - p.second < 1e-4f) 1f else ((0f - p.second) / (q.second - p.second)).coerceIn(0f, 1f); a.take(j) + (p.first + (q.first - p.first) * f to p.second + (q.second - p.second) * f) }
+    if (!made) return l
+    val (ex, ey) = l.last(); if (kotlin.math.abs(ex) > 1.5f || kotlin.math.abs(ey) > 1.5f || l.lastIndex <= k) return l
+    return l.mapIndexed { i, p -> if (i <= k) p else { val f = (i - k).toFloat() / (l.lastIndex - k); val g = f * f; p.first - ex * g to p.second - ey * g } }
 }
 
-/** Histórico de arcos: só os últimos [ARCS] ficam na tela; o mais novo forte, os outros cada vez mais claros. */
-const val ARCS = 8
-fun arcFade(age: Int) = if (age == 0) 1f else (.6f - .07f * (age - 1)).coerceAtLeast(.16f)
+/** Histórico de arcos na câmera e no vídeo gravado: os últimos [ARCS], o mais novo forte e os outros finos. */
+const val ARCS = 10
+/** Força do arco de [age] arremessos atrás. */
+fun arcFade(age: Int) = if (age == 0) 1f else (.8f - .06f * (age - 1)).coerceAtLeast(.3f)
 
-/** Arco como um cometa: nasce transparente na mão e ganha cor até o aro, onde termina num ponto (cesta) ou num x (erro).
- * Assim os começos, que se amontoam perto do arremessador, não viram um borrão. */
-fun DrawScope.arcTrail(p: List<Offset>, color: Color, width: Float, alpha: Float = 1f, glow: Boolean = false, miss: Boolean = false) {
+/**
+ * Um arco na imagem da câmera. Contorno escuro para aparecer sobre céu, árvore ou tabela; cesta em linha cheia, erro tracejado.
+ * Só o mais novo ([strong]) leva a marca no fim, para o aro não ficar coberto.
+ */
+fun DrawScope.arcTrail(p: List<Offset>, color: Color, width: Float, alpha: Float = 1f, strong: Boolean = false, miss: Boolean = false) {
     if (p.size < 2 || alpha <= 0f) return
     val path = Path().apply { moveTo(p[0].x, p[0].y); for (i in 1 until p.size) lineTo(p[i].x, p[i].y) }
-    val a = p.first(); val z = p.last(); val st = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    if (glow) drawPath(path, Brush.linearGradient(0f to color.copy(alpha = 0f), 1f to color.copy(alpha = .28f * alpha), start = a, end = z), style = Stroke(width * 3.2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-    drawPath(path, Brush.linearGradient(0f to color.copy(alpha = 0f), .3f to color.copy(alpha = .5f * alpha), 1f to color.copy(alpha = alpha), start = a, end = z), style = st)
-    val c = color.copy(alpha = alpha)
-    if (miss) { val r = width * 1.25f; drawLine(c, z - Offset(r, r), z + Offset(r, r), width * .85f, StrokeCap.Round); drawLine(c, z + Offset(-r, r), z + Offset(r, -r), width * .85f, StrokeCap.Round) }
-    else { drawCircle(c, width * 1.15f, z); drawCircle(Color.White.copy(alpha = .9f * alpha), width * .45f, z) }
+    val dash = if (miss) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(width * 2.6f, width * 2.4f)) else null
+    val edge = width + (if (strong) 3 else 2).dp.toPx() * .8f
+    drawPath(path, Color.Black, (if (strong) .5f else .32f) * alpha, Stroke(edge, cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = dash))
+    drawPath(path, color, alpha, Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = dash))
+    if (strong) arcEnd(p.last(), color, width, miss)
+}
+/** Fim do arco: ponto na cesta, x no erro. */
+private fun DrawScope.arcEnd(z: Offset, color: Color, width: Float, miss: Boolean) {
+    if (miss) { val r = width * 1.5f; for ((c, w) in listOf(Color.Black.copy(alpha = .5f) to width * 1.9f, color to width)) { drawLine(c, z - Offset(r, r), z + Offset(r, r), w, StrokeCap.Round); drawLine(c, z + Offset(-r, r), z + Offset(r, -r), w, StrokeCap.Round) } }
+    else { drawCircle(Color.Black, width * 1.75f, z, .5f); drawCircle(color, width * 1.35f, z); drawCircle(Color.White, width * .6f, z) }
+}
+
+/** Arcos do treino, como a câmera viu: todos juntos, só acertos ou só erros, e um de cada vez ao tocar ou nas setas. */
+@Composable fun ArcBoard(shots: List<SavedShot>) {
+    val all = remember(shots) { shots.mapIndexedNotNull { i, s -> if (s.arc.size >= 4) Triple(i, s, tidyArc(s.arc, s.made)) else null } }; if (all.isEmpty()) return
+    var only by remember { mutableStateOf<Boolean?>(null) }; var pick by remember(shots.size) { mutableStateOf<Int?>(null) }
+    val list = all.filter { only == null || it.second.made == only }; val sel = list.firstOrNull { it.first == pick }; val hits = all.count { it.second.made }
+    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), Arrangement.spacedBy(8.dp)) {
+        Chip("Todos ${all.size}", only == null) { only = null; pick = null }
+        if (hits > 0) Chip("Acertos $hits", only == true) { only = true; pick = null }
+        if (hits < all.size) Chip("Erros ${all.size - hits}", only == false) { only = false; pick = null } }
+    // A escala vale para o treino inteiro: trocar o filtro não muda o tamanho do desenho.
+    val pts = all.flatMap { it.third }; val l = minOf(-1.6f, pts.minOf { it.first }); val r = maxOf(1.6f, pts.maxOf { it.first }); val t = minOf(-2f, pts.minOf { it.second }); val b = maxOf(1.4f, pts.maxOf { it.second })
+    val green = Make; val orange = Miss; val rim = Ink
+    fun place(w: Float, h: Float, pad: Float): Triple<Float, Float, Float> { val k = minOf((w - 2 * pad) / (r - l), (h - 2 * pad) / (b - t)); return Triple(k, (w - (r - l) * k) / 2 - l * k, (h - (b - t) * k) / 2 - t * k) }
+    Canvas(Modifier.widthIn(max = 560.dp).fillMaxWidth().aspectRatio(((r - l) / (b - t)).coerceIn(1.1f, 1.8f)).clip(RoundedCornerShape(14.dp)).background(Card)
+        .pointerInput(list) { detectTapGestures { o -> val (k, ox, oy) = place(size.width.toFloat(), size.height.toFloat(), 18.dp.toPx())
+            val near = list.map { a -> a to a.third.minOf { (x, y) -> kotlin.math.hypot(ox + x * k - o.x, oy + y * k - o.y) } }.minByOrNull { it.second }
+            pick = near?.takeIf { it.second < 28.dp.toPx() && it.first.first != pick }?.first?.first } }
+        .semantics { contentDescription = "Trajetória de ${list.size} arremessos até o aro" }) {
+        val (k, ox, oy) = place(size.width, size.height, 18.dp.toPx()); fun at(p: Pair<Float, Float>) = Offset(ox + p.first * k, oy + p.second * k)
+        // Muitos arcos juntos: cada um mais leve, e onde eles se repetem a cor acumula.
+        val faint = if (sel != null) .16f else when { list.size <= 8 -> .85f; list.size <= 20 -> .6f; else -> .4f }; val w = if (list.size <= 20) 2.2.dp.toPx() else 1.8.dp.toPx()
+        // Rede e aro por baixo dos arcos.
+        val net = rim.copy(alpha = .28f); for (i in 0..4) { val x = -.5f + i * .25f; drawLine(net, at(x to 0f), at(x * .6f to .8f), 1.dp.toPx()) }; for (i in 1..3) { val y = .8f * i / 3; val h = .5f - .2f * i / 3; drawLine(net, at(-h to y), at(h to y), 1.dp.toPx()) }
+        for (a in list.sortedBy { it.second.made }) if (a !== sel) line(a.third.map(::at), if (a.second.made) green else orange, w, dashed = !a.second.made, alpha = faint)
+        drawLine(rim, at(-.5f to 0f), at(.5f to 0f), 4.dp.toPx(), StrokeCap.Round)
+        sel?.let { a -> val c = if (a.second.made) green else orange; line(a.third.map(::at), c, 4.dp.toPx()); arcEnd(at(a.third.last()), c, 4.dp.toPx(), !a.second.made); drawCircle(c, 4.dp.toPx(), at(a.third.first())) }
+    }
+    Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        val i = list.indexOf(sel); fun go(d: Int) { pick = list[if (i < 0) (if (d > 0) 0 else list.lastIndex) else (i + d + list.size) % list.size].first }
+        TextButton({ go(-1) }) { Text("Anterior") }
+        Text(sel?.let { (n, s) -> "Arremesso ${n + 1}: ${if (s.made) "cesta" else "erro"}" + if (s.x != null && s.y != null) ", a %.1f m".format(java.util.Locale("pt", "BR"), kotlin.math.hypot(s.x, s.y)) else "" } ?: "Toque num arco para ver só ele", Modifier.weight(1f), color = if (sel == null) Soft else Ink, fontSize = 14.sp, textAlign = TextAlign.Center)
+        TextButton({ go(1) }) { Text("Próximo") } }
+    Text((if (all.size < shots.size) "${shots.size - all.size} de ${shots.size} sem arco: a câmera não viu a bola o bastante. " else "") + "Linha cheia é cesta; tracejada é erro.", color = Soft, fontSize = 13.sp, lineHeight = 18.sp)
 }
 
 fun DrawScope.line(p: List<Offset>, color: Color, width: Float, dashed: Boolean = false, alpha: Float = 1f) {

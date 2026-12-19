@@ -19,7 +19,6 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -36,10 +35,11 @@ private fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault
 /** Uma linha de jogador: nome e altura, selo, boneco e lápis na mesma linha. */
 @Composable private fun PlayerRow(p: Player, on: Boolean, note: String?, modifier: Modifier = Modifier, pick: () -> Unit, dress: () -> Unit, edit: () -> Unit) =
     Row(modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(14.dp)).background(Card).border(if (on) 2.dp else 1.dp, if (on) Ball else Rule, RoundedCornerShape(14.dp))
-        .clickable(onClickLabel = "Escolher ${p.name}", onClick = pick).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(p.name, Modifier.weight(1f, fill = false), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (p.active) Ink else Soft)
-        Text("  ${meters(p.heightCm)}", color = Soft, fontSize = 13.sp, maxLines = 1)
-        Spacer(Modifier.weight(.01f))
+        .clickable(onClickLabel = if (on) "Tirar a escolha de ${p.name}" else "Escolher ${p.name}", onClick = pick).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        // O nome e a altura ocupam tudo o que sobra; selo, miniatura e lápis ficam sempre encostados à direita.
+        Row(Modifier.weight(1f).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(p.name, Modifier.weight(1f, fill = false), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (p.active) Ink else Soft)
+            Text("  ${meters(p.heightCm)}", color = Soft, fontSize = 13.sp, maxLines = 1) }
         val tag = note ?: if (on) "Treinando" else null
         if (tag != null) Text(tag, Modifier.padding(end = 6.dp).background((if (on) Ball else Soft).copy(alpha = .16f), RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 2.dp), color = if (on) Ball else Soft, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         Avatar(p.look, Modifier.size(38.dp), label = "Personagem de ${p.name}", click = dress)
@@ -68,7 +68,7 @@ private fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault
         val left = maxOf(0, plan.seats - counted)
         Section("Atletas ativos", { if (left > 0) AddIcon("Adicionar atleta") { adding = true } }) {
             Text(if (left > 0) "$counted de ${plan.seats} vagas usadas. Ainda cabem $left." else "Todas as ${plan.seats} vagas estão em uso. Arraste um atleta para Inativos para liberar vaga.", color = Soft, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
-            if (on.isEmpty()) Text("Nenhum atleta ativo. Toque em + para criar.", color = Soft, fontSize = 13.sp)
+            Text(if (on.isEmpty()) "Nenhum atleta ativo. Toque em + para criar." else "Toque num atleta para ele treinar; toque de novo para tirar a escolha.", color = Soft, fontSize = 13.sp)
             for ((p, m) in on) Draggable(p, m, split, store, { scope.launch { val r = account.setMemberActive(m, false); if (!r.ok) msg = r.message } }, dress = { dress(p) }) { member = p to m }
         }
         Column(Modifier.onGloballyPositioned { split = it.boundsInRoot().top }) {
@@ -92,7 +92,7 @@ private fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault
     PlayerRow(p, p.id == store.player.id && p.active, when { m.paysOwn -> "Paga o próprio"; !p.active -> "Inativo"; else -> null },
         Modifier.onGloballyPositioned { val b = it.boundsInRoot(); top = b.top - dy; h = b.height }.zIndex(if (dy != 0f) 1f else 0f).graphicsLayer { translationY = dy; shadowElevation = if (dy != 0f) 12f else 0f }
             .pointerInput(p.id, p.active, split) { detectDragGesturesAfterLongPress(onDragEnd = {  val mid = top + dy + h / 2; if (p.active && mid > split || !p.active && mid < split) move(); dy = 0f }, onDragCancel = { dy = 0f }) { ch, d -> ch.consume(); dy += d.y } },
-        pick = { if (p.active) store.select(p) }, dress = dress, edit = edit)
+        pick = { if (p.active) store.select(if (p.id == store.player.id) null else p) }, dress = dress, edit = edit)
 }
 
 @Composable private fun AddMemberDialog(account: Account, close: () -> Unit, say: (String) -> Unit) {
@@ -114,7 +114,7 @@ private fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault
                 OutlinedTextField(name, { name = it.take(24) }, label = { Text("Nome") }, singleLine = true)
                 OutlinedTextField(h, { h = it.filter(Char::isDigit).take(3) }, label = { Text("Altura em cm") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 OutlinedTextField(email, { email = it.take(80) }, label = { Text("E-mail (opcional)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
-                if (email.isNotBlank()) OutlinedTextField(pass, { pass = it.take(64) }, label = { Text("Senha para o atleta") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), supportingText = { Text("Pelo menos 8 caracteres") })
+                if (email.isNotBlank()) PasswordField(pass, { pass = it }, "Senha para o atleta", hint = "Pelo menos 8 caracteres")
                 Tick(allowed, "O atleta autorizou o cadastro. Se for menor de 18 anos, o responsável autorizou.") { allowed = it }
                 Text("Com e-mail e senha, o atleta treina no próprio celular e o treino aparece aqui assim que termina.", color = Soft, fontSize = 13.sp)
             }
@@ -148,7 +148,7 @@ private fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault
         Text(account.email.orEmpty(), fontWeight = FontWeight.SemiBold)
         Text(plan.name, color = Ball, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
         when {
-            plan.tierAt() == Tier.FREE -> Text("Plano grátis: um treino de arremesso e um exercício de cada categoria por semana. Assine para treinar à vontade; o histórico fica guardado.", color = Soft, fontSize = 13.sp)
+            plan.tierAt() == Tier.FREE -> Text("Plano grátis: um treino de arremesso e um exercício de cada categoria a cada 7 dias. Assine para treinar à vontade; o histórico fica guardado.", color = Soft, fontSize = 13.sp)
             plan.late() -> Text("Venceu em ${day(plan.until)}. Ainda vale até ${day(plan.graceUntil)}; renove para não voltar ao plano grátis.", color = Ball, fontSize = 13.sp)
             plan.until > 0 -> Text("Renova ou vence em ${day(plan.until)}.", color = Soft, fontSize = 13.sp)
         }
@@ -160,7 +160,10 @@ private fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault
             Text("Abre a Greenn. Entre com o e-mail da compra e abra Minhas Compras. O plano vale até o fim do período pago.", color = Soft, fontSize = 13.sp) }
         var change by remember { mutableStateOf(false) }
         TextButton({ change = true }, contentPadding = PaddingValues(0.dp)) { Text("Trocar a senha") }
-        TextButton({ scope.launch { account.signOut() } }, contentPadding = PaddingValues(0.dp)) { Text("Sair deste celular") }
+        var out by remember { mutableStateOf(false) }
+        BigButton("Sair da conta", Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp), strong = false) { out = true }
+        if (out) AlertDialog({ out = false }, { TextButton({ out = false; scope.launch { account.signOut() } }) { Text("Sair", color = Miss) } }, dismissButton = { TextButton({ out = false }) { Text("Cancelar") } },
+            title = { Text("Sair da conta?") }, text = { Text("Os treinos continuam guardados. Para voltar, entre com o seu e-mail e a sua senha.") })
         if (change) PasswordDialog(account) { change = false }
     }
     if (account.joined.isNotEmpty()) Section("Times em que você está") {
@@ -190,7 +193,7 @@ private fun reais(c: Int) = (if (c < 0) "-" else "") + "R$ %d,%02d".format(kotli
     for (p in list.take(24)) Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(p.plan + if (p.seats > 1) " · ${p.seats} vagas" else "", fontWeight = FontWeight.Medium, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(day(p.at), p.status, p.team).joinToString(" · "), color = Soft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(day(p.at), p.status, p.how, p.team).joinToString(" · "), color = Soft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         p.cents?.let { Text(reais(it), color = if (it < 0) Miss else Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) }
     }
@@ -208,13 +211,12 @@ const val SITE = "https://chua.maisbasquete.com.br"
     val scope = rememberCoroutineScope()
     var create by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }; var email by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(account.email.orEmpty()) }; var pass by remember { mutableStateOf("") }
     var name by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(store.player.name.takeIf { it != "Jogador 1" }.orEmpty()) }; var h by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("${store.player.heightCm}") }
-    var ok by remember { mutableStateOf(false) }; var show by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }; var err by remember { mutableStateOf<String?>(null) }
+    var ok by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }; var err by remember { mutableStateOf<String?>(null) }
     Section(if (create) "Criar conta" else "Entrar") {
         Row(Modifier.padding(bottom = 6.dp), Arrangement.spacedBy(8.dp)) { Chip("Entrar", !create) { create = false; err = null }; Chip("Criar conta", create) { create = true; err = null } }
         if (create) OutlinedTextField(name, { name = it.take(24) }, Modifier.fillMaxWidth(), label = { Text("Seu nome") }, singleLine = true)
         OutlinedTextField(email, { email = it.take(80) }, Modifier.fillMaxWidth(), label = { Text("E-mail") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
-        OutlinedTextField(pass, { pass = it.take(64) }, Modifier.fillMaxWidth(), label = { Text("Senha") }, singleLine = true, visualTransformation = if (show) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), trailingIcon = { TextButton({ show = !show }) { Text(if (show) "Ocultar" else "Mostrar", color = Soft, fontSize = 13.sp) } }, supportingText = if (create) ({ Text("Pelo menos 8 caracteres") }) else null)
+        PasswordField(pass, { pass = it }, "Senha", Modifier.fillMaxWidth(), if (create) "Pelo menos 8 caracteres" else null)
         if (create) { OutlinedTextField(h, { h = it.filter(Char::isDigit).take(3) }, Modifier.fillMaxWidth(), label = { Text("Altura em cm") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             Tick(ok, "Li e aceito os termos e a política de privacidade. Tenho 18 anos ou mais, ou autorização do meu responsável.") { ok = it }; LegalLinks() }
         err?.let { Text(it, color = Ball, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp)) }
@@ -245,8 +247,8 @@ const val SITE = "https://chua.maisbasquete.com.br"
     val scope = rememberCoroutineScope(); var old by remember { mutableStateOf("") }; var new by remember { mutableStateOf("") }; var msg by remember { mutableStateOf<String?>(null) }; var done by remember { mutableStateOf(false) }
     AlertDialog(close, { if (done) TextButton(close) { Text("Ok") } else TextButton({ scope.launch { val r = account.changePassword(old, new); done = r.ok; msg = if (r.ok) null else r.message } }, enabled = old.isNotEmpty() && new.length >= 8) { Text("Trocar") } },
         dismissButton = { if (!done) TextButton(close) { Text("Cancelar") } }, title = { Text(if (done) "Senha trocada" else "Trocar a senha") }, text = { if (!done) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(old, { old = it.take(64) }, label = { Text("Senha atual") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
-            OutlinedTextField(new, { new = it.take(64) }, label = { Text("Senha nova") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), supportingText = { Text("Pelo menos 8 caracteres") }); msg?.let { Text(it, color = Ball, fontSize = 13.sp) } } })
+            PasswordField(old, { old = it }, "Senha atual")
+            PasswordField(new, { new = it }, "Senha nova", hint = "Pelo menos 8 caracteres"); msg?.let { Text(it, color = Ball, fontSize = 13.sp) } } })
 }
 
 /** Direitos sobre os dados: cópia e exclusão. */
@@ -265,5 +267,5 @@ const val SITE = "https://chua.maisbasquete.com.br"
         AlertDialog({ del = false }, { TextButton({ busy = true; scope.launch { val r = account.deleteAccount(pass); busy = false; if (r.ok) del = false else err = r.message } }, enabled = pass.isNotEmpty() && !busy) { Text("Excluir para sempre", color = Miss) } },
             dismissButton = { TextButton({ del = false }) { Text("Cancelar") } }, title = { Text("Excluir a conta?") }, text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("A conta e todos os treinos são apagados, aqui e no servidor. Não dá para desfazer. Se você tem uma assinatura, cancele antes na Greenn: excluir a conta não para a cobrança.")
-                OutlinedTextField(pass, { pass = it.take(64) }, label = { Text("Sua senha") }, singleLine = true, visualTransformation = PasswordVisualTransformation()); err?.let { Text(it, color = Ball, fontSize = 13.sp) } } }) }
+                PasswordField(pass, { pass = it }, "Sua senha"); err?.let { Text(it, color = Ball, fontSize = 13.sp) } } }) }
 }
