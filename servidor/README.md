@@ -10,6 +10,9 @@ Node 22 + Postgres. **Toda tabela do banco começa com `chua_`.**
 - **Pro (individual):** tudo liberado, um jogador só (não adiciona atletas).
 - **Time:** o admin cria atletas até o número de vagas do plano. Com e-mail e senha, o atleta treina no próprio celular e o treino aparece para o admin assim que chega. Quem já tem conta recebe um convite para aceitar.
 - **Vagas:** quem paga o próprio plano Pro não ocupa vaga. Se o plano diminuir (ex.: de 20 para 10), os que sobram ficam inativos: aparecem na lista, mas não lançam treinos. O admin escolhe quem fica ativo (desativa um para ativar outro). Se um atleta para de pagar o próprio plano e não há vaga, ele fica inativo e a conta dele vira grátis.
+- **Atleta de time:** tem tudo liberado enquanto está ativo e o plano do time está em dia. Se o time para de pagar, todos voltam ao próprio plano (ou ao grátis) até o time pagar de novo. Quem é removido também: volta para a própria assinatura, se estiver paga, ou para o grátis.
+- **Frequência dos treinos do técnico:** `vezes` a cada `dias`. O app não deixa refazer antes do prazo. O técnico edita, desativa e apaga o treino; apagar não mexe no histórico dos atletas.
+- **Mensagens:** o master envia texto, imagem, vídeo e arquivos (até 30 MB) para todos ou para uma conta, reenvia e apaga. O painel mostra enviada, aberta e lida.
 - **Vencimento:** depois de vencer, o plano ainda vale por 3 dias de carência. Depois disso, a conta volta a ser grátis. Reembolso e chargeback cortam na hora.
 
 ## Colocar no ar no Easypanel
@@ -77,7 +80,8 @@ DATABASE_URL=postgres://... GREENN_SEGREDO=... npm start
 | `GET /time/treinos?desde=` | treinos dos atletas do time (admin) |
 | `POST /time/membros` · `PATCH`/`DELETE /time/membros/:id` | cria (com e-mail e senha opcionais), ativa/desativa, edita, exclui atleta |
 | `POST /time/convites` · `POST /convites/:id/aceitar\|recusar` | convite para quem já tem conta |
-| `POST /time/planos` · `DELETE /time/planos/:id` | técnico cria e apaga treinos para atletas escolhidos |
+| `POST /time/planos` · `PATCH`/`DELETE /time/planos/:id` | técnico cria, edita, desativa e apaga treinos para atletas escolhidos |
+| `GET /mensagens` · `POST /mensagens/:id/aberta\|lida` · `GET /mensagens/midias/:id` | mensagens da conta, aviso de abertura e leitura, anexos |
 | `/lps/...` (= `/master/...`) | painel master: `entrar`, `contas`, `contas/:id`, `plano`, `senha`, `desconectar`, `pagamentos`, `membros/:id`, `resumo` |
 | `POST /greenn/:segredo` | avisos de pagamento da Greenn |
 | `POST /eu/aceite` · `GET /eu/dados` · `POST /eu/excluir` · `POST /eu/senha` · `DELETE /times/:id` | aceite dos termos, cópia dos dados, exclusão da conta, troca de senha e saída do time |

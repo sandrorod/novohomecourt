@@ -5,15 +5,19 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Internet só para a conta: entrar, plano e números dos treinos. Imagens e vídeos nunca saem do aparelho. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Avisar das mensagens, também depois de religar o celular. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
     <queries><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries>
     <application android:name=".ChuaApp" android:label="Chuá" android:icon="@mipmap/ic_launcher" android:theme="@style/Chua"
         android:allowBackup="false" android:supportsRtl="true" android:networkSecurityConfig="@xml/${rede}">
-        <activity android:name=".MainActivity" android:exported="true"
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode"
             android:windowSoftInputMode="adjustResize">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
         </activity>
+        <service android:name=".MessageJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <!-- Entrega ao app escolhido só a imagem do story, e só enquanto a pessoa compartilha. -->
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.story" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/story" />

@@ -6,6 +6,15 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.20
+
+- Aquecimento – Basquete: 15 exercícios em 4 etapas com o boneco animado, setas, voz e contagem, mais a rotina completa.
+- Treinos do técnico com frequência (ex.: uma vez a cada 2 dias), edição, desativação e histórico agrupado por treino, para o atleta e para o time inteiro.
+- Mensagens do master com sininho, notificação e anexos; painel com enviada, aberta e lida.
+- Ajustes refeitos em menu; jogadores com número e nome, arrastados entre ativos e inativos.
+- Tela inicial: o texto não fica mais sobre o boneco; ícone de histórico ao lado de Usar vídeo.
+- Convites e times ficam guardados no celular e não somem ao atualizar.
+
 ## Novidades da 0.18
 
 - Conta nova começa sem treinos: os da conta anterior do mesmo celular ficam guardados à parte e voltam quando ela entrar de novo.

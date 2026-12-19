@@ -50,7 +50,7 @@ fun Mode.demo(): Demo = when (this) {
     Mode.PARITY -> Demo("toque", "respostas", 2); Mode.COUNT -> Demo("drible", "dribles", 2); Mode.SEQUENCE -> Demo("conta", "sequências", 1); Mode.STROOP -> Demo("duplo", "cores certas", 2); Mode.MEMORY -> Demo("toque", "luzes", 2)
     Mode.BRAIN -> Demo("toque", "desafios", 1); Mode.STARTER -> Demo("polichinelo", "exercícios", 1); Mode.BASIC -> Demo("drible", "desafios", 1)
 }
-fun Drill.demo(): Demo = mode?.demo() ?: when (id) {
+fun Drill.demo(): Demo = mode?.demo() ?: if (warm != null) Demo(warm.parts.first().clip, "", 1) else when (id) {
     "livre", "duelo" -> Demo("arremesso", "arremessos", 1)
     "vinte" -> Demo("arremesso", "cestas", 1)
     "minuto" -> Demo("rapido", "arremessos", 1)
@@ -215,6 +215,7 @@ private fun DrawScope.shootProps(d: Drill, done: Int, hold: Boolean, u: Float, f
  * [full] = na apresentação: põe também o cronômetro, nos que têm tempo, e o contador.
  */
 @Composable fun Scene(d: Drill, modifier: Modifier = Modifier, run: Boolean = false, cx: Float = .5f, scale: Float = 1f, foot: Float = .9f, full: Boolean = false) {
+    if (d.warm != null) { WarmDemo(d, modifier, run, scale, foot); return }
     val ctx = LocalContext.current; val tm = rememberTextMeasurer(); val t = rememberClock(run); val tour = if (run) d.mode?.tour() else null; val at = (t.value / STOP).toInt(); val now = tour?.let { it[at % it.size] } ?: d.mode
     val demo = if (tour != null) now!!.demo() else d.demo(); val clip = demo.clip; val m = remember(clip) { Athlete.meta(ctx, clip) }
     val shot = d.mode == null; val ax = if (shot) .28f else cx

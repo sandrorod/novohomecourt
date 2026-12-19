@@ -97,7 +97,7 @@ object Big { const val COUNT = 132; const val RESULT = 68; const val LIVE = 48; 
 
 @Composable fun BigButton(text: String, modifier: Modifier = Modifier, strong: Boolean = true, click: () -> Unit) = Surface(
     click, modifier.heightIn(min = 56.dp), shape = RoundedCornerShape(14.dp), color = if (strong) Ball else Raised, contentColor = if (strong) Color.White else Ink) {
-    Box(Modifier.padding(horizontal = 22.dp, vertical = 14.dp), Alignment.Center) { Text(text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1) }
+    Box(Modifier.padding(horizontal = 12.dp, vertical = 14.dp), Alignment.Center) { Text(text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, softWrap = false) }
 }
 
 /** Botão para usar em cima da imagem da câmera. */

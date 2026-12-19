@@ -73,10 +73,11 @@ private fun tale(store: Store, id: Long): Tale? {
     val v = s.score ?: 0f; val pts = "%.0f".format(v)
     val trio = when { d.contest -> listOf("Pontos" to "$pts de ${Contest.MAX}", "Cestas" to "$made de ${shots.size}", "Tempo" to time)
         shots.isNotEmpty() -> listOf("Cestas" to "$made de ${shots.size}", "Aproveitamento" to "${made * 100 / shots.size}%", "Tempo" to time)
+        d.warm != null -> facts.map { it.second.replaceFirstChar { c -> c.uppercase() } to it.first } + ("Tempo" to time)
         else -> listOf((if (d.mode == Mode.JUMP) "Melhor salto" to "$pts cm" else "Pontos" to pts)) + facts.filter { it.second != "pontos" }.take(1).map { it.second.replaceFirstChar { c -> c.uppercase() } to it.first } + ("Tempo" to time) }
     return Tale(d, p.name, s.day.format(DateTimeFormatter.ofPattern("d 'de' MMMM", Locale("pt", "BR"))),
-        if (d.contest) "%.0f".format(v) else if (shots.isNotEmpty()) "${made * 100 / shots.size}%" else "%.0f".format(v),
-        if (d.contest) "de ${Contest.MAX} pontos" else if (shots.isNotEmpty()) "de aproveitamento" else if (d.mode == Mode.JUMP) "centímetros" else "pontos", d.length,
+        if (d.contest) "%.0f".format(v) else if (shots.isNotEmpty()) "${made * 100 / shots.size}%" else if (d.warm != null) m.text(v) else "%.0f".format(v),
+        if (d.contest) "de ${Contest.MAX} pontos" else if (shots.isNotEmpty()) "de aproveitamento" else if (d.mode == Mode.JUMP) "centímetros" else if (d.warm != null) "de aquecimento" else "pontos", d.length,
         if (d.stars.isEmpty() || d.makes != null) null else d.starsFor(if (d.mode == null && !d.contest) made.toFloat() else v), record, facts, shots, trio)
 }
 

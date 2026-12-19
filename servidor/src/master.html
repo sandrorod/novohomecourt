@@ -44,6 +44,11 @@ tr[data-id],tr[data-pg]{cursor:pointer}tr[data-id]:hover,tr[data-pg]:hover{backg
 .PRO{color:var(--link);font-weight:650}.TEAM{color:var(--ok);font-weight:650}.atraso{color:var(--warn);font-weight:650}.FREE{color:var(--soft)}
 .lista{list-style:none;padding:0}.lista li{padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}.lista li:last-child{border:0}.lista small{display:block;font-size:14px;color:var(--soft)}
 .duas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px 48px;margin-top:20px}h2{font-size:20px;letter-spacing:-.01em}
+.topo{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+textarea{font:inherit;background:var(--pop);border:1px solid light-dark(#b9b4a9,#4a4d53);border-radius:6px;padding:10px 12px;width:100%;min-height:130px;resize:vertical;color:var(--ink)}
+.anexos{display:flex;flex-wrap:wrap;gap:10px}.anexos>div{display:grid;gap:4px;font-size:14px;max-width:100%}.anexos img,.anexos video{max-width:100%;max-height:220px;border-radius:6px;background:#0002}#nLista{margin-top:8px}#nLista>div{width:150px;grid-template-rows:96px auto auto;align-content:start}#nLista>div>:first-child{width:150px;height:96px;object-fit:cover}.pdf{display:grid;place-items:center;border-radius:6px;background:#8883}#nLista span{overflow-wrap:anywhere}
+.situ{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.situ svg{flex:none}.lida{color:var(--ok)}.aberta{color:var(--link)}.enviada{color:var(--soft)}
+.pessoa{display:flex;align-items:center;gap:12px;justify-content:space-between}
 /* popup */
 dialog{width:min(600px,calc(100vw - 24px));height:min(580px,calc(100dvh - 24px));padding:0;border:1px solid var(--line);border-radius:10px;background:var(--pop);color:var(--ink);box-shadow:0 18px 50px #0005}dialog::backdrop{background:#0008}
 dialog[open]{display:flex;flex-direction:column}
@@ -63,7 +68,7 @@ dialog{margin-bottom:0;width:100vw;max-width:100vw;height:min(620px,92dvh);borde
 </head>
 <body>
 <header><div><strong>Chuá</strong>
-  <nav class="abas" role="tablist" aria-label="Painel" id="menu" hidden><button role="tab" data-aba="contas">Contas</button><button role="tab" data-aba="pagamentos">Pagamentos</button><button role="tab" data-aba="registro">Registro</button><button role="tab" data-aba="seguranca">Segurança</button></nav>
+  <nav class="abas" role="tablist" aria-label="Painel" id="menu" hidden><button role="tab" data-aba="contas">Contas</button><button role="tab" data-aba="pagamentos">Pagamentos</button><button role="tab" data-aba="mensagens">Mensagens</button><button role="tab" data-aba="registro">Registro</button><button role="tab" data-aba="seguranca">Segurança</button></nav>
   <div class="fim"><span id="eu"></span>
     <button class="icone" data-tema="light" aria-label="Tema claro" title="Tema claro"><svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.3M12 19.200v2.300M2.5 12h2.300M19.2 12h2.300M5.3 5.300l1.6 1.600M17.1 17.100l1.6 1.600M5.3 18.700l1.6-1.600M17.1 6.900l1.6-1.6"/></svg></button>
     <button class="icone" data-tema="dark" aria-label="Tema escuro" title="Tema escuro"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M20 14.500A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.500z"/></svg></button>
@@ -84,11 +89,14 @@ dialog{margin-bottom:0;width:100vw;max-width:100vw;height:min(620px,92dvh);borde
       <p class="suave mini" id="contagem" style="margin-top:12px"></p></section>
     <section data-painel="pagamentos" hidden><h1>Pagamentos</h1><p class="suave" style="margin:8px 0 18px">Para incluir ou corrigir um pagamento, abra a conta.</p>
       <table class="tab"><thead><tr><th>Data</th><th>Conta</th><th>Plano</th><th>Situação</th><th>Forma</th><th class="num">Valor</th></tr></thead><tbody id="pagamentos"></tbody></table></section>
+    <section data-painel="mensagens" hidden><div class="topo"><h1>Mensagens</h1><button class="bt" id="novaMsg">Nova mensagem</button></div>
+      <table class="tab"><thead><tr><th>Título</th><th>Para</th><th class="num">Enviadas</th><th class="num">Abertas</th><th class="num">Lidas</th><th>Data</th></tr></thead><tbody id="mensagens"></tbody></table></section>
     <section data-painel="registro" hidden><h1>Registro</h1><div class="duas"><div><h2>O que o master fez</h2><ul class="lista" id="acoes"></ul></div><div><h2>Avisos recebidos da Greenn</h2><ul class="lista" id="avisos"></ul></div></div></section>
     <section data-painel="seguranca" hidden><h1>Segurança</h1><p id="erradas" class="suave" style="margin:8px 0 22px"></p><h2>Verificação em duas etapas</h2><div id="etapas" style="max-width:60ch;margin-top:8px"></div></section>
   </div>
 </main>
 <dialog id="detalhe" aria-labelledby="dNome"></dialog>
+<dialog id="msg" aria-labelledby="mNome"></dialog>
 <div id="aviso" popover="manual" role="status"></div>
 <script>
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)]
@@ -139,6 +147,7 @@ async function api(metodo, caminho, corpo) {
 }
 function mostrar() {
   $('#entrar').hidden = !!token; for (const s of ['#painel', '#sair', '#menu']) $(s).hidden = !token
+  if (!token && $('#msg').open) $('#msg').close()
   $('#eu').textContent = token ? sessionStorage.getItem('chuaMasterEmail') || '' : ''
   if (token) carregar()
 }
@@ -151,7 +160,7 @@ $('#entrar').onsubmit = async e => {
 }
 $('#sair').onclick = async () => { try { await api('POST', '/sair') } catch {} token = ''; sessionStorage.removeItem('chuaMaster'); fechar(); mostrar() }
 
-const ACOES = { incluiu_pagamento: 'Incluiu pagamento', editou_pagamento: 'Alterou pagamento', apagou_pagamento: 'Apagou pagamento', editou_conta: 'Alterou os dados', definiu_plano: 'Mudou o plano', deu_plano: 'Deu plano', tirou_plano: 'Tirou o plano', trocou_senha: 'Trocou a senha', entrou: 'Entrou no painel' }
+const ACOES = { incluiu_pagamento: 'Incluiu pagamento', editou_pagamento: 'Alterou pagamento', apagou_pagamento: 'Apagou pagamento', editou_conta: 'Alterou os dados', definiu_plano: 'Mudou o plano', deu_plano: 'Deu plano', tirou_plano: 'Tirou o plano', enviou_mensagem: 'Enviou a mensagem', reenviou_mensagem: 'Reenviou a mensagem', apagou_mensagem: 'Apagou a mensagem', trocou_senha: 'Trocou a senha', entrou: 'Entrou no painel' }
 const acao = t => { const [k, ...r] = String(t).split(' '); return esc((ACOES[k] || (k[0] || '').toUpperCase() + k.slice(1).replace(/_/g, ' ')) + (r.length ? ': ' + r.join(' ').replace(/(pro|time)_(mensal|anual)/g, m => PLANOS[m]) : '')) }
 async function carregar() {
   try {
@@ -162,7 +171,7 @@ async function carregar() {
     $('#acoes').innerHTML = r.acoes.map(a => `<li>${acao(a.acao)}${a.alvo ? `, conta ${a.alvo}` : ''}<small>${quando(a.em)}, de ${esc(a.ip)}</small></li>`).join('') || '<li class="suave">Nada ainda</li>'
     $('#erradas').textContent = r.senhas_erradas_24h === 1 ? '1 senha errada nas últimas 24 horas.' : `${r.senhas_erradas_24h || 'Nenhuma'} ${r.senhas_erradas_24h ? 'senhas erradas' : 'senha errada'} nas últimas 24 horas.`
     etapas(r.duas_etapas)
-    await listar()
+    await listar(); await listarMsgs()
   } catch (err) { aviso(err.message) }
 }
 function etapas(ligada) {
@@ -215,7 +224,7 @@ async function abrir(id) {
     <p class="suave mini">Vale na hora, mas não muda a cobrança: para parar de cobrar, encerre a assinatura na Greenn.</p>
     <details class="risca" id="dPl"${visto.dPl ? ' open' : ''}><summary>Histórico do plano (${c.mudancas.length})</summary><ul class="lista">${c.mudancas.map(mudanca).join('') || '<li class="suave">Nenhuma mudança registrada. O registro começou na versão 0.19.</li>'}</ul></details></section>
   <section data-parte="pagar"><div id="listaPg"><button class="bt leve" id="novoPg">Incluir pagamento</button>${c.pagamentos.length ? `<table class="tab" style="margin-top:8px"><tbody>${linhasPagamento(c.pagamentos)}</tbody></table><p class="suave mini" style="margin-top:10px">Toque num pagamento para alterar.</p>` : `<div style="margin-top:14px">${nada('Nenhum pagamento registrado.')}</div>`}</div><div id="formPg" hidden></div></section>
-  <section data-parte="treinos"><ul class="lista">${c.ultimos_treinos.map(treino).join('') || `<li class="suave">Nenhum treino salvo.</li>`}</ul>${c.treinos > 30 ? nada(`Os 30 mais recentes de ${c.treinos}.`) : ''}</section>
+  <section data-parte="treinos"><ul class="lista">${treinosLista(c.ultimos_treinos) || `<li class="suave">Nenhum treino salvo.</li>`}</ul>${c.treinos > 30 ? nada(`Os 30 mais recentes de ${c.treinos}.`) : ''}</section>
   <section data-parte="time">${c.time ? `<h3>${esc(c.time.nome)}</h3><ul class="lista">${c.membros.map(m => `<li><button class="jogador" data-m="${m.id}"><span>${esc(m.nome)}<small>${[m.email && esc(m.email), m.convite === 'pendente' ? 'convite enviado' : m.ativo ? 'ativo' : 'inativo', m.paga_proprio && 'paga o próprio plano'].filter(Boolean).join(', ')}</small></span>${SETA}</button></li>`).join('') || '<li class="suave">Nenhum atleta cadastrado.</li>'}</ul>` : nada('Conta individual: treina só o dono da conta.')}${c.times.length ? `<p>${timesDe(c)}</p>` : ''}<div id="jogador" hidden></div></section>
   <section data-parte="conta"><div class="campos"><label>Nome<input id="cNome" maxlength="40"></label><label>E-mail<input id="cEmail" type="email"></label></div><div><button class="bt" id="salvarConta">Salvar dados</button></div>
     <div class="risca"><div class="linha"><label>Nova senha, com 8 caracteres ou mais<span class="senha"><input id="novaSenha" type="password" autocomplete="new-password">${OLHO}</span></label><button class="bt leve" id="trocarSenha">Trocar senha</button></div></div>
@@ -270,7 +279,7 @@ async function abrirJogador(mid) {
   const fatos = [['Situação', m.convite === 'pendente' ? 'convite enviado' : m.ativo ? 'ativo' : 'inativo'], ['Altura', (m.altura / 100).toFixed(2).replace('.', ',') + ' m'], ['E-mail', m.email || 'sem conta própria'], ['No time desde', data(m.desde)], ['Treinos', m.treinos], ['Tempo treinando', h ? `${h} h ${min} min` : `${min} min`], ['Cestas', m.arremessos ? `${m.cestas} de ${m.arremessos} (${Math.round(m.cestas / m.arremessos * 100)}%)` : 'nenhum arremesso']]
   if (m.paga_proprio) fatos.push(['Plano', 'paga o próprio'])
   j.innerHTML = `<button class="bt leve" id="voltarJ">Voltar para a lista</button><h3 style="margin:16px 0 4px;font-size:20px">${esc(m.nome)}</h3><dl class="fatos">${fatos.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-    ${m.conta_id ? '<button class="bt leve" id="contaJ">Abrir a conta do jogador</button>' : ''}<details class="risca" style="margin-top:16px"><summary>Histórico de treinos (${m.treinos})</summary><ul class="lista">${m.ultimos_treinos.map(treino).join('') || '<li class="suave">Nenhum treino salvo.</li>'}</ul></details>`
+    ${m.conta_id ? '<button class="bt leve" id="contaJ">Abrir a conta do jogador</button>' : ''}<details class="risca" style="margin-top:16px"><summary>Histórico de treinos (${m.treinos})</summary><ul class="lista">${treinosLista(m.ultimos_treinos) || '<li class="suave">Nenhum treino salvo.</li>'}</ul></details>`
   irmaos.forEach(x => x.hidden = true); j.hidden = false; D.querySelector('.corpo').scrollTop = 0; $('#voltarJ').focus()
   $('#voltarJ').onclick = () => { j.hidden = true; irmaos.forEach(x => x.hidden = false); D.querySelector(`[data-m="${mid}"]`)?.focus() }
   if (m.conta_id) $('#contaJ').onclick = () => abrir(String(m.conta_id))
@@ -287,6 +296,83 @@ function mudanca(m) {
 const nomes = { teste: 'Teste de arremessos', livre: 'Arremesso livre' }
 const nomeEx = k => nomes[k] || (k[0] || '').toUpperCase() + k.slice(1).replace(/_/g, ' ')
 const treino = t => `<li>${esc(nomeEx(String(t.exercicio)))}${t.total ? `, ${t.cestas} de ${t.total} cestas` : t.pontos != null ? `, ${t.pontos} pontos` : ''}<small>${quando(t.inicio)}${t.atleta ? `, ${esc(t.atleta)}` : ''}</small></li>`
+/** Os exercícios de um mesmo treino do técnico ficam juntos e recolhidos. */
+function treinosLista(l) {
+  const vistos = new Set(), saida = []
+  for (const t of l) {
+    if (!t.rodada) { saida.push(treino(t)); continue }
+    if (vistos.has(t.rodada)) continue; vistos.add(t.rodada)
+    const g = l.filter(x => x.rodada === t.rodada), feitos = new Set(g.map(x => x.exercicio)).size
+    saida.push(`<li><details><summary>${esc(t.plano_titulo || 'Treino do técnico')}<small style="font-weight:400">${feitos} de ${Math.max(t.plano_total || 0, feitos)} exercícios, ${quando(t.inicio)}${t.atleta ? `, ${esc(t.atleta)}` : ''}</small></summary><ul class="lista" style="padding-left:16px">${g.map(treino).join('')}</ul></details></li>`)
+  }
+  return saida.join('')
+}
+
+// ---------- mensagens
+const M = $('#msg'); let urls = []
+M.onclick = e => { if (e.target === M) M.close() }
+M.onclose = () => { urls.forEach(URL.revokeObjectURL); urls = [] }
+const X = '<button class="icone" data-fechar aria-label="Fechar"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M6 6l12 12M18 6L6 18"/></svg></button>'
+const MB = 1024 * 1024, tam = b => b < MB ? Math.max(1, Math.round(b / 1024)) + ' KB' : (b / MB).toFixed(1).replace('.', ',') + ' MB'
+const TIPOS = { 'image/jpeg': 'imagem', 'image/png': 'imagem', 'image/webp': 'imagem', 'image/gif': 'imagem', 'video/mp4': 'video', 'video/webm': 'video', 'application/pdf': 'arquivo' }
+const mostra = (tipo, url, nome) => TIPOS[tipo] === 'imagem' ? `<img src="${url}" alt="${esc(nome)}">` : TIPOS[tipo] === 'video' ? `<video src="${url}" controls preload="metadata"></video>` : ''
+async function listarMsgs() {
+  const l = (await api('GET', '/mensagens')).mensagens
+  $('#mensagens').innerHTML = l.map(m => `<tr data-id="${m.id}"><td><button class="nome">${esc(m.titulo)}</button>${m.midias.length ? `<small>${m.midias.length} anexo${m.midias.length > 1 ? 's' : ''}</small>` : ''}</td><td>${m.para_todos ? 'Todos' : m.enviadas === 1 ? '1 pessoa' : m.enviadas + ' pessoas'}</td><td class="num" data-l="Enviadas:">${m.enviadas}</td><td class="num" data-l="Abertas:">${m.abertas}</td><td class="num" data-l="Lidas:">${m.lidas}</td><td>${quando(m.em)}</td></tr>`).join('') || '<tr><td colspan="6" class="suave">Nenhuma mensagem enviada ainda</td></tr>'
+}
+$('#mensagens').onclick = e => { const tr = e.target.closest('tr[data-id]'); if (tr) abrirMsg(tr.dataset.id) }
+const campoPara = (id, rotulo) => `<label>${rotulo}<select id="${id}"><option value="todos">Todos os usuários</option><option value="um">Uma pessoa</option></select></label><label id="${id}L" hidden>E-mail da pessoa<input id="${id}E" type="email" list="emails" autocomplete="off"></label>`
+const ligarPara = id => { $('#' + id).onchange = () => { $(`#${id}L`).hidden = $('#' + id).value !== 'um' } }
+const valorPara = id => $('#' + id).value === 'todos' ? 'todos' : $(`#${id}E`).value.trim()
+const emails = () => `<datalist id="emails">${contas.map(c => `<option value="${esc(c.email)}">${esc(c.nome || '')}</option>`).join('')}</datalist>`
+function abrirPopup(html) { M.innerHTML = html; M.querySelector('[data-fechar]').onclick = () => M.close(); if (!M.open) M.showModal(); M.querySelector('.corpo').scrollTop = 0 }
+$('#novaMsg').onclick = () => {
+  const arquivos = []
+  abrirPopup(`<div class="cab"><div><h2 id="mNome">Nova mensagem</h2><div class="suave mini">Aparece no sininho do app e avisa no celular.</div></div>${X}</div>
+    <div class="corpo"><section>${campoPara('nPara', 'Para')}${emails()}<label>Título<input id="nTitulo" maxlength="80"></label><label>Mensagem<textarea id="nTexto" maxlength="5000"></textarea></label>
+    <div><label>Imagens, vídeos ou PDF, até 5 de 30 MB cada<input id="nArq" type="file" multiple accept="${Object.keys(TIPOS).join(',')}" style="padding:8px 12px"></label></div><div class="anexos" id="nLista"></div>
+    <div><button class="bt" id="nEnviar">Enviar</button></div></section></div>`)
+  ligarPara('nPara')
+  const desenha = () => { $('#nLista').innerHTML = arquivos.map((a, i) => `<div>${mostra(a.f.type, a.url, a.f.name) || '<b class="pdf">PDF</b>'}<span>${esc(a.f.name)}, ${tam(a.f.size)}</span><button class="bt leve" data-tira="${i}">Tirar</button></div>`).join(''); $$('[data-tira]').forEach(b => b.onclick = () => { arquivos.splice(+b.dataset.tira, 1); desenha() }) }
+  $('#nArq').onchange = e => { for (const f of e.target.files) {
+      if (!TIPOS[f.type]) aviso(`${f.name}: use JPG, PNG, WebP, GIF, MP4, WebM ou PDF`); else if (f.size > 30 * MB) aviso(`${f.name} passa de 30 MB`); else if (arquivos.length >= 5) aviso('No máximo 5 anexos')
+      else { const url = URL.createObjectURL(f); urls.push(url); arquivos.push({ f, url }) } }
+    e.target.value = ''; desenha() }
+  $('#nEnviar').onclick = async () => {
+    const b = $('#nEnviar'), para = valorPara('nPara'), titulo = $('#nTitulo').value.trim(), texto = $('#nTexto').value.trim()
+    if (!para) return aviso('Digite o e-mail da pessoa'); if (!titulo) return aviso('Escreva o título'); if (!texto && !arquivos.length) return aviso('Escreva a mensagem ou junte um anexo')
+    if (para === 'todos' && !b.dataset.ok) { b.dataset.ok = 1; b.textContent = `Toque de novo: vai para ${total} conta${total === 1 ? '' : 's'}`; return }
+    b.disabled = true; b.textContent = 'Enviando…'
+    try {
+      // Já enviado ao servidor não sobe de novo se algo falhar no meio.
+      for (const a of arquivos) if (!a.id) a.id = (await subir(a.f)).id
+      await api('POST', '/mensagens', { para, titulo, texto, midias: arquivos.map(a => a.id) }); M.close(); aviso('Mensagem enviada'); await listarMsgs()
+    } catch (err) { aviso(err.message); b.disabled = false; b.textContent = 'Enviar'; delete b.dataset.ok }
+  }
+}
+async function subir(f) {
+  const r = await fetch(`${BASE}/midias?nome=${encodeURIComponent(f.name)}`, { method: 'POST', headers: { 'content-type': f.type, authorization: 'Bearer ' + token }, body: f }), j = await r.json().catch(() => ({}))
+  if (!r.ok) throw new Error(r.status === 413 ? `${f.name} é grande demais para o servidor` : j.mensagem || 'Não deu para enviar o anexo'); return j
+}
+const SITU = { enviada: ['Enviada', '<path d="M5 12l4 4 9-9"/>'], aberta: ['Aberta', '<path d="M2 12l4 4 9-9M11 15l1 1 9-9"/>'], lida: ['Lida', '<path d="M2 12l4 4 9-9M11 15l1 1 9-9"/>'] }
+const situ = c => { const k = c.lida_em ? 'lida' : c.aberta_em ? 'aberta' : 'enviada'; return `<span class="situ ${k}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${SITU[k][1]}</svg>${SITU[k][0]}</span>` }
+async function abrirMsg(id) {
+  let m; try { m = await api('GET', '/mensagens/' + id) } catch (err) { return aviso(err.message) }
+  abrirPopup(`<div class="cab"><div><h2 id="mNome">${esc(m.titulo)}</h2><div class="suave mini">${quando(m.em)}. ${m.enviadas} enviada${m.enviadas === 1 ? '' : 's'}, ${m.abertas} aberta${m.abertas === 1 ? '' : 's'}, ${m.lidas} lida${m.lidas === 1 ? '' : 's'}</div></div>${X}</div>
+    <nav class="abas" role="tablist" aria-label="Mensagem"><button role="tab" data-aba="texto">Mensagem</button><button role="tab" data-aba="quem">Quem recebeu</button><button role="tab" data-aba="de-novo">Reenviar</button></nav>
+    <div class="corpo"><section data-parte="texto">${m.texto ? `<p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(m.texto)}</p>` : ''}<div class="anexos">${m.midias.map(a => `<div data-mid="${a.id}"><span>${esc(a.nome)}, ${tam(a.tamanho)}</span></div>`).join('')}</div>
+      <div class="risca"><p class="suave mini">Apagar tira a mensagem do sininho de todos. Não dá para desfazer.</p><div><button class="bt perigo" id="mApagar">Apagar mensagem</button></div></div></section>
+    <section data-parte="quem"><ul class="lista">${m.contas.map(c => `<li class="pessoa"><span>${esc(c.nome || c.email)}<small>${esc(c.email)}, enviada ${quando(c.enviada_em)}${c.lida_em ? `, lida ${quando(c.lida_em)}` : c.aberta_em ? `, aberta ${quando(c.aberta_em)}` : ''}</small></span>${situ(c)}</li>`).join('') || '<li class="suave">Ninguém.</li>'}</ul></section>
+    <section data-parte="de-novo">${campoPara('rPara', 'Reenviar para')}${emails()}<p class="suave mini">Quem já tinha a mensagem recebe de novo, como não lida, e o celular avisa outra vez.</p><div><button class="bt" id="mReenviar">Reenviar</button></div></section></div>`)
+  ligarAbas(M.querySelector('.abas'), n => M.querySelectorAll('[data-parte]').forEach(s => s.hidden = s.dataset.parte !== n))('texto'); ligarPara('rPara')
+  $('#mReenviar').onclick = async () => { const para = valorPara('rPara'); if (!para) return aviso('Digite o e-mail da pessoa')
+    try { const r = await api('POST', `/mensagens/${id}/reenviar`, { para }); aviso(r.enviadas === 1 ? 'Reenviada para 1 pessoa' : `Reenviada para ${r.enviadas} pessoas`); await listarMsgs(); abrirMsg(id) } catch (err) { aviso(err.message) } }
+  $('#mApagar').onclick = async e => { if (!e.target.dataset.ok) { e.target.dataset.ok = 1; e.target.textContent = 'Toque de novo para apagar'; return }
+    try { await api('DELETE', '/mensagens/' + id); M.close(); aviso('Mensagem apagada'); await listarMsgs() } catch (err) { aviso(err.message) } }
+  for (const a of m.midias) fetch(`${BASE}/midias/${a.id}`, { headers: { authorization: 'Bearer ' + token } }).then(r => r.ok ? r.blob() : null).then(b => {
+    const d = M.querySelector(`[data-mid="${a.id}"]`); if (!b || !d) return
+    const url = URL.createObjectURL(b); urls.push(url); d.insertAdjacentHTML('afterbegin', mostra(a.tipo, url, a.nome) || `<a href="${url}" download="${esc(a.nome)}" style="color:var(--link)">Baixar</a>`) })
+}
 mostrar()
 </script>
 </body>

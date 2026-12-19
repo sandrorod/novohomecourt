@@ -24,7 +24,12 @@ data class Invite(val id: Long, val team: String)
 /** Um pagamento (ou cortesia, reembolso). [cents] nulo: sem valor (atleta vendo o plano do time). */
 data class Payment(val at: Long, val plan: String, val seats: Int, val status: String, val cents: Int?, val team: String?, /** Pix, cartão… */ val how: String? = null)
 /** Treino montado pelo técnico: exercícios e, para o técnico, os atletas que recebem. */
-data class CoachPlan(val id: Long, val title: String, val drills: List<String>, val created: Long, val members: List<Long>, val team: String?)
+data class CoachPlan(val id: Long, val title: String, val drills: List<String>, val created: Long, val members: List<Long>, val team: String?,
+    /** [times] vezes a cada [days] dias; 0 = sem limite. Desativado, os atletas não veem. */ val times: Int = 0, val days: Int = 0, val active: Boolean = true)
+/** Anexo de uma mensagem. [show]: imagem, video ou arquivo. */
+data class Media(val id: Long, val type: String, val name: String, val size: Long, val show: String)
+/** Mensagem enviada pelo Chuá. [sent]: quantas vezes foi enviada; reenviada, volta a ser nova. */
+data class Message(val id: Long, val title: String, val text: String, val at: Long, val sent: Int, val opened: Boolean, val media: List<Media>) { val key get() = "$id:$sent" }
 
 /**
  * A conta no servidor: entrar, plano, time e envio dos treinos.
@@ -63,7 +68,7 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
     }
 
     private fun signedOut(other: Boolean) {
-        token = null; store.putText("conta_token", null); members = emptyList(); invites = emptyList(); teamName = null; setPlans(JSONArray()); payments = emptyList(); teamPayments = emptyList(); joined = emptyList(); pending(false)
+        token = null; store.putText("conta_token", null); store.putText("eu_guardado", null); setMessages(JSONArray()); store.putText("msg_avisar", null); members = emptyList(); invites = emptyList(); teamName = null; setPlans(JSONArray()); payments = emptyList(); teamPayments = emptyList(); joined = emptyList(); pending(false)
         store.savePlan(Plan()); if (other) kicked = true
     }
     private fun keep(r: Reply) {
@@ -87,7 +92,7 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
     suspend fun sync() {
         if (!enabled || !signedIn) return
         val r = call("GET", "/eu"); r.obj?.takeIf { r.ok }?.let { apply(it) } ?: return
-        erase(); push(); pull()
+        erase(); push(); pull(); loadMessages()
     }
 
     /** Times de que esta conta participa como atleta: id e nome. */
@@ -106,34 +111,39 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
         Offer(o.getString("id"), o.getString("nome"), o.getString("tipo") == "TEAM", o.getString("periodo"), o.getInt("preco_centavos"), o.optInt("por_jogador_centavos"), o.optString("link").takeIf { it.startsWith("https://") },
             o.optJSONObject("links")?.let { l -> l.keys().asSequence().mapNotNull { k -> k.toIntOrNull()?.let { it to l.getString(k) } }.toMap() }.orEmpty()) } } }.getOrNull() }
 
-    private fun apply(eu: JSONObject) {
-        pending(eu.optBoolean("termos_pendentes", false))
-        val p = eu.getJSONObject("plano")
-        val tier = when (p.getString("tipo")) { "TEAM" -> Tier.TEAM; "PRO" -> Tier.PRO; else -> Tier.FREE }
-        store.savePlan(Plan(tier, p.optInt("vagas", 1), p.optLong("vence_em", 0L), p.optString("nome", "Grátis")))
+    /** O que as telas mostram da conta. Fica guardado no aparelho: abre na hora, mesmo sem internet ou depois de atualizar o app. */
+    private fun show(eu: JSONObject) {
         invites = eu.optJSONArray("convites")?.let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o -> Invite(o.getLong("id"), o.getString("time")) } } }.orEmpty()
         joined = eu.optJSONArray("times")?.let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o -> o.getLong("id") to o.optString("nome") } } }.orEmpty()
         fun pays(k: String) = eu.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o ->
             Payment(o.optLong("em"), o.optString("nome"), o.optInt("vagas", 1), o.optString("status"), if (o.has("valor_centavos") && !o.isNull("valor_centavos")) o.getInt("valor_centavos") else null, o.optString("time").takeIf { t -> t.isNotEmpty() }, o.optString("forma").takeIf { t -> t.isNotEmpty() && t != "null" }) } } }.orEmpty()
         payments = pays("pagamentos"); teamPayments = pays("pagamentos_do_time")
+        val time = eu.optJSONObject("time"); teamName = time?.optString("nome")
+        members = time?.let {
+            val a = it.getJSONArray("membros")
+            (0 until a.length()).map { a.getJSONObject(it).let { o -> Member(o.getLong("id"), o.getString("nome"), o.optInt("altura", 170), o.optString("visual").takeIf { v -> v.isNotEmpty() && v != "null" }, o.getBoolean("ativo"), o.optString("convite"), o.optString("email").takeIf { v -> v.isNotEmpty() && v != "null" }, o.optBoolean("paga_proprio")) } }
+        }.orEmpty()
+    }
+    private fun apply(eu: JSONObject) {
+        pending(eu.optBoolean("termos_pendentes", false))
+        store.putText("eu_guardado", eu.toString()); show(eu)
+        val p = eu.getJSONObject("plano")
+        val tier = when (p.getString("tipo")) { "TEAM" -> Tier.TEAM; "PRO" -> Tier.PRO; else -> Tier.FREE }
+        store.savePlan(Plan(tier, p.optInt("vagas", 1), p.optLong("vence_em", 0L), p.optString("nome", "Grátis")))
         val conta = eu.getJSONObject("conta")
         conta.optLong("criada_em", 0L).let { if (it > 0) store.since = it }
         val time = eu.optJSONObject("time")
         if (time != null) {
-            teamName = time.optString("nome")
-            val a = time.getJSONArray("membros")
-            members = (0 until a.length()).map { a.getJSONObject(it).let { o -> Member(o.getLong("id"), o.getString("nome"), o.optInt("altura", 170), o.optString("visual").takeIf { v -> v.isNotEmpty() && v != "null" }, o.getBoolean("ativo"), o.optString("convite"), o.optString("email").takeIf { v -> v.isNotEmpty() && v != "null" }, o.optBoolean("paga_proprio")) } }
             for (m in members.filter { it.invite == "aceito" }) store.upsertRemote("m${m.id}", m.name, m.height, m.look, m.active)
             val keep = members.filter { it.invite == "aceito" }.map { "m${it.id}" }.toSet()
-            for ((id, r) in store.remotes()) if (r.startsWith("m") && r !in keep) store.removePlayer(id)
+            for ((id, r) in store.remotes()) if (r.startsWith("m") && r !in keep) store.hidePlayer(id, r)
             setPlans(time.optJSONArray("planos") ?: JSONArray())
         } else {
             setPlans(eu.optJSONArray("treinos_do_tecnico") ?: JSONArray())
-            teamName = null; members = emptyList()
             // Conta pessoal ou de atleta: o jogador do aparelho é a própria conta.
-            val mine = store.playerByRemote("eu") ?: store.player.also { store.setRemote(it.id, "eu") }
+            val mine = store.playerByRemote("eu") ?: store.ownPlayer().also { store.setRemote(it.id, "eu") }
             store.upsertRemote("eu", conta.optString("nome").ifBlank { mine.name }, conta.optInt("altura", mine.heightCm), conta.optString("visual").takeIf { it.isNotEmpty() && it != "null" } ?: mine.look.code(), true)
-            for ((id, r) in store.remotes()) if (r.startsWith("m")) store.removePlayer(id)
+            for ((id, r) in store.remotes()) if (r.startsWith("m")) store.hidePlayer(id, r)
             store.playerByRemote("eu")?.let { store.select(it) }
         }
     }
@@ -151,6 +161,7 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
             val j = JSONObject().put("id", o.uid).put("exercicio", o.drill).put("inicio", o.start).put("segundos", o.seconds).put("detalhe", o.detail)
                 .put("cestas", o.shots.count { it.made }).put("total", o.shots.size).put("arremessos", JSONArray(o.shots.map { shotJson(it) }))
             o.score?.let { j.put("pontos", it.toDouble()) }
+            o.work?.let { j.put("plano_id", it.plan).put("plano_titulo", it.title).put("plano_total", it.total).put("rodada", it.round) }
             remotes[o.player]?.takeIf { it.startsWith("m") }?.let { j.put("membro_id", it.drop(1).toLong()) }
             arr.put(j)
         }
@@ -169,7 +180,8 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
             for (i in 0 until a.length()) { val o = a.getJSONObject(i); last = maxOf(last, o.optLong("recebido_em"))
                 val p = who(o) ?: continue
                 val shots = o.optJSONArray("arremessos")?.let { s -> (0 until s.length()).map { shotFrom(s.getJSONObject(it)) } }.orEmpty()
-                store.importSession(p, o.getString("id"), o.getString("exercicio"), o.getLong("inicio"), o.optInt("segundos"), if (o.isNull("pontos")) null else o.getDouble("pontos").toFloat(), o.optString("detalhe"), shots) }
+                store.importSession(p, o.getString("id"), o.getString("exercicio"), o.getLong("inicio"), o.optInt("segundos"), if (o.isNull("pontos")) null else o.getDouble("pontos").toFloat(), o.optString("detalhe"), shots,
+                    if (o.isNull("plano_id") || o.optString("rodada").isEmpty()) null else Work(o.getLong("plano_id"), o.optString("plano_titulo"), o.optInt("plano_total"), o.getString("rodada"))) }
             store.putText(key, "$last")
         }
         if (admin) from("/time/treinos", "puxado_time") { o -> store.playerByRemote("m${o.optLong("membro_id")}")?.id }
@@ -186,20 +198,52 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
     private fun setPlans(a: JSONArray) { store.putText("treinos_tecnico", a.toString()); plans = readPlans(a.toString()) }
     private fun readPlans(t: String?): List<CoachPlan> = try { val a = JSONArray(t ?: "[]"); (0 until a.length()).map { a.getJSONObject(it).let { o ->
         fun list(k: String) = o.optJSONArray(k)?.let { l -> (0 until l.length()).map { i -> l.get(i).toString() } }.orEmpty()
-        CoachPlan(o.getLong("id"), o.optString("titulo"), list("exercicios"), o.optLong("criado_em"), list("membros").mapNotNull { it.toLongOrNull() }, o.optString("time").takeIf { it.isNotEmpty() }) } } } catch (e: Exception) { emptyList() }
+        CoachPlan(o.getLong("id"), o.optString("titulo"), list("exercicios"), o.optLong("criado_em"), list("membros").mapNotNull { it.toLongOrNull() }, o.optString("time").takeIf { it.isNotEmpty() }, o.optInt("vezes"), o.optInt("dias"), o.optBoolean("ativo", true)) } } } catch (e: Exception) { emptyList() }
     /** Treinos do técnico para este jogador do aparelho. */
     fun plansFor(p: Player): List<CoachPlan> { val r = store.remoteOf(p) ?: return emptyList()
-        return if (r == "eu" && !admin) plans else if (r.startsWith("m")) r.drop(1).toLongOrNull()?.let { id -> plans.filter { id in it.members } }.orEmpty() else emptyList() }
-    /** Exercícios do treino que o jogador já fez depois que o treino foi criado. */
-    fun done(plan: CoachPlan, p: Player): Set<String> = store.sessions(p.id).filter { it.start >= plan.created - 60_000 }.map { it.drill }.toSet().intersect(plan.drills.toSet())
+        return if (r == "eu" && !admin) plans.filter { it.active } else if (r.startsWith("m")) r.drop(1).toLongOrNull()?.let { id -> plans.filter { it.active && id in it.members } }.orEmpty() else emptyList() }
+    /** Em que pé está o treino para este jogador: o que falta, e quando libera de novo. */
+    fun turn(plan: CoachPlan, p: Player): Turn = turn(plan.drills.filter { Drills.byIdOrNull(it) != null }, plan.times, plan.days, store.rounds(p.id, plan.id))
+    /** Começar um exercício do treino: a passada em que ele entra, ou por que ainda não pode. */
+    fun work(plan: CoachPlan, d: Drill, p: Player): Pair<Work?, Block?> { val t = turn(plan, p); val ok = t.free(d.id)
+        if (ok) return Work(plan.id, plan.title, plan.drills.size, t.round?.takeIf { d.id !in t.done } ?: java.util.UUID.randomUUID().toString()) to null
+        val day = t.next ?: java.time.LocalDate.now().plusDays(1); val rule = paceText(plan.times, plan.days)
+        val why = if (t.round != null) "Você já fez este exercício desta vez. Faltam os outros do treino." else "Você já fez este treino."
+        return null to Block("$why O técnico definiu “${plan.title}” para $rule. Libera ${day.near()}.", day.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(), coach = true) }
     fun playerOf(memberId: Long): Player? = store.playerByRemote("m$memberId")
-    suspend fun createPlan(title: String, drills: List<String>, memberIds: List<Long>): Reply =
-        call("POST", "/time/planos", JSONObject().put("titulo", title).put("exercicios", JSONArray(drills)).put("membros", JSONArray(memberIds))).also { if (it.ok) it.obj?.let(::apply) }
+    /** Cria ([id] nulo) ou corrige um treino do time. */
+    suspend fun savePlan(id: Long?, title: String, drills: List<String>, memberIds: List<Long>, times: Int, days: Int): Reply =
+        call(if (id == null) "POST" else "PATCH", "/time/planos" + (id?.let { "/$it" } ?: ""), JSONObject().put("titulo", title).put("exercicios", JSONArray(drills)).put("membros", JSONArray(memberIds)).put("vezes", times).put("dias", days)).also { if (it.ok) it.obj?.let(::apply) }
+    suspend fun setPlanActive(plan: CoachPlan, on: Boolean): Reply = call("PATCH", "/time/planos/${plan.id}", JSONObject().put("ativo", on)).also { if (it.ok) it.obj?.let(::apply) }
     suspend fun deletePlan(plan: CoachPlan): Reply = call("DELETE", "/time/planos/${plan.id}").also { if (it.ok) it.obj?.let(::apply) }
 
+    // ---- mensagens
+    var messages by mutableStateOf(readMessages(store.text("mensagens"))); private set
+    val unread get() = messages.count { !it.opened }
+    private fun setMessages(a: JSONArray) { store.putText("mensagens", a.toString()); messages = readMessages(a.toString()) }
+    /** Aberturas e leituras que o servidor ainda não sabe (sem internet): "id:envio:passo". */
+    private var tell: List<String> get() = store.text("msg_avisar").orEmpty().split(",").filter { it.isNotEmpty() }; set(v) = store.putText("msg_avisar", v.distinct().joinToString(",").ifEmpty { null })
+    private fun readMessages(t: String?): List<Message> = try { val a = JSONArray(t ?: "[]"); val seen = tell; (0 until a.length()).map { a.getJSONObject(it).let { o ->
+        val id = o.getLong("id"); val n = o.optInt("envio", 1); val l = o.optJSONArray("midias")
+        Message(id, o.optString("titulo"), o.optString("texto"), o.optLong("em"), n, o.optBoolean("aberta") || seen.any { s -> s.startsWith("$id:$n:") },
+            (0 until (l?.length() ?: 0)).map { i -> l!!.getJSONObject(i).let { m -> Media(m.getLong("id"), m.optString("tipo"), m.optString("nome"), m.optLong("tamanho"), m.optString("mostra")) } }) } } } catch (e: Exception) { emptyList() }
+    suspend fun loadMessages() { if (!enabled || !signedIn) return
+        for (x in tell) { val (id, _, step) = x.split(":"); val r = call("POST", "/mensagens/$id/$step", JSONObject()); if (r.code == 0) return; tell = tell - x }
+        call("GET", "/mensagens").obj?.optJSONArray("mensagens")?.let(::setMessages) }
+    /** [step]: "aberta" ao abrir, "lida" quando a pessoa chega ao fim. Vale na hora no aparelho. */
+    suspend fun mark(m: Message, step: String) { tell = tell + "${m.key}:$step"; messages = messages.map { if (it.id == m.id) it.copy(opened = true) else it }; loadMessages() }
+    /** Baixa um anexo para a pasta temporária do app. */
+    suspend fun file(dir: java.io.File, m: Media): java.io.File? = withContext(Dispatchers.IO) { runCatching {
+        val out = java.io.File(dir, "mensagens/${m.id}_" + m.name.replace(Regex("[^A-Za-z0-9._-]"), "_").takeLast(60)); if (out.exists() && out.length() > 0) return@runCatching out
+        out.parentFile?.mkdirs(); val c = URL(base.trimEnd('/') + "/mensagens/midias/${m.id}").openConnection() as HttpURLConnection; c.connectTimeout = 8000; c.readTimeout = 60000; c.setRequestProperty("Authorization", "Bearer $token")
+        if (c.responseCode != 200) return@runCatching null
+        val tmp = java.io.File(out.path + ".parte"); c.inputStream.use { i -> tmp.outputStream().use { i.copyTo(it) } }; tmp.renameTo(out); out }.getOrNull() }
+
     // ---- time
-    suspend fun addMember(name: String, height: Int, email: String?, password: String?): Reply = call("POST", "/time/membros", JSONObject().put("nome", name).put("altura", height).apply { if (!email.isNullOrBlank()) { put("email", email); put("senha", password) } }).also { if (it.ok) it.obj?.let(::apply) }
+    suspend fun addMember(name: String, height: Int, email: String?, password: String?, look: String): Reply = call("POST", "/time/membros", JSONObject().put("nome", name).put("altura", height).put("visual", look).apply { if (!email.isNullOrBlank()) { put("email", email); put("senha", password) } }).also { if (it.ok) it.obj?.let(::apply) }
     suspend fun invite(email: String): Reply = call("POST", "/time/convites", JSONObject().put("email", email)).also { if (it.ok) it.obj?.let(::apply) }
+    /** Manda o convite de novo: um recusado volta a valer, um pendente sai e entra outra vez. */
+    suspend fun inviteAgain(m: Member): Reply { if (m.invite == "pendente") removeMember(m).let { if (!it.ok) return it }; return invite(m.email.orEmpty()) }
     suspend fun setMemberActive(m: Member, on: Boolean): Reply = call("PATCH", "/time/membros/${m.id}", JSONObject().put("ativo", on)).also { if (it.ok) it.obj?.let(::apply) }
     suspend fun editMember(id: Long, name: String, height: Int, look: String?): Reply = call("PATCH", "/time/membros/$id", JSONObject().put("nome", name).put("altura", height).apply { look?.let { put("visual", it) } }).also { if (it.ok) it.obj?.let(::apply) }
     suspend fun removeMember(m: Member): Reply = call("DELETE", "/time/membros/${m.id}").also { if (it.ok) it.obj?.let(::apply) }
@@ -209,4 +253,7 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
     suspend fun savePlayer(p: Player) { if (!signedIn) return; val r = store.remoteOf(p) ?: return
         if (r == "eu") saveMe(p.name, p.heightCm, p.look.code()) else if (r.startsWith("m") && admin) editMember(r.drop(1).toLong(), p.name, p.heightCm, p.look.code()) }
     fun memberOf(p: Player): Member? = store.remoteOf(p)?.takeIf { it.startsWith("m") }?.drop(1)?.toLongOrNull()?.let { id -> members.firstOrNull { it.id == id } }
+
+    // Por último: as telas abrem com o que foi guardado (convites, time, pagamentos), antes de a internet responder.
+    init { if (token != null) runCatching { store.text("eu_guardado")?.let { show(JSONObject(it)) } } }
 }

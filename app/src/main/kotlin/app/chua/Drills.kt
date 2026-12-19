@@ -27,6 +27,7 @@ enum class Spot(val label: String, val points: Int, val x: Float, val y: Float) 
 }
 
 enum class Group(val title: String, val about: String) {
+    WARM("Aquecimento", "Comece por aqui. O boneco mostra e conta com você, sem câmera"),
     HARD("Treino intenso", "Corpo inteiro e abdominais. Só mexer os braços não conta"),
     FALL("Objetos em movimento", "Corra, agache e salte para pegar com a mão"), BALL("Drible", "Toque nos alvos sem parar de driblar"), SHOOT("Arremesso", "Conta acertos e erros sozinho"),
     MOVE("Agilidade e reação", "Pernas rápidas, sem bola"), MIND("Mente rápida", "Pense enquanto corre de um lado ao outro")
@@ -43,8 +44,11 @@ data class Drill(
     val route: List<Spot> = emptyList(), val perSpot: Int = 0, val duel: Boolean = false,
     val steps: List<String> = emptyList(), val stars: List<Int> = emptyList(), val hard: Int = 1,
     /** Desafio de 3 pontos: vale a soma dos carrinhos, com a bola de ouro valendo 2. */ val contest: Boolean = false,
+    /** Aquecimento guiado: sem câmera e sem pontos. */ val warm: Warm? = null,
 ) {
-    val length get() = when { contest -> "$shots bolas, $seconds s"; seconds != null -> "$seconds s"; makes != null -> "$makes cestas"; mode == Mode.JUMP -> "$shots saltos"; mode == Mode.SURVIVE -> "3 vidas"; shots != null -> if (duel) "10 + 10" else "$shots bolas"; endOnMiss -> "Até errar"; else -> "Livre" }
+    /** A dificuldade ou, no aquecimento, a etapa. */
+    val level get() = warm?.let { if (it.stage == 0) "As 4 etapas" else "Etapa ${it.stage}" } ?: listOf("Fácil", "Médio", "Difícil")[hard - 1]
+    val length get() = when { warm != null -> clock(warm.seconds); contest -> "$shots bolas, $seconds s"; seconds != null -> "$seconds s"; makes != null -> "$makes cestas"; mode == Mode.JUMP -> "$shots saltos"; mode == Mode.SURVIVE -> "3 vidas"; shots != null -> if (duel) "10 + 10" else "$shots bolas"; endOnMiss -> "Até errar"; else -> "Livre" }
     fun starsFor(v: Float) = stars.count { v >= it }
 }
 
@@ -171,7 +175,7 @@ object Drills {
         move("soletrar", "Soletrar", "Monte a palavra tocando nas letras na ordem.", Group.MIND, Mode.SPELL, 60, listOf(50, 110, 180), 2,
             "A palavra é falada em voz alta.", "Corra até a próxima letra: nas pontas ou embaixo.", "Completar a palavra dá 10 pontos de bônus."),
     )
-    val all = shooting + body
+    val all = shooting + body + Warms.all
     fun byId(id: String) = all.firstOrNull { it.id == id } ?: shooting.first()
     fun byIdOrNull(id: String) = all.firstOrNull { it.id == id }
 }

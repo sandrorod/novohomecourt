@@ -452,3 +452,91 @@ test('apagar treinos: só os próprios e os de atleta sem conta do próprio time
     await S.chamar('POST', '/treinos/apagar', { ids: ['a', 'b', 'c'] }, t.token); assert.equal(await ids(), 'c')
   } finally { S.fechar() }
 })
+
+test('treino do técnico: frequência, editar, desativar e apagar sem perder o histórico', async () => {
+  const S = await servidor()
+  try {
+    const tec = await conta(S, 'tec@exemplo.com'); await S.compra('tec@exemplo.com', 'plano-time-10', 'assT')
+    const a = (await S.chamar('POST', '/time/membros', { nome: 'Bia', email: 'bia@exemplo.com', senha: 'segredo1' }, tec.token)).json
+    const b = (await S.chamar('POST', '/time/membros', { nome: 'Caio' }, tec.token)).json
+    const p = (await S.chamar('POST', '/time/planos', { titulo: 'Segunda', exercicios: ['minuto', 'ritmo'], membros: [a.id], vezes: 1, dias: 2 }, tec.token)).json
+    assert.deepEqual([p.time.planos[0].vezes, p.time.planos[0].dias, p.time.planos[0].ativo], [1, 2, true])
+    const bia = (await S.chamar('POST', '/entrar', { email: 'bia@exemplo.com', senha: 'segredo1' })).json
+    assert.equal(bia.conta.treinos_do_tecnico[0].dias, 2)
+    await S.chamar('POST', '/treinos', [{ id: 'x1', exercicio: 'minuto', inicio: S.relogio.t, pontos: 10, plano_id: p.id, plano_titulo: 'Segunda', plano_total: 2, rodada: 'r1' }], bia.token)
+    const e = (await S.chamar('PATCH', `/time/planos/${p.id}`, { titulo: 'Terça', exercicios: ['ritmo', 'burpee', 'minuto'], membros: [a.id, b.id], vezes: 3, dias: 7 }, tec.token)).json.time.planos[0]
+    assert.deepEqual([e.titulo, e.exercicios.length, e.membros, e.vezes, e.dias], ['Terça', 3, [a.id, b.id], 3, 7])
+    assert.equal((await S.chamar('PATCH', `/time/planos/${p.id}`, { exercicios: [] }, tec.token)).json.erro, 'sem_exercicios')
+    const d = (await S.chamar('PATCH', `/time/planos/${p.id}`, { ativo: false }, tec.token)).json.time.planos[0]
+    assert.deepEqual([d.ativo, d.titulo], [false, 'Terça'])
+    assert.equal((await S.chamar('GET', '/eu', undefined, bia.token)).json.treinos_do_tecnico.length, 0)
+    await S.chamar('PATCH', `/time/planos/${p.id}`, { ativo: true }, tec.token)
+    assert.equal((await S.chamar('GET', '/eu', undefined, bia.token)).json.treinos_do_tecnico.length, 1)
+    const fora = await conta(S, 'fora@exemplo.com'); await S.compra('fora@exemplo.com', 'plano-time-2', 'assF')
+    assert.equal((await S.chamar('PATCH', `/time/planos/${p.id}`, { ativo: false }, fora.token)).status, 404)
+    await S.chamar('DELETE', `/time/planos/${p.id}`, undefined, tec.token)
+    for (const [rota, t] of [['/treinos', bia.token], ['/time/treinos', tec.token]]) {
+      const h = (await S.chamar('GET', rota, undefined, t)).json
+      assert.deepEqual([h.length, h[0].plano_titulo, h[0].plano_total, h[0].rodada], [1, 'Segunda', 2, 'r1'])
+    }
+  } finally { S.fechar() }
+})
+
+test('regras de plano do atleta: time em dia, time que parou de pagar e saída do time', async () => {
+  const S = await servidor()
+  try {
+    const plano = async t => (await S.chamar('GET', '/eu', undefined, t)).json.plano.tipo
+    const tec = await conta(S, 'tec@exemplo.com'); await S.compra('tec@exemplo.com', 'plano-time-10', 'assT', 'paid', S.relogio.t + 10 * DIA)
+    const novo = (await S.chamar('POST', '/time/membros', { nome: 'Novo', email: 'novo@exemplo.com', senha: 'segredo1' }, tec.token)).json.id
+    const so = (await S.chamar('POST', '/entrar', { email: 'novo@exemplo.com', senha: 'segredo1' })).json.token
+    const ana = (await conta(S, 'ana@exemplo.com')).token; await S.compra('ana@exemplo.com', 'plano-pro-m', 'assA', 'paid', S.relogio.t + 40 * DIA)
+    assert.equal((await S.chamar('POST', '/time/convites', { email: 'ana@exemplo.com' }, tec.token)).status, 201)
+    // o convite continua lá até a resposta, para os dois lados
+    for (let i = 0; i < 2; i++) { assert.equal((await S.chamar('GET', '/eu', undefined, ana)).json.convites.length, 1); assert.equal((await S.chamar('GET', '/eu', undefined, tec.token)).json.time.membros.filter(m => m.convite === 'pendente').length, 1) }
+    const conv = (await S.chamar('GET', '/eu', undefined, ana)).json.convites[0].id
+    await S.chamar('POST', `/convites/${conv}/aceitar`, undefined, ana)
+    assert.equal(await plano(so), 'PRO')
+    S.relogio.t += 20 * DIA // o time não pagou
+    assert.equal(await plano(so), 'FREE'); assert.equal(await plano(ana), 'PRO')
+    await S.compra('tec@exemplo.com', 'plano-time-10', 'assT', 'paid', S.relogio.t + 60 * DIA) // pagou de novo
+    assert.equal(await plano(so), 'PRO')
+    await S.chamar('DELETE', `/time/membros/${novo}`, undefined, tec.token); await S.chamar('DELETE', `/time/membros/${conv}`, undefined, tec.token)
+    assert.equal(await plano(so), 'FREE') // saiu sem assinatura própria
+    assert.equal(await plano(ana), 'PRO') // volta à própria, em dia
+    S.relogio.t += 30 * DIA
+    assert.equal(await plano(ana), 'FREE') // a própria venceu
+  } finally { S.fechar() }
+})
+
+test('mensagens do master: envio, aberta, lida, anexo, reenvio e apagar', async () => {
+  const S = await servidor()
+  try {
+    const m = (await S.chamar('POST', '/master/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json.token
+    const a = (await conta(S, 'ana@exemplo.com')).token, b = (await conta(S, 'bia@exemplo.com')).token
+    const png = Buffer.concat([Buffer.from([0x89]), Buffer.from('PNG\r\n\x1a\n', 'latin1'), Buffer.alloc(300_000, 7)])
+    const sobe = (tipo, corpo, t = m) => fetch(`${S.base}/master/midias?nome=foto.png`, { method: 'POST', headers: { 'content-type': tipo, authorization: `Bearer ${t}` }, body: corpo })
+    assert.equal((await sobe('image/png', png, a)).status, 401)
+    assert.equal((await sobe('text/html', Buffer.from('<script>'))).status, 400)
+    assert.equal((await sobe('image/jpeg', png)).status, 400) // o conteúdo não é o que diz ser
+    const midia = (await (await sobe('image/png', png)).json()).id
+    assert.equal((await S.chamar('POST', '/master/mensagens', { para: 'todos', titulo: '', texto: 'x' }, m)).json.erro, 'sem_titulo')
+    assert.equal((await S.chamar('POST', '/master/mensagens', { para: 'ninguem@x.com', titulo: 'a', texto: 'x' }, m)).status, 404)
+    const msg = (await S.chamar('POST', '/master/mensagens', { para: 'ana@exemplo.com', titulo: 'Olá', texto: 'Bem-vinda', midias: [midia] }, m)).json
+    const caixa = async t => (await S.chamar('GET', '/mensagens', undefined, t)).json.mensagens
+    assert.equal((await caixa(b)).length, 0)
+    const [r] = await caixa(a); assert.deepEqual([r.titulo, r.aberta, r.envio, r.midias[0].mostra], ['Olá', false, 1, 'imagem'])
+    const baixa = t => fetch(`${S.base}/mensagens/midias/${midia}`, { headers: { authorization: `Bearer ${t}` } })
+    const arq = await baixa(a); assert.equal(arq.headers.get('content-type'), 'image/png'); assert.ok(Buffer.from(await arq.arrayBuffer()).equals(png))
+    assert.equal((await baixa(b)).status, 404)
+    const conta1 = async () => { const x = (await S.chamar('GET', `/master/mensagens/${msg.id}`, undefined, m)).json; return [x.enviadas, x.abertas, x.lidas] }
+    assert.deepEqual(await conta1(), [1, 0, 0])
+    await S.chamar('POST', `/mensagens/${msg.id}/aberta`, undefined, b); assert.deepEqual(await conta1(), [1, 0, 0]) // não é dela
+    await S.chamar('POST', `/mensagens/${msg.id}/aberta`, undefined, a); assert.deepEqual(await conta1(), [1, 1, 0]); assert.equal((await caixa(a))[0].aberta, true)
+    await S.chamar('POST', `/mensagens/${msg.id}/lida`, undefined, a); assert.deepEqual(await conta1(), [1, 1, 1])
+    assert.equal((await S.chamar('POST', `/master/mensagens/${msg.id}/reenviar`, { para: 'todos' }, m)).json.enviadas, 3)
+    assert.deepEqual(await conta1(), [3, 0, 0]); const [d] = await caixa(a); assert.deepEqual([d.aberta, d.envio], [false, 2]); assert.equal((await caixa(b)).length, 1)
+    assert.equal((await S.chamar('DELETE', `/master/mensagens/${msg.id}`, undefined, a)).status, 401)
+    await S.chamar('DELETE', `/master/mensagens/${msg.id}`, undefined, m)
+    assert.equal((await caixa(a)).length, 0); assert.equal((await baixa(a)).status, 404)
+  } finally { S.fechar() }
+})

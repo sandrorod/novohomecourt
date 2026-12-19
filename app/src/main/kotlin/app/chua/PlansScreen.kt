@@ -74,6 +74,9 @@ private fun reais(c: Int) = "R$ " + java.text.NumberFormat.getNumberInstance(jav
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(b) { while (true) { now = System.currentTimeMillis(); if (b.until != null && now >= b.until) { close(); break }; delay(1000) } }
     if (b.until == null) { AlertDialog(close, { TextButton(close) { Text("Entendi") } }, title = { Text("Treino bloqueado") }, text = { Text(b.text) }); return }
+    if (b.coach) { AlertDialog(close, { TextButton(close) { Text("Entendi") } }, title = { Text("Ainda não é hora") }, text = { Column(Modifier.fillMaxWidth()) { Text(b.text)
+        Column(Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(14.dp)).background(Raised).padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Libera em", color = Soft, fontSize = 13.sp); Text(waitText(b.until - now), color = Ball, fontWeight = FontWeight.Bold, fontSize = 24.sp, textAlign = TextAlign.Center) } } }); return }
     AlertDialog(close, { Column(Modifier.fillMaxWidth()) { BigButton("Assinar plano", Modifier.fillMaxWidth(), click = plans); TextButton(close, Modifier.align(Alignment.CenterHorizontally)) { Text("Agora não") } } },
         title = { Text("Limite do plano grátis") }, text = { Column(Modifier.fillMaxWidth()) { Text(b.text)
             Column(Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(14.dp)).background(Raised).padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {

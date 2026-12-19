@@ -107,14 +107,21 @@ CREATE TABLE IF NOT EXISTS chua_treinos (
   detalhe TEXT NOT NULL DEFAULT '',
   arremessos TEXT NOT NULL DEFAULT '[]',
   enviado_por INTEGER,
-  recebido_em BIGINT NOT NULL
+  recebido_em BIGINT NOT NULL,
+  plano_id INTEGER,
+  plano_titulo TEXT,
+  plano_total INTEGER,
+  rodada TEXT
 );
 CREATE TABLE IF NOT EXISTS chua_planos_treino (
   id SERIAL PRIMARY KEY,
   time_id INTEGER NOT NULL,
   titulo TEXT NOT NULL,
   exercicios TEXT NOT NULL DEFAULT '[]',
-  criado_em BIGINT NOT NULL
+  criado_em BIGINT NOT NULL,
+  vezes INTEGER NOT NULL DEFAULT 0,
+  dias INTEGER NOT NULL DEFAULT 0,
+  ativo BOOLEAN NOT NULL DEFAULT true
 );
 CREATE TABLE IF NOT EXISTS chua_planos_treino_atletas (
   id SERIAL PRIMARY KEY,
@@ -137,6 +144,33 @@ CREATE TABLE IF NOT EXISTS chua_pagamentos (
   pago_em BIGINT NOT NULL,
   forma TEXT
 );
+CREATE TABLE IF NOT EXISTS chua_mensagens (
+  id SERIAL PRIMARY KEY,
+  titulo TEXT NOT NULL,
+  texto TEXT NOT NULL DEFAULT '',
+  para_todos BOOLEAN NOT NULL DEFAULT false,
+  criada_em BIGINT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS chua_mensagens_contas (
+  id SERIAL PRIMARY KEY,
+  mensagem_id INTEGER NOT NULL,
+  conta_id INTEGER NOT NULL,
+  enviada_em BIGINT NOT NULL,
+  envios INTEGER NOT NULL DEFAULT 1,
+  aberta_em BIGINT,
+  lida_em BIGINT
+);
+CREATE INDEX IF NOT EXISTS chua_mensagens_contas_conta ON chua_mensagens_contas (conta_id);
+CREATE INDEX IF NOT EXISTS chua_mensagens_contas_mensagem ON chua_mensagens_contas (mensagem_id);
+CREATE TABLE IF NOT EXISTS chua_midias (
+  id SERIAL PRIMARY KEY,
+  mensagem_id INTEGER,
+  tipo TEXT NOT NULL,
+  nome TEXT NOT NULL,
+  tamanho INTEGER NOT NULL,
+  dados TEXT NOT NULL,
+  criada_em BIGINT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS chua_master_sessoes (
   token TEXT PRIMARY KEY,
   conta_id INTEGER NOT NULL,
@@ -155,6 +189,12 @@ export async function migrate(db) {
   // Pagamentos de antes da 0.19 não diziam como foram feitos.
   const pgs = (await db.query("SELECT column_name FROM information_schema.columns WHERE table_name='chua_pagamentos'")).rows.map(r => r.column_name)
   if (pgs.length && !pgs.includes('forma')) await db.query('ALTER TABLE chua_pagamentos ADD COLUMN forma TEXT')
+  // Treinos do técnico de antes da 0.20: sem limite de vezes, ativos; os feitos não diziam de qual treino eram.
+  for (const [tabela, coluna, tipo] of [['chua_planos_treino', 'vezes', 'INTEGER NOT NULL DEFAULT 0'], ['chua_planos_treino', 'dias', 'INTEGER NOT NULL DEFAULT 0'], ['chua_planos_treino', 'ativo', 'BOOLEAN NOT NULL DEFAULT true'],
+    ['chua_treinos', 'plano_id', 'INTEGER'], ['chua_treinos', 'plano_titulo', 'TEXT'], ['chua_treinos', 'plano_total', 'INTEGER'], ['chua_treinos', 'rodada', 'TEXT']]) {
+    const tem = (await db.query('SELECT column_name FROM information_schema.columns WHERE table_name=$1', [tabela])).rows.map(r => r.column_name)
+    if (tem.length && !tem.includes(coluna)) await db.query(`ALTER TABLE ${tabela} ADD COLUMN ${coluna} ${tipo}`)
+  }
   for (const sql of SCHEMA.split(';').map(s => s.trim()).filter(Boolean)) await db.query(sql)
   // RLS: só o dono das tabelas (este servidor) lê e escreve; outro usuário do banco não vê nenhuma linha.
   for (const [, tabela] of SCHEMA.matchAll(/CREATE TABLE IF NOT EXISTS (chua_\w+)/g)) {

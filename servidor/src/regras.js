@@ -80,3 +80,31 @@ export function formaDe(v) {
   const t = String(v ?? '').toLowerCase()
   return /pix/.test(t) ? 'Pix' : /debit|débito/.test(t) ? 'Cartão de débito' : /credit|card|cartao|cartão/.test(t) ? 'Cartão de crédito' : /boleto|billet/.test(t) ? 'Boleto' : null
 }
+
+/**
+ * Frequência de um treino do técnico: até [vezes] a cada [dias] dias. 0 e 0 = sem limite.
+ * Quem segura o treino é o app (funciona sem internet); aqui só entra o que faz sentido.
+ */
+export function frequencia(vezes, dias) {
+  const v = parseInt(vezes) || 0, d = parseInt(dias) || 0
+  if (v <= 0 || d <= 0) return { vezes: 0, dias: 0 }
+  const dd = Math.min(60, d)
+  return { vezes: Math.min(v, dd), dias: dd }
+}
+
+/** Anexos que uma mensagem do master pode levar: tipo do arquivo → como o app mostra. */
+export const ANEXOS = { 'image/jpeg': 'imagem', 'image/png': 'imagem', 'image/webp': 'imagem', 'image/gif': 'imagem', 'video/mp4': 'video', 'video/webm': 'video', 'application/pdf': 'arquivo' }
+/** Confere os primeiros bytes: o conteúdo precisa ser mesmo do tipo dito. */
+export function anexoConfere(tipo, b) {
+  const txt = (i, n) => b.subarray(i, i + n).toString('latin1')
+  switch (tipo) {
+    case 'image/jpeg': return b[0] === 0xff && b[1] === 0xd8
+    case 'image/png': return txt(1, 3) === 'PNG'
+    case 'image/webp': return txt(0, 4) === 'RIFF' && txt(8, 4) === 'WEBP'
+    case 'image/gif': return txt(0, 4) === 'GIF8'
+    case 'video/mp4': return txt(4, 4) === 'ftyp'
+    case 'video/webm': return b.length > 3 && b.readUInt32BE(0) === 0x1a45dfa3
+    case 'application/pdf': return txt(0, 4) === '%PDF'
+    default: return false
+  }
+}

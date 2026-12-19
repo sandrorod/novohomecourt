@@ -22,12 +22,12 @@ data class SavedShot(
     val peak: Float?, /** Pontos x,y em larguras de aro, com o aro na origem. */ val arc: List<Pair<Float, Float>>,
     /** De onde saiu, em metros a partir do aro: x para a esquerda de quem olha a cesta, y para dentro da quadra. */ val x: Float? = null, val y: Float? = null,
 )
-data class Session(val id: Long, val player: Long, val drill: String, val start: Long, val seconds: Int, val score: Float?, val made: Int, val total: Int, val detail: String = "") {
-    val day: LocalDate get() = Instant.ofEpochMilli(start).atZone(ZoneId.systemDefault()).toLocalDate()
+data class Session(val id: Long, val player: Long, val drill: String, val start: Long, val seconds: Int, val score: Float?, val made: Int, val total: Int, val detail: String = "", val work: Work? = null) {
+    val day: LocalDate get() = dayOf(start)
 }
 
 /** Tudo fica no aparelho. Cada arremesso é gravado na hora, então fechar o app não perde o treino. */
-class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 6) {
+class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 7) {
     private val prefs = ctx.getSharedPreferences("ajustes", Context.MODE_PRIVATE)
     /** Muda a cada gravação, para as telas relerem. */
     var version by mutableIntStateOf(0)
@@ -60,12 +60,12 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 6) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE player(id INTEGER PRIMARY KEY, name TEXT NOT NULL, height INTEGER NOT NULL, look TEXT, active INTEGER NOT NULL DEFAULT 1, remote TEXT)")
-        db.execSQL("CREATE TABLE session(id INTEGER PRIMARY KEY, player INTEGER NOT NULL, drill TEXT NOT NULL, start INTEGER NOT NULL, seconds INTEGER NOT NULL DEFAULT 0, score REAL, detail TEXT, uid TEXT, synced INTEGER NOT NULL DEFAULT 0)")
+        db.execSQL("CREATE TABLE session(id INTEGER PRIMARY KEY, player INTEGER NOT NULL, drill TEXT NOT NULL, start INTEGER NOT NULL, seconds INTEGER NOT NULL DEFAULT 0, score REAL, detail TEXT, uid TEXT, synced INTEGER NOT NULL DEFAULT 0, work INTEGER, workTitle TEXT, workTotal INTEGER, round TEXT)")
         db.execSQL("CREATE TABLE shot(id INTEGER PRIMARY KEY, session INTEGER NOT NULL, t INTEGER NOT NULL, made INTEGER NOT NULL, spot TEXT, release REAL, entry REAL, peak REAL, arc TEXT, x REAL, y REAL)")
         db.execSQL("CREATE INDEX shot_session ON shot(session)")
         db.execSQL("INSERT INTO player(id,name,height) VALUES(1,'Jogador 1',170)")
     }
-    override fun onUpgrade(db: SQLiteDatabase, o: Int, n: Int) { if (o < 6) { db.execSQL("ALTER TABLE session ADD COLUMN uid TEXT"); db.execSQL("ALTER TABLE session ADD COLUMN synced INTEGER NOT NULL DEFAULT 0"); db.execSQL("UPDATE session SET uid=lower(hex(randomblob(16)))") }; if (o < 5) { db.execSQL("ALTER TABLE player ADD COLUMN active INTEGER NOT NULL DEFAULT 1"); db.execSQL("ALTER TABLE player ADD COLUMN remote TEXT") }; if (o < 2) db.execSQL("ALTER TABLE session ADD COLUMN detail TEXT"); if (o < 3) { db.execSQL("ALTER TABLE shot ADD COLUMN x REAL"); db.execSQL("ALTER TABLE shot ADD COLUMN y REAL") }; if (o < 4) db.execSQL("ALTER TABLE player ADD COLUMN look TEXT") }
+    override fun onUpgrade(db: SQLiteDatabase, o: Int, n: Int) { if (o < 7) for (c in listOf("work INTEGER", "workTitle TEXT", "workTotal INTEGER", "round TEXT")) db.execSQL("ALTER TABLE session ADD COLUMN $c"); if (o < 6) { db.execSQL("ALTER TABLE session ADD COLUMN uid TEXT"); db.execSQL("ALTER TABLE session ADD COLUMN synced INTEGER NOT NULL DEFAULT 0"); db.execSQL("UPDATE session SET uid=lower(hex(randomblob(16)))") }; if (o < 5) { db.execSQL("ALTER TABLE player ADD COLUMN active INTEGER NOT NULL DEFAULT 1"); db.execSQL("ALTER TABLE player ADD COLUMN remote TEXT") }; if (o < 2) db.execSQL("ALTER TABLE session ADD COLUMN detail TEXT"); if (o < 3) { db.execSQL("ALTER TABLE shot ADD COLUMN x REAL"); db.execSQL("ALTER TABLE shot ADD COLUMN y REAL") }; if (o < 4) db.execSQL("ALTER TABLE player ADD COLUMN look TEXT") }
 
     // ---- jogadores
     fun players(): List<Player> { version; return query("SELECT id,name,height,look,active FROM player WHERE remote IS NULL OR remote NOT LIKE 'conta:%' ORDER BY id") { Player(it.getLong(0), it.getString(1), it.getInt(2), Look.of(it.getString(3)), it.getInt(4) == 1) } }
@@ -96,8 +96,18 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 6) {
     fun savePlayer(p: Player) { writableDatabase.update("player", ContentValues().apply { put("name", p.name); put("height", p.heightCm); put("look", p.look.code()) }, "id=${p.id}", null); version++ }
 
     // ---- treinos
-    fun startSession(player: Long, drill: String): Long = writableDatabase.insertOrThrow("session", null,
-        ContentValues().apply { put("player", player); put("drill", drill); put("start", System.currentTimeMillis()); put("uid", java.util.UUID.randomUUID().toString()) })
+    /** O exercício que vai começar faz parte de um treino do técnico: exercício e treino. Vale uma vez só; repetir na hora é treino livre. */
+    var next: Pair<String, Work>? = null
+    fun startSession(player: Long, drill: String): Long { val w = next?.takeIf { it.first == drill }?.second; next = null
+        return writableDatabase.insertOrThrow("session", null, ContentValues().apply { put("player", player); put("drill", drill); put("start", System.currentTimeMillis()); put("uid", java.util.UUID.randomUUID().toString()); put(w) }) }
+    private fun ContentValues.put(w: Work?) { if (w != null) { put("work", w.plan); put("workTitle", w.title); put("workTotal", w.total); put("round", w.round) } }
+    private fun Cursor.work(i: Int): Work? = if (isNull(i) || isNull(i + 3)) null else Work(getLong(i), getString(i + 1).orEmpty(), getInt(i + 2), getString(i + 3))
+    /** As vezes em que o jogador fez um treino do técnico, contando o que ele apagou do histórico. */
+    fun rounds(player: Long, plan: Long): List<Lap> { version
+        val l = query("SELECT round,start,drill FROM session s WHERE player=$player AND work=$plan AND round IS NOT NULL AND (score IS NOT NULL OR EXISTS(SELECT 1 FROM shot WHERE session=s.id))") { Triple(it.getString(0), it.getLong(1), it.getString(2)) }
+        val gone = erasedRounds().filter { it[0] == "$player" && it[1] == "$plan" }.map { Triple(it[2], it[3].toLong(), it[4]) }
+        return (l + gone).groupBy { it.first }.map { (r, x) -> Lap(r, x.minOf { it.second }, x.map { it.third }.toSet()) }.sortedByDescending { it.start } }
+    private fun erasedRounds(): List<List<String>> = text("rodadas_apagadas").orEmpty().split(";").map { it.split("|") }.filter { it.size == 5 && it[3].toLongOrNull() != null }
     /** Fecha o treino. Sem arremesso nem pontuação, não guarda nada. */
     fun endSession(id: Long, seconds: Int, score: Float? = null, detail: String = "") {
         val n = query("SELECT COUNT(*) FROM shot WHERE session=$id") { it.getInt(0) }.first()
@@ -111,15 +121,17 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 6) {
     fun deleteSessions(ids: Collection<Long>) {
         if (ids.isEmpty()) return
         val week = System.currentTimeMillis() - 8 * Plan.DAY; val used = usedUp().filter { it.third > week }.toMutableList(); val gone = text("apagar_servidor").orEmpty().split(",").filter { it.isNotEmpty() }.toMutableList()
+        val old = System.currentTimeMillis() - 61 * Plan.DAY; val laps = erasedRounds().filter { it[3].toLong() > old }.toMutableList()
         val db = writableDatabase; db.beginTransaction()
         try {
             for (id in ids) {
+                query("SELECT player,work,round,start,drill FROM session WHERE id=$id AND round IS NOT NULL") { c -> laps += (0..4).map { c.getString(it) } }
                 query("SELECT player,drill,start,uid FROM session WHERE id=$id") { c -> if (c.getLong(2) > week) used += Triple(c.getLong(0), c.getString(1), c.getLong(2)); c.getString(3)?.let { gone += it } }
                 db.delete("shot", "session=$id", null); db.delete("session", "id=$id", null)
             }
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
-        putText("usados", used.joinToString(";") { "${it.first}|${it.second}|${it.third}" }); putText("apagar_servidor", gone.joinToString(",")); version++
+        putText("usados", used.joinToString(";") { "${it.first}|${it.second}|${it.third}" }); putText("apagar_servidor", gone.joinToString(",")); putText("rodadas_apagadas", laps.joinToString(";") { it.joinToString("|") }); version++
     }
     private fun usedUp(): List<Triple<Long, String, Long>> = text("usados").orEmpty().split(";").mapNotNull { x -> x.split("|").takeIf { it.size == 3 }?.let { Triple(it[0].toLong(), it[1], it[2].toLong()) } }
     /** Apagados aqui que o servidor ainda não sabe. */
@@ -137,9 +149,9 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 6) {
 
     fun sessions(player: Long): List<Session> {
         version
-        return query("SELECT s.id,s.player,s.drill,s.start,s.seconds,s.score,(SELECT COUNT(*) FROM shot WHERE session=s.id AND made=1),(SELECT COUNT(*) FROM shot WHERE session=s.id) n,s.detail " +
+        return query("SELECT s.id,s.player,s.drill,s.start,s.seconds,s.score,(SELECT COUNT(*) FROM shot WHERE session=s.id AND made=1),(SELECT COUNT(*) FROM shot WHERE session=s.id) n,s.detail,s.work,s.workTitle,s.workTotal,s.round " +
             "FROM session s WHERE s.player=$player AND (n>0 OR s.score IS NOT NULL) ORDER BY s.start DESC") {
-            Session(it.getLong(0), it.getLong(1), it.getString(2), it.getLong(3), it.getInt(4), if (it.isNull(5)) null else it.getFloat(5), it.getInt(6), it.getInt(7), it.getString(8).orEmpty())
+            Session(it.getLong(0), it.getLong(1), it.getString(2), it.getLong(3), it.getInt(4), if (it.isNull(5)) null else it.getFloat(5), it.getInt(6), it.getInt(7), it.getString(8).orEmpty(), it.work(9))
         }
     }
     fun shots(session: Long) = readShots("session=$session ORDER BY id")
@@ -162,24 +174,29 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 6) {
     /** Atleta do time vindo do servidor: cria ou atualiza o jogador local. */
     fun upsertRemote(remote: String, name: String, height: Int, look: String?, active: Boolean): Long {
         val cv = ContentValues().apply { put("name", name); put("height", height); if (look != null) put("look", look); put("active", if (active) 1 else 0); put("remote", remote) }
-        val id = playerByRemote(remote)?.id
+        // Saiu do time e voltou (ou o time voltou a pagar): é o mesmo jogador, com os treinos dele.
+        val id = playerByRemote(remote)?.id ?: query("SELECT id FROM player WHERE remote='${hidden(remote)}'") { it.getLong(0) }.firstOrNull()
         val out = if (id != null) { writableDatabase.update("player", cv, "id=$id", null); id } else writableDatabase.insertOrThrow("player", null, cv)
         version++; return out
     }
-    /** Tira o jogador da lista; os treinos dele ficam guardados. */
-    fun removePlayer(id: Long) { if (players().size <= 1) return; writableDatabase.delete("player", "id=$id", null); if (currentId == id) select(players().first()); version++ }
-    data class Outgoing(val uid: String, val player: Long, val drill: String, val start: Long, val seconds: Int, val score: Float?, val detail: String, val shots: List<SavedShot>)
+    private fun hidden(remote: String) = "conta:${text("conta_email").orEmpty().lowercase()}:$remote".replace("'", "")
+    /** Tira o atleta da lista. Ele e os treinos ficam guardados e voltam se ele voltar ao time. */
+    fun hidePlayer(id: Long, remote: String) { if (players().size <= 1) return; setRemote(id, hidden(remote)); if (currentId == id) select(players().first()) }
+    /** O jogador da própria conta neste aparelho; nunca um atleta do time. */
+    fun ownPlayer(): Player { val r = remotes(); return players().let { l -> l.firstOrNull { r[it.id] == "eu" } ?: l.firstOrNull { r[it.id] == null } } ?: addPlayer("Jogador 1", 170) }
+    data class Outgoing(val uid: String, val player: Long, val drill: String, val start: Long, val seconds: Int, val score: Float?, val detail: String, val shots: List<SavedShot>, val work: Work? = null)
     /** Treinos terminados que ainda não foram para o servidor. */
-    fun unsynced(): List<Outgoing> = query("SELECT s.id,s.uid,s.player,s.drill,s.start,s.seconds,s.score,s.detail FROM session s WHERE s.synced=0 AND s.uid IS NOT NULL AND s.player IN (SELECT id FROM player WHERE remote IS NULL OR remote NOT LIKE 'conta:%') AND (s.score IS NOT NULL OR EXISTS(SELECT 1 FROM shot WHERE session=s.id)) LIMIT 50") {
-        Triple(it.getLong(0), it.getString(1), Outgoing(it.getString(1), it.getLong(2), it.getString(3), it.getLong(4), it.getInt(5), if (it.isNull(6)) null else it.getFloat(6), it.getString(7).orEmpty(), emptyList()))
+    fun unsynced(): List<Outgoing> = query("SELECT s.id,s.uid,s.player,s.drill,s.start,s.seconds,s.score,s.detail,s.work,s.workTitle,s.workTotal,s.round FROM session s WHERE s.synced=0 AND s.uid IS NOT NULL AND s.player IN (SELECT id FROM player WHERE remote IS NULL OR remote NOT LIKE 'conta:%') AND (s.score IS NOT NULL OR EXISTS(SELECT 1 FROM shot WHERE session=s.id)) LIMIT 50") {
+        Triple(it.getLong(0), it.getString(1), Outgoing(it.getString(1), it.getLong(2), it.getString(3), it.getLong(4), it.getInt(5), if (it.isNull(6)) null else it.getFloat(6), it.getString(7).orEmpty(), emptyList(), it.work(8)))
     }.map { (id, _, o) -> o.copy(shots = shots(id)) }
     fun markSynced(uids: Collection<String>) { for (u in uids) writableDatabase.update("session", ContentValues().apply { put("synced", 1) }, "uid=?", arrayOf(u)) }
     /** Treino que veio do servidor (de outro celular). Já existe: não duplica. */
-    fun importSession(player: Long, uid: String, drill: String, start: Long, seconds: Int, score: Float?, detail: String, shots: List<SavedShot>): Boolean {
-        if (query("SELECT 1 FROM session WHERE uid='${uid.replace("'", "")}'") { 1 }.isNotEmpty()) return false
+    fun importSession(player: Long, uid: String, drill: String, start: Long, seconds: Int, score: Float?, detail: String, shots: List<SavedShot>, work: Work? = null): Boolean {
+        // Só conta como repetido se for desta conta: a cópia guardada de outra conta deste celular não pode esconder o treino.
+        if (query("SELECT 1 FROM session WHERE uid='${uid.replace("'", "")}' AND player IN (SELECT id FROM player WHERE remote IS NULL OR remote NOT LIKE 'conta:%')") { 1 }.isNotEmpty()) return false
         val db = writableDatabase; db.beginTransaction()
         try {
-            val id = db.insertOrThrow("session", null, ContentValues().apply { put("player", player); put("drill", drill); put("start", start); put("seconds", seconds); put("score", score); put("detail", detail); put("uid", uid); put("synced", 1) })
+            val id = db.insertOrThrow("session", null, ContentValues().apply { put("player", player); put("drill", drill); put("start", start); put("seconds", seconds); put("score", score); put("detail", detail); put("uid", uid); put("synced", 1); put(work) })
             for (x in shots) { val sid = addShot(id, x); if (x.x != null && x.y != null) setPlace(sid, x.spot, x.x, x.y) }
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }

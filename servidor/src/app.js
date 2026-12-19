@@ -3,12 +3,12 @@ import crypto from 'node:crypto'
 import { promisify } from 'node:util'
 import { readFileSync } from 'node:fs'
 import { limitador, novoSegredo, passoTotp, ipDe } from './seguranca.js'
-import { FORMAS, formaDe, pagaSozinho, DIA, PLANOS, vigente, resumo, excedentes, vagasLivres, proximoVencimento, vagasPeloValor, vitrine } from './regras.js'
+import { ANEXOS, anexoConfere, frequencia, FORMAS, formaDe, pagaSozinho, DIA, PLANOS, vigente, resumo, excedentes, vagasLivres, proximoVencimento, vagasPeloValor, vitrine } from './regras.js'
 
 const scrypt = promisify(crypto.scrypt)
 const PAGINA_MASTER = readFileSync(new URL('./master.html', import.meta.url), 'utf8')
 /** Mudou o texto dos termos ou da privacidade: mude a versão, e o app pede um novo aceite. */
-export const VERSAO_TERMOS = '1'
+export const VERSAO_TERMOS = '2'
 const COMUNS = new Set(['123456', '1234567', '12345678', '123456789', 'senha123', 'password', 'qwerty', 'qwerty123', '11111111', '00000000', 'basquete'])
 const sha = s => crypto.createHash('sha256').update(s).digest('hex')
 const limpa = e => String(e ?? '').trim().toLowerCase()
@@ -52,6 +52,8 @@ export function criarApp(db, opcoes = {}) {
   const barra = (chave, max, janela) => { if (!limite(chave, max, janela)) throw new Erro(429, 'muitas_tentativas', 'Muitas tentativas. Espere alguns minutos e tente de novo.') }
   app.use((req, _res, next) => { try { barra(`geral:${ipDe(req)}`, 600, 60_000); next() } catch (e) { next(e) } })
   app.use('/treinos', express.json({ limit: '5mb' }))
+  // Anexo das mensagens do master: vai inteiro no corpo do pedido.
+  const LIMITE_ANEXO = 30 * 1024 * 1024
   app.use(express.json({ limit: '200kb' }))
   app.post('/greenn/:segredo', (req, res, next) => greenn(req, res).catch(next))
 
@@ -68,6 +70,7 @@ export function criarApp(db, opcoes = {}) {
     await q('DELETE FROM chua_master_sessoes WHERE expira_em<$1', [t])
     await q('DELETE FROM chua_greenn_eventos WHERE recebido_em<$1', [t - 5 * 366 * DIA])
     await q('DELETE FROM chua_pagamentos WHERE pago_em<$1', [t - 5 * 366 * DIA])
+    await q('DELETE FROM chua_midias WHERE mensagem_id IS NULL AND criada_em<$1', [t - DIA]) // anexo de mensagem que não foi enviada
     await q('DELETE FROM chua_logins WHERE ativo=false AND criado_em<$1', [new Date(t - 183 * DIA)])
   }
   /** Confere e-mail e senha com limite de tentativas por pessoa e por endereço. */
@@ -153,7 +156,7 @@ export function criarApp(db, opcoes = {}) {
       await q('DELETE FROM chua_times WHERE id=$1', [t.id])
     }
     for (const m of await q('SELECT id FROM chua_membros WHERE conta_id=$1', [id])) await q('DELETE FROM chua_planos_treino_atletas WHERE membro_id=$1', [m.id])
-    for (const tabela of ['chua_mudancas_plano', 'chua_membros', 'chua_treinos', 'chua_logins', 'chua_consentimentos', 'chua_master_sessoes', 'chua_master_2fa']) await q(`DELETE FROM ${tabela} WHERE conta_id=$1`, [id])
+    for (const tabela of ['chua_mensagens_contas', 'chua_mudancas_plano', 'chua_membros', 'chua_treinos', 'chua_logins', 'chua_consentimentos', 'chua_master_sessoes', 'chua_master_2fa']) await q(`DELETE FROM ${tabela} WHERE conta_id=$1`, [id])
     for (const tabela of ['chua_assinaturas', 'chua_pagamentos', 'chua_acessos']) await q(`UPDATE ${tabela} SET conta_id=NULL WHERE conta_id=$1`, [id])
     await q('DELETE FROM chua_contas WHERE id=$1', [id])
   }
@@ -165,7 +168,7 @@ export function criarApp(db, opcoes = {}) {
   const painel = express.Router()
   painel.get('/', (_req, res) => {
     const nonce = crypto.randomBytes(16).toString('base64')
-    res.type('html').set('Content-Security-Policy', `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`)
+    res.type('html').set('Content-Security-Policy', `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; connect-src 'self'; img-src blob:; media-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`)
       .send(PAGINA_MASTER.replaceAll('<script>', `<script nonce="${nonce}">`))
   })
   painel.post('/entrar', rota(async (req, res) => {
@@ -246,7 +249,7 @@ export function criarApp(db, opcoes = {}) {
     const assinaturas = (await assinaturasDe(c.id)).map(a => ({ id: a.id, origem: a.codigo.startsWith('manual:') ? 'manual' : 'greenn', plano: a.plano, vagas: a.vagas, status: a.status, vence_em: Number(a.vence_em) }))
     const t = await timeDe(c.id)
     const membros = t ? await Promise.all((await membrosDoTime(t.id)).map(membroPublico)) : []
-    const ultimos_treinos = (await q(`SELECT id, exercicio, inicio, cestas, total, pontos, membro_id FROM chua_treinos WHERE ${DO_TIME} ORDER BY inicio DESC LIMIT 30`, [c.id, t?.id ?? 0])).map(({ membro_id, ...r }) => ({ ...r, inicio: Number(r.inicio), atleta: membros.find(m => m.id === membro_id)?.nome ?? null }))
+    const ultimos_treinos = (await q(`SELECT id, exercicio, inicio, cestas, total, pontos, plano_titulo, plano_total, rodada, membro_id FROM chua_treinos WHERE ${DO_TIME} ORDER BY inicio DESC LIMIT 30`, [c.id, t?.id ?? 0])).map(({ membro_id, ...r }) => ({ ...r, inicio: Number(r.inicio), atleta: membros.find(m => m.id === membro_id)?.nome ?? null }))
     res.json({ ...(await contaMaster(c)), assinaturas, membros, ultimos_treinos, pagamentos: await pagamentosDe(c.id), mudancas: await mudancasDe(c.id) })
   }))
   // Um jogador do time: cadastro, números e treinos dele, tenha conta própria ou não.
@@ -255,7 +258,7 @@ export function criarApp(db, opcoes = {}) {
     if (!m) throw new Erro(404, 'sem_jogador', 'Jogador não encontrado')
     const dele = '(membro_id=$1 OR conta_id=$2)', quem = [m.id, m.conta_id ?? 0]
     const n = await um(`SELECT COUNT(*)::int AS treinos, COALESCE(SUM(cestas),0)::int AS cestas, COALESCE(SUM(total),0)::int AS arremessos, COALESCE(SUM(segundos),0)::int AS segundos FROM chua_treinos WHERE ${dele}`, quem)
-    const ultimos_treinos = (await q(`SELECT id, exercicio, inicio, cestas, total, pontos FROM chua_treinos WHERE ${dele} ORDER BY inicio DESC LIMIT 30`, quem)).map(r => ({ ...r, inicio: Number(r.inicio) }))
+    const ultimos_treinos = (await q(`SELECT id, exercicio, inicio, cestas, total, pontos, plano_titulo, plano_total, rodada FROM chua_treinos WHERE ${dele} ORDER BY inicio DESC LIMIT 30`, quem)).map(r => ({ ...r, inicio: Number(r.inicio) }))
     const { visual, ...p } = await membroPublico({ ...m, paga: m.conta_id ? pagaSozinho(await assinaturasDe(m.conta_id), agora()) : false })
     res.json({ ...p, conta_id: m.conta_id, time: m.time, admin_id: m.admin_id, desde: Number(m.criado_em), ...n, ultimos_treinos })
   }))
@@ -366,6 +369,75 @@ export function criarApp(db, opcoes = {}) {
       duas_etapas: !!(await um('SELECT conta_id FROM chua_master_2fa WHERE conta_id=$1 AND ativo=true', [req.master])) })
   }))
 
+  // ---------- mensagens: o master escreve, o app mostra no sininho e avisa no celular.
+  // enviada = está na conta da pessoa; aberta = a pessoa tocou nela; lida = viu até o fim.
+  const midiasDe = async id => (await q('SELECT id, tipo, nome, tamanho FROM chua_midias WHERE mensagem_id=$1 ORDER BY id', [id])).map(m => ({ ...m, mostra: ANEXOS[m.tipo] }))
+  /** Põe a mensagem na conta. Se já estava lá, volta a ficar como nova. */
+  async function entregar(mensagem, contas) {
+    const ja = new Map((await q('SELECT id, conta_id FROM chua_mensagens_contas WHERE mensagem_id=$1', [mensagem])).map(r => [r.conta_id, r.id]))
+    for (const c of contas) {
+      if (ja.has(c)) await q('UPDATE chua_mensagens_contas SET enviada_em=$2, envios=envios+1, aberta_em=NULL, lida_em=NULL WHERE id=$1', [ja.get(c), agora()])
+      else await q('INSERT INTO chua_mensagens_contas(mensagem_id, conta_id, enviada_em) VALUES($1,$2,$3)', [mensagem, c, agora()])
+    }
+    return contas.length
+  }
+  async function destino(para) {
+    if (para === 'todos') return (await q('SELECT id FROM chua_contas ORDER BY id')).map(c => c.id)
+    const c = await um('SELECT id FROM chua_contas WHERE email=$1', [limpa(para)])
+    if (!c) throw new Erro(404, 'sem_conta', 'Não achamos conta com esse e-mail')
+    return [c.id]
+  }
+  const mensagemOu404 = async id => { const m = await um('SELECT * FROM chua_mensagens WHERE id=$1', [parseInt(id) || 0]); if (!m) throw new Erro(404, 'sem_mensagem', 'Mensagem não encontrada'); return m }
+  async function mensagemMaster(m) {
+    const l = await q('SELECT aberta_em, lida_em FROM chua_mensagens_contas WHERE mensagem_id=$1', [m.id])
+    return { id: m.id, titulo: m.titulo, texto: m.texto, para_todos: m.para_todos, em: Number(m.criada_em), enviadas: l.length, abertas: l.filter(x => x.aberta_em != null).length, lidas: l.filter(x => x.lida_em != null).length, midias: await midiasDe(m.id) }
+  }
+  painel.post('/midias', (req, res, next) => master(async (req, res) => {
+    await new Promise((ok, erro) => express.raw({ type: () => true, limit: LIMITE_ANEXO })(req, res, e => e ? erro(e) : ok()))
+    const tipo = String(req.get('content-type') ?? '').split(';')[0].trim().toLowerCase(), dados = req.body
+    if (!ANEXOS[tipo] || !Buffer.isBuffer(dados) || !dados.length || !anexoConfere(tipo, dados)) throw new Erro(400, 'anexo_invalido', 'Use imagem (JPG, PNG, WebP, GIF), vídeo (MP4, WebM) ou PDF')
+    const m = await um('INSERT INTO chua_midias(tipo, nome, tamanho, dados, criada_em) VALUES($1,$2,$3,$4,$5) RETURNING id', [tipo, String(req.query.nome ?? 'anexo').replace(/[\\/\x00-\x1f]/g, '').slice(0, 80) || 'anexo', dados.length, dados.toString('base64'), agora()])
+    res.status(201).json({ id: m.id })
+  })(req, res, next))
+  const mandarMidia = (res, m) => { const b = Buffer.from(m.dados, 'base64'); res.type(m.tipo).set({ 'Content-Length': String(b.length), 'Content-Disposition': 'attachment' }).end(b) } // guardado em base64
+  painel.get('/midias/:id', master(async (req, res) => {
+    const m = await um('SELECT tipo, dados FROM chua_midias WHERE id=$1', [parseInt(req.params.id) || 0]); if (!m) throw new Erro(404, 'sem_anexo', 'Anexo não encontrado')
+    mandarMidia(res, m)
+  }))
+  painel.get('/mensagens', master(async (_req, res) => {
+    res.json({ mensagens: await Promise.all((await q('SELECT * FROM chua_mensagens ORDER BY id DESC LIMIT 200')).map(mensagemMaster)) })
+  }))
+  painel.post('/mensagens', master(async (req, res) => {
+    const b = req.body ?? {}, titulo = String(b.titulo ?? '').trim().slice(0, 80), texto = String(b.texto ?? '').trim().slice(0, 5000)
+    if (!titulo) throw new Erro(400, 'sem_titulo', 'Escreva o título')
+    const midias = [...new Set((Array.isArray(b.midias) ? b.midias : []).map(Number).filter(Number.isInteger))].slice(0, 5)
+    if (!texto && !midias.length) throw new Erro(400, 'sem_conteudo', 'Escreva a mensagem ou junte um anexo')
+    const contas = await destino(b.para)
+    const m = await um('INSERT INTO chua_mensagens(titulo, texto, para_todos, criada_em) VALUES($1,$2,$3,$4) RETURNING *', [titulo, texto, b.para === 'todos', agora()])
+    for (const id of midias) await q('UPDATE chua_midias SET mensagem_id=$1 WHERE id=$2 AND mensagem_id IS NULL', [m.id, id])
+    await entregar(m.id, contas)
+    await anotar(req, `enviou_mensagem ${m.id}${b.para === 'todos' ? ' para todos' : ''}`, b.para === 'todos' ? null : contas[0])
+    res.status(201).json(await mensagemMaster(m))
+  }))
+  painel.get('/mensagens/:id', master(async (req, res) => {
+    const m = await mensagemOu404(req.params.id)
+    const contas = (await q('SELECT mc.conta_id, mc.enviada_em, mc.envios, mc.aberta_em, mc.lida_em, c.email, c.nome FROM chua_mensagens_contas mc JOIN chua_contas c ON c.id=mc.conta_id WHERE mc.mensagem_id=$1 ORDER BY c.nome, c.email', [m.id]))
+      .map(r => ({ conta_id: r.conta_id, nome: r.nome, email: r.email, envios: r.envios, enviada_em: Number(r.enviada_em), aberta_em: r.aberta_em == null ? null : Number(r.aberta_em), lida_em: r.lida_em == null ? null : Number(r.lida_em) }))
+    res.json({ ...(await mensagemMaster(m)), contas })
+  }))
+  painel.post('/mensagens/:id/reenviar', master(async (req, res) => {
+    const m = await mensagemOu404(req.params.id), contas = await destino(req.body?.para), n = await entregar(m.id, contas)
+    if (req.body.para === 'todos') await q('UPDATE chua_mensagens SET para_todos=true WHERE id=$1', [m.id])
+    await anotar(req, `reenviou_mensagem ${m.id}${req.body.para === 'todos' ? ' para todos' : ''}`, req.body.para === 'todos' ? null : contas[0])
+    res.json({ ok: true, enviadas: n })
+  }))
+  // Apagar tira a mensagem do sininho de todo mundo, com os anexos.
+  painel.delete('/mensagens/:id', master(async (req, res) => {
+    const m = await mensagemOu404(req.params.id)
+    await q('DELETE FROM chua_midias WHERE mensagem_id=$1', [m.id]); await q('DELETE FROM chua_mensagens_contas WHERE mensagem_id=$1', [m.id]); await q('DELETE FROM chua_mensagens WHERE id=$1', [m.id])
+    await anotar(req, `apagou_mensagem ${m.id}`); res.json({ ok: true })
+  }))
+
   app.use('/master', painel); app.use('/lps', painel)
 
   // Autenticação de tudo que vem abaixo.
@@ -390,6 +462,24 @@ export function criarApp(db, opcoes = {}) {
   }))
 
   app.post('/eu/aceite', rota(async (req, res) => { await aceitar(req, req.conta); res.json(await eu(req.conta)) }))
+  // Mensagens do master para esta conta, das mais novas para as mais antigas.
+  app.get('/mensagens', rota(async (req, res) => {
+    const l = await q('SELECT m.id, m.titulo, m.texto, mc.enviada_em, mc.envios, mc.aberta_em FROM chua_mensagens_contas mc JOIN chua_mensagens m ON m.id=mc.mensagem_id WHERE mc.conta_id=$1 ORDER BY mc.enviada_em DESC, m.id DESC LIMIT 100', [req.conta])
+    res.json({ mensagens: await Promise.all(l.map(async r => ({ id: r.id, titulo: r.titulo, texto: r.texto, em: Number(r.enviada_em), envio: r.envios, aberta: r.aberta_em != null, midias: await midiasDe(r.id) }))) })
+  }))
+  app.post('/mensagens/:id/:passo', rota(async (req, res) => {
+    const coluna = { aberta: 'aberta_em', lida: 'lida_em' }[req.params.passo]; if (!coluna) throw new Erro(404, 'nao_existe', 'Não existe')
+    const id = parseInt(req.params.id) || 0
+    await q('UPDATE chua_mensagens_contas SET aberta_em=COALESCE(aberta_em,$3) WHERE mensagem_id=$1 AND conta_id=$2', [id, req.conta, agora()])
+    if (coluna === 'lida_em') await q('UPDATE chua_mensagens_contas SET lida_em=COALESCE(lida_em,$3) WHERE mensagem_id=$1 AND conta_id=$2', [id, req.conta, agora()])
+    res.json({ ok: true })
+  }))
+  // Só quem recebeu a mensagem baixa o anexo dela.
+  app.get('/mensagens/midias/:id', rota(async (req, res) => {
+    const m = await um('SELECT d.tipo, d.dados FROM chua_midias d JOIN chua_mensagens_contas mc ON mc.mensagem_id=d.mensagem_id WHERE d.id=$1 AND mc.conta_id=$2', [parseInt(req.params.id) || 0, req.conta])
+    if (!m) throw new Erro(404, 'sem_anexo', 'Anexo não encontrado')
+    mandarMidia(res, m)
+  }))
   // Direitos do titular (LGPD, art. 18): cópia de tudo e exclusão.
   app.get('/eu/dados', rota(async (req, res) => {
     barra(`dados:${req.conta}`, 10, 3600_000)
@@ -397,6 +487,7 @@ export function criarApp(db, opcoes = {}) {
     res.json({ gerado_em: new Date(agora()).toISOString(), ...(await eu(id)),
       treinos: (await q('SELECT * FROM chua_treinos WHERE conta_id=$1 ORDER BY inicio', [id])).map(treinoPublico),
       mudancas_de_plano: await mudancasDe(id),
+      mensagens: await q('SELECT m.titulo, m.texto, mc.enviada_em, mc.aberta_em, mc.lida_em FROM chua_mensagens_contas mc JOIN chua_mensagens m ON m.id=mc.mensagem_id WHERE mc.conta_id=$1 ORDER BY mc.enviada_em', [id]),
       aceites: await q('SELECT versao, em FROM chua_consentimentos WHERE conta_id=$1 ORDER BY id', [id]),
       acessos: await q('SELECT acao, ip, aparelho, em FROM chua_acessos WHERE conta_id=$1 ORDER BY id', [id]) })
   }))
@@ -491,7 +582,7 @@ export function criarApp(db, opcoes = {}) {
     if (time) time.planos = await planosDoTime(time.id)
     // Treinos que o técnico mandou para esta conta (como atleta).
     const recebidos = (await q(`SELECT p.*, t.nome AS time_nome FROM chua_planos_treino p JOIN chua_planos_treino_atletas a ON a.plano_id=p.id
-      JOIN chua_membros m ON m.id=a.membro_id JOIN chua_times t ON t.id=p.time_id WHERE m.conta_id=$1 AND m.convite='aceito' ORDER BY p.criado_em DESC`, [id])).map(planoPublico)
+      JOIN chua_membros m ON m.id=a.membro_id JOIN chua_times t ON t.id=p.time_id WHERE m.conta_id=$1 AND m.convite='aceito' AND p.ativo=true ORDER BY p.criado_em DESC`, [id])).map(planoPublico)
     // Pagamentos: os da própria conta; o atleta vê também os do plano do time (sem valores).
     const pagamentos = await pagamentosDe(id)
     const pagamentos_do_time = []
@@ -500,7 +591,7 @@ export function criarApp(db, opcoes = {}) {
     return { conta: c, plano, time, convites, times, treinos_do_tecnico: recebidos, pagamentos, pagamentos_do_time,
       termos_pendentes: !(await um('SELECT id FROM chua_consentimentos WHERE conta_id=$1 AND versao=$2 LIMIT 1', [id, VERSAO_TERMOS])) }
   }
-  const planoPublico = p => ({ id: p.id, titulo: p.titulo, exercicios: JSON.parse(p.exercicios || '[]'), criado_em: Number(p.criado_em), ...(p.time_nome ? { time: p.time_nome } : {}), ...(p.membros ? { membros: p.membros } : {}) })
+  const planoPublico = p => ({ id: p.id, titulo: p.titulo, exercicios: JSON.parse(p.exercicios || '[]'), criado_em: Number(p.criado_em), vezes: p.vezes, dias: p.dias, ativo: p.ativo, ...(p.time_nome ? { time: p.time_nome } : {}), ...(p.membros ? { membros: p.membros } : {}) })
   async function planosDoTime(timeId) {
     const ps = await q('SELECT * FROM chua_planos_treino WHERE time_id=$1 ORDER BY criado_em DESC', [timeId])
     for (const p of ps) p.membros = (await q('SELECT membro_id FROM chua_planos_treino_atletas WHERE plano_id=$1 ORDER BY membro_id', [p.id])).map(r => r.membro_id)
@@ -549,6 +640,7 @@ export function criarApp(db, opcoes = {}) {
     if (c.id === req.conta) throw new Erro(400, 'voce_mesmo', 'Esse é o seu e-mail')
     if (await um("SELECT id FROM chua_membros WHERE time_id=$1 AND conta_id=$2 AND convite<>'recusado'", [t.id, c.id])) throw new Erro(409, 'ja_convidado', 'Esse atleta já está no time ou já foi convidado')
     if (!(await temVaga(t, vagas, (await planoProprio(c.id)) !== null))) throw new Erro(409, 'sem_vaga', 'Todas as vagas do plano estão ocupadas. Desative um atleta primeiro.')
+    await q("DELETE FROM chua_membros WHERE time_id=$1 AND conta_id=$2 AND convite='recusado'", [t.id, c.id])
     await q("INSERT INTO chua_membros(time_id, conta_id, nome, altura, visual, convite, criado_em) VALUES($1,$2,$3,$4,$5,'pendente',$6)", [t.id, c.id, c.nome || limpa(req.body.email), c.altura, c.visual, agora()])
     res.status(201).json(await eu(req.conta))
   }))
@@ -582,18 +674,35 @@ export function criarApp(db, opcoes = {}) {
   }))
 
   // ---------- treinos criados pelo técnico: escolhe os exercícios e os atletas que recebem
-  app.post('/time/planos', rota(async (req, res) => {
-    const { t } = await admin(req); const b = req.body ?? {}
+  async function planoOk(t, b) {
     const titulo = String(b.titulo ?? '').trim().slice(0, 60) || 'Treino do técnico'
     const exercicios = [...new Set((Array.isArray(b.exercicios) ? b.exercicios : []).map(x => String(x).slice(0, 40)))].slice(0, 30)
     if (!exercicios.length) throw new Erro(400, 'sem_exercicios', 'Escolha pelo menos um exercício')
     const doTime = new Set((await q('SELECT id FROM chua_membros WHERE time_id=$1', [t.id])).map(r => r.id))
     const membros = [...new Set((Array.isArray(b.membros) ? b.membros : []).map(Number))].filter(id => doTime.has(id))
     if (!membros.length) throw new Erro(400, 'sem_atletas', 'Escolha pelo menos um atleta')
-    const p = await um('INSERT INTO chua_planos_treino(time_id, titulo, exercicios, criado_em) VALUES($1,$2,$3,$4) RETURNING id', [t.id, titulo, JSON.stringify(exercicios), agora()])
-    for (const m of membros) await q('INSERT INTO chua_planos_treino_atletas(plano_id, membro_id) VALUES($1,$2)', [p.id, m])
+    return { titulo, exercicios: JSON.stringify(exercicios), membros, ...frequencia(b.vezes, b.dias) }
+  }
+  app.post('/time/planos', rota(async (req, res) => {
+    const { t } = await admin(req); const n = await planoOk(t, req.body ?? {})
+    const p = await um('INSERT INTO chua_planos_treino(time_id, titulo, exercicios, criado_em, vezes, dias) VALUES($1,$2,$3,$4,$5,$6) RETURNING id', [t.id, n.titulo, n.exercicios, agora(), n.vezes, n.dias])
+    for (const m of n.membros) await q('INSERT INTO chua_planos_treino_atletas(plano_id, membro_id) VALUES($1,$2)', [p.id, m])
     res.status(201).json({ id: p.id, ...(await eu(req.conta)) })
   }))
+  // Corrigir um treino (tudo de uma vez) ou só ligar e desligar com {ativo}. O que os atletas já fizeram não muda.
+  app.patch('/time/planos/:id', rota(async (req, res) => {
+    const { t } = await admin(req); const b = req.body ?? {}
+    const p = await um('SELECT * FROM chua_planos_treino WHERE id=$1 AND time_id=$2', [parseInt(req.params.id) || 0, t.id]); if (!p) throw new Erro(404, 'sem_treino', 'Treino não encontrado')
+    if (b.exercicios !== undefined || b.membros !== undefined) {
+      const n = await planoOk(t, { titulo: p.titulo, vezes: p.vezes, dias: p.dias, ...b })
+      await q('UPDATE chua_planos_treino SET titulo=$2, exercicios=$3, vezes=$4, dias=$5 WHERE id=$1', [p.id, n.titulo, n.exercicios, n.vezes, n.dias])
+      await q('DELETE FROM chua_planos_treino_atletas WHERE plano_id=$1', [p.id])
+      for (const m of n.membros) await q('INSERT INTO chua_planos_treino_atletas(plano_id, membro_id) VALUES($1,$2)', [p.id, m])
+    }
+    if (typeof b.ativo === 'boolean') await q('UPDATE chua_planos_treino SET ativo=$2 WHERE id=$1', [p.id, b.ativo])
+    res.json(await eu(req.conta))
+  }))
+  // Apagar o treino não apaga o que já foi feito: cada treino feito guarda o título dele.
   app.delete('/time/planos/:id', rota(async (req, res) => {
     const { t } = await admin(req)
     const p = await um('SELECT id FROM chua_planos_treino WHERE id=$1 AND time_id=$2', [req.params.id, t.id])
@@ -624,11 +733,12 @@ export function criarApp(db, opcoes = {}) {
         const dono = await podeLancar(req, x.membro_id ?? null, x.inicio)
         let membro = dono.membro
         if (membro == null) membro = (await um("SELECT id FROM chua_membros WHERE conta_id=$1 AND convite='aceito' AND ativo=true ORDER BY id LIMIT 1", [req.conta]))?.id ?? null
-        await q(`INSERT INTO chua_treinos(id, conta_id, membro_id, exercicio, inicio, segundos, pontos, cestas, total, detalhe, arremessos, enviado_por, recebido_em)
-                 VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+        await q(`INSERT INTO chua_treinos(id, conta_id, membro_id, exercicio, inicio, segundos, pontos, cestas, total, detalhe, arremessos, enviado_por, recebido_em, plano_id, plano_titulo, plano_total, rodada)
+                 VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
                  ON CONFLICT (id) DO UPDATE SET segundos=EXCLUDED.segundos, pontos=EXCLUDED.pontos, cestas=EXCLUDED.cestas, total=EXCLUDED.total, detalhe=EXCLUDED.detalhe, arremessos=EXCLUDED.arremessos`,
           [String(x.id).slice(0, 64), dono.conta, membro, String(x.exercicio).slice(0, 40), Number(x.inicio), x.segundos | 0, x.pontos ?? null, x.cestas | 0, x.total | 0,
-            String(x.detalhe ?? '').slice(0, 2000), JSON.stringify(x.arremessos ?? []).slice(0, 200_000), req.conta, agora()])
+            String(x.detalhe ?? '').slice(0, 2000), JSON.stringify(x.arremessos ?? []).slice(0, 200_000), req.conta, agora(),
+            parseInt(x.plano_id) || null, x.plano_id ? String(x.plano_titulo ?? '').slice(0, 60) : null, x.plano_id ? Math.min(99, parseInt(x.plano_total) || 0) : null, x.plano_id ? String(x.rodada ?? '').slice(0, 64) : null])
         salvos.push(x.id)
       } catch (e) { recusados.push({ id: x.id, erro: e.codigo ?? 'erro' }) }
     }
