@@ -67,6 +67,38 @@ CREATE TABLE IF NOT EXISTS chua_treinos (
   enviado_por INTEGER,
   recebido_em BIGINT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS chua_planos_treino (
+  id SERIAL PRIMARY KEY,
+  time_id INTEGER NOT NULL,
+  titulo TEXT NOT NULL,
+  exercicios TEXT NOT NULL DEFAULT '[]',
+  criado_em BIGINT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS chua_planos_treino_atletas (
+  id SERIAL PRIMARY KEY,
+  plano_id INTEGER NOT NULL,
+  membro_id INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS chua_pagamentos (
+  id SERIAL PRIMARY KEY,
+  chave TEXT NOT NULL UNIQUE,
+  conta_id INTEGER,
+  email TEXT NOT NULL,
+  assinatura TEXT,
+  pedido TEXT,
+  evento TEXT NOT NULL,
+  plano TEXT,
+  vagas INTEGER NOT NULL DEFAULT 1,
+  valor_centavos INTEGER,
+  status TEXT NOT NULL,
+  origem TEXT NOT NULL DEFAULT 'kiwify',
+  pago_em BIGINT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS chua_master_sessoes (
+  token TEXT PRIMARY KEY,
+  conta_id INTEGER NOT NULL,
+  expira_em BIGINT NOT NULL
+);
 `
 
 /** Cria as tabelas que faltarem. */

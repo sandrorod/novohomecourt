@@ -13,7 +13,7 @@ async function servidor() {
   const mem = newDb(); const { Pool } = mem.adapters.createPg(); const db = new Pool()
   await migrate(db)
   const relogio = { t: Date.parse('2026-12-18T12:00:00Z') }
-  const app = criarApp(db, { kiwifyToken: TOKEN, kiwifyPlanos: PLANOS, agora: () => relogio.t })
+  const app = criarApp(db, { kiwifyToken: TOKEN, kiwifyPlanos: PLANOS, masters: ['chefe@exemplo.com'], agora: () => relogio.t })
   const s = app.listen(0); const base = `http://127.0.0.1:${s.address().port}`
   const chamar = async (metodo, caminho, corpo, token) => {
     const r = await fetch(base + caminho, { method: metodo, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: corpo === undefined ? undefined : JSON.stringify(corpo) })
@@ -163,5 +163,103 @@ test('treinos: atleta envia, admin vê, celular novo baixa o histórico, reenvia
     await S.chamar('PATCH', `/time/membros/${m.id}`, { ativo: false }, adm.token)
     assert.equal((await S.chamar('POST', '/treinos', [{ id: 'adm-2', exercicio: 'livre', inicio: S.relogio.t, membro_id: m.id }], adm.token)).json.recusados[0].erro, 'atleta_inativo')
     assert.equal((await S.chamar('GET', '/treinos', undefined, novo.token)).json.length, 2) // o do admin entra no histórico do atleta
+  } finally { S.fechar() }
+})
+
+test('técnico cria treino para atletas e o atleta recebe', async () => {
+  const S = await servidor()
+  try {
+    const tec = await conta(S, 'tec@exemplo.com'); await S.compra('tec@exemplo.com', 'plano-time-10', 'assT')
+    const a = (await S.chamar('POST', '/time/membros', { nome: 'Bia', email: 'bia@exemplo.com', senha: 'segredo1' }, tec.token)).json
+    const b = (await S.chamar('POST', '/time/membros', { nome: 'Caio' }, tec.token)).json
+    const sem = await S.chamar('POST', '/time/planos', { titulo: 'x', exercicios: [], membros: [a.id] }, tec.token)
+    assert.equal(sem.json.erro, 'sem_exercicios')
+    const r = await S.chamar('POST', '/time/planos', { titulo: 'Segunda', exercicios: ['teste', 'drible', 'teste'], membros: [a.id, b.id, 999] }, tec.token)
+    assert.equal(r.status, 201)
+    assert.deepEqual(r.json.time.planos[0].exercicios, ['teste', 'drible'])
+    assert.deepEqual(r.json.time.planos[0].membros, [a.id, b.id])
+    const bia = (await S.chamar('POST', '/entrar', { email: 'bia@exemplo.com', senha: 'segredo1' })).json
+    assert.equal(bia.conta.treinos_do_tecnico.length, 1)
+    assert.equal(bia.conta.treinos_do_tecnico[0].titulo, 'Segunda')
+    // outra conta não vê nem apaga
+    const fora = await conta(S, 'fora@exemplo.com')
+    assert.equal(fora.conta.treinos_do_tecnico.length, 0)
+    assert.equal((await S.chamar('POST', '/time/planos', { exercicios: ['teste'], membros: [a.id] }, fora.token)).status, 403)
+    const apagado = await S.chamar('DELETE', `/time/planos/${r.json.id}`, undefined, tec.token)
+    assert.equal(apagado.json.time.planos.length, 0)
+    assert.equal((await S.chamar('GET', '/eu', undefined, bia.token)).json.treinos_do_tecnico.length, 0)
+  } finally { S.fechar() }
+})
+
+test('master lista, dá plano, troca senha e apaga conta', async () => {
+  const S = await servidor()
+  try {
+    await conta(S, 'chefe@exemplo.com'); const ze = await conta(S, 'ze@exemplo.com')
+    assert.equal((await S.chamar('POST', '/master/entrar', { email: 'ze@exemplo.com', senha: 'segredo1' })).status, 401) // não é master
+    assert.equal((await S.chamar('GET', '/master/contas', undefined, ze.token)).status, 401) // token do celular não serve
+    const m = (await S.chamar('POST', '/master/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json
+    assert.ok(m.token)
+    const lista = (await S.chamar('GET', '/master/contas?busca=ze', undefined, m.token)).json
+    assert.equal(lista.total, 2); assert.equal(lista.contas.length, 1)
+    const id = lista.contas[0].id
+    const dado = (await S.chamar('POST', `/master/contas/${id}/plano`, { plano: 'time_mensal', vagas: 3, dias: 10 }, m.token)).json
+    assert.equal(dado.plano.tipo, 'TEAM'); assert.equal(dado.plano.vagas, 3)
+    assert.equal((await S.chamar('GET', '/eu', undefined, ze.token)).json.plano.tipo, 'TEAM')
+    const resumo = (await S.chamar('GET', '/master/resumo', undefined, m.token)).json
+    assert.equal(resumo.por_plano.TEAM, 1)
+    await S.chamar('POST', `/master/contas/${id}/plano`, {}, m.token)
+    assert.equal((await S.chamar('GET', '/eu', undefined, ze.token)).json.plano.tipo, 'FREE')
+    await S.chamar('POST', `/master/contas/${id}/senha`, { senha: 'novasenha' }, m.token)
+    assert.equal((await S.chamar('GET', '/eu', undefined, ze.token)).status, 401) // celular desconectado
+    assert.equal((await S.chamar('POST', '/entrar', { email: 'ze@exemplo.com', senha: 'novasenha' })).status, 200)
+    const det = (await S.chamar('GET', `/master/contas/${id}`, undefined, m.token)).json
+    assert.equal(det.email, 'ze@exemplo.com'); assert.ok(Array.isArray(det.ultimos_treinos))
+    assert.equal((await S.chamar('DELETE', `/master/contas/${id}`, undefined, m.token)).status, 200)
+    assert.equal((await S.chamar('GET', '/master/contas', undefined, m.token)).json.total, 1)
+    // entrar como master não derruba o celular do master
+    const cel = (await S.chamar('POST', '/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json
+    await S.chamar('POST', '/master/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })
+    assert.equal((await S.chamar('GET', '/eu', undefined, cel.token)).status, 200)
+  } finally { S.fechar() }
+})
+
+test('painel também em /lps e o primeiro acesso do master cria a conta', async () => {
+  const S = await servidor()
+  try {
+    assert.equal((await S.chamar('POST', '/lps/entrar', { email: 'outro@exemplo.com', senha: 'segredo1' })).status, 401)
+    assert.equal((await S.chamar('POST', '/lps/entrar', { email: 'chefe@exemplo.com', senha: '123' })).status, 400) // senha curta não cria
+    const m = await S.chamar('POST', '/lps/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })
+    assert.equal(m.status, 200)
+    assert.equal((await S.chamar('POST', '/lps/entrar', { email: 'chefe@exemplo.com', senha: 'errada1' })).status, 401) // depois disso vale a senha criada
+    assert.equal((await S.chamar('GET', '/lps/contas', undefined, m.json.token)).json.total, 1)
+    assert.equal((await S.chamar('POST', '/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).status, 200) // a mesma conta entra no app
+  } finally { S.fechar() }
+})
+
+test('histórico de pagamentos para a conta, o atleta do time e o master', async () => {
+  const S = await servidor()
+  try {
+    const tec = await conta(S, 'tec@exemplo.com')
+    await S.kiwify({ order_id: 'p1', webhook_event_type: 'order_approved', subscription_id: 'sP', Customer: { email: 'tec@exemplo.com' }, Commissions: { charge_amount: 4990 },
+      Subscription: { id: 'sP', next_payment: new Date(S.relogio.t + 30 * DIA).toISOString(), plan: { id: 'plano-time-10' } } })
+    await S.kiwify({ order_id: 'p1', webhook_event_type: 'order_approved', subscription_id: 'sP', Customer: { email: 'tec@exemplo.com' }, Commissions: { charge_amount: 4990 },
+      Subscription: { id: 'sP', next_payment: new Date(S.relogio.t + 30 * DIA).toISOString(), plan: { id: 'plano-time-10' } } }) // repetido não duplica
+    await S.kiwify({ order_id: 'p2', webhook_event_type: 'subscription_renewed', subscription_id: 'sP', Customer: { email: 'tec@exemplo.com' }, Commissions: { charge_amount: '49,90' },
+      Subscription: { id: 'sP', next_payment: new Date(S.relogio.t + 60 * DIA).toISOString(), plan: { id: 'plano-time-10' } } })
+    const eu = (await S.chamar('GET', '/eu', undefined, tec.token)).json
+    assert.equal(eu.pagamentos.length, 2)
+    assert.deepEqual(eu.pagamentos.map(p => p.valor_centavos).sort(), [4990, 4990])
+    await S.chamar('POST', '/time/membros', { nome: 'Bia', email: 'bia@exemplo.com', senha: 'segredo1' }, tec.token)
+    const bia = (await S.chamar('POST', '/entrar', { email: 'bia@exemplo.com', senha: 'segredo1' })).json.conta
+    assert.equal(bia.pagamentos.length, 0)
+    assert.equal(bia.pagamentos_do_time.length, 2)
+    assert.equal(bia.pagamentos_do_time[0].valor_centavos, undefined) // atleta não vê valores
+    // comprou antes de ter conta: o pagamento aparece quando a conta é criada
+    await S.compra('novo@exemplo.com', 'plano-pro-m', 'sN')
+    assert.equal((await conta(S, 'novo@exemplo.com')).conta.pagamentos.length, 1)
+    await conta(S, 'chefe@exemplo.com')
+    const m = (await S.chamar('POST', '/master/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json
+    const r = (await S.chamar('GET', '/master/resumo', undefined, m.token)).json
+    assert.equal(r.pagamentos.length, 3); assert.equal(r.recebido_centavos, 9980)
   } finally { S.fechar() }
 })

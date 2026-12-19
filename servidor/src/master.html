@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Chuá · Master</title>
+<style>
+:root{--fundo:#0f1115;--cartao:#181b22;--linha:#2a2f3a;--texto:#eef0f4;--suave:#9aa3b2;--laranja:#ff7a1a;--verde:#3ecf8e;--vermelho:#ff5d5d;--amarelo:#f5c04a}
+[hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;background:var(--fundo);color:var(--texto);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--linha);position:sticky;top:0;background:var(--fundo);z-index:2}
+header b{font-size:18px}header b span{color:var(--laranja)}header .eu{margin-left:auto;color:var(--suave);font-size:13px}
+main{max-width:1180px;margin:0 auto;padding:20px}
+button,input,select{font:inherit;color:inherit}
+input,select{background:#10131a;border:1px solid var(--linha);border-radius:8px;padding:9px 11px;min-width:0}
+input:focus,select:focus{outline:2px solid var(--laranja);outline-offset:-1px}
+button{background:var(--laranja);color:#1a0e04;border:0;border-radius:8px;padding:9px 14px;font-weight:600;cursor:pointer}
+button.leve{background:transparent;color:var(--texto);border:1px solid var(--linha)}button.perigo{background:transparent;color:var(--vermelho);border:1px solid #5a2a2a}
+button:disabled{opacity:.5;cursor:default}
+.cartao{background:var(--cartao);border:1px solid var(--linha);border-radius:12px;padding:16px}
+#entrar{max-width:360px;margin:12vh auto;display:grid;gap:10px}#entrar h1{margin:0 0 6px;font-size:22px}
+.erro{color:var(--vermelho);font-size:14px;min-height:1.2em}
+.numeros{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.numeros div{background:var(--cartao);border:1px solid var(--linha);border-radius:12px;padding:12px 14px}.numeros small{color:var(--suave);display:block}.numeros strong{font-size:24px}
+.barra{display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap}.barra input{flex:1;min-width:220px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--linha);vertical-align:top}
+th{color:var(--suave);font-weight:500;font-size:13px}tbody tr{cursor:pointer}tbody tr:hover{background:#1e222b}
+.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--linha);white-space:nowrap}
+.FREE{color:var(--suave)}.PRO{color:var(--laranja);border-color:#6b3a14}.TEAM{color:var(--verde);border-color:#1f5a40}.atraso{color:var(--amarelo);border-color:#5d4a1a}
+.suave{color:var(--suave)}.rolar{overflow-x:auto}
+#detalhe{position:fixed;inset:0 0 0 auto;width:min(520px,100%);background:var(--cartao);border-left:1px solid var(--linha);padding:20px;overflow-y:auto;transform:translateX(100%);transition:transform .2s;z-index:3}
+#detalhe.aberto{transform:none}#detalhe h2{margin:0;font-size:20px;word-break:break-all}
+#detalhe section{border-top:1px solid var(--linha);padding-top:14px;margin-top:14px}#detalhe h3{margin:0 0 8px;font-size:14px;color:var(--suave);font-weight:500}
+.linha{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.linha>*{flex:1}.linha button{flex:0 0 auto}
+ul{margin:0;padding-left:18px}li{margin:2px 0}
+#aviso{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#222833;border:1px solid var(--linha);padding:10px 16px;border-radius:10px;display:none;z-index:4}
+</style>
+</head>
+<body>
+<header><b>Chuá <span>Master</span></b><span class="eu" id="eu"></span><button class="leve" id="sair" hidden>Sair</button></header>
+<main>
+  <form id="entrar" class="cartao" hidden>
+    <h1>Entrar como master</h1>
+    <p class="suave" style="margin:0 0 6px">Use o e-mail e a senha da sua conta do app. O e-mail precisa estar em MASTER_EMAILS no servidor.</p>
+    <input id="email" type="email" placeholder="E-mail" autocomplete="username" required>
+    <input id="senha" type="password" placeholder="Senha" autocomplete="current-password" required>
+    <button>Entrar</button><div class="erro" id="erroEntrar"></div>
+  </form>
+  <div id="painel" hidden>
+    <div class="numeros" id="numeros"></div>
+    <div class="barra"><input id="busca" placeholder="Buscar por e-mail ou nome"><button class="leve" id="atualizar">Atualizar</button></div>
+    <div class="cartao rolar"><table><thead><tr><th>Conta</th><th>Plano</th><th>Time</th><th>Treinos</th><th>Celular</th><th>Criada</th></tr></thead><tbody id="lista"></tbody></table></div>
+    <p class="suave" id="contagem"></p>
+    <h2 style="font-size:18px;margin:26px 0 10px">Histórico de pagamentos</h2>
+    <div class="cartao rolar"><table><thead><tr><th>Data</th><th>Conta</th><th>Plano</th><th>Situação</th><th>Valor</th></tr></thead><tbody id="pagamentos"></tbody></table></div>
+  </div>
+</main>
+<aside id="detalhe"></aside>
+<div id="aviso"></div>
+<script>
+const $ = s => document.querySelector(s)
+const BASE = location.pathname.startsWith('/lps') ? '/lps' : '/master'
+let token = sessionStorage.getItem('chuaMaster') || ''
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+const reais = c => c == null ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+const data = ms => ms ? new Date(ms).toLocaleDateString('pt-BR') : '—'
+const aviso = t => { const a = $('#aviso'); a.textContent = t; a.style.display = 'block'; clearTimeout(aviso.t); aviso.t = setTimeout(() => a.style.display = 'none', 3000) }
+async function api(metodo, caminho, corpo) {
+  const r = await fetch(BASE + caminho, { method: metodo, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: corpo ? JSON.stringify(corpo) : undefined })
+  const j = await r.json().catch(() => ({}))
+  if (r.status === 401 && caminho !== '/entrar') { token = ''; sessionStorage.removeItem('chuaMaster'); mostrar(); throw new Error('Sessão encerrada') }
+  if (!r.ok) throw new Error(j.mensagem || j.erro || 'Erro')
+  return j
+}
+function planoTag(p) {
+  if (!p) return ''
+  const venc = p.vence_em ? ` · até ${data(p.vence_em)}` : ''
+  return `<span class="tag ${p.atrasado ? 'atraso' : p.tipo}">${esc(p.nome)}${p.tipo === 'TEAM' ? ` (${p.vagas})` : ''}</span><div class="suave" style="font-size:12px">${p.origem === 'time' ? 'pelo time' : ''}${esc(venc)}${p.atrasado ? ' · carência' : ''}</div>`
+}
+function mostrar() {
+  $('#entrar').hidden = !!token; $('#painel').hidden = !token; $('#sair').hidden = !token
+  $('#eu').textContent = token ? sessionStorage.getItem('chuaMasterEmail') || '' : ''
+  if (token) carregar()
+}
+$('#entrar').onsubmit = async e => {
+  e.preventDefault(); $('#erroEntrar').textContent = ''
+  try {
+    const j = await api('POST', '/entrar', { email: $('#email').value, senha: $('#senha').value })
+    token = j.token; sessionStorage.setItem('chuaMaster', token); sessionStorage.setItem('chuaMasterEmail', j.email); $('#senha').value = ''; mostrar()
+  } catch (err) { $('#erroEntrar').textContent = err.message }
+}
+$('#sair').onclick = async () => { try { await api('POST', '/sair') } catch {} token = ''; sessionStorage.removeItem('chuaMaster'); fechar(); mostrar() }
+async function carregar() {
+  try {
+    const r = await api('GET', '/resumo')
+    $('#numeros').innerHTML = [['Contas', r.contas], ['Grátis', r.por_plano.FREE], ['Pro', r.por_plano.PRO], ['Time', r.por_plano.TEAM], ['Treinos salvos', r.treinos], ['Recebido (Kiwify)', reais(r.recebido_centavos)]]
+      .map(([k, v]) => `<div><small>${k}</small><strong>${v}</strong></div>`).join('')
+    $('#pagamentos').innerHTML = linhasPagamento(r.pagamentos, true) || '<tr><td colspan="5" class="suave">Nenhum pagamento ainda</td></tr>'
+    await listar()
+  } catch (err) { aviso(err.message) }
+}
+async function listar() {
+  const j = await api('GET', '/contas?busca=' + encodeURIComponent($('#busca').value))
+  $('#lista').innerHTML = j.contas.map(c => `<tr data-id="${c.id}"><td><b>${esc(c.nome || '—')}</b>${c.master ? ' <span class="tag PRO">master</span>' : ''}<div class="suave">${esc(c.email)}</div></td>
+    <td>${planoTag(c.plano)}</td><td>${c.time ? `${esc(c.time.nome)} · ${c.time.atletas} atleta(s)` : c.times.length ? c.times.map(t => `atleta de ${esc(t.nome)}${t.convite === 'pendente' ? ' (convite)' : t.ativo ? '' : ' (inativo)'}`).join('<br>') : '<span class="suave">—</span>'}</td>
+    <td>${c.treinos}<div class="suave" style="font-size:12px">${c.ultimo_treino ? 'último ' + data(c.ultimo_treino) : ''}</div></td><td>${c.celular ? esc(c.celular) : '<span class="suave">desconectado</span>'}</td><td>${data(Date.parse(c.criada_em))}</td></tr>`).join('')
+    || '<tr><td colspan="6" class="suave">Nenhuma conta</td></tr>'
+  $('#contagem').textContent = `${j.contas.length} de ${j.total} conta(s)`
+}
+let espera; $('#busca').oninput = () => { clearTimeout(espera); espera = setTimeout(() => listar().catch(e => aviso(e.message)), 250) }
+$('#atualizar').onclick = carregar
+$('#lista').onclick = e => { const tr = e.target.closest('tr[data-id]'); if (tr) abrir(tr.dataset.id) }
+const fechar = () => $('#detalhe').classList.remove('aberto')
+document.addEventListener('keydown', e => { if (e.key === 'Escape') fechar() })
+async function abrir(id) {
+  let c; try { c = await api('GET', '/contas/' + id) } catch (err) { return aviso(err.message) }
+  const d = $('#detalhe')
+  d.innerHTML = `<div class="linha"><h2>${esc(c.nome || c.email)}</h2><button class="leve" id="fechar">Fechar</button></div>
+  <div class="suave">${esc(c.email)} · conta ${c.id} · criada em ${data(Date.parse(c.criada_em))}</div>
+  <section><h3>Plano valendo</h3>${planoTag(c.plano)}
+    <ul style="margin-top:8px">${c.assinaturas.map(a => `<li>${esc(a.origem)}: ${esc(a.plano)}${a.plano.startsWith('time') ? ` (${a.vagas} vagas)` : ''}, ${esc(a.status)}, vence ${data(a.vence_em)}</li>`).join('') || '<li class="suave">Nenhuma assinatura</li>'}</ul></section>
+  <section><h3>Pagamentos</h3><div class="rolar"><table><tbody>${linhasPagamento(c.pagamentos, false) || '<tr><td class="suave">Nenhum pagamento</td></tr>'}</tbody></table></div></section>
+  <section><h3>Dar plano (sem Kiwify)</h3><div class="linha">
+    <select id="pPlano"><option value="pro_mensal">Pro</option><option value="time_mensal">Time</option></select>
+    <input id="pVagas" type="number" min="1" max="500" value="5" title="Vagas (só time)" placeholder="Vagas">
+    <input id="pDias" type="number" min="1" max="3650" value="30" title="Dias" placeholder="Dias">
+    <button id="darPlano">Dar</button></div>
+    <div class="linha" style="margin-top:8px"><span class="suave" style="font-size:13px">Vagas valem só no plano de time.</span><button class="leve" id="tirarPlano">Tirar plano manual</button></div></section>
+  <section><h3>Time</h3>${c.time ? `<b>${esc(c.time.nome)}</b><ul>${c.membros.map(m => `<li>${esc(m.nome)}${m.email ? ` · ${esc(m.email)}` : ''} · ${m.convite === 'pendente' ? 'convite enviado' : m.ativo ? 'ativo' : 'inativo'}${m.paga_proprio ? ' · paga o próprio plano' : ''}</li>`).join('') || '<li class="suave">Sem atletas</li>'}</ul>` : ''}
+    ${c.times.length ? `<div>${c.times.map(t => `Atleta de ${esc(t.nome)} (${t.convite === 'pendente' ? 'convite' : t.ativo ? 'ativo' : 'inativo'})`).join('<br>')}</div>` : ''}${!c.time && !c.times.length ? '<span class="suave">Não está em time</span>' : ''}</section>
+  <section><h3>Últimos treinos (${c.treinos} no total)</h3><ul>${listaTreinos(c) || '<li class="suave">Nenhum</li>'}</ul></section>
+  <section><h3>Acesso</h3><div class="suave" style="margin-bottom:8px">${c.celular ? 'Aberta em: ' + esc(c.celular) : 'Nenhum celular conectado'}</div>
+    <div class="linha"><input id="novaSenha" type="text" placeholder="Nova senha (mín. 6)" autocomplete="off"><button class="leve" id="trocarSenha">Trocar senha</button></div>
+    <div class="linha" style="margin-top:8px"><button class="leve" id="desconectar">Desconectar celular</button></div></section>
+  <section><h3>Apagar conta</h3><p class="suave" style="margin:0 0 8px;font-size:13px">Apaga a conta, o time dela e os treinos. Não dá para desfazer. O registro das compras fica guardado.</p>
+    <div class="linha"><input id="confirma" placeholder="Digite o e-mail para confirmar"><button class="perigo" id="apagar">Apagar</button></div></section>`
+  d.classList.add('aberto')
+  const feito = async (p, msg) => { try { await p; aviso(msg); await carregar(); abrir(id) } catch (err) { aviso(err.message) } }
+  $('#fechar').onclick = fechar
+  $('#darPlano').onclick = () => feito(api('POST', `/contas/${id}/plano`, { plano: $('#pPlano').value, vagas: $('#pVagas').value, dias: $('#pDias').value }), 'Plano dado')
+  $('#tirarPlano').onclick = () => feito(api('POST', `/contas/${id}/plano`, {}), 'Plano manual retirado')
+  $('#trocarSenha').onclick = () => feito(api('POST', `/contas/${id}/senha`, { senha: $('#novaSenha').value }), 'Senha trocada; o celular foi desconectado')
+  $('#desconectar').onclick = () => feito(api('POST', `/contas/${id}/desconectar`), 'Celular desconectado')
+  $('#apagar').onclick = async () => {
+    if ($('#confirma').value.trim().toLowerCase() !== c.email) return aviso('Digite o e-mail exato da conta')
+    try { await api('DELETE', '/contas/' + id); aviso('Conta apagada'); fechar(); carregar() } catch (err) { aviso(err.message) }
+  }
+}
+function linhasPagamento(l, comConta) {
+  return (l || []).map(p => `<tr><td>${data(p.em)}</td>${comConta ? `<td>${esc(p.email || '—')}</td>` : ''}<td>${esc(p.nome || '—')}${p.plano && p.plano.startsWith('time') ? ` (${p.vagas})` : ''}</td>
+    <td><span class="tag ${p.valor_centavos < 0 ? 'atraso' : p.origem === 'manual' ? 'FREE' : 'TEAM'}">${esc(p.status)}</span></td><td>${reais(p.valor_centavos)}</td></tr>`).join('')
+}
+const nomes = { teste: 'Teste de arremessos' }
+function listaTreinos(c) {
+  return (c.ultimos_treinos || []).map(t => `<li>${data(t.inicio)} · ${esc(nomes[t.exercicio] || t.exercicio)} · ${t.total ? `${t.cestas}/${t.total}` : t.pontos != null ? `${t.pontos} pts` : ''}</li>`).join('')
+}
+mostrar()
+</script>
+</body>
+</html>

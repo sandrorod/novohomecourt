@@ -6,6 +6,13 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.16
+
+- App ligado ao servidor (`dominios-chua-api`): conta, time, sincronia e planos passam a valer. Sem plano pago, vale o grátis.
+- Treinos do técnico: o técnico escolhe exercícios e atletas; o treino aparece na tela de treinar do atleta, com visto no que já foi feito.
+- Histórico de pagamentos na aba Conta (o atleta vê o do plano do time, sem valores).
+- Painel master no servidor (`/lps`, também em chua.maisbasquete.com.br/lps): lista contas, dá plano, troca senha, desconecta, apaga e mostra todos os pagamentos.
+
 ## Novidades da 0.15
 
 - Conta com e-mail e senha, aberta em um celular por vez; ao entrar num celular novo, o histórico vem junto.

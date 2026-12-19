@@ -22,10 +22,17 @@ Node 22 + Postgres. **Toda tabela do banco começa com `chua_`.**
      DATABASE_URL=<a Internal Connection URL do passo 1>
      KIWIFY_TOKEN=<o token do webhook da Kiwify, passo 4>
      KIWIFY_PLANOS=<o JSON do passo 5>
+     MASTER_EMAILS=<seu e-mail de master; vários separados por vírgula>
      ```
    - **Domains:** adicione um domínio (ex.: `api-chua.ijtffp.easypanel.host`), porta **3000**, HTTPS ligado.
    - Clique em **Deploy**. Abrir `https://<seu domínio>/` deve mostrar `{"ok":true,"servico":"chua"}`. As tabelas são criadas sozinhas na primeira vez.
 3. Me passe o endereço do domínio: eu coloco no app.
+
+## Painel master
+
+- Endereço: `https://chua.maisbasquete.com.br/lps` (o site encaminha `/lps` para este servidor; também responde direto em `/lps` e `/master` no domínio do servidor).
+- Só entra quem está em `MASTER_EMAILS`. No primeiro acesso, se esse e-mail ainda não tem conta, a conta é criada com a senha digitada. A sessão do painel é separada da do celular: entrar no painel não derruba o app.
+- Mostra todas as contas (plano, time, treinos, celular), o histórico de pagamentos e o total recebido. Para cada conta: dar plano sem Kiwify (cortesia), tirar plano manual, trocar senha, desconectar o celular e apagar a conta.
 
 ## Kiwify
 
@@ -61,4 +68,6 @@ DATABASE_URL=postgres://... KIWIFY_TOKEN=... npm start
 | `GET /time/treinos?desde=` | treinos dos atletas do time (admin) |
 | `POST /time/membros` · `PATCH`/`DELETE /time/membros/:id` | cria (com e-mail e senha opcionais), ativa/desativa, edita, exclui atleta |
 | `POST /time/convites` · `POST /convites/:id/aceitar\|recusar` | convite para quem já tem conta |
+| `POST /time/planos` · `DELETE /time/planos/:id` | técnico cria e apaga treinos para atletas escolhidos |
+| `/lps/...` (= `/master/...`) | painel master: `entrar`, `contas`, `contas/:id`, `plano`, `senha`, `desconectar`, `resumo` |
 | `POST /kiwify?signature=` | webhook da Kiwify (HMAC-SHA1 do corpo com o token) |

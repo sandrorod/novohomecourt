@@ -170,11 +170,27 @@ private fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault
         if (plan.tierAt() == Tier.TEAM) Text("Time${account.teamName?.let { ": $it" }.orEmpty()} · ${plan.seats} vagas", color = Soft, fontSize = 13.sp)
         TextButton({ scope.launch { account.signOut() } }) { Text("Sair deste celular") }
     }
+    PaymentsSection(if (account.admin) "Pagamentos do time" else "Seus pagamentos", account.payments, true)
+    if (account.teamPayments.isNotEmpty()) PaymentsSection("Plano do time", account.teamPayments, false)
     if (account.invites.isNotEmpty()) Section("Convites de time") {
         for (i in account.invites) Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("${i.team} quer você no time", Modifier.weight(1f), fontSize = 14.sp)
             TextButton({ scope.launch { account.answer(i, false) } }) { Text("Recusar") }
             TextButton({ scope.launch { account.answer(i, true) } }) { Text("Aceitar", color = Ball) }
         }
+    }
+}
+
+private fun reais(c: Int) = (if (c < 0) "-" else "") + "R$ %d,%02d".format(kotlin.math.abs(c) / 100, kotlin.math.abs(c) % 100)
+
+/** Histórico de pagamentos: data, plano, situação e, para quem pagou, o valor. */
+@Composable private fun PaymentsSection(title: String, list: List<Payment>, mine: Boolean) = Section(title) {
+    if (list.isEmpty()) Text(if (mine) "Nenhum pagamento ainda. As compras pela Kiwify aparecem aqui assim que são aprovadas." else "", color = Soft, fontSize = 13.sp)
+    for (p in list.take(24)) Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(p.plan + if (p.seats > 1) " · ${p.seats} vagas" else "", fontWeight = FontWeight.Medium, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(day(p.at), p.status, p.team).joinToString(" · "), color = Soft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        p.cents?.let { Text(reais(it), color = if (it < 0) Miss else Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) }
     }
 }
