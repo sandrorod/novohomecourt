@@ -66,7 +66,7 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 6) {
     override fun onUpgrade(db: SQLiteDatabase, o: Int, n: Int) { if (o < 6) { db.execSQL("ALTER TABLE session ADD COLUMN uid TEXT"); db.execSQL("ALTER TABLE session ADD COLUMN synced INTEGER NOT NULL DEFAULT 0"); db.execSQL("UPDATE session SET uid=lower(hex(randomblob(16)))") }; if (o < 5) { db.execSQL("ALTER TABLE player ADD COLUMN active INTEGER NOT NULL DEFAULT 1"); db.execSQL("ALTER TABLE player ADD COLUMN remote TEXT") }; if (o < 2) db.execSQL("ALTER TABLE session ADD COLUMN detail TEXT"); if (o < 3) { db.execSQL("ALTER TABLE shot ADD COLUMN x REAL"); db.execSQL("ALTER TABLE shot ADD COLUMN y REAL") }; if (o < 4) db.execSQL("ALTER TABLE player ADD COLUMN look TEXT") }
 
     // ---- jogadores
-    fun players(): List<Player> { version; return query("SELECT id,name,height,look,active FROM player ORDER BY id") { Player(it.getLong(0), it.getString(1), it.getInt(2), Look.of(it.getString(3)), it.getInt(4) == 1) } }
+    fun players(): List<Player> { version; return query("SELECT id,name,height,look,active FROM player WHERE remote IS NULL OR remote NOT LIKE 'conta:%' ORDER BY id") { Player(it.getLong(0), it.getString(1), it.getInt(2), Look.of(it.getString(3)), it.getInt(4) == 1) } }
     fun setActive(p: Player, on: Boolean) { writableDatabase.update("player", ContentValues().apply { put("active", if (on) 1 else 0) }, "id=${p.id}", null); version++ }
 
     // ---- plano
@@ -99,7 +99,23 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 6) {
     }
     /** Conta excluída: apaga jogadores, treinos e arremessos deste celular e recomeça com um jogador novo. */
     fun wipe() { writableDatabase.run { delete("shot", null, null); delete("session", null, null); delete("player", null, null) }; select(addPlayer("Jogador 1", 170)) }
-    fun deleteSession(id: Long) { writableDatabase.delete("shot", "session=$id", null); writableDatabase.delete("session", "id=$id", null); version++ }
+    /** Apaga treinos do histórico. O servidor é avisado na próxima sincronia, e o treino apagado ainda conta no limite da semana. */
+    fun deleteSessions(ids: Collection<Long>) {
+        if (ids.isEmpty()) return
+        val week = System.currentTimeMillis() - 8 * Plan.DAY; val used = usedUp().filter { it.third > week }.toMutableList(); val gone = text("apagar_servidor").orEmpty().split(",").filter { it.isNotEmpty() }.toMutableList()
+        val db = writableDatabase; db.beginTransaction()
+        try {
+            for (id in ids) {
+                query("SELECT player,drill,start,uid FROM session WHERE id=$id") { c -> if (c.getLong(2) > week) used += Triple(c.getLong(0), c.getString(1), c.getLong(2)); c.getString(3)?.let { gone += it } }
+                db.delete("shot", "session=$id", null); db.delete("session", "id=$id", null)
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+        putText("usados", used.joinToString(";") { "${it.first}|${it.second}|${it.third}" }); putText("apagar_servidor", gone.joinToString(",")); version++
+    }
+    private fun usedUp(): List<Triple<Long, String, Long>> = text("usados").orEmpty().split(";").mapNotNull { x -> x.split("|").takeIf { it.size == 3 }?.let { Triple(it[0].toLong(), it[1], it[2].toLong()) } }
+    /** Apagados aqui que o servidor ainda não sabe. */
+    var toErase: List<String> get() = text("apagar_servidor").orEmpty().split(",").filter { it.isNotEmpty() }; set(v) = putText("apagar_servidor", v.joinToString(",").ifEmpty { null })
     fun addShot(session: Long, s: SavedShot): Long = writableDatabase.insertOrThrow("shot", null, ContentValues().apply {
         put("session", session); put("t", s.tMs); put("made", if (s.made) 1 else 0); put("spot", s.spot?.name)
         put("release", s.release); put("entry", s.entry); put("peak", s.peak)
@@ -134,7 +150,7 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 6) {
     fun remoteOf(p: Player): String? = query("SELECT remote FROM player WHERE id=${p.id}") { it.getString(0) }.firstOrNull()
     fun setRemote(id: Long, remote: String?) { writableDatabase.update("player", ContentValues().apply { put("remote", remote) }, "id=$id", null); version++ }
     fun playerByRemote(remote: String): Player? = query("SELECT id FROM player WHERE remote='${remote.replace("'", "")}'") { it.getLong(0) }.firstOrNull()?.let { id -> players().firstOrNull { it.id == id } }
-    fun remotes(): Map<Long, String> = query("SELECT id, remote FROM player WHERE remote IS NOT NULL") { it.getLong(0) to it.getString(1) }.toMap()
+    fun remotes(): Map<Long, String> = query("SELECT id, remote FROM player WHERE remote IS NOT NULL AND remote NOT LIKE 'conta:%'") { it.getLong(0) to it.getString(1) }.toMap()
     /** Atleta do time vindo do servidor: cria ou atualiza o jogador local. */
     fun upsertRemote(remote: String, name: String, height: Int, look: String?, active: Boolean): Long {
         val cv = ContentValues().apply { put("name", name); put("height", height); if (look != null) put("look", look); put("active", if (active) 1 else 0); put("remote", remote) }
@@ -146,7 +162,7 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 6) {
     fun removePlayer(id: Long) { if (players().size <= 1) return; writableDatabase.delete("player", "id=$id", null); if (currentId == id) select(players().first()); version++ }
     data class Outgoing(val uid: String, val player: Long, val drill: String, val start: Long, val seconds: Int, val score: Float?, val detail: String, val shots: List<SavedShot>)
     /** Treinos terminados que ainda não foram para o servidor. */
-    fun unsynced(): List<Outgoing> = query("SELECT s.id,s.uid,s.player,s.drill,s.start,s.seconds,s.score,s.detail FROM session s WHERE s.synced=0 AND s.uid IS NOT NULL AND (s.score IS NOT NULL OR EXISTS(SELECT 1 FROM shot WHERE session=s.id)) LIMIT 50") {
+    fun unsynced(): List<Outgoing> = query("SELECT s.id,s.uid,s.player,s.drill,s.start,s.seconds,s.score,s.detail FROM session s WHERE s.synced=0 AND s.uid IS NOT NULL AND s.player IN (SELECT id FROM player WHERE remote IS NULL OR remote NOT LIKE 'conta:%') AND (s.score IS NOT NULL OR EXISTS(SELECT 1 FROM shot WHERE session=s.id)) LIMIT 50") {
         Triple(it.getLong(0), it.getString(1), Outgoing(it.getString(1), it.getLong(2), it.getString(3), it.getLong(4), it.getInt(5), if (it.isNull(6)) null else it.getFloat(6), it.getString(7).orEmpty(), emptyList()))
     }.map { (id, _, o) -> o.copy(shots = shots(id)) }
     fun markSynced(uids: Collection<String>) { for (u in uids) writableDatabase.update("session", ContentValues().apply { put("synced", 1) }, "uid=?", arrayOf(u)) }
@@ -161,19 +177,39 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 6) {
         } finally { db.endTransaction() }
         version++; return true
     }
+    /**
+     * Outra conta entrou neste celular: os jogadores e treinos da anterior ficam guardados à parte (marcados com o e-mail dela)
+     * e voltam quando ela entrar de novo. Assim uma conta nova começa sem treinos e não gasta o limite da semana.
+     */
+    fun switchAccount(old: String, new: String) {
+        if (old.equals(new, true)) return
+        val db = writableDatabase; db.beginTransaction()
+        try {
+            db.execSQL("UPDATE player SET remote='conta:'||?||':'||COALESCE(remote,'') WHERE remote IS NULL OR remote NOT LIKE 'conta:%'", arrayOf(old.lowercase()))
+            val mark = "conta:${new.lowercase()}:"
+            db.execSQL("UPDATE player SET remote=NULLIF(substr(remote,?),'') WHERE substr(remote,1,?)=?", arrayOf<Any>(mark.length + 1, mark.length, mark))
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+        version++
+        select(players().firstOrNull() ?: addPlayer("Jogador 1", 170))
+    }
+    /** Quando a conta foi criada: treinos de antes, feitos neste celular, não contam no limite da semana. */
+    var since: Long get() = text("conta_desde")?.toLongOrNull() ?: 0L; set(v) = putText("conta_desde", "$v")
     /** Treinos do jogador desde segunda-feira desta semana. */
     fun thisWeek(player: Long): List<Session> { val monday = LocalDate.now().with(java.time.DayOfWeek.MONDAY); return sessions(player).filter { !it.day.isBefore(monday) } }
     /**
      * Por que este treino não pode começar agora, ou null se pode.
      * Grátis: um teste de arremessos e um exercício de cada série por semana. Atleta inativo não treina.
      */
-    fun blocked(d: Drill, p: Player = player): String? {
-        if (!p.active) return "${p.name} está inativo no time. Ative o atleta nos Ajustes para treinar."
+    fun blocked(d: Drill, p: Player = player): Block? {
+        if (!p.active) return Block("${p.name} está inativo no time. Ative o atleta nos Ajustes para treinar.", null)
         // Sem servidor ligado nesta versão, não há como assinar: nada é limitado.
         if (BuildConfig.API_URL.isBlank() || plan.tierAt() != Tier.FREE) return null
-        val week = thisWeek(p.id)
-        return if (d in Drills.shooting) { if (week.any { s -> Drills.shooting.any { it.id == s.drill } }) "No plano grátis vale um teste de arremessos por semana. O próximo libera na segunda-feira, ou assine para treinar à vontade." else null }
-        else if (week.any { s -> Drills.byIdOrNull(s.drill)?.group == d.group && Drills.byIdOrNull(s.drill) !in Drills.shooting }) "No plano grátis vale um exercício de ${d.group.title} por semana. O próximo libera na segunda-feira, ou assine para treinar à vontade." else null
+        val monday = LocalDate.now().with(java.time.DayOfWeek.MONDAY).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val week = (thisWeek(p.id).map { it.drill to it.start } + usedUp().filter { it.first == p.id && it.third >= monday }.map { it.second to it.third }).filter { it.second >= since }.map { it.first }
+        val free = LocalDate.now().with(java.time.DayOfWeek.MONDAY).plusWeeks(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        return if (d in Drills.shooting) { if (week.any { s -> Drills.shooting.any { it.id == s } }) Block("Você já fez o treino de arremesso desta semana. No plano grátis vale um por semana.", free) else null }
+        else if (week.any { s -> Drills.byIdOrNull(s)?.group == d.group && Drills.byIdOrNull(s) !in Drills.shooting }) Block("Você já fez o exercício de ${d.group.title} desta semana. No plano grátis vale um de cada categoria por semana.", free) else null
     }
     private fun <T> query(sql: String, map: (Cursor) -> T): List<T> = readableDatabase.rawQuery(sql, null).use { c -> buildList { while (c.moveToNext()) add(map(c)) } }
 }

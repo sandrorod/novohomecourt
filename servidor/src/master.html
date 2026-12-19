@@ -32,6 +32,8 @@ th{color:var(--suave);font-weight:500;font-size:13px}tbody tr{cursor:pointer}tbo
 #detalhe.aberto{transform:none}#detalhe h2{margin:0;font-size:20px;word-break:break-all}
 #detalhe section{border-top:1px solid var(--linha);padding-top:14px;margin-top:14px}#detalhe h3{margin:0 0 8px;font-size:14px;color:var(--suave);font-weight:500}
 .linha{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.linha>*{flex:1}.linha button{flex:0 0 auto}
+label{display:grid;gap:4px;font-size:13px;color:var(--suave)}label input,label select{color:var(--texto);font-size:15px;width:100%}.form{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px;padding:12px;border:1px solid var(--linha);border-radius:10px}.form .linha{grid-column:1/-1}
+@media(max-width:560px){#pPlano{flex-basis:100%}.linha>label{flex-basis:130px}}
 ul{margin:0;padding-left:18px}li{margin:2px 0}
 #aviso{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#222833;border:1px solid var(--linha);padding:10px 16px;border-radius:10px;display:none;z-index:4}
 </style>
@@ -69,6 +71,8 @@ let token = sessionStorage.getItem('chuaMaster') || ''
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 const reais = c => c == null ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const data = ms => ms ? new Date(ms).toLocaleDateString('pt-BR') : '—'
+const dia = ms => new Date(ms - 3 * 36e5).toISOString().slice(0, 10) // dia em Brasília
+const fimDoDia = d => Date.parse(d + 'T23:59:59-03:00')
 const aviso = t => { const a = $('#aviso'); a.textContent = t; a.style.display = 'block'; clearTimeout(aviso.t); aviso.t = setTimeout(() => a.style.display = 'none', 3000) }
 async function api(metodo, caminho, corpo) {
   const r = await fetch(BASE + caminho, { method: metodo, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: corpo ? JSON.stringify(corpo) : undefined })
@@ -140,13 +144,14 @@ async function abrir(id) {
   <div class="suave">${esc(c.email)} · conta ${c.id} · criada em ${data(Date.parse(c.criada_em))}</div>
   <section><h3>Plano valendo</h3>${planoTag(c.plano)}
     <ul style="margin-top:8px">${c.assinaturas.map(a => `<li>${esc(a.origem)}: ${esc(a.plano)}${a.plano.startsWith('time') ? ` (${a.vagas} vagas)` : ''}, ${esc(a.status)}, vence ${data(a.vence_em)}</li>`).join('') || '<li class="suave">Nenhuma assinatura</li>'}</ul></section>
-  <section><h3>Pagamentos</h3><div class="rolar"><table><tbody>${linhasPagamento(c.pagamentos, false) || '<tr><td class="suave">Nenhum pagamento</td></tr>'}</tbody></table></div></section>
-  <section><h3>Dar plano (sem Greenn)</h3><div class="linha">
-    <select id="pPlano"><option value="pro_mensal">Pro</option><option value="time_mensal">Time</option></select>
-    <input id="pVagas" type="number" min="1" max="500" value="5" title="Vagas (só time)" placeholder="Vagas">
-    <input id="pDias" type="number" min="1" max="3650" value="30" title="Dias" placeholder="Dias">
-    <button id="darPlano">Dar</button></div>
-    <div class="linha" style="margin-top:8px"><span class="suave" style="font-size:13px">Vagas valem só no plano de time.</span><button class="leve" id="tirarPlano">Tirar plano manual</button></div></section>
+  <section><h3>Pagamentos (toque para alterar)</h3><div class="rolar"><table><tbody>${linhasPagamento(c.pagamentos, false) || '<tr><td class="suave">Nenhum pagamento</td></tr>'}</tbody></table></div><button class="leve" id="novoPg" style="margin-top:10px">Incluir pagamento</button><div id="formPg"></div></section>
+  <section><h3>Alterar plano</h3><div class="linha">
+    <select id="pPlano"><option value="gratis">Grátis</option><option value="pro_mensal">Pro Mensal</option><option value="pro_anual">Pro Anual</option><option value="time_mensal">Time Mensal</option><option value="time_anual">Time Anual</option></select>
+    <label id="pVagasL">Vagas<input id="pVagas" type="number" min="1" max="500"></label>
+    <label id="pAteL">Vale até<input id="pAte" type="date"></label>
+    <button id="salvarPlano">Salvar</button></div>
+    <p class="suave" style="font-size:13px;margin:8px 0 0">Vale na hora e troca o plano atual. Não muda a cobrança: para parar de cobrar, encerre a assinatura na Greenn. Uma nova cobrança paga lá volta a valer aqui.</p></section>
+  <section><h3>Dados da conta</h3><div class="linha"><label>Nome<input id="cNome" maxlength="40"></label><label>E-mail<input id="cEmail" type="email"></label><button class="leve" id="salvarConta">Salvar</button></div></section>
   <section><h3>Time</h3>${c.time ? `<b>${esc(c.time.nome)}</b><ul>${c.membros.map(m => `<li>${esc(m.nome)}${m.email ? ` · ${esc(m.email)}` : ''} · ${m.convite === 'pendente' ? 'convite enviado' : m.ativo ? 'ativo' : 'inativo'}${m.paga_proprio ? ' · paga o próprio plano' : ''}</li>`).join('') || '<li class="suave">Sem atletas</li>'}</ul>` : ''}
     ${c.times.length ? `<div>${c.times.map(t => `Atleta de ${esc(t.nome)} (${t.convite === 'pendente' ? 'convite' : t.ativo ? 'ativo' : 'inativo'})`).join('<br>')}</div>` : ''}${!c.time && !c.times.length ? '<span class="suave">Não está em time</span>' : ''}</section>
   <section><h3>Últimos treinos (${c.treinos} no total)</h3><ul>${listaTreinos(c) || '<li class="suave">Nenhum</li>'}</ul></section>
@@ -158,8 +163,33 @@ async function abrir(id) {
   d.classList.add('aberto')
   const feito = async (p, msg) => { try { await p; aviso(msg); await carregar(); abrir(id) } catch (err) { aviso(err.message) } }
   $('#fechar').onclick = fechar
-  $('#darPlano').onclick = () => feito(api('POST', `/contas/${id}/plano`, { plano: $('#pPlano').value, vagas: $('#pVagas').value, dias: $('#pDias').value }), 'Plano dado')
-  $('#tirarPlano').onclick = () => feito(api('POST', `/contas/${id}/plano`, {}), 'Plano manual retirado')
+  // plano
+  const atual = c.plano.origem === 'time' ? null : c.assinaturas.filter(x => x.vence_em > Date.now() - 3 * 864e5).sort((x, y) => y.plano.startsWith('time') - x.plano.startsWith('time') || y.vence_em - x.vence_em)[0]
+  $('#pPlano').value = atual ? atual.plano : 'gratis'; $('#pVagas').value = atual?.vagas || 5; $('#pAte').value = dia(atual?.vence_em || Date.now() + 30 * 864e5)
+  const campos = () => { const p = $('#pPlano').value; $('#pVagasL').hidden = !p.startsWith('time'); $('#pAteL').hidden = p === 'gratis' }; campos(); $('#pPlano').onchange = campos
+  $('#salvarPlano').onclick = () => { const p = $('#pPlano').value
+    if (p !== 'gratis' && !$('#pAte').value) return aviso('Escolha até quando vale')
+    feito(api('PUT', `/contas/${id}/plano`, { plano: p, vagas: $('#pVagas').value, vence_em: p === 'gratis' ? undefined : fimDoDia($('#pAte').value) }), 'Plano alterado') }
+  $('#cNome').value = c.nome || ''; $('#cEmail').value = c.email
+  $('#salvarConta').onclick = () => feito(api('PATCH', `/contas/${id}`, { nome: $('#cNome').value, email: $('#cEmail').value }), 'Dados salvos')
+  // pagamentos
+  const form = p => { const f = $('#formPg')
+    f.innerHTML = `<div class="form"><label>Plano<select id="gPlano"><option value="pro_mensal">Pro Mensal</option><option value="pro_anual">Pro Anual</option><option value="time_mensal">Time Mensal</option><option value="time_anual">Time Anual</option></select></label>
+      <label>Vagas (só time)<input id="gVagas" type="number" min="1" max="500"></label><label>Valor em reais<input id="gValor" inputmode="decimal" placeholder="29,80"></label><label>Data<input id="gData" type="date"></label>
+      <label style="grid-column:1/-1">Situação<input id="gStatus" list="situacoes" maxlength="40"><datalist id="situacoes"><option>pago<option>renovado<option>reembolsado<option>chargeback<option>cortesia</datalist></label>
+      <p class="suave" style="grid-column:1/-1;margin:0;font-size:13px">É só o registro: não cobra nem devolve dinheiro.</p>
+      <div class="linha"><button id="gSalvar">Salvar</button><button class="leve" id="gFechar">Cancelar</button>${p ? '<button class="perigo" id="gApagar">Apagar</button>' : ''}</div></div>`
+    $('#gPlano').value = p?.plano || 'pro_mensal'; $('#gVagas').value = p?.vagas || 1; $('#gValor').value = p?.valor_centavos == null ? '' : (p.valor_centavos / 100).toFixed(2).replace('.', ','); $('#gData').value = dia(p?.em || Date.now()); $('#gStatus').value = p?.status || 'pago'
+    $('#gFechar').onclick = () => { f.innerHTML = '' }
+    $('#gSalvar').onclick = () => {
+      const t = $('#gValor').value.trim(), v = t === '' ? null : Math.round(Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t) * 100)
+      if (Number.isNaN(v)) return aviso('Valor inválido'); if (!$('#gData').value) return aviso('Escolha a data')
+      const corpo = { plano: $('#gPlano').value, vagas: $('#gVagas').value, valor_centavos: v, status: $('#gStatus').value, em: p && $('#gData').value === dia(p.em) ? p.em : Date.parse($('#gData').value + 'T12:00:00-03:00') }
+      feito(p ? api('PATCH', `/pagamentos/${p.id}`, corpo) : api('POST', `/contas/${id}/pagamentos`, corpo), 'Pagamento salvo') }
+    if (p) $('#gApagar').onclick = e => { if (e.target.dataset.ok) return feito(api('DELETE', `/pagamentos/${p.id}`), 'Pagamento apagado'); e.target.dataset.ok = 1; e.target.textContent = 'Toque de novo para apagar' }
+    f.scrollIntoView({ block: 'nearest' }) }
+  $('#novoPg').onclick = () => form(null)
+  d.querySelectorAll('tr[data-pg]').forEach(tr => tr.onclick = () => form(c.pagamentos.find(p => p.id === +tr.dataset.pg)))
   $('#trocarSenha').onclick = () => feito(api('POST', `/contas/${id}/senha`, { senha: $('#novaSenha').value }), 'Senha trocada; o celular foi desconectado')
   $('#desconectar').onclick = () => feito(api('POST', `/contas/${id}/desconectar`), 'Celular desconectado')
   $('#apagar').onclick = async () => {
@@ -168,7 +198,7 @@ async function abrir(id) {
   }
 }
 function linhasPagamento(l, comConta) {
-  return (l || []).map(p => `<tr><td>${data(p.em)}</td>${comConta ? `<td>${esc(p.email || '—')}</td>` : ''}<td>${esc(p.nome || '—')}${p.plano && p.plano.startsWith('time') ? ` (${p.vagas})` : ''}</td>
+  return (l || []).map(p => `<tr data-pg="${p.id}"><td>${data(p.em)}</td>${comConta ? `<td>${esc(p.email || '—')}</td>` : ''}<td>${esc(p.nome || '—')}${p.plano && p.plano.startsWith('time') ? ` (${p.vagas})` : ''}</td>
     <td><span class="tag ${p.valor_centavos < 0 ? 'atraso' : p.origem === 'manual' ? 'FREE' : 'TEAM'}">${esc(p.status)}</span></td><td>${reais(p.valor_centavos)}</td></tr>`).join('')
 }
 const nomes = { teste: 'Teste de arremessos' }

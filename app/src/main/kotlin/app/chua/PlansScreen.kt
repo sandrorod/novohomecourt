@@ -1,0 +1,73 @@
+package app.chua
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+
+private fun reais(c: Int) = "R$ " + java.text.NumberFormat.getNumberInstance(java.util.Locale("pt", "BR")).apply { minimumFractionDigits = 2; maximumFractionDigits = 2 }.format(c / 100.0)
+
+/** Escolher, trocar e pagar um plano. O pagamento abre no checkout da Greenn. */
+@Composable fun PlansScreen(store: Store, account: Account, back: () -> Unit) {
+    val uri = LocalUriHandler.current
+    var offers by remember { mutableStateOf(Offer.all) }; var ready by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { account.offers()?.let { offers = it }; ready = true }
+    val plan = store.plan; val paid = plan.tierAt() != Tier.FREE
+    var team by remember { mutableStateOf(plan.tierAt() == Tier.TEAM) }
+    Head(if (paid) "Trocar plano" else "Assinar plano", back)
+    Text(if (paid) "Seu plano agora: ${plan.name}${if (plan.tierAt() == Tier.TEAM) ", ${plan.seats} vagas" else ""}." else "Você está no plano grátis: um treino de arremesso e um exercício de cada categoria por semana. Em qualquer plano pago, treine quantas vezes quiser.", color = Soft)
+    Row(Modifier.padding(vertical = 14.dp), Arrangement.spacedBy(8.dp)) { Chip("Para você", !team) { team = false }; Chip("Para o time", team) { team = true } }
+    for (o in offers.filter { it.team == team }) key(o.id) { OfferCard(o, plan, ready) { runCatching { uri.openUri(it) } } }
+    Text("Pague com o e-mail da sua conta${account.email?.let { " ($it)" }.orEmpty()}. Assim que o pagamento for aprovado, o plano entra sozinho no app. Renova sozinho até você cancelar, e você tem 7 dias para desistir.", color = Soft, fontSize = 13.sp, lineHeight = 18.sp)
+    if (paid && account.payments.isNotEmpty()) {
+        Text("Trocar de plano é uma nova assinatura. Depois de pagar a nova, cancele a antiga na Greenn para não pagar as duas.", Modifier.padding(top = 10.dp), fontSize = 14.sp, lineHeight = 19.sp)
+        TextButton({ runCatching { uri.openUri("https://adm.greenn.com.br") } }, contentPadding = PaddingValues(0.dp)) { Text("Abrir minhas assinaturas na Greenn") }
+    }
+    LegalLinks()
+}
+
+@Composable private fun OfferCard(o: Offer, plan: Plan, ready: Boolean, pay: (String) -> Unit) {
+    val mine = plan.tierAt() != Tier.FREE && plan.name == o.name
+    // No time, só números de jogadores que têm link de pagamento; sem nenhum link, a conta fica livre para ver o preço.
+    val sizes = o.links.keys.sorted().ifEmpty { (1..60).toList() }
+    var i by remember(o) { mutableIntStateOf(sizes.indexOfFirst { it >= if (mine) plan.seats else 10 }.let { if (it < 0) sizes.lastIndex else it }) }
+    val n = sizes[i]; val url = o.url(n)
+    Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(18.dp)).background(Card).border(if (mine) 2.dp else 1.dp, if (mine) Ball else Rule, RoundedCornerShape(18.dp)).padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) { Text(o.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 18.sp); if (mine) Text("Plano atual", color = Ball, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.Bottom) { Text(reais(o.price(n)), fontWeight = FontWeight.Bold, fontSize = 28.sp); Text(" por ${o.per}", Modifier.padding(bottom = 4.dp), color = Soft) }
+        if (o.team) {
+            Text("${reais(o.cents)} + ${reais(o.each)} por jogador", color = Soft, fontSize = 13.sp)
+            Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Step("−", "Menos jogadores", i > 0) { i-- }; Text(if (n == 1) "1 jogador" else "$n jogadores", Modifier.width(120.dp), textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold); Step("+", "Mais jogadores", i < sizes.lastIndex) { i++ } }
+        } else if (o.per == "ano") Text("Sai por ${reais((o.cents + 6) / 12)} por mês", color = Soft, fontSize = 13.sp)
+        if (url != null) BigButton(if (mine && (!o.team || n == plan.seats)) "Renovar" else "Assinar", Modifier.fillMaxWidth().padding(top = 14.dp)) { pay(url) }
+        else if (ready) Text("O pagamento deste plano ainda não está disponível.", Modifier.padding(top = 12.dp), color = Soft, fontSize = 14.sp)
+    }
+}
+@Composable private fun Step(t: String, label: String, on: Boolean, click: () -> Unit) = OutlinedButton(click, Modifier.size(48.dp), enabled = on, contentPadding = PaddingValues(0.dp), shape = RoundedCornerShape(14.dp)) {
+    Text(t, Modifier.semantics { contentDescription = label }, fontSize = 20.sp) }
+
+/** Limite da semana atingido: contador até liberar e o caminho para assinar. */
+@Composable fun BlockDialog(b: Block, close: () -> Unit, plans: () -> Unit) {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(b) { while (true) { now = System.currentTimeMillis(); if (b.until != null && now >= b.until) { close(); break }; delay(1000) } }
+    if (b.until == null) { AlertDialog(close, { TextButton(close) { Text("Entendi") } }, title = { Text("Treino bloqueado") }, text = { Text(b.text) }); return }
+    AlertDialog(close, { Column(Modifier.fillMaxWidth()) { BigButton("Assinar plano", Modifier.fillMaxWidth(), click = plans); TextButton(close, Modifier.align(Alignment.CenterHorizontally)) { Text("Agora não") } } },
+        title = { Text("Limite da semana") }, text = { Column(Modifier.fillMaxWidth()) { Text(b.text)
+            Column(Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(14.dp)).background(Raised).padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Libera de novo em", color = Soft, fontSize = 13.sp); Text(waitText(b.until - now), color = Ball, fontWeight = FontWeight.Bold, fontSize = 24.sp, textAlign = TextAlign.Center) }
+            Text("Com um plano pago, você treina quantas vezes quiser.", Modifier.padding(top = 14.dp), color = Soft, fontSize = 14.sp) } })
+}

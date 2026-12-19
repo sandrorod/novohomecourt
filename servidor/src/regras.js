@@ -52,8 +52,20 @@ export function vagasLivres(membros, vagas) {
 /** Fim do período pago quando a Greenn não manda a data: um mês ou um ano (com um dia de folga). */
 export const proximoVencimento = (desde, plano) => desde + (plano.endsWith('anual') ? 366 : 31) * DIA
 
-/** Preço do plano de time em centavos, igual ao da página: base + valor por jogador. */
-const PRECO_TIME = { time_mensal: [1990, 590], time_anual: [17980, 3990] }
+/** Preços em centavos, iguais aos da página. Time: base + valor por jogador. */
+export const PRECOS = { pro_mensal: 2980, pro_anual: 27980 }
+export const PRECO_TIME = { time_mensal: [1990, 590], time_anual: [17980, 3990] }
+
+/** Planos à venda, com o link do checkout de cada um (um por número de jogadores nos de time). Só aceita https. */
+export function vitrine(links = {}) {
+  const ok = u => typeof u === 'string' && /^https:\/\/[^\s"'<>]+$/.test(u) ? u : null
+  return Object.entries(PLANOS).map(([id, p]) => {
+    const base = { id, nome: p.nome, tipo: p.tipo, periodo: id.endsWith('anual') ? 'ano' : 'mês' }
+    if (p.tipo !== 'TEAM') return { ...base, preco_centavos: PRECOS[id], link: ok(links[id]) }
+    const por = Object.entries(links[id] && typeof links[id] === 'object' ? links[id] : {}).filter(([n, u]) => /^[1-9]\d{0,2}$/.test(n) && ok(u))
+    return { ...base, preco_centavos: PRECO_TIME[id][0], por_jogador_centavos: PRECO_TIME[id][1], links: Object.fromEntries(por) }
+  })
+}
 /** Quantos jogadores esse valor paga. null se não bate com nenhum número (cupom, por exemplo). */
 export function vagasPeloValor(plano, centavos) {
   const p = PRECO_TIME[plano]; if (!p || centavos == null) return null

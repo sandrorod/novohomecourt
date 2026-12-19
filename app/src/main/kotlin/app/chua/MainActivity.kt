@@ -64,6 +64,7 @@ private sealed interface Screen {
     data class Detail(val id: Long, /** De onde se veio, para voltar ao mesmo lugar. */ val from: Screen = Tabs) : Screen
     data class Story(val id: Long, val from: Screen) : Screen
     data class Past(val drill: Drill, val from: Screen = Tabs) : Screen
+    data class Plans(val from: Screen = Tabs) : Screen
 }
 
 class MainActivity : ComponentActivity() {
@@ -92,7 +93,7 @@ class MainActivity : ComponentActivity() {
     // Conta: plano, time e treinos sobem e descem sozinhos enquanto houver internet.
     val account = remember { Account(store) }
     LaunchedEffect(account.token) { while (account.signedIn) { account.sync(); delay(30_000) } }
-    var block by remember { mutableStateOf<String?>(null) }
+    var block by remember { mutableStateOf<Block?>(null) }
     // Técnico montando um treino (com o atleta escolhido já marcado).
     var planning by remember { mutableStateOf(false) }
     var screen by remember { mutableStateOf(first ?: Screen.Tabs) }; var tab by remember { mutableIntStateOf(0) }
@@ -121,6 +122,7 @@ class MainActivity : ComponentActivity() {
         is Screen.Intro -> { BackHandler { screen = Screen.Tabs }; IntroScreen(store, s.drill, { screen = Screen.Tabs }, { screen = Screen.Past(s.drill, s) }) { start(s.drill) } }
         is Screen.Moves -> key(s) { BodyScreen(s.drill, store.player, s.video, store, coach, { screen = s.copy(round = s.round + 1) }, { screen = Screen.Past(s.drill) }, { screen = Screen.Story(it, Screen.Tabs) }) { screen = Screen.Tabs } }
         is Screen.Detail -> { BackHandler { screen = s.from }; Page { DetailScreen(store, s.id, { screen = Screen.Story(s.id, s) }) { screen = s.from } } }
+        is Screen.Plans -> { BackHandler { screen = s.from }; Page { PlansScreen(store, account) { screen = s.from } } }
         is Screen.Story -> { BackHandler { screen = s.from }; StoryScreen(store, s.id) { screen = s.from } }
         is Screen.Past -> { BackHandler { screen = s.from }; val sc = rememberScrollState(); Page(sc) { PastScreen(store, s.drill, sc, { screen = s.from }) { screen = Screen.Detail(it, s) } } }
         Screen.Tabs -> { val side = wide(); Scaffold(containerColor = Ground, bottomBar = {
@@ -132,11 +134,11 @@ class MainActivity : ComponentActivity() {
             when (tab) {
             0 -> TrainTab(store, account, { planning = true }, keep, ::open, { start(Drills.shooting.first()) }, { screen = Screen.Past(Drills.shooting.first()) }) { store.blocked(Drills.shooting.first())?.let { block = it } ?: pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
             1 -> HistoryTab(store, keep) { screen = Screen.Detail(it) }
-            2 -> ProgressTab(store); else -> SettingsTab(store, account, aba) { planning = true } } } } }
+            2 -> ProgressTab(store); else -> SettingsTab(store, account, aba, { screen = Screen.Plans() }) { planning = true } } } } }
     }
     if (account.signedIn && account.mustAccept && screen == Screen.Tabs) TermsDialog(account)
     if (planning && !gate) PlanEditor(account, account.memberOf(store.player)?.id) { planning = false }
-    block?.let { m -> AlertDialog({ block = null }, { TextButton({ block = null }) { Text("Entendi") } }, title = { Text("Treino bloqueado") }, text = { Text(m) }) }
+    block?.let { b -> BlockDialog(b, { block = null }) { block = null; screen = Screen.Plans(screen) } }
     if (account.kicked) AlertDialog({ account.kicked = false }, { TextButton({ account.kicked = false }) { Text("Entendi") } }, title = { Text("Conta aberta em outro celular") },
         text = { Text("Sua conta só fica aberta em um celular por vez. Os treinos deste aparelho continuam salvos aqui; entre de novo em Ajustes, Conta, para voltar a usá-la neste celular.") })
     if (denied) AlertDialog({ denied = false }, { TextButton({ denied = false; ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null))) }) { Text("Abrir ajustes") } },
@@ -186,7 +188,7 @@ class Keep { val train = ScrollState(0); val trainSide = ScrollState(0); val row
     val pl = store.player; val p = remember(store.version, pl) { Progress(store, pl) }; val free = Drills.shooting.first(); val side = wide()
     val greet = @Composable { m: Modifier -> Row(m, verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { Text(LocalDate.now().format(if (side) DAY else TODAY).replaceFirstChar { it.uppercase() }, color = Soft, fontSize = 14.sp, maxLines = 1); Text(pl.name, style = MaterialTheme.typography.headlineLarge, maxLines = 1) }
-        Row(Modifier.border(1.dp, Rule, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.spacedBy(14.dp)) { Mini("${p.dayStreak}", if (p.dayStreak == 1) "dia seguido" else "dias seguidos"); Mini("${p.allStars}", "estrelas") } } }
+        Row(Modifier.border(1.dp, Rule, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.spacedBy(14.dp)) { Mini("${p.dayStreak}", if (p.dayStreak == 1) "dia seguido" else "dias seguidos"); Mini("${p.allStars}", if (p.allStars == 1) "estrela" else "estrelas") } } }
     val hero = @Composable { m: Modifier -> Box(m.clip(RoundedCornerShape(20.dp))) {
         Scene(free, Modifier.fillMaxSize(), run = true, foot = if (side) .5f else .49f, scale = if (side) .48f else .42f)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.45f to Color.Transparent, .62f to Card.copy(alpha = .85f), 1f to Card)))
@@ -247,17 +249,31 @@ private fun Session.headline() = when { Drills.byId(drill).contest -> "%.0f pts"
     val all = remember(store.version, store.player) { store.sessions(store.player.id) }; val list = all.within(keep.from, keep.to); val st = keep.history
     // Dez de cada vez: chegando perto do fim, entram mais dez.
     LaunchedEffect(st, list.size) { snapshotFlow { st.layoutInfo.visibleItemsInfo.lastOrNull()?.index to st.layoutInfo.totalItemsCount }.collect { (last, n) -> if (last != null && last >= n - 3 && keep.more < list.size) keep.more += 10 } }
-    LazyColumn(Modifier.fillMaxSize(), st, contentPadding = PaddingValues(horizontal = 18.dp)) {
-        item { Head("Histórico") }
+    // Seleção para apagar: nula fora do modo de escolha. Só vale o que está no período mostrado.
+    var picked by remember(store.player.id) { mutableStateOf<Set<Long>?>(null) }; var ask by remember { mutableStateOf(false) }
+    val ids = remember(list) { list.map { it.id }.toSet() }; val chosen = picked.orEmpty().intersect(ids)
+    BackHandler(picked != null) { picked = null }
+    val tint = CheckboxDefaults.colors(checkedColor = Ball, checkmarkColor = Color.White)
+    Column(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.weight(1f).fillMaxWidth(), st, contentPadding = PaddingValues(horizontal = 18.dp)) {
+        item { Head("Histórico") { if (all.isNotEmpty()) TextButton({ picked = if (picked == null) emptySet() else null }) { Text(if (picked == null) "Selecionar" else "Cancelar") } } }
         if (all.isEmpty()) item { Text("Seus treinos aparecem aqui assim que você terminar o primeiro.", color = Soft) }
         else item { Dates(keep.from, keep.to) { a, b -> keep.from = a; keep.to = b; keep.more = 10 }
             Text(if (list.isEmpty()) "Nenhum treino nesse período." else "${list.size} ${if (list.size == 1) "treino" else "treinos"}", Modifier.padding(top = 4.dp, bottom = 6.dp), Soft, fontSize = 14.sp) }
-        items(list.take(keep.more), { it.id }) { s -> Row(Modifier.fillMaxWidth().clickable(s.total > 0 || s.detail.isNotEmpty()) { open(s.id) }.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        items(list.take(keep.more), { it.id }) { s -> Row(Modifier.fillMaxWidth().clickable(picked != null || s.total > 0 || s.detail.isNotEmpty()) { val p = picked; if (p == null) open(s.id) else picked = if (s.id in p) p - s.id else p + s.id }.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            picked?.let { p -> Checkbox(s.id in p, null, Modifier.padding(end = 14.dp), colors = tint) }
             Column(Modifier.weight(1f)) { Text(Drills.byId(s.drill).name, fontWeight = FontWeight.SemiBold, fontSize = 17.sp); Text(s.day.format(DAY).replaceFirstChar { it.uppercase() }, color = Soft, fontSize = 14.sp) }
             Column(horizontalAlignment = Alignment.End) { Num(s.headline(), Big.ROW); if (s.total > 0) Text("${s.made * 100 / s.total}%", color = Soft, fontSize = 14.sp) } }; HorizontalDivider(color = Rule) }
         if (keep.more < list.size) item { Text("Carregando mais treinos…", Modifier.fillMaxWidth().padding(vertical = 18.dp), Soft, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
         item { Spacer(Modifier.height(24.dp)) }
     }
+    if (picked != null && list.isNotEmpty()) Row(Modifier.fillMaxWidth().background(Card).padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        val every = chosen.size == ids.size
+        Row(Modifier.weight(1f).clickable { picked = if (every) emptySet() else ids }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) { Checkbox(every, null, colors = tint); Text("Selecionar todos", Modifier.padding(start = 12.dp)) }
+        TextButton({ ask = true }, enabled = chosen.isNotEmpty()) { Text(if (chosen.isEmpty()) "Apagar" else "Apagar (${chosen.size})", color = if (chosen.isEmpty()) Soft else Miss) }
+    } }
+    if (ask) AlertDialog({ ask = false }, { TextButton({ ask = false; store.deleteSessions(chosen); picked = null }) { Text("Apagar", color = Miss) } }, dismissButton = { TextButton({ ask = false }) { Text("Manter") } },
+        title = { Text(if (chosen.size == 1) "Apagar 1 treino?" else "Apagar ${chosen.size} treinos?") }, text = { Text("Somem do histórico e da evolução, aqui e na sua conta. Não dá para desfazer.") })
 }
 
 @Composable private fun DetailScreen(store: Store, id: Long, story: () -> Unit, back: () -> Unit) {
@@ -293,7 +309,7 @@ private fun Session.headline() = when { Drills.byId(drill).contest -> "%.0f pts"
         Text("Medidos na imagem. Só valem com a câmera de lado para o arremesso.", Modifier.padding(top = 6.dp), color = Soft, fontSize = 13.sp) }
     }
     TextButton({ del = true }, Modifier.padding(top = 18.dp), colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Apagar treino") }
-    if (del) AlertDialog({ del = false }, { TextButton({ del = false; store.deleteSession(id); back() }) { Text("Apagar") } }, dismissButton = { TextButton({ del = false }) { Text("Manter") } }, title = { Text("Apagar este treino?") }, text = { Text("Os arremessos dele saem das suas estatísticas. Não dá para desfazer.") })
+    if (del) AlertDialog({ del = false }, { TextButton({ del = false; store.deleteSessions(listOf(id)); back() }) { Text("Apagar") } }, dismissButton = { TextButton({ del = false }) { Text("Manter") } }, title = { Text("Apagar este treino?") }, text = { Text("Os arremessos dele saem das suas estatísticas. Não dá para desfazer.") })
 }
 
 /** Desafio de 3 pontos: carrinho por carrinho e a classificação entre os jogadores do aparelho. */
@@ -352,7 +368,7 @@ private fun Session.headline() = when { Drills.byId(drill).contest -> "%.0f pts"
     HorizontalDivider(color = Rule); Legend()
 }
 
-@Composable private fun SettingsTab(store: Store, account: Account, open: MutableIntState, plan: () -> Unit) {
+@Composable private fun SettingsTab(store: Store, account: Account, open: MutableIntState, offers: () -> Unit, plan: () -> Unit) {
     val scope = rememberCoroutineScope()
     var edit by remember { mutableStateOf<Player?>(null) }; var dress by remember { mutableStateOf<Player?>(null) }
     TabPage {
@@ -361,7 +377,7 @@ private fun Session.headline() = when { Drills.byId(drill).contest -> "%.0f pts"
         Row(Modifier.fillMaxWidth().then(Modifier.horizontalScroll(rememberScrollState())).padding(bottom = 12.dp), Arrangement.spacedBy(8.dp)) { (listOf("Jogadores", "Conta", "Treino", "Gravação", "App") + if (account.signedIn && account.admin) listOf("Treinos do time") else emptyList()).forEachIndexed { i, t -> Chip(t, aba == i) { aba = i } } }
         when (aba) {
             0 -> PlayersSection(store, account, { dress = it }) { edit = it }
-            1 -> AccountSection(store, account)
+            1 -> AccountSection(store, account, offers)
             2 -> { Section("Durante o treino") {
                     Toggle("Arco da bola", store.showArc, { store.showArc = it }, "Desenha a trajetória na tela"); Toggle("Histórico de arcos", store.arcHistory, { store.arcHistory = it }, "Deixa na tela o arco de todos os arremessos do treino")
                     Toggle("Esqueleto do jogador", store.showSkeleton, { store.showSkeleton = it }, "Linhas sobre o corpo. Gasta mais bateria")

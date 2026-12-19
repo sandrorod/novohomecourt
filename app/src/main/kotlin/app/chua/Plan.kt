@@ -22,3 +22,24 @@ data class Plan(val tier: Tier = Tier.FREE, val seats: Int = 1, val until: Long 
         } ?: Plan()
     }
 }
+
+/** Por que um treino não pode começar. [until]: quando libera de novo; nulo se não depende do tempo. */
+data class Block(val text: String, val until: Long?)
+
+/** Quanto falta, em dias e horas; no último dia, em horas e minutos. */
+fun waitText(ms: Long): String {
+    val min = maxOf(1L, (ms + 59_999) / 60_000); val d = min / 1440; val h = min % 1440 / 60; val m = min % 60
+    fun n(v: Long, one: String, many: String) = "$v ${if (v == 1L) one else many}"
+    return if (d > 0) n(d, "dia", "dias") + (if (h > 0) " e " + n(h, "hora", "horas") else "") else if (h > 0) n(h, "hora", "horas") + (if (m > 0) " e $m min" else "") else "$m min"
+}
+
+/** Plano à venda. [link]: checkout do plano individual; [links]: um checkout por número de jogadores. */
+data class Offer(val id: String, val name: String, val team: Boolean, val per: String, val cents: Int, val each: Int = 0, val link: String? = null, val links: Map<Int, String> = emptyMap()) {
+    fun price(n: Int) = if (team) cents + each * n else cents
+    fun url(n: Int) = if (team) links[n] else link
+    companion object {
+        /** Os mesmos preços da página, para a tela abrir mesmo sem internet. */
+        val all = listOf(Offer("pro_mensal", "Pro Mensal", false, "mês", 2980), Offer("pro_anual", "Pro Anual", false, "ano", 27980),
+            Offer("time_mensal", "Time Mensal", true, "mês", 1990, 590), Offer("time_anual", "Time Anual", true, "ano", 17980, 3990))
+    }
+}

@@ -261,6 +261,9 @@ header{--or:#ff7c33;--orD:#ec651f}
 .aviso{position:fixed;z-index:30;left:16px;bottom:16px;max-width:420px;display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:14px;background:#17181b;border:1px solid #34363b;color:#efece6;box-shadow:0 10px 30px rgb(0 0 0/.35)}
 .aviso[hidden]{display:none}.aviso p{font-size:14px;line-height:1.4;margin:0}.aviso a{color:#ff8a52}.aviso button{font:600 14px/1 inherit;font-family:inherit;min-height:44px;padding:0 16px;border:0;border-radius:99px;background:#efece6;color:#141414;cursor:pointer;flex:none}
 @media(max-width:860px){.aviso{right:16px;bottom:84px;max-width:none}}
+/* celular: a foto sobe até o topo da página e o menu fica por cima dela */
+@media(max-width:599px){header{background:linear-gradient(rgb(14 15 17/.62),transparent);backdrop-filter:none;transition:background .2s}header.cheio{background:rgb(14 15 17/.94)}
+.hero{margin-top:-64px}.hero figure{aspect-ratio:480/312}.hero figure img{object-position:50% 0}}
 </style></head>
 <body>
 <header><div class="in"><a class="logo" href="#topo"><i></i>Chuá</a>
@@ -427,7 +430,7 @@ header{--or:#ff7c33;--orD:#ec651f}
 <div><h2>Seu próximo treino já começa contando.</h2>
 <p style="margin-top:14px;font-size:19px">Baixe agora, apoie o celular e faça o primeiro arremesso em um minuto. Depois de entrar na conta, dá para treinar sem internet.</p>
 <div class="acoes"><a class="b grande" href="https://github.com/sandrorod/novohomecourt/raw/main/apk/Chua-arm64.apk">Baixar para Android</a></div>
-<p style="margin-top:16px">Versão 0.17, 81 MB, Android 8 ou mais novo.</p></div>
+<p style="margin-top:16px">Versão 0.18, 81 MB, Android 8 ou mais novo.</p></div>
 <figure class="foto"><img src="fotos/final.webp" srcset="fotos/final-480.webp 480w, fotos/final-960.webp 960w, fotos/final-1440.webp 1440w, fotos/final.webp 2496w" sizes="(max-width:860px) 160vw, 45vw" alt="Jogador driblando num ginásio de tijolos com luz de fim de tarde, de fone de ouvido" width="2496" height="1664" loading="lazy" style="object-position:52% 40%"></figure>
 </div></section>
 </main>
@@ -438,6 +441,8 @@ function fecha(){nav.classList.remove("aberto");ham.setAttribute("aria-expanded"
 ham.addEventListener("click",function(){var ab=nav.classList.toggle("aberto");ham.setAttribute("aria-expanded",ab);ham.setAttribute("aria-label",ab?"Fechar menu":"Abrir menu")});
 nav.addEventListener("click",function(e){if(e.target.closest("a"))fecha()});
 document.addEventListener("keydown",function(e){if(e.key==="Escape")fecha()});
+var topo=document.querySelector("header");function cheio(){topo.classList.toggle("cheio",scrollY>40||nav.classList.contains("aberto"))}
+addEventListener("scroll",cheio,{passive:true});ham.addEventListener("click",cheio);nav.addEventListener("click",cheio);cheio();
 })()</script>
 
 
@@ -471,10 +476,10 @@ const FORNECEDOR='';
 // aviso de cookies: guarda só que a pessoa já leu
 {const a=document.querySelector('#aviso');let leu=false;try{leu=localStorage.getItem('chua_aviso')==='1'}catch{}
 a.hidden=leu;a.querySelector('button').onclick=()=>{a.hidden=true;try{localStorage.setItem('chua_aviso','1')}catch{}}}
-// Links do checkout da Greenn. No time, um link por número de jogadores: {10:'https://...',20:'https://...'}. Vazio: o botão leva ao download.
-const GREENN={pro_mensal:'',pro_anual:'',time_mensal:{},time_anual:{}};
-const pagar=(plano,n)=>{const g=GREENN[plano],u=typeof g==='string'?g:g[n],a=document.querySelector(`[data-plano=${plano}]`);a.href=/^https:/.test(u||'')?u:'#baixar'};
-pagar('pro_mensal');pagar('pro_anual');
+// Links do checkout: vêm do servidor (GREENN_LINKS), os mesmos do app. No time, um link por número de jogadores. Sem link, o botão leva ao download.
+let GREENN={};
+const pagar=(plano,n)=>{const g=GREENN[plano],u=typeof g==='string'?g:g?.[n],a=document.querySelector(`[data-plano=${plano}]`);a.href=/^https:/.test(u||'')?u:'#baixar'};
+fetch('/planos.json').then(r=>r.ok?r.json():null).then(j=>{if(!j)return;GREENN=Object.fromEntries(j.planos.map(p=>[p.id,p.links??p.link]));pagar('pro_mensal');pagar('pro_anual');document.querySelectorAll('.calc').forEach(c=>pagar(c.dataset.u==='ano'?'time_anual':'time_mensal',+c.querySelector('output').textContent))}).catch(()=>{});
 // planos: você / time, calculadora por jogador
 {const tp=document.querySelector('.tipo');tp.onclick=e=>{const b=e.target.closest('button');if(!b)return;tp.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));$('p-eu').hidden=b.dataset.t!=='eu';$('p-time').hidden=b.dataset.t!=='time'};
 const brl=v=>v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});

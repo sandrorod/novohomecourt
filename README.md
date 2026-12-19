@@ -6,6 +6,14 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.18
+
+- Conta nova começa sem treinos: os da conta anterior do mesmo celular ficam guardados à parte e voltam quando ela entrar de novo.
+- Limite da semana com contador em dias e horas e o botão Assinar plano.
+- Ajustes > Conta: assinar e trocar de plano, com pagamento na Greenn.
+- Histórico: selecionar um, vários ou todos os treinos e apagar.
+- Painel master: altera plano, vagas, validade, nome, e-mail e pagamentos de qualquer conta.
+
 ## Novidades da 0.17
 
 - Sem conta, o app abre em entrar ou criar conta. Senha de 8 caracteres ou mais, com aceite dos termos.

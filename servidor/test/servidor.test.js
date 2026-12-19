@@ -4,7 +4,7 @@ import crypto from 'node:crypto'
 import { newDb } from 'pg-mem'
 import { criarApp } from '../src/app.js'
 import { migrate, SCHEMA } from '../src/db.js'
-import { DIA, vagasPeloValor } from '../src/regras.js'
+import { DIA, vagasPeloValor, vitrine } from '../src/regras.js'
 import { codigoTotp, passoTotp } from '../src/seguranca.js'
 
 const TOKEN = 'chave-secreta-de-teste'
@@ -360,4 +360,50 @@ test('banco da versão com Kiwify é atualizado sem perder planos', async () => 
   await db.query("INSERT INTO chua_assinaturas(kiwify_assinatura, email, plano) VALUES('manual:1','a@x.com','pro_mensal')")
   await migrate(db); await migrate(db)
   assert.equal((await db.query('SELECT codigo FROM chua_assinaturas')).rows[0].codigo, 'manual:1')
+})
+
+test('master altera plano, conta e pagamentos', async () => {
+  const S = await servidor()
+  try {
+    const u = await conta(S, 'cli@x.com'); const id = u.conta.conta.id
+    await S.compra('cli@x.com', 'plano-time-10', 'c1', 'paid', S.relogio.t + 30 * DIA, { amount: 78.9 })
+    const m = (await S.chamar('POST', '/lps/entrar', { email: 'chefe@exemplo.com', senha: 'senha-nova-1' })).json
+    const eu = async () => (await S.chamar('GET', '/eu', undefined, u.token)).json
+    const put = corpo => S.chamar('PUT', `/lps/contas/${id}/plano`, corpo, m.token)
+    assert.equal((await put({ plano: 'pro_anual', vence_em: S.relogio.t + 90 * DIA })).status, 200)
+    assert.equal((await eu()).plano.nome, 'Pro Anual') // troca até um plano de time da Greenn
+    assert.equal((await put({ plano: 'time_anual', vagas: 7, vence_em: S.relogio.t + 90 * DIA })).json.plano.vagas, 7)
+    await put({ plano: 'gratis' }); assert.equal((await eu()).plano.tipo, 'FREE')
+    assert.equal((await put({ plano: 'pro_anual', vence_em: 'x' })).status, 400)
+    assert.equal((await S.chamar('PUT', `/lps/contas/${id}/plano`, { plano: 'pro_anual' }, u.token)).status, 401) // cliente não consegue
+    const pg = (await eu()).pagamentos[0]
+    assert.equal((await S.chamar('PATCH', `/lps/pagamentos/${pg.id}`, { plano: 'pro_mensal', valor_centavos: 2980, status: 'pago', em: pg.em }, m.token)).status, 200)
+    assert.equal((await eu()).pagamentos[0].valor_centavos, 2980)
+    await S.chamar('POST', `/lps/contas/${id}/pagamentos`, { plano: 'pro_mensal', valor_centavos: 100, status: 'pago', em: S.relogio.t }, m.token)
+    assert.equal((await eu()).pagamentos.length, 2)
+    await S.chamar('DELETE', `/lps/pagamentos/${pg.id}`, undefined, m.token); assert.equal((await eu()).pagamentos.length, 1)
+    assert.equal((await S.chamar('PATCH', `/lps/contas/${id}`, { nome: 'Novo', email: 'novo@x.com' }, m.token)).json.email, 'novo@x.com')
+    // a renovação chega com o e-mail antigo e continua na mesma conta
+    await S.compra('cli@x.com', 'plano-time-10', 'c1', 'paid', S.relogio.t + 60 * DIA, { amount: 78.9 })
+    assert.equal((await eu()).plano.tipo, 'TEAM'); assert.ok((await eu()).conta.criada_em > 0)
+    assert.ok((await S.chamar('GET', '/lps/resumo', undefined, m.token)).json.acoes.some(a => a.acao.startsWith('apagou_pagamento')))
+  } finally { S.fechar() }
+})
+
+test('planos à venda: só links https', () => {
+  const v = vitrine({ pro_mensal: 'https://a.com/x', pro_anual: 'javascript:alert(1)', time_mensal: { 10: 'https://a.com/10', x: 'https://a.com/x' } })
+  assert.deepEqual(v.map(p => p.link ?? p.links ?? null), ['https://a.com/x', null, { 10: 'https://a.com/10' }, {}])
+})
+
+test('apagar treinos: só os próprios e os de atleta sem conta do próprio time', async () => {
+  const S = await servidor()
+  try {
+    const t = await conta(S, 'tec@x.com'), o = await conta(S, 'outra@x.com'); await S.compra('tec@x.com', 'plano-time-10', 'c1')
+    const rui = (await S.chamar('POST', '/time/membros', { nome: 'Rui' }, t.token)).json.time.membros[0].id
+    await S.chamar('POST', '/treinos', [{ id: 'a', exercicio: 'minuto', inicio: S.relogio.t }, { id: 'b', exercicio: 'minuto', inicio: S.relogio.t, membro_id: rui }], t.token)
+    await S.chamar('POST', '/treinos', [{ id: 'c', exercicio: 'minuto', inicio: S.relogio.t }], o.token)
+    const ids = async () => (await S.db.query('SELECT id FROM chua_treinos ORDER BY id')).rows.map(r => r.id).join('')
+    await S.chamar('POST', '/treinos/apagar', { ids: ['a', 'b'] }, o.token); assert.equal(await ids(), 'abc')
+    await S.chamar('POST', '/treinos/apagar', { ids: ['a', 'b', 'c'] }, t.token); assert.equal(await ids(), 'c')
+  } finally { S.fechar() }
 })

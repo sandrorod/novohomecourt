@@ -69,14 +69,16 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
     private fun keep(r: Reply) {
         val o = r.obj ?: return
         token = o.getString("token"); store.putText("conta_token", token)
-        email = o.getJSONObject("conta").getJSONObject("conta").getString("email"); store.putText("conta_email", email)
+        val now = o.getJSONObject("conta").getJSONObject("conta").getString("email")
+        email?.let { if (!it.equals(now, true)) { store.switchAccount(it, now); store.since = 0L; store.toErase = emptyList() } }
+        email = now; store.putText("conta_email", email)
         store.putText("puxado_eu", null); store.putText("puxado_time", null)
         apply(o.getJSONObject("conta"))
     }
     private fun aparelho() = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
 
     suspend fun signUp(email: String, password: String, name: String, height: Int): Reply =
-        call("POST", "/contas", JSONObject().put("email", email).put("senha", password).put("nome", name).put("altura", height).put("aceite", true).put("aparelho", aparelho()), auth = false).also { if (it.ok) { keep(it); sync() } }
+        call("POST", "/contas", JSONObject().put("email", email).put("senha", password).put("nome", name).put("altura", height).put("aceite", true).put("aparelho", aparelho()), auth = false).also { if (it.ok) { keep(it); if (store.since == 0L) store.since = System.currentTimeMillis(); sync() } }
     suspend fun signIn(email: String, password: String): Reply =
         call("POST", "/entrar", JSONObject().put("email", email).put("senha", password).put("aparelho", aparelho()), auth = false).also { if (it.ok) { keep(it); sync() } }
     suspend fun signOut() { if (signedIn) call("POST", "/sair"); signedOut(false) }
@@ -85,7 +87,7 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
     suspend fun sync() {
         if (!enabled || !signedIn) return
         val r = call("GET", "/eu"); r.obj?.takeIf { r.ok }?.let { apply(it) } ?: return
-        push(); pull()
+        erase(); push(); pull()
     }
 
     /** Times de que esta conta participa como atleta: id e nome. */
@@ -99,6 +101,11 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
     /** Apaga a conta no servidor e os treinos dela neste celular. */
     suspend fun deleteAccount(password: String): Reply = call("POST", "/eu/excluir", JSONObject().put("senha", password)).also { if (it.ok) { store.wipe(); store.putText("conta_email", null); email = null; signedOut(false) } }
 
+    /** Planos à venda, com os links de pagamento. Sem internet, só os preços. */
+    suspend fun offers(): List<Offer>? = call("GET", "/planos", auth = false).obj?.optJSONArray("planos")?.let { a -> runCatching { (0 until a.length()).map { i -> a.getJSONObject(i).let { o ->
+        Offer(o.getString("id"), o.getString("nome"), o.getString("tipo") == "TEAM", o.getString("periodo"), o.getInt("preco_centavos"), o.optInt("por_jogador_centavos"), o.optString("link").takeIf { it.startsWith("https://") },
+            o.optJSONObject("links")?.let { l -> l.keys().asSequence().mapNotNull { k -> k.toIntOrNull()?.let { it to l.getString(k) } }.toMap() }.orEmpty()) } } }.getOrNull() }
+
     private fun apply(eu: JSONObject) {
         pending(eu.optBoolean("termos_pendentes", false))
         val p = eu.getJSONObject("plano")
@@ -110,6 +117,7 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
             Payment(o.optLong("em"), o.optString("nome"), o.optInt("vagas", 1), o.optString("status"), if (o.has("valor_centavos") && !o.isNull("valor_centavos")) o.getInt("valor_centavos") else null, o.optString("time").takeIf { t -> t.isNotEmpty() }) } } }.orEmpty()
         payments = pays("pagamentos"); teamPayments = pays("pagamentos_do_time")
         val conta = eu.getJSONObject("conta")
+        conta.optLong("criada_em", 0L).let { if (it > 0) store.since = it }
         val time = eu.optJSONObject("time")
         if (time != null) {
             teamName = time.optString("nome")
@@ -129,6 +137,10 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
             store.playerByRemote("eu")?.let { store.select(it) }
         }
     }
+
+    /** Apaga no servidor o que foi apagado do histórico neste celular. */
+    private suspend fun erase() { val ids = store.toErase; if (ids.isEmpty()) return
+        for (part in ids.chunked(500)) if (call("POST", "/treinos/apagar", JSONObject().put("ids", JSONArray(part))).ok) store.toErase = store.toErase - part.toSet() else return }
 
     /** Envia os treinos que ainda não subiram. Sem internet, ficam para a próxima. */
     suspend fun push() {

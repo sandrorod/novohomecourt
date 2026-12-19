@@ -22,6 +22,7 @@ Node 22 + Postgres. **Toda tabela do banco começa com `chua_`.**
      DATABASE_URL=<a Internal Connection URL do passo 1>
      GREENN_SEGREDO=<uma chave sua, com 16 letras e números ou mais, sem espaço>
      GREENN_PLANOS=<o JSON do passo 5>
+     GREENN_LINKS=<o JSON dos links de pagamento, passo 8>
      MASTER_EMAILS=<seu e-mail de master; vários separados por vírgula>
      MASTER_SENHA=<só para criar ou recuperar a senha do primeiro master; apague depois de entrar>
      ```
@@ -48,7 +49,11 @@ Node 22 + Postgres. **Toda tabela do banco começa com `chua_`.**
    - Enviar para a URL: `https://<seu domínio>/greenn/<GREENN_SEGREDO>`. Não mostre esse endereço a ninguém: a Greenn não documenta assinatura nos avisos, e é a chave que prova que o aviso é dela.
    - Todas as ofertas > **Criar Liberação**.
 7. **Teste:** mande o webhook de teste e veja em `/lps`, "Avisos recebidos da Greenn". `plano_nao_configurado` quer dizer que falta o ID do produto em `GREENN_PLANOS`. O cliente é ligado à conta pelo **e-mail da compra**.
-8. **Botões da página:** os links de checkout ficam em `GREENN`, no fim de `site/index.html`.
+8. **`GREENN_LINKS`:** os links de checkout, numa linha só. Valem para os botões do app e da página. Nos planos de time, um link por número de jogadores:
+   ```json
+   {"pro_mensal":"https://...","pro_anual":"https://...","time_mensal":{"5":"https://...","10":"https://..."},"time_anual":{"10":"https://..."}}
+   ```
+   Plano sem link aparece no app com "pagamento ainda não disponível".
 
 Referência: https://greenn.com.br/ajuda/vendo/webhook/
 

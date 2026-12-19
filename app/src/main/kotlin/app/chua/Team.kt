@@ -139,7 +139,7 @@ private fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault
 }
 
 /** Aba Conta dos Ajustes: entrar, criar conta, plano, convites e sair. */
-@Composable fun AccountSection(store: Store, account: Account) {
+@Composable fun AccountSection(store: Store, account: Account, offers: () -> Unit) {
     val scope = rememberCoroutineScope()
     if (!account.enabled) { Section("Conta") { Text("A conta online ainda não está ligada nesta versão do app. Tudo continua funcionando e salvo neste celular.", color = Soft) }; return }
     if (!account.signedIn) { LoginForm(store, account); return }
@@ -148,11 +148,12 @@ private fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault
         Text(account.email.orEmpty(), fontWeight = FontWeight.SemiBold)
         Text(plan.name, color = Ball, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
         when {
-            plan.tierAt() == Tier.FREE -> Text("Plano grátis: um teste de arremessos e um exercício de cada série por semana. Assine para treinar à vontade; o histórico fica guardado.", color = Soft, fontSize = 13.sp)
+            plan.tierAt() == Tier.FREE -> Text("Plano grátis: um treino de arremesso e um exercício de cada categoria por semana. Assine para treinar à vontade; o histórico fica guardado.", color = Soft, fontSize = 13.sp)
             plan.late() -> Text("Venceu em ${day(plan.until)}. Ainda vale até ${day(plan.graceUntil)}; renove para não voltar ao plano grátis.", color = Ball, fontSize = 13.sp)
             plan.until > 0 -> Text("Renova ou vence em ${day(plan.until)}.", color = Soft, fontSize = 13.sp)
         }
         if (plan.tierAt() == Tier.TEAM) Text("Time${account.teamName?.let { ": $it" }.orEmpty()} · ${plan.seats} vagas", color = Soft, fontSize = 13.sp)
+        BigButton(if (plan.tierAt() == Tier.FREE) "Assinar plano" else "Trocar plano", Modifier.fillMaxWidth().padding(vertical = 10.dp), click = offers)
         // Só quem compra cancela: atleta de time não vê.
         if (plan.tierAt() != Tier.FREE && account.payments.isNotEmpty()) { val uri = androidx.compose.ui.platform.LocalUriHandler.current
             TextButton({ runCatching { uri.openUri("https://adm.greenn.com.br") } }, contentPadding = PaddingValues(0.dp)) { Text("Cancelar a assinatura") }
