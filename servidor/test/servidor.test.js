@@ -10,6 +10,7 @@ import { criarPush } from '../src/push.js'
 import { medidas, semRastro, pdfPerigoso, ladoDoVideo } from '../src/midia.js'
 import { criarIdentidade } from '../src/identidade.js'
 import { EXERCICIOS, resumoDoTreino } from '../src/exercicios.js'
+import { enderecoInterno, linkOk, centavos, lerPagina, buscar } from '../src/loja.js'
 import { readFileSync } from 'node:fs'
 
 const TOKEN = 'chave-secreta-de-teste'
@@ -803,5 +804,58 @@ test('registros do painel: três partes, com tipo, busca e 20 por página', asyn
     await S.chamar('POST', '/lps/mensagens', { para: 'todos', titulo: 'Oi', texto: 'a', midias: [] }, m)
     const p = await ver('parte=painel&tipo=mensagem'); assert.equal(p.total, 1); assert.equal((await ver('parte=greenn')).total, 0); assert.equal((await ver('parte=greenn&pagina=99')).pagina, 1)
     assert.equal((await S.chamar('GET', '/lps/registro')).status, 401)
+  } finally { S.fechar() }
+})
+
+test('lojinha: link aceito, endereço interno, preço e leitura da página', async () => {
+  for (const ip of ['127.0.0.1', '10.1.2.3', '172.20.0.1', '192.168.0.40', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1', 'fd00::1', 'fe80::1', '::ffff:127.0.0.1']) assert.ok(enderecoInterno(ip), ip)
+  for (const ip of ['8.8.8.8', '172.32.0.1', '2800:3f0:4001::1']) assert.ok(!enderecoInterno(ip), ip)
+  assert.ok(linkOk('https://www.loja.com.br/p/123?a=1'))
+  for (const l of ['http://loja.com.br', 'https://127.0.0.1/x', 'https://[::1]/', 'https://user:x@loja.com', 'https://loja.com:8080/', 'javascript:alert(1)', 'https://localhost/', '']) assert.equal(linkOk(l), null, l)
+  await assert.rejects(buscar('https://localhost.localdomain.invalid/', 1000))
+  assert.equal(centavos('1.299,90'), 129990); assert.equal(centavos('1299.90'), 129990); assert.equal(centavos('R$ 49,9'), 4990); assert.equal(centavos(89.9), 8990); assert.equal(centavos('1.299'), 129900); assert.equal(centavos('abc'), null); assert.equal(centavos(0), null)
+  const ld = lerPagina(`<html><head><title>Loja X</title><meta property="og:image" content="/i/b.jpg"><script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Product","name":"Bola de basquete &amp; bomba","image":["https://cdn.loja.com/b.jpg"],"offers":{"@type":"Offer","price":"189.90","priceCurrency":"BRL"}}]}</script></head></html>`, 'https://loja.com/p')
+  assert.deepEqual(ld, { nome: 'Bola de basquete & bomba', imagem: 'https://cdn.loja.com/b.jpg', preco: 18990 })
+  const meta = lerPagina(`<meta content="Tênis de quadra" property="og:title"><meta property="og:image" content="//cdn.loja.com/t.webp"><meta property="product:price:amount" content="349,00">`, 'https://loja.com/p')
+  assert.deepEqual(meta, { nome: 'Tênis de quadra', imagem: 'https://cdn.loja.com/t.webp', preco: 34900 })
+  assert.equal(lerPagina('<meta property="og:image" content="http://cdn.loja.com/x.jpg">', 'https://loja.com').imagem, null) // sem https, a imagem não vem
+})
+
+test('lojinha: categorias e produtos no painel, lista no app e clique contado', async () => {
+  const png = pngDe(400, 400)
+  const lidos = []; const ler = async l => { lidos.push(l); return { nome: 'Bola oficial', preco: 19990, imagem: { tipo: 'image/png', dados: png } } }
+  const S = await servidor({}, { lerLink: ler })
+  try {
+    await conta(S, 'chefe@exemplo.com'); const m = (await S.chamar('POST', '/master/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json.token
+    assert.equal((await S.chamar('POST', '/lps/loja/categorias', { nome: 'Bolas' })).status, 401)
+    const bolas = (await S.chamar('POST', '/lps/loja/categorias', { nome: 'Bolas' }, m)).json, tenis = (await S.chamar('POST', '/lps/loja/categorias', { nome: 'Tênis' }, m)).json
+    assert.equal((await S.chamar('POST', '/lps/loja/categorias', { nome: 'bolas' }, m)).status, 409)
+    const lido = await S.chamar('POST', '/lps/loja/ler', { link: 'https://loja.com.br/bola' }, m)
+    assert.equal(lido.json.preco, 19990); assert.equal(lido.json.imagem.tipo, 'image/png')
+    assert.equal((await S.chamar('POST', '/lps/loja/ler', { link: 'http://loja.com.br/bola' }, m)).status, 400)
+    const p = (await S.chamar('POST', '/lps/loja/produtos', { categoria_id: bolas.id, nome: 'Bola oficial', link: 'https://loja.com.br/bola?afiliado=9', preco: '199,90', imagem: lido.json.imagem }, m))
+    assert.equal(p.status, 201); assert.equal(p.json.preco, 19990)
+    assert.equal((await S.chamar('POST', '/lps/loja/produtos', { categoria_id: bolas.id, nome: 'X', link: 'https://192.168.0.1/' }, m)).status, 400)
+    assert.equal((await S.chamar('POST', '/lps/loja/produtos', { categoria_id: 999, nome: 'X', link: 'https://loja.com.br/x' }, m)).status, 400)
+    assert.equal((await S.chamar('POST', '/lps/loja/produtos', { categoria_id: bolas.id, nome: 'X', link: 'https://loja.com.br/x', imagem: { tipo: 'image/png', dados: 'bm90IGltYWdl' } }, m)).status, 400)
+    await S.chamar('POST', '/lps/loja/produtos', { categoria_id: tenis.id, nome: 'Tênis escondido', link: 'https://loja.com.br/t', ativo: false }, m)
+    // App: só as categorias com produto ativo, sem link, sem cliques, sem o que é do painel.
+    const app = (await S.chamar('GET', '/loja')).json
+    assert.deepEqual(app.categorias.map(c => c.nome), ['Bolas']); assert.equal(app.produtos.length, 1)
+    assert.equal(app.produtos[0].loja, 'loja.com.br'); assert.equal(app.produtos[0].link, undefined); assert.equal(app.produtos[0].auto, undefined)
+    const img = await fetch(`${S.base}/loja/imagens/${p.json.id}`); assert.equal(img.status, 200); assert.equal(img.headers.get('content-type'), 'image/png')
+    const ir = await fetch(`${S.base}/loja/ir/${p.json.id}`, { redirect: 'manual' }); assert.equal(ir.status, 302); assert.equal(ir.headers.get('location'), 'https://loja.com.br/bola?afiliado=9')
+    await fetch(`${S.base}/loja/ir/${p.json.id}`, { redirect: 'manual' }) // mesmo lugar no mesmo minuto: não conta de novo
+    let painel = (await S.chamar('GET', '/lps/loja', undefined, m)).json; assert.equal(painel.produtos.find(x => x.id === p.json.id).cliques, 1)
+    assert.equal((await fetch(`${S.base}/loja/ir/9999`, { redirect: 'manual' })).status, 404)
+    // Preço relido de tempos em tempos.
+    lidos.length = 0; S.relogio.t += 7 * 3600_000; await S.app.relerLoja()
+    assert.deepEqual(lidos, ['https://loja.com.br/bola?afiliado=9'])
+    painel = (await S.chamar('GET', '/lps/loja', undefined, m)).json; const b = painel.produtos.find(x => x.id === p.json.id)
+    assert.equal(b.preco_em, S.relogio.t); assert.equal(b.leitura, 'ok')
+    assert.equal((await S.chamar('PATCH', `/lps/loja/produtos/${p.json.id}`, { preco: '179,90', auto: false }, m)).json.preco, 17990)
+    assert.equal((await S.chamar('DELETE', `/lps/loja/categorias/${bolas.id}`, undefined, m)).status, 409)
+    assert.equal((await S.chamar('DELETE', `/lps/loja/produtos/${p.json.id}`, undefined, m)).status, 200)
+    assert.equal((await S.chamar('DELETE', `/lps/loja/categorias/${bolas.id}`, undefined, m)).status, 200)
   } finally { S.fechar() }
 })

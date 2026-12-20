@@ -26,5 +26,7 @@ console.log(greennSegredo.length >= 16 ? `Greenn: ligada, ${Object.keys(greennPl
 try { await app.prepararMaster(semAspas(process.env.MASTER_SENHA)) } catch (e) { console.error('MASTER_SENHA não usada:', e.message) }
 const limpar = () => app.limpar().catch(e => console.error('limpeza:', e.message))
 limpar(); setInterval(limpar, 86_400_000).unref()
+// Preços da lojinha: relidos na página de cada produto a cada 6 horas.
+setTimeout(app.relerLoja, 60_000).unref(); setInterval(app.relerLoja, 6 * 3600_000).unref()
 const porta = Number(process.env.PORT || 3000)
 app.listen(porta, () => console.log(`Chuá servidor na porta ${porta}`))

@@ -17,7 +17,7 @@ import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.unit.dp
 
 /** Os ícones do app, todos no mesmo traço e numa grade de 24. */
-enum class Ic { BELL, HISTORY, EDIT, TRASH, POWER, PLUS, PEOPLE, LIST, TUNE, CAMERA, THEME, CARD, USER, SHIELD, HELP, INFO, GRIP, NEXT, DOWN, RESEND, CLOSE, CHECK, FILE, OUT, KEY, SEND, BACK, ARC, ARCS, BODY, VOICE, MUTE, NET, FIRE, WHISTLE, SIDE, DOWN_FILE, PHOTO, MAIL, GOOGLE, APPLE, CHIP, TRIPOD, FRAME, SUN, PLAY }
+enum class Ic { BELL, HISTORY, EDIT, TRASH, POWER, PLUS, PEOPLE, LIST, TUNE, CAMERA, THEME, CARD, USER, SHIELD, HELP, INFO, GRIP, NEXT, DOWN, RESEND, CLOSE, CHECK, FILE, OUT, KEY, SEND, BACK, ARC, ARCS, BODY, VOICE, MUTE, NET, FIRE, WHISTLE, SIDE, DOWN_FILE, PHOTO, MAIL, GOOGLE, APPLE, CHIP, TRIPOD, FRAME, SUN, PLAY, BAG, ALL }
 
 fun DrawScope.glyph(i: Ic, c: Color) {
     val u = size.minDimension / 24f; val st = Stroke(1.8f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -72,6 +72,8 @@ fun DrawScope.glyph(i: Ic, c: Color) {
         Ic.TRIPOD -> { box(8f, 3f, 8f, 8.6f, 1.6f); l(12f, 11.8f, 12f, 14.6f); l(12f, 14.6f, 6.8f, 21f); l(12f, 14.6f, 17.2f, 21f); l(12f, 14.6f, 12f, 21f) }
         Ic.FRAME -> { l(4f, 8.6f, 4f, 4.4f, 8.2f, 4.4f); l(15.8f, 4.4f, 20f, 4.4f, 20f, 8.6f); l(20f, 15.4f, 20f, 19.6f, 15.8f, 19.6f); l(8.2f, 19.6f, 4f, 19.6f, 4f, 15.4f); o(12f, 12f, 3f) }
         Ic.SUN -> { o(12f, 12f, 4f); for (k in 0 until 8) { val a = k * Math.PI / 4; val x = kotlin.math.cos(a).toFloat(); val y = kotlin.math.sin(a).toFloat(); l(12 + 6.8f * x, 12 + 6.8f * y, 12 + 8.8f * x, 12 + 8.8f * y) } }
+        Ic.BAG -> { l(4.2f, 9f, 19.8f, 9f, 18.6f, 20f, 5.4f, 20f, close = true); arc(12f, 8.6f, 3.6f, 180f, 180f); l(8.4f, 8.6f, 8.4f, 9f); l(15.6f, 8.6f, 15.6f, 9f) }
+        Ic.ALL -> { box(4f, 4f, 6.5f, 6.5f, 1.6f); box(13.5f, 4f, 6.5f, 6.5f, 1.6f); box(4f, 13.5f, 6.5f, 6.5f, 1.6f); box(13.5f, 13.5f, 6.5f, 6.5f, 1.6f) }
         Ic.PLAY -> drawPath(Path().apply { moveTo(7.6f * u, 4.6f * u); lineTo(19.4f * u, 12 * u); lineTo(7.6f * u, 19.4f * u); close() }, c)
         Ic.SEND -> { l(4f, 11.6f, 20.4f, 4f, 14.4f, 20.4f, 11f, 13.4f, close = true); l(11f, 13.4f, 20.4f, 4f) }
     }

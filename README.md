@@ -6,6 +6,12 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.23
+- Lojinha: produtos com link de parceiro, em grade, separados por categoria e com pesquisa. O ícone fica no topo da página inicial, ao lado do sininho.
+- Painel master, aba Lojinha: categorias (com ordem), produtos com imagem e preço lidos da página da loja, preço relido a cada 6 horas e cliques contados.
+- Página inicial sem a caixa de dias seguidos; treinos do técnico numa caixa recolhida (dois à vista, o resto rolando), atalho para todos os treinos, e treino feito sai da inicial até liberar de novo.
+- "Já tenho conta" abre o login num popup.
+
 ## Novidades da 0.22
 
 - Contagem: cesta que sai da rede andando de lado não vira mais erro; corte no vídeo ou aro fora da imagem no meio do lance não conta erro que ninguém viu.

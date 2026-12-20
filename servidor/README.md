@@ -74,6 +74,9 @@ Os botões só aparecem no app depois de configurados aqui. Nenhum deles pede ch
 2. Crie um **Services ID** (ex.: `br.com.maisbasquete.chua`), ligue **Sign in with Apple** e, em **Configure**, informe o domínio deste servidor e a URL de volta `<URL_PUBLICA>/entrar/apple/volta`.
 3. Copie o Services ID para `APPLE_SERVICE_ID` e clique em **Deploy**.
 
+## Lojinha
+Produtos com link de parceiro, cadastrados no painel (aba Lojinha). O servidor lê nome, imagem e preço na página do produto (dados estruturados e etiquetas `og:`/`product:`) e relê os preços a cada 6 horas. Só busca páginas `https://` de endereço público: nada da rede interna, até 5 redirecionamentos, 10 s e 3 MB por página. Lojas grandes às vezes bloqueiam a leitura automática; aí o preço é preenchido à mão (e "Atualizar o preço sozinho" fica desligado). Tabelas: `chua_loja_categorias` e `chua_loja_produtos`.
+
 ## Greenn
 
 4. **Produtos:** crie na Greenn os produtos por assinatura, com os preços da página. Bastam quatro: Pro Mensal, Pro Anual, Time Mensal e Time Anual. Nos dois de time, crie **uma oferta por número de jogadores**, com o preço exato da calculadora da página (mensal: R$ 19,90 + R$ 5,90 por jogador; anual: R$ 179,80 + R$ 39,90 por jogador). O aviso da Greenn não diz qual oferta foi comprada, então o servidor conta as vagas pelo valor pago. Se o valor não bater (cupom, por exemplo), o time entra com 1 vaga e o painel mostra "confira as vagas".
@@ -124,5 +127,7 @@ DATABASE_URL=postgres://... GREENN_SEGREDO=... npm start
 | `GET`/`POST /excluir-conta` | página para excluir a conta sem o app |
 | `GET /mensagens` · `POST /mensagens/:id/aberta\|lida` · `GET /mensagens/midias/:id` | mensagens da conta, aviso de abertura e leitura, anexos |
 | `/lps/...` (= `/master/...`) | painel master: `entrar`, `contas`, `contas/:id`, `plano`, `senha`, `desconectar`, `pagamentos`, `membros/:id`, `resumo`, `mensagens?pagina=`, `registro?parte=&tipo=&busca=&pagina=` |
+| `GET /loja` · `GET /loja/imagens/:id` · `GET /loja/ir/:id` | lojinha no app: categorias e produtos à mostra, imagem, e o toque (conta o clique e manda para o link de parceiro) |
+| `/lps/loja/...` | painel: `categorias`, `produtos` (com imagem em base64), `ler` (lê nome, preço e imagem do link sem salvar), `produtos/:id/atualizar` |
 | `POST /greenn/:segredo` | avisos de pagamento da Greenn |
 | `POST /eu/aceite` · `GET /eu/dados` · `POST /eu/excluir` · `POST /eu/senha` · `DELETE /times/:id` | aceite dos termos, cópia dos dados, exclusão da conta, troca de senha e saída do time |

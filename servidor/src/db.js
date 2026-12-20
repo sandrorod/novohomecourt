@@ -199,6 +199,29 @@ CREATE TABLE IF NOT EXISTS chua_aparelhos (
   conta_id INTEGER NOT NULL,
   em BIGINT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS chua_loja_categorias (
+  id SERIAL PRIMARY KEY,
+  nome TEXT NOT NULL,
+  ordem INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS chua_loja_produtos (
+  id SERIAL PRIMARY KEY,
+  categoria_id INTEGER NOT NULL,
+  nome TEXT NOT NULL,
+  link TEXT NOT NULL,
+  preco INTEGER,
+  preco_em BIGINT,
+  auto BOOLEAN NOT NULL DEFAULT true,
+  ativo BOOLEAN NOT NULL DEFAULT true,
+  ordem INTEGER NOT NULL DEFAULT 0,
+  imagem_tipo TEXT,
+  imagem TEXT,
+  imagem_em BIGINT,
+  cliques INTEGER NOT NULL DEFAULT 0,
+  leitura TEXT,
+  criado_em BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS chua_loja_produtos_categoria ON chua_loja_produtos (categoria_id);
 CREATE TABLE IF NOT EXISTS chua_master_sessoes (
   token TEXT PRIMARY KEY,
   conta_id INTEGER NOT NULL,

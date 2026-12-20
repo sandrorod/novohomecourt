@@ -26,7 +26,7 @@ main{padding:34px clamp(16px,3.4vw,48px) 80px;max-width:1280px}
 @media(min-width:900px){body.dentro{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
  #trilho{position:sticky;top:0;height:100vh;padding:26px 14px 16px;display:flex;flex-direction:column}#trilho strong{padding:0 12px 24px}#menu{display:grid;gap:4px}#trilho .fim{margin-top:auto;display:grid;grid-template-columns:auto auto 1fr;align-items:center}#eu{grid-column:1/-1;padding:0 12px 8px}#sair{justify-self:end}}
 @media(max-width:899px){#trilho{display:flex;align-items:center;padding:4px 8px 4px 16px;position:sticky;top:0;z-index:2}#trilho .fim{margin-left:auto;display:flex;align-items:center}#eu{display:none}
- #menu{position:fixed;inset:auto 0 0;z-index:3;background:var(--trilho);display:grid;grid-template-columns:repeat(5,1fr);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}#menu button{flex-direction:column;gap:3px;justify-content:center;font-size:11px;min-height:52px;padding:0 2px;text-align:center}main{padding-top:22px;padding-bottom:110px}}
+ #menu{position:fixed;inset:auto 0 0;z-index:3;background:var(--trilho);display:grid;grid-template-columns:repeat(6,1fr);padding:6px 2px calc(6px + env(safe-area-inset-bottom))}#menu button{flex-direction:column;gap:3px;justify-content:center;font-size:10.5px;min-height:52px;padding:0 1px;text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis}main{padding-top:22px;padding-bottom:110px}}
 body:not(.dentro) #trilho{display:flex;align-items:center;justify-content:space-between;padding:10px 20px;position:static;height:auto}body:not(.dentro) main{max-width:none}body:not(.dentro) #trilho strong{padding:0}body:not(.dentro) #trilho .fim{display:flex;margin:0}
 /* campos e botões */
 input,select,textarea{background:var(--pop);border:1px solid var(--linha);border-radius:8px;padding:0 12px;height:44px;width:100%}
@@ -70,6 +70,7 @@ tr[data-id],tr[data-pg]{cursor:pointer}tr[data-id]:hover,tr[data-pg]:hover{backg
 /* mensagens */
 #paginas,.paginas{display:flex;align-items:center;justify-content:center;gap:14px;padding:12px;border-top:1px solid var(--line)}#paginas[hidden],.paginas[hidden]{display:none}#paginas .bt,.paginas .bt{padding:0;width:44px;display:grid;place-items:center}#paginas .bt:disabled,.paginas .bt:disabled{opacity:.35}#confApaga .pilha{display:grid;gap:8px}
 .quando{white-space:nowrap}@media(min-width:761px){#mensagens .passo b{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}.passo b{font-weight:inherit}
+.lj{display:flex;align-items:center;gap:12px}.lj img,.lj i{width:48px;height:48px;border-radius:10px;object-fit:contain;background:#fff;flex:none;border:1px solid var(--line)}.lj i{background:var(--raised)}.lj span{display:grid}.foto-lj{display:flex;gap:14px;align-items:center}.foto-lj img,.foto-lj i{width:120px;height:120px;border-radius:12px;object-fit:contain;background:#fff;border:1px solid var(--line);flex:none}.foto-lj i{background:var(--raised)}.cat{display:flex;align-items:center;gap:8px;padding:8px 14px;border-top:1px solid var(--line)}.cat b{flex:1;font-weight:550}.cat .bt{min-height:36px;padding:0 10px}.aviso-lj{color:var(--miss,#c0392b)}
 .marca{width:52px;padding-right:0}.marca label{display:grid;place-items:center;width:44px;height:44px;margin:-10px -12px;cursor:pointer}
 .trecho{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;max-width:52ch}
 .passo{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;color:var(--soft)}.passo i{width:20px;height:20px;border-radius:50%;border:1.5px solid var(--linha);display:grid;place-items:center;flex:none}.passo i svg{display:none}
@@ -109,6 +110,7 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
     <button role="tab" data-aba="contas"><svg viewBox="0 0 24 24" width="21" height="21"><circle cx="9" cy="8" r="3.6"/><path d="M2.5 20c.6-4 3.200-5.800 6.500-5.800s5.900 1.800 6.500 5.800M16 4.800a3.500 3.500 0 0 1 0 6.500M18.500 14.800c1.700.9 2.700 2.600 3 5.200"/></svg>Contas</button>
     <button role="tab" data-aba="pagamentos"><svg viewBox="0 0 24 24" width="21" height="21"><rect x="2.500" y="5" width="19" height="14" rx="2.500"/><path d="M2.500 10h19M6.500 15h3"/></svg>Pagamentos</button>
     <button role="tab" data-aba="mensagens"><svg viewBox="0 0 24 24" width="21" height="21"><path d="M4 5h16v11.500H10.500L6 20v-3.500H4z"/></svg>Mensagens</button>
+    <button role="tab" data-aba="loja"><svg viewBox="0 0 24 24" width="21" height="21"><path d="M4 9.5h16l-1.300 10H5.300zM8.500 9.500V7a3.500 3.500 0 0 1 7 0v2.500"/></svg>Lojinha</button>
     <button role="tab" data-aba="registro"><svg viewBox="0 0 24 24" width="21" height="21"><path d="M12 7v5.200l3.300 2M4.200 9A8.300 8.300 0 1 1 4 14.500M4 4.500V9h4.500"/></svg>Registros</button>
     <button role="tab" data-aba="seguranca"><svg viewBox="0 0 24 24" width="21" height="21"><path d="M12 3l7.500 2.800v5.400c0 4.600-3 7.900-7.500 9.800-4.500-1.900-7.500-5.200-7.500-9.800V5.800zM8.800 12l2.300 2.300 4.300-4.600"/></svg>Segurança</button></nav>
   <div class="fim"><span id="eu"></span>
@@ -134,6 +136,11 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
     <section data-painel="mensagens" hidden><div class="topo"><h1>Mensagens</h1><button class="bt" id="novaMsg"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Nova mensagem</button></div>
       <div class="folha"><table class="tab"><thead><tr><th class="marca"><label><input type="checkbox" id="todasMsg" aria-label="Selecionar todas"></label></th><th>Mensagem</th><th>Para</th><th>Enviada</th><th>Aberta</th><th>Lida</th><th>Data</th></tr></thead><tbody id="mensagens"></tbody></table><nav id="paginas" aria-label="Páginas" hidden><button class="bt leve" id="pgAntes" aria-label="Página anterior"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.500 6l-6 6 6 6"/></svg></button><span class="suave" id="pgN" role="status"></span><button class="bt leve" id="pgDepois" aria-label="Próxima página"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.500 6l6 6-6 6"/></svg></button></nav></div>
       <div id="lote" hidden><span id="loteN" role="status"></span><button class="bt" id="loteFim">Cancelar</button><button class="bt apaga" id="loteApaga">Apagar</button></div></section>
+    <section data-painel="loja" hidden><div class="topo"><h1>Lojinha</h1><span class="suave" id="ljN" role="status"></span><button class="bt" id="ljNovo"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Novo produto</button></div>
+      <p class="suave" style="margin:0 0 16px">Produtos com o seu link de parceiro. No app eles aparecem separados por categoria; o toque abre o link. O preço é relido na página da loja a cada 6 horas.</p>
+      <div class="folha" style="margin-bottom:18px"><div class="ajuste"><div><h2>Categorias</h2><p>A ordem aqui é a ordem no app. Só aparecem no app as que têm produto à mostra.</p></div><button class="bt leve" id="ljCat">Nova categoria</button></div><div class="lista" id="ljCats"></div></div>
+      <div class="barra"><input class="busca" id="ljBusca" type="search" placeholder="Buscar produto" aria-label="Buscar produto"><select id="ljFiltro" aria-label="Categoria" style="flex:0 1 230px"></select></div>
+      <div class="folha"><table class="tab" id="ljTab"><thead><tr><th>Produto</th><th>Categoria</th><th class="num">Preço</th><th class="num">Cliques</th><th>No app</th></tr></thead><tbody></tbody></table></div></section>
     <section data-painel="registro" hidden><div class="topo"><h1>Registros</h1><span class="suave" id="rgN" role="status"></span></div>
       <div class="duplo tres" id="rgParte" role="group" aria-label="Qual registro"><button data-rp="autorizacoes">Autorizações</button><button data-rp="painel">Ações no painel</button><button data-rp="greenn">Greenn</button></div>
       <p class="suave" id="rgSobre" style="margin:12px 0 16px"></p>
@@ -190,7 +197,7 @@ function ligarAbas(nav, mudou) {
   return ir
 }
 let pagina = ''
-const irPagina = ligarAbas($('#menu'), n => { pagina = n; if (n === 'mensagens' && token) listarMsgs().catch(() => {}); if (n === 'registro' && token) abrirParte(rg.parte); $$('[data-painel]').forEach(s => s.hidden = s.dataset.painel !== n) })
+const irPagina = ligarAbas($('#menu'), n => { pagina = n; if (n === 'mensagens' && token) listarMsgs().catch(() => {}); if (n === 'registro' && token) abrirParte(rg.parte); if (n === 'loja' && token) listarLoja().catch(err => aviso(err.message)); $$('[data-painel]').forEach(s => s.hidden = s.dataset.painel !== n) })
 
 // O olho mostra ou esconde a senha digitada, em qualquer campo de senha.
 document.addEventListener('click', e => { const b = e.target.closest('.olho'); if (!b) return
@@ -571,6 +578,85 @@ async function abrirMsg(id) {
     d.onclick = () => { const v = $('#ver'); v.innerHTML = mostra(a.tipo, url, a.nome) + X; v.showModal() } })
 }
 irPagina('contas'); mostrar()
+
+// ---------- Lojinha: categorias e produtos com link de parceiro.
+const LJ = { categorias: [], produtos: [], fotos: new Map() }
+async function fotoLoja(p) {
+  if (!p.imagem_em) return ''
+  const k = `${p.id}:${p.imagem_em}`; if (LJ.fotos.has(k)) return LJ.fotos.get(k)
+  const r = await fetch(`${BASE}/loja/produtos/${p.id}/imagem`, { headers: { authorization: 'Bearer ' + token } }); if (!r.ok) return ''
+  const u = URL.createObjectURL(await r.blob()); LJ.fotos.set(k, u); return u
+}
+async function listarLoja() {
+  const j = await api('GET', '/loja'); LJ.categorias = j.categorias; LJ.produtos = j.produtos
+  const conta = id => LJ.produtos.filter(p => p.categoria_id === id).length
+  $('#ljN').textContent = `${LJ.produtos.length} produto${LJ.produtos.length === 1 ? '' : 's'}`
+  $('#ljCats').innerHTML = LJ.categorias.map((c, i) => `<div class="cat"><b>${esc(c.nome)}</b><span class="suave mini">${conta(c.id)} produto${conta(c.id) === 1 ? '' : 's'}</span>
+    <button class="bt leve" data-sobe="${i}" aria-label="Subir ${esc(c.nome)}" ${i ? '' : 'disabled'}>↑</button><button class="bt leve" data-desce="${i}" aria-label="Descer ${esc(c.nome)}" ${i < LJ.categorias.length - 1 ? '' : 'disabled'}>↓</button>
+    <button class="bt leve" data-renomeia="${c.id}">Renomear</button><button class="bt leve" data-apaga-cat="${c.id}">Apagar</button></div>`).join('') || '<div class="cat suave">Nenhuma categoria ainda. Crie a primeira para cadastrar produtos.</div>'
+  const f = $('#ljFiltro'), antes = f.value; f.innerHTML = '<option value="">Todas as categorias</option>' + LJ.categorias.map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join(''); f.value = antes
+  desenharLoja()
+}
+function desenharLoja() {
+  const b = $('#ljBusca').value.trim().toLowerCase(), cat = +$('#ljFiltro').value || 0, nomeCat = id => LJ.categorias.find(c => c.id === id)?.nome ?? '—'
+  const ps = LJ.produtos.filter(p => (!cat || p.categoria_id === cat) && (!b || (p.nome + ' ' + p.loja).toLowerCase().includes(b)))
+  $('#ljTab tbody').innerHTML = ps.map(p => `<tr data-lj="${p.id}" tabindex="0"><td><div class="lj">${p.imagem_em ? `<img alt="" data-foto="${p.id}">` : '<i></i>'}<span><b>${esc(p.nome)}</b><span class="suave mini">${esc(p.loja)}</span></span></div></td><td>${esc(nomeCat(p.categoria_id))}</td>
+    <td class="num">${reais(p.preco)}<div class="suave mini">${p.auto ? (p.leitura && p.leitura !== 'ok' ? `<span class="aviso-lj">${esc(p.leitura)}</span>` : p.preco_em ? 'lido ' + quando(p.preco_em) : 'ainda não lido') : 'preço à mão'}</div></td><td class="num">${p.cliques}</td><td>${p.ativo ? 'À mostra' : '<span class="suave">Escondido</span>'}</td></tr>`).join('')
+    || `<tr><td colspan="5" class="suave">${LJ.produtos.length ? 'Nada encontrado' : 'Nenhum produto ainda'}</td></tr>`
+  ps.forEach(async p => { if (!p.imagem_em) return; const u = await fotoLoja(p), i = $(`[data-foto="${p.id}"]`); if (i && u) i.src = u })
+}
+$('#ljBusca').oninput = desenharLoja; $('#ljFiltro').onchange = desenharLoja
+$('#ljTab').onclick = e => { const id = +e.target.closest('tr[data-lj]')?.dataset.lj; if (id) produtoLoja(LJ.produtos.find(p => p.id === id)) }
+$('#ljTab').onkeydown = e => { if (e.key === 'Enter' && e.target.matches('tr')) e.target.click() }
+$('#ljCat').onclick = async () => { const n = prompt('Nome da nova categoria'); if (!n?.trim()) return; try { await api('POST', '/loja/categorias', { nome: n }); await listarLoja(); aviso('Categoria criada') } catch (err) { aviso(err.message) } }
+$('#ljCats').onclick = async e => {
+  const t = e.target.closest('button'); if (!t) return
+  try {
+    if (t.dataset.renomeia) { const c = LJ.categorias.find(x => x.id === +t.dataset.renomeia), n = prompt('Novo nome da categoria', c.nome); if (!n?.trim() || n.trim() === c.nome) return; await api('PATCH', `/loja/categorias/${c.id}`, { nome: n }) }
+    else if (t.dataset.apagaCat) { const c = LJ.categorias.find(x => x.id === +t.dataset.apagaCat); if (!await confirmar(`Apagar ${c.nome}?`, 'A categoria sai do painel e do app.', 'Apagar')) return; await api('DELETE', `/loja/categorias/${c.id}`) }
+    else { const i = +(t.dataset.sobe ?? t.dataset.desce), j = t.dataset.sobe != null ? i - 1 : i + 1, l = [...LJ.categorias]; [l[i], l[j]] = [l[j], l[i]]
+      for (const [k, c] of l.entries()) if (c.ordem !== k + 1) await api('PATCH', `/loja/categorias/${c.id}`, { ordem: k + 1 }) }
+    await listarLoja()
+  } catch (err) { aviso(err.message) }
+}
+$('#ljNovo').onclick = () => LJ.categorias.length ? produtoLoja(null) : aviso('Crie uma categoria primeiro')
+const base64 = f => new Promise((ok, erro) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = erro; r.readAsDataURL(f) })
+/** Popup do produto: novo ([p] nulo) ou um já cadastrado. */
+async function produtoLoja(p) {
+  let imagem // undefined: fica a de antes; false: tira; { tipo, dados }: nova
+  abrirPopup(`<div class="cab"><div><h2 id="mNome">${p ? esc(p.nome) : 'Novo produto'}</h2><div class="suave mini">${p ? `${p.cliques} clique${p.cliques === 1 ? '' : 's'} no app` : 'Cole o link de parceiro e leia os dados da página.'}</div></div>${X}</div>
+    <div class="corpo"><section>
+      <div class="linha"><label>Link de parceiro<input id="pLink" type="url" inputmode="url" placeholder="https://" value="${esc(p?.link ?? '')}"></label><button class="bt leve" id="pLer">Ler dados do link</button></div>
+      <p class="suave mini" id="pLido" style="margin-top:-8px">Algumas lojas não mostram o preço para leitura automática. Aí é só preencher à mão.</p>
+      <div class="foto-lj"><span id="pFoto"><i></i></span><div style="display:grid;gap:8px"><label class="bt leve" style="display:inline-grid;place-items:center">Escolher imagem<input id="pArq" type="file" accept="image/jpeg,image/png,image/webp" hidden></label><button class="bt leve" id="pTira">Tirar imagem</button></div></div>
+      <label>Nome<input id="pNome" maxlength="80" value="${esc(p?.nome ?? '')}"></label>
+      <div class="campos"><label>Categoria<select id="pCat">${LJ.categorias.map(c => `<option value="${c.id}"${c.id === p?.categoria_id ? ' selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></label>
+        <label>Preço<input id="pPreco" inputmode="decimal" placeholder="R$ 0,00" value="${p?.preco != null ? (p.preco / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : ''}"></label></div>
+      <label style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="pAuto" ${p?.auto === false ? '' : 'checked'}>Atualizar o preço sozinho, lendo a página da loja</label>
+      <label style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="pAtivo" ${p?.ativo === false ? '' : 'checked'}>Mostrar no app</label>
+      ${p?.leitura && p.leitura !== 'ok' ? `<p class="mini aviso-lj">Última leitura: ${esc(p.leitura)}</p>` : p?.preco_em ? `<p class="suave mini">Preço de ${quando(p.preco_em)}</p>` : ''}
+    </section></div>
+    <div class="pe">${p ? '<button class="bt leve" id="pApaga" style="margin-right:auto">Apagar</button><button class="bt leve" id="pAtualiza">Ler preço agora</button>' : ''}<button class="bt leve" data-cancela>Cancelar</button><button class="bt" id="pSalva">Salvar</button></div>`)
+  const foto = u => { $('#pFoto').innerHTML = u ? `<img alt="Imagem do produto" src="${u}">` : '<i></i>' }
+  if (p?.imagem_em) foto(await fotoLoja(p))
+  $('#pArq').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return
+    try { const g = await encolher(f); if (g.size > 1200 * 1024) return aviso('Imagem grande demais'); imagem = { tipo: g.type, dados: await base64(g) }; const u = URL.createObjectURL(g); urls.push(u); foto(u) } catch (err) { aviso(err.message) } }
+  $('#pTira').onclick = () => { imagem = false; foto('') }
+  $('#pLer').onclick = async () => { const b = $('#pLer'); b.disabled = true; b.textContent = 'Lendo…'
+    try { const d = await api('POST', '/loja/ler', { link: $('#pLink').value.trim() })
+      if (d.nome && !$('#pNome').value.trim()) $('#pNome').value = d.nome
+      if (d.preco != null) $('#pPreco').value = (d.preco / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 })
+      if (d.imagem) { imagem = d.imagem; const u = URL.createObjectURL(new Blob([Uint8Array.from(atob(d.imagem.dados), c => c.charCodeAt(0))], { type: d.imagem.tipo })); urls.push(u); foto(u) }
+      $('#pLido').textContent = [d.nome ? 'Nome' : null, d.preco != null ? 'preço' : null, d.imagem ? 'imagem' : null].filter(Boolean).join(', ').replace(/^./, c => c.toUpperCase()) + (d.nome || d.preco != null || d.imagem ? ' lidos da página. Confira antes de salvar.' : 'A página não mostrou nome, preço nem imagem. Preencha à mão.')
+    } catch (err) { $('#pLido').textContent = err.message } finally { b.disabled = false; b.textContent = 'Ler dados do link' } }
+  $('#pSalva').onclick = async () => { const b = $('#pSalva')
+    const corpo = { link: $('#pLink').value.trim(), nome: $('#pNome').value.trim(), categoria_id: +$('#pCat').value, preco: $('#pPreco').value.trim() || null, auto: $('#pAuto').checked, ativo: $('#pAtivo').checked, ...(imagem === undefined ? {} : { imagem }) }
+    if (!corpo.link) return aviso('Cole o link'); if (!corpo.nome) return aviso('Dê um nome ao produto')
+    b.disabled = true; try { await api(p ? 'PATCH' : 'POST', p ? `/loja/produtos/${p.id}` : '/loja/produtos', corpo); M.close(); aviso(p ? 'Produto salvo' : 'Produto cadastrado'); await listarLoja() } catch (err) { aviso(err.message); b.disabled = false } }
+  $('#pApaga')?.addEventListener('click', async () => { if (!await confirmar(`Apagar ${p.nome}?`, 'O produto sai do painel e do app.', 'Apagar')) return; try { await api('DELETE', `/loja/produtos/${p.id}`); M.close(); aviso('Produto apagado'); await listarLoja() } catch (err) { aviso(err.message) } })
+  $('#pAtualiza')?.addEventListener('click', async () => { const b = $('#pAtualiza'); b.disabled = true; b.textContent = 'Lendo…'
+    try { const n = await api('POST', `/loja/produtos/${p.id}/atualizar`); await listarLoja(); aviso(n.leitura === 'ok' ? `Preço: ${reais(n.preco)}` : `Não deu: ${n.leitura}`); M.close(); produtoLoja(LJ.produtos.find(x => x.id === p.id)) } catch (err) { aviso(err.message) } finally { b.disabled = false; b.textContent = 'Ler preço agora' } })
+}
 </script>
 </body>
 </html>

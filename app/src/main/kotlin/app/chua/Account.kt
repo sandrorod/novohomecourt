@@ -189,6 +189,25 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
     }
     /** Projeto do Firebase que o servidor usa; nulo quando o aviso na hora não está ligado. */
     var pushConfig by mutableStateOf(store.text("firebase")); private set
+    // ---- lojinha: produtos com link de parceiro, abertos pelo servidor (que conta o clique e manda para a loja)
+    suspend fun shop(): Shop? = call("GET", "/loja", auth = false).obj?.let { o -> runCatching {
+        val c = o.getJSONArray("categorias"); val p = o.getJSONArray("produtos")
+        fun JSONObject.long(k: String) = if (isNull(k)) null else getLong(k)
+        Shop((0 until c.length()).map { c.getJSONObject(it).let { x -> ShopCategory(x.getLong("id"), x.getString("nome")) } },
+            (0 until p.length()).map { p.getJSONObject(it).let { x -> ShopItem(x.getLong("id"), x.getLong("categoria_id"), x.getString("nome"), x.long("preco"), x.long("preco_em"), x.long("imagem_em"), x.optString("loja")) } })
+    }.getOrNull() }
+    fun shopLink(i: ShopItem) = base.trimEnd('/') + "/loja/ir/${i.id}"
+    /** Imagem do produto, guardada no aparelho até o master trocar. */
+    suspend fun shopImage(dir: java.io.File, i: ShopItem): java.io.File? = withContext(Dispatchers.IO) { runCatching {
+        val f = java.io.File(dir, "loja_${i.id}_${i.imageAt ?: return@runCatching null}"); if (f.length() > 0) return@runCatching f
+        dir.listFiles { x -> x.name.startsWith("loja_${i.id}_") }?.forEach { it.delete() }
+        val c = URL(base.trimEnd('/') + "/loja/imagens/${i.id}").openConnection() as HttpURLConnection
+        try { c.connectTimeout = 8000; c.readTimeout = 15000; if (c.responseCode != 200) return@runCatching null
+            val t = java.io.File(dir, f.name + ".tmp"); c.inputStream.use { inp -> t.outputStream().use { out -> val b = ByteArray(16384); var n = 0L
+                while (true) { val k = inp.read(b); if (k < 0) break; n += k; if (n > 1_500_000) error("grande demais"); out.write(b, 0, k) } } }
+            t.renameTo(f); f } finally { c.disconnect() }
+    }.getOrNull() }
+
     suspend fun registerPush(t: String) { if (signedIn) call("POST", "/eu/aparelho", JSONObject().put("push", t)) }
     private fun apply(eu: JSONObject) {
         pushConfig = eu.optJSONObject("push")?.toString(); store.putText("firebase", pushConfig)
@@ -344,3 +363,8 @@ private fun squareJpeg(ctx: android.content.Context, u: android.net.Uri): ByteAr
     val x = (b.width - n) / 2; val y = if (turn == 0f) (b.height - n) / 3 else (b.height - n) / 2
     c.rotate(turn, side / 2f, side / 2f); c.drawBitmap(b, android.graphics.Rect(x, y, x + n, y + n), android.graphics.Rect(0, 0, side, side), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
     java.io.ByteArrayOutputStream().also { out.compress(android.graphics.Bitmap.CompressFormat.JPEG, 84, it) }.toByteArray() }.getOrNull()
+
+data class ShopCategory(val id: Long, val name: String)
+/** [price] em centavos; [store]: o site da loja. */
+data class ShopItem(val id: Long, val category: Long, val name: String, val price: Long?, val priceAt: Long?, val imageAt: Long?, val store: String)
+data class Shop(val categories: List<ShopCategory>, val items: List<ShopItem>)

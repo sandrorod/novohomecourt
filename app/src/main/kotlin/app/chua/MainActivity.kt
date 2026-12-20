@@ -70,6 +70,8 @@ private sealed interface Screen {
     data class Intro(val drill: Drill, /** O treino do técnico de que ele faz parte. */ val plan: CoachPlan? = null) : Screen
     data class Guide(val drill: Drill) : Screen
     data object Messages : Screen
+    data object Shop : Screen
+    data object Workouts : Screen
     data class Moves(val drill: Drill, val video: Uri? = null, val round: Int = 0) : Screen
     data class Detail(val id: Long, /** De onde se veio, para voltar ao mesmo lugar. */ val from: Screen = Tabs) : Screen
     data class Story(val id: Long, val from: Screen) : Screen
@@ -163,6 +165,8 @@ class MainActivity : ComponentActivity() {
         is Screen.Messages -> { LaunchedEffect(account.signedIn) { if (!account.signedIn) screen = Screen.Tabs }; BackHandler { screen = Screen.Tabs }; Page { MessagesScreen(account, { screen = Screen.Tabs }) { message = it } } }
         is Screen.Moves -> key(s) { BodyScreen(s.drill, store.player, s.video, store, coach, { screen = s.copy(round = s.round + 1) }, { screen = Screen.Past(s.drill) }, { screen = Screen.Story(it, Screen.Tabs) }) { screen = Screen.Tabs } }
         is Screen.Detail -> { BackHandler { screen = s.from }; val tip = remember { mutableStateOf(false) }; Page(foot = { Tip(tip.value, "Toque num arco para ver só ele") }) { DetailScreen(store, s.id, { tip.value = it }, { screen = Screen.Story(s.id, s) }) { screen = s.from } } }
+        is Screen.Shop -> { BackHandler { screen = Screen.Tabs }; Page { ShopScreen(account) { screen = Screen.Tabs } } }
+        is Screen.Workouts -> { BackHandler { screen = Screen.Tabs }; Page { Head("Treinos do técnico", { screen = Screen.Tabs }); CoachPlansCard(account, store, store.player, { d, p -> screen = Screen.Intro(d, p) }, null, full = true) } }
         is Screen.Plans -> { BackHandler { screen = s.from }; Page { PlansScreen(store, account) { screen = s.from } } }
         is Screen.Story -> { BackHandler { screen = s.from }; StoryScreen(store, s.id) { screen = s.from } }
         is Screen.Past -> { BackHandler { screen = s.from }; val sc = rememberScrollState(); Page(sc) { PastScreen(store, s.drill, sc, { screen = s.from }) { screen = Screen.Detail(it, s) } } }
@@ -173,7 +177,7 @@ class MainActivity : ComponentActivity() {
             if (side) NavigationRail(containerColor = Card) { Spacer(Modifier.weight(1f)); listOf("Treinar", "Histórico", "Evolução", "Ajustes").forEachIndexed { i, t ->
                 NavigationRailItem(tab == i, { if (tab == i) aba.value = null; tab = i }, { TabIcon(i, tab == i) }, label = { Text(t) }, colors = NavigationRailItemDefaults.colors(indicatorColor = Raised, selectedTextColor = Ink, unselectedTextColor = Soft)) }; Spacer(Modifier.weight(1f)) }
             when (tab) {
-            0 -> TrainTab(store, account, { planning = Planning(preselect = account.memberOf(store.player)?.id) }, keep, ::open, { d, p -> screen = Screen.Intro(d, p) }, { screen = Screen.Messages }, { start(Drills.shooting.first()) }, { screen = Screen.Past(Drills.shooting.first()) }) { video() }
+            0 -> TrainTab(store, account, { planning = Planning(preselect = account.memberOf(store.player)?.id) }, keep, ::open, { d, p -> screen = Screen.Intro(d, p) }, { screen = Screen.Messages }, { start(Drills.shooting.first()) }, { screen = Screen.Past(Drills.shooting.first()) }, { screen = Screen.Shop }, { if (account.signedIn && account.admin) { tab = 3; aba.value = Page.PLANS } else screen = Screen.Workouts }) { video() }
             1 -> HistoryTab(store, keep) { screen = Screen.Detail(it) }
             2 -> ProgressTab(store); else -> SettingsTab(store, account, aba, { screen = Screen.Plans() }) { planning = it } } } } }
     }
@@ -235,12 +239,11 @@ class Keep { val train = ScrollState(0); val trainSide = ScrollState(0); val row
     if (d.stars.isNotEmpty() && stars > 0) Stars(stars, 10, Modifier.padding(top = 4.dp))
 }
 
-@Composable private fun TrainTab(store: Store, account: Account, plan: () -> Unit, keep: Keep, open: (Drill) -> Unit, work: (Drill, CoachPlan) -> Unit, messages: () -> Unit, shoot: () -> Unit, past: () -> Unit, video: () -> Unit) {
+@Composable private fun TrainTab(store: Store, account: Account, plan: () -> Unit, keep: Keep, open: (Drill) -> Unit, work: (Drill, CoachPlan) -> Unit, messages: () -> Unit, shoot: () -> Unit, past: () -> Unit, shop: () -> Unit, allPlans: () -> Unit, video: () -> Unit) {
     val pl = store.player; val p = remember(store.version, pl) { Progress(store, pl) }; val free = Drills.shooting.first(); val side = wide()
     val greet = @Composable { m: Modifier -> Row(m, verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { Text(LocalDate.now().format(if (side) DAY else TODAY).replaceFirstChar { it.uppercase() }, color = Soft, fontSize = 14.sp, maxLines = 1); Text(pl.name, style = MaterialTheme.typography.headlineLarge.let { if (pl.name.length > 12) it.copy(fontSize = 21.sp, lineHeight = 25.sp) else it }, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
-        if (account.signedIn) { Bell(account.unread, messages); Spacer(Modifier.width(10.dp)) }
-        if (pl.id != NOBODY.id) Row(Modifier.border(1.dp, Rule, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.spacedBy(14.dp)) { Mini("${p.dayStreak}", if (p.dayStreak == 1) "dia seguido" else "dias seguidos"); Mini("${p.allStars}", if (p.allStars == 1) "estrela" else "estrelas") } } }
+        Row(Modifier.padding(start = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { IconBtn(Ic.BAG, "Lojinha", box = 44, click = shop); if (account.signedIn) Bell(account.unread, messages) } } }
     // A cena em cima e o texto embaixo: nada passa por cima do boneco, em nenhum tamanho de letra.
     val hero = @Composable { m: Modifier -> Column(m.clip(RoundedCornerShape(20.dp)).background(Card)) {
         Scene(free, if (side) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().height(236.dp), run = true, foot = .93f, scale = .86f)
@@ -252,7 +255,7 @@ class Keep { val train = ScrollState(0); val trainSide = ScrollState(0); val row
             Row(Modifier.fillMaxWidth().padding(top = if (side) 8.dp else 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { BigButton("Arremessar", Modifier.weight(1.15f), click = shoot); BigButton(if (side) "Vídeo" else "Usar vídeo", Modifier.weight(1f), strong = false, click = video)
                 Surface(past, Modifier.size(56.dp), shape = RoundedCornerShape(14.dp), color = Raised) { Box(Modifier.semantics { contentDescription = "Histórico do arremesso livre" }, Alignment.Center) { Glyph(Ic.HISTORY) } } }
         } } }
-    val coach = @Composable { m: Modifier -> CoachPlansCard(account, store, pl, work, if (account.signedIn && account.admin) plan else null, m) }
+    val coach = @Composable { m: Modifier -> CoachPlansCard(account, store, pl, work, if (account.signedIn && account.admin) plan else null, m, all = allPlans) }
     val lists = @Composable { pad: androidx.compose.ui.unit.Dp -> for ((i, g) in Group.entries.withIndex()) {
         Column(Modifier.padding(start = pad, end = pad, top = if (side && i == 0) 4.dp else 28.dp, bottom = 12.dp)) { Text(g.title, style = MaterialTheme.typography.titleLarge); Text(g.about, color = Soft, fontSize = 14.sp) }
         LazyRow(state = keep.rows.getValue(g), contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(Drills.all.filter { it.group == g && it.id != free.id }, { it.id }) { d -> Poster(d, p.stars(d)) { open(d) } } } } }
@@ -263,7 +266,6 @@ class Keep { val train = ScrollState(0); val trainSide = ScrollState(0); val row
         greet(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)); InviteCards(account, Modifier.padding(horizontal = 18.dp)); hero(Modifier.padding(horizontal = 18.dp).fillMaxWidth()); coach(Modifier.padding(horizontal = 18.dp).padding(top = 16.dp)); lists(18.dp)
     }
 }
-@Composable private fun Mini(v: String, l: String) = Column(horizontalAlignment = Alignment.CenterHorizontally) { Num(v, 18); Text(l, color = Soft, fontSize = 11.sp) }
 
 /** Apresentação do treino antes da câmera: demonstração, como fazer e metas. */
 @Composable private fun IntroScreen(store: Store, coach: Coach, d: Drill, back: () -> Unit, past: () -> Unit, go: () -> Unit) {

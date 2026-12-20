@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -27,16 +28,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
-private enum class Way { HOME, SIGN_IN, CREATE }
+private enum class Way { HOME, CREATE }
 private val Night = Color(0xFF0B0D11)
 
 /** Abertura do app sem conta: a foto enche a tela e os jeitos de entrar ficam embaixo, ao alcance do polegar. */
 @Composable fun WelcomeScreen(store: Store, account: Account) {
-    var way by rememberSaveable { mutableStateOf(Way.HOME) }; val uri = LocalUriHandler.current; val social = account.social
+    var way by rememberSaveable { mutableStateOf(Way.HOME) }; var login by rememberSaveable { mutableStateOf(false) }; val uri = LocalUriHandler.current; val social = account.social
     LaunchedEffect(Unit) { account.ways() }
     BackHandler(way != Way.HOME || social != null) { way = Way.HOME; account.social = null }
     if (social != null) { Form(when (social.step) { Social.Step.NEW -> "Falta pouco"; else -> "Esta conta já existe" }, { account.social = null }) { if (social.step == Social.Step.NEW) NewAccount(store, account, social) else Link(account, social) }; return }
-    when (way) { Way.SIGN_IN -> { Form("Entrar", { way = Way.HOME }) { SignIn(account) { way = Way.CREATE } }; return }; Way.CREATE -> { Form("Criar conta", { way = Way.HOME }) { NewAccount(store, account, null) }; return }; else -> Unit }
+    if (way == Way.CREATE) { Form("Criar conta", { way = Way.HOME }) { NewAccount(store, account, null) { way = Way.HOME; login = true } }; return }
+    if (login) LoginDialog(account, { login = false }) { login = false; way = Way.CREATE }
 
     val side = wide(); val last = account.lastWay ?: if (account.email != null) "email" else null
     @Composable fun enter(way: String, text: String, icon: Ic, fill: Color, ink: Color, click: () -> Unit) = Surface(click, Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = RoundedCornerShape(16.dp), color = fill, contentColor = ink) {
@@ -49,8 +51,10 @@ private val Night = Color(0xFF0B0D11)
             if (account.apple) enter("apple", "Continuar com a Apple", Ic.APPLE, Color.White, Color.Black) { runCatching { uri.openUri(account.socialUrl("apple")) } }
             if (account.google) enter("google", "Continuar com o Google", Ic.GOOGLE, Color.White, Color(0xFF1F1F1F)) { runCatching { uri.openUri(account.socialUrl("google")) } }
             val only = !account.apple && !account.google
-            enter("email", if (only) "Entrar com e-mail" else "Continuar com e-mail", Ic.MAIL, if (only) Ball else Color(0xFF2A2E35), Color.White) { account.socialError = null; way = Way.SIGN_IN }
-            Text("Criar conta", Modifier.align(Alignment.CenterHorizontally).clickable { account.socialError = null; way = Way.CREATE }.padding(horizontal = 24.dp, vertical = 12.dp), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+            enter("criar", "Criar conta com e-mail", Ic.MAIL, if (only) Ball else Color(0xFF2A2E35), Color.White) { account.socialError = null; way = Way.CREATE }
+            Row(Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(12.dp)).clickable { account.socialError = null; login = true }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Já tenho conta", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                if (last == "email") Text("Último acesso", Modifier.padding(start = 10.dp).background(Color.White.copy(alpha = .14f), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 3.dp), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1) } }
         Row(Modifier.align(Alignment.CenterHorizontally), Arrangement.spacedBy(22.dp)) { paper("Termos de uso", "termos.html"); paper("Privacidade", "privacidade.html") } } }
     Box(Modifier.fillMaxSize().background(Night)) {
         Image(painterResource(R.drawable.entrada), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = if (side) Alignment.CenterStart else Alignment.TopCenter)
@@ -60,6 +64,14 @@ private val Night = Color(0xFF0B0D11)
         else Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) { Spacer(Modifier.weight(1f)); Column(Modifier.widthIn(max = 420.dp).fillMaxWidth()) { name(); Spacer(Modifier.height(18.dp)) }; ways() }
     }
 }
+
+/** "Já tenho conta": o login num popup, por cima da abertura. */
+@Composable private fun LoginDialog(account: Account, close: () -> Unit, create: () -> Unit) =
+    androidx.compose.ui.window.Dialog(close, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Box(Modifier.fillMaxSize().imePadding().padding(horizontal = 20.dp), Alignment.Center) {
+            Column(Modifier.widthIn(max = 440.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Ground).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 10.dp, bottom = 16.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text("Entrar", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold); IconBtn(Ic.CLOSE, "Fechar", box = 44, fill = Color.Transparent, click = close) }
+                Spacer(Modifier.height(10.dp)); SignIn(account, create) } } }
 
 /** Uma página simples de formulário, com a volta no alto. */
 @Composable private fun Form(title: String, back: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize().background(Ground).safeDrawingPadding().imePadding(), Alignment.TopCenter) {
@@ -82,7 +94,7 @@ private val Night = Color(0xFF0B0D11)
     BigButton(if (busy) "Entrando…" else "Entrar", Modifier.fillMaxWidth().padding(top = 18.dp), click = ::go) }
 
 /** Conta nova. Com Google ou Apple ([s]), o e-mail já vem e não há senha. */
-@Composable private fun NewAccount(store: Store, account: Account, s: Social?) { val scope = rememberCoroutineScope()
+@Composable private fun NewAccount(store: Store, account: Account, s: Social?, have: (() -> Unit)? = null) { val scope = rememberCoroutineScope()
     var name by rememberSaveable { mutableStateOf(s?.name?.take(40)?.ifBlank { null } ?: store.player.name.takeIf { it != "Jogador 1" }.orEmpty()) }; var email by rememberSaveable { mutableStateOf("") }; var pass by remember { mutableStateOf("") }; var h by rememberSaveable { mutableStateOf("${store.player.heightCm}") }
     val age = remember { Age() }; var ok by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }; var err by remember { mutableStateOf<String?>(null) }
     val shape = RoundedCornerShape(14.dp); val full = Modifier.fillMaxWidth()
@@ -95,4 +107,5 @@ private val Night = Color(0xFF0B0D11)
     BigButton(if (busy) "Criando…" else "Criar conta", full.padding(top = 16.dp)) { if (busy) return@BigButton; val cm = h.toIntOrNull()
         err = when { name.isBlank() -> "Diga o seu nome."; s == null && email.isBlank() -> "Preencha o e-mail."; s == null && pass.length < 8 -> "A senha precisa ter pelo menos 8 caracteres."; cm == null || cm !in 80..250 -> "Confira a altura, em centímetros."; age.error != null -> age.error; !ok -> "Marque que aceita os termos para criar a conta."; else -> null }
         if (err == null) { busy = true; scope.launch { val r = if (s == null) account.signUp(email.trim(), pass, name.trim(), cm!!, age.guardian) else account.finish(s.code, name = name.trim(), height = cm!!, guardian = age.guardian); busy = false; if (!r.ok) err = r.message } } }
-    if (s == null) Text("Já comprou um plano? Use o mesmo e-mail da compra.", Modifier.padding(top = 14.dp), color = Soft, fontSize = 14.sp) }
+    if (s == null) Text("Já comprou um plano? Use o mesmo e-mail da compra.", Modifier.padding(top = 14.dp), color = Soft, fontSize = 14.sp)
+    if (have != null) TextButton(have, Modifier.fillMaxWidth().padding(top = 6.dp)) { Text("Já tenho conta", color = Ink) } }

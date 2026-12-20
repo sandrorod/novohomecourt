@@ -18,6 +18,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -43,24 +46,41 @@ private fun n(v: Int, one: String, many: String) = "$v ${if (v == 1) one else ma
 private val CoachPlan.known get() = drills.filter { Drills.byIdOrNull(it) != null }
 
 /**
- * Na tela de treinar: os treinos que o técnico mandou, fechados; tocar abre os exercícios.
+ * Na tela de treinar: os treinos que o técnico mandou, numa caixa que começa recolhida. Aberta, mostra dois e rola para
+ * os outros. Treino já feito sai daqui até o dia em que libera de novo; todos ficam na página de treinos ([all]).
  * Fora do prazo que o técnico definiu, o treino diz quando libera. [create] só para o técnico: montar um treino.
+ * [full]: a página com todos os treinos, sem recolher nem esconder.
  */
-@Composable fun CoachPlansCard(account: Account, store: Store, player: Player, open: (Drill, CoachPlan) -> Unit, create: (() -> Unit)?, modifier: Modifier = Modifier) {
-    val list = account.plansFor(player)
-    if (list.isEmpty() && create == null) return
-    var shown by rememberSaveable { mutableStateOf<Long?>(null) }
+@Composable fun CoachPlansCard(account: Account, store: Store, player: Player, open: (Drill, CoachPlan) -> Unit, create: (() -> Unit)?, modifier: Modifier = Modifier, all: (() -> Unit)? = null, full: Boolean = false) {
+    val every = account.plansFor(player)
+    if (every.isEmpty() && create == null && !full) return
+    val turns = every.associate { plan -> plan.id to remember(store.version, plan, player.id) { account.turn(plan, player) } }
+    // Feito: com prazo, até liberar; sem prazo, até amanhã.
+    fun done(plan: CoachPlan) = turns.getValue(plan.id).let { t -> t.round == null && (t.next != null || t.done.isNotEmpty()) }
+    val list = if (full) every else every.filterNot(::done)
+    var shown by rememberSaveable { mutableStateOf<Long?>(null) }; var unfolded by rememberSaveable { mutableStateOf(false) }; val openList = full || unfolded
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Card).border(1.dp, Rule, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 10.dp)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(if (create != null) "Treinos do time" else "Treinos do técnico", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                if (create != null && list.isEmpty()) Text(if (player == NOBODY) "Escolha um atleta para ver os treinos dele." else "Nenhum treino para ${player.name}.", color = Soft, fontSize = 13.sp)
+        if (!full) Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = if (unfolded) "Recolher os treinos" else "Mostrar os treinos") { unfolded = !unfolded }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (create != null) "Treinos do time" else "Treinos do técnico", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(when { create != null && player == NOBODY -> "Escolha um atleta para ver os treinos dele."; every.isEmpty() -> "Nenhum treino para ${player.name}."; list.isEmpty() -> "Tudo feito por hoje"; else -> n(list.size, "treino para fazer", "treinos para fazer") },
+                        color = Soft, fontSize = 13.sp, maxLines = 2)
+                }
+                if (list.isNotEmpty()) Glyph(if (unfolded) Ic.DOWN else Ic.NEXT, Soft, 20, Modifier.padding(horizontal = 6.dp))
             }
+            if (all != null && (every.isNotEmpty() || create != null)) { IconBtn(Ic.ALL, "Ver todos os treinos", box = 38, click = all); Spacer(Modifier.width(8.dp)) }
             if (create != null) AddIcon("Criar treino", create)
         }
-        for (plan in list) { val t = remember(store.version, plan, player.id) { account.turn(plan, player) }; val all = plan.known; val on = shown == plan.id; val wait = t.next != null && t.round == null
-            HorizontalDivider(Modifier.padding(top = 6.dp), color = Rule)
-            Row(Modifier.fillMaxWidth().clickable(onClickLabel = if (on) "Fechar ${plan.title}" else "Abrir ${plan.title}") { shown = if (on) null else plan.id }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!openList || list.isEmpty()) { if (full && list.isEmpty()) Text("O técnico ainda não mandou treino.", color = Soft, fontSize = 15.sp); return@Column }
+        // Dois à vista; os outros, rolando dentro da caixa.
+        val heights = remember { mutableStateMapOf<Long, Int>() }; val sc = rememberScrollState(); val dens = androidx.compose.ui.platform.LocalDensity.current
+        val cap = if (full || list.size <= 2) null else list.take(2).sumOf { heights[it.id] ?: 0 }.takeIf { it > 0 }?.let { with(dens) { it.toDp() } }
+        Column(Modifier.fillMaxWidth().then(if (cap != null) Modifier.heightIn(max = cap) else Modifier).scrollBar(sc, cap != null).then(if (cap != null) Modifier.verticalScroll(sc) else Modifier)) {
+        for (plan in list) { val t = turns.getValue(plan.id); val all = plan.known; val on = shown == plan.id; val wait = t.next != null && t.round == null
+          Column(Modifier.fillMaxWidth().onSizeChanged { heights[plan.id] = it.height }) {
+            HorizontalDivider(Modifier.padding(top = 2.dp), color = Rule)
+            Row(Modifier.fillMaxWidth().clickable(onClickLabel = if (on) "Fechar ${plan.title}" else "Abrir ${plan.title}") { shown = if (on) null else plan.id }.padding(vertical = 3.dp).padding(end = if (cap != null) 8.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
                 Check(wait || all.isNotEmpty() && t.done.containsAll(all))
                 Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                     Text(plan.title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -69,7 +89,7 @@ private val CoachPlan.known get() = drills.filter { Drills.byIdOrNull(it) != nul
                 }
                 Glyph(if (on) Ic.DOWN else Ic.NEXT, Soft, 20)
             }
-            if (on) Column(Modifier.padding(bottom = 8.dp)) {
+            if (on) Column(Modifier.padding(bottom = 8.dp, end = if (cap != null) 8.dp else 0.dp)) {
                 Text(listOfNotNull(plan.team, paceText(plan.times, plan.days), if (t.times > 0) "feito ${n(t.times, "vez", "vezes")}" else null).joinToString(" · "), Modifier.padding(bottom = 4.dp), color = Soft, fontSize = 13.sp)
                 for (id in all) { val d = Drills.byId(id); val free = t.free(id)
                     Row(Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(Raised).clickable(onClickLabel = "Abrir ${d.name}") { open(d, plan) }.padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -82,8 +102,17 @@ private val CoachPlan.known get() = drills.filter { Drills.byIdOrNull(it) != nul
                     }
                 }
             }
+          }
+        }
         }
     }
+}
+
+/** Barra fina à direita mostrando onde se está na rolagem (só quando [on]). */
+private fun Modifier.scrollBar(s: androidx.compose.foundation.ScrollState, on: Boolean) = if (!on) this else drawWithContent {
+    drawContent(); if (s.maxValue <= 0) return@drawWithContent
+    val h = size.height; val bar = (h * h / (h + s.maxValue)).coerceAtLeast(24.dp.toPx()); val y = (h - bar) * s.value / s.maxValue
+    drawRoundRect(Soft.copy(alpha = .55f), Offset(size.width - 3.dp.toPx(), y), androidx.compose.ui.geometry.Size(3.dp.toPx(), bar), androidx.compose.ui.geometry.CornerRadius(1.5f.dp.toPx()))
 }
 
 /** O que o editor abre: um treino novo ([plan] nulo) ou um que já existe, já no ponto que se quer mudar. */

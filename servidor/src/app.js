@@ -6,6 +6,7 @@ import { limitador, novoSegredo, passoTotp, ipDe } from './seguranca.js'
 import { medidas, cabeNaTela, ladoDoVideo, semRastro, pdfPerigoso } from './midia.js'
 import { criarIdentidade, DESAFIO } from './identidade.js'
 import { resumoDoTreino } from './exercicios.js'
+import { rotasLoja } from './loja.js'
 import { LIMITES, situacaoDe, ANEXOS, anexoConfere, frequencia, FORMAS, formaDe, pagaSozinho, DIA, PLANOS, vigente, resumo, excedentes, vagasLivres, proximoVencimento, vagasPeloValor, vitrine } from './regras.js'
 
 const scrypt = promisify(crypto.scrypt)
@@ -58,6 +59,7 @@ export function criarApp(db, opcoes = {}) {
   const barra = (chave, max, janela) => { if (!limite(chave, max, janela)) throw new Erro(429, 'muitas_tentativas', 'Muitas tentativas. Espere alguns minutos e tente de novo.') }
   app.use((req, _res, next) => { try { barra(`geral:${ipDe(req)}`, 600, 60_000); next() } catch (e) { next(e) } })
   app.use('/treinos', express.json({ limit: '3mb' }))
+  app.use(['/lps/loja/produtos', '/master/loja/produtos'], express.json({ limit: '2mb' })) // a imagem do produto vem junto
   app.use(express.json({ limit: '60kb' }))
   /** Anexo e foto vão inteiros no corpo do pedido. Passou do limite, o servidor para de ler. */
   const corpoInteiro = (req, res, max) => new Promise((ok, erro) => express.raw({ type: () => true, limit: max })(req, res, e => e ? erro(e) : ok(req.body)))
@@ -612,6 +614,8 @@ export function criarApp(db, opcoes = {}) {
     res.json({ ok: true, apagadas: n })
   }))
 
+  const relerLoja = rotasLoja({ app, painel, q, um, master, rota, anotar, agora, Erro, barra, ipDe, ler: opcoes.lerLink })
+  app.relerLoja = () => relerLoja().catch(e => console.error('lojinha:', e.message))
   app.use('/master', painel); app.use('/lps', painel)
 
   // Excluir a conta sem ter o app instalado (pedido da Play Store e da LGPD).
