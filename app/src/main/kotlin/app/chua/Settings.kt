@@ -87,6 +87,5 @@ enum class Page(val title: String, val icon: Ic) {
         AlertDialog({ edit = null }, { TextButton({ val look = p.look.copy(number = num.toInt()); if (p.id == 0L) store.addPlayer(name.trim(), cm!!).let { store.savePlayer(it.copy(look = look)); store.select(it) } else { val np = p.copy(name = name.trim(), heightCm = cm!!, look = look); store.savePlayer(np); scope.launch { account.savePlayer(np) } }; edit = null }, enabled = name.isNotBlank() && num.isNotEmpty() && cm != null && cm in 80..250) { Text("Salvar") } },
             dismissButton = { TextButton({ edit = null }) { Text("Cancelar") } }, title = { Text(if (p.id == 0L) "Novo jogador" else "Editar jogador") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { OutlinedTextField(name, { name = it.take(40) }, label = { Text("Nome e sobrenome") }, singleLine = true)
-                OutlinedTextField(num, { num = it.filter(Char::isDigit).take(2) }, label = { Text("Número da camisa") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                OutlinedTextField(h, { h = it.filter(Char::isDigit).take(3) }, label = { Text("Altura em cm") }, supportingText = { Text("Usada para medir o salto") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)) } }) }
+                NumberAndHeight(num, { num = it }, h) { h = it }; Text("A altura é usada para medir o salto.", color = Soft, fontSize = 13.sp) } }) }
 }

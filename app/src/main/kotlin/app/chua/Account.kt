@@ -3,7 +3,10 @@ package app.chua
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -53,10 +56,12 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
     val signedIn get() = token != null
     val admin get() = store.plan.tierAt() == Tier.TEAM
 
-    private suspend fun call(method: String, path: String, body: Any? = null, auth: Boolean = true): Reply = withContext(Dispatchers.IO) {
+    private suspend fun call(method: String, path: String, body: Any? = null, auth: Boolean = true, wait: Int = 15000): Reply = withContext(Dispatchers.IO) {
+        val c = URL(base.trimEnd('/') + path).openConnection() as HttpURLConnection
+        // A espera longa é cortada na hora quando o app sai da tela.
+        val cut = if (wait > 15000) launch(start = CoroutineStart.UNDISPATCHED) { try { awaitCancellation() } finally { withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { c.disconnect() } } } else null
         try {
-            val c = URL(base.trimEnd('/') + path).openConnection() as HttpURLConnection
-            c.requestMethod = method; c.connectTimeout = 8000; c.readTimeout = 15000
+            c.requestMethod = method; c.connectTimeout = 8000; c.readTimeout = wait
             c.setRequestProperty("Content-Type", "application/json")
             if (auth) token?.let { c.setRequestProperty("Authorization", "Bearer $it") }
             if (body != null) { c.doOutput = true; c.outputStream.use { it.write(body.toString().toByteArray()) } }
@@ -64,11 +69,11 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
             val text = (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
             val parsed: Any? = text.trim().let { t -> if (t.startsWith("[")) JSONArray(t) else if (t.startsWith("{")) JSONObject(t) else null }
             Reply(code, parsed).also { if (code == 401 && it.error == "outro_celular") signedOut(true) else if (code == 401 && auth && it.error == "sem_login") signedOut(false) }
-        } catch (e: Exception) { Reply(0, null) }
+        } catch (e: Exception) { Reply(0, null) } finally { cut?.cancel() }
     }
 
     private fun signedOut(other: Boolean) {
-        token = null; store.putText("conta_token", null); store.putText("eu_guardado", null); setMessages(JSONArray()); store.putText("msg_avisar", null); members = emptyList(); invites = emptyList(); teamName = null; setPlans(JSONArray()); payments = emptyList(); teamPayments = emptyList(); joined = emptyList(); pending(false)
+        token = null; mark = null; store.putText("conta_token", null); store.putText("eu_guardado", null); setMessages(JSONArray()); store.putText("msg_avisar", null); members = emptyList(); invites = emptyList(); teamName = null; setPlans(JSONArray()); payments = emptyList(); teamPayments = emptyList(); joined = emptyList(); pending(false)
         store.savePlan(Plan()); if (other) kicked = true
     }
     private fun keep(r: Reply) {
@@ -82,17 +87,19 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
     }
     private fun aparelho() = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
 
-    suspend fun signUp(email: String, password: String, name: String, height: Int): Reply =
-        call("POST", "/contas", JSONObject().put("email", email).put("senha", password).put("nome", name).put("altura", height).put("aceite", true).put("aparelho", aparelho()), auth = false).also { if (it.ok) { keep(it); if (store.since == 0L) store.since = System.currentTimeMillis(); sync() } }
+    /** [guardian]: nome do responsável que autorizou, quando a pessoa é menor de 18 anos. */
+    private fun JSONObject.age(guardian: String?) = apply { if (guardian != null) put("menor", true).put("responsavel", guardian) }
+    suspend fun signUp(email: String, password: String, name: String, height: Int, guardian: String? = null): Reply =
+        call("POST", "/contas", JSONObject().put("email", email).put("senha", password).put("nome", name).put("altura", height).put("aceite", true).put("aparelho", aparelho()).age(guardian), auth = false).also { if (it.ok) { keep(it); if (store.since == 0L) store.since = System.currentTimeMillis(); sync() } }
     suspend fun signIn(email: String, password: String): Reply =
         call("POST", "/entrar", JSONObject().put("email", email).put("senha", password).put("aparelho", aparelho()), auth = false).also { if (it.ok) { keep(it); sync() } }
     suspend fun signOut() { if (signedIn) call("POST", "/sair"); signedOut(false) }
 
     /** Plano, time e convites; depois envia e baixa treinos. Chamado ao abrir o app e de tempos em tempos. */
-    suspend fun sync() {
-        if (!enabled || !signedIn) return
-        val r = call("GET", "/eu"); r.obj?.takeIf { r.ok }?.let { apply(it) } ?: return
-        erase(); push(); pull(); loadMessages()
+    suspend fun sync(): Boolean {
+        if (!enabled || !signedIn) return false
+        val r = call("GET", "/eu"); r.obj?.takeIf { r.ok }?.let { apply(it) } ?: return false
+        erase(); push(); pull(); loadMessages(); return true
     }
 
     /** Times de que esta conta participa como atleta: id e nome. */
@@ -100,7 +107,7 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
     suspend fun leaveTeam(id: Long): Reply = call("DELETE", "/times/$id").also { if (it.ok) it.obj?.let(::apply) }
     suspend fun changePassword(old: String, new: String): Reply = call("POST", "/eu/senha", JSONObject().put("atual", old).put("nova", new))
     private fun pending(on: Boolean) { mustAccept = on; store.putText("aceite_pendente", if (on) "1" else null) }
-    suspend fun accept(): Reply = call("POST", "/eu/aceite", JSONObject()).also { if (it.ok) it.obj?.let(::apply) }
+    suspend fun accept(guardian: String?): Reply = call("POST", "/eu/aceite", JSONObject().age(guardian)).also { if (it.ok) it.obj?.let(::apply) }
     /** Cópia de tudo o que o servidor guarda da conta, em JSON. null se não deu. */
     suspend fun myData(): String? = call("GET", "/eu/dados").let { if (it.ok) it.obj?.toString(2) else null }
     /** Apaga a conta no servidor e os treinos dela neste celular. */
@@ -124,7 +131,11 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
             (0 until a.length()).map { a.getJSONObject(it).let { o -> Member(o.getLong("id"), o.getString("nome"), o.optInt("altura", 170), o.optString("visual").takeIf { v -> v.isNotEmpty() && v != "null" }, o.getBoolean("ativo"), o.optString("convite"), o.optString("email").takeIf { v -> v.isNotEmpty() && v != "null" }, o.optBoolean("paga_proprio")) } }
         }.orEmpty()
     }
+    /** Projeto do Firebase que o servidor usa; nulo quando o aviso na hora não está ligado. */
+    var pushConfig by mutableStateOf(store.text("firebase")); private set
+    suspend fun registerPush(t: String) { if (signedIn) call("POST", "/eu/aparelho", JSONObject().put("push", t)) }
     private fun apply(eu: JSONObject) {
+        pushConfig = eu.optJSONObject("push")?.toString(); store.putText("firebase", pushConfig)
         pending(eu.optBoolean("termos_pendentes", false))
         store.putText("eu_guardado", eu.toString()); show(eu)
         val p = eu.getJSONObject("plano")
@@ -229,7 +240,14 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
             (0 until (l?.length() ?: 0)).map { i -> l!!.getJSONObject(i).let { m -> Media(m.getLong("id"), m.optString("tipo"), m.optString("nome"), m.optLong("tamanho"), m.optString("mostra")) } }) } } } catch (e: Exception) { emptyList() }
     suspend fun loadMessages() { if (!enabled || !signedIn) return
         for (x in tell) { val (id, _, step) = x.split(":"); val r = call("POST", "/mensagens/$id/$step", JSONObject()); if (r.code == 0) return; tell = tell - x }
-        call("GET", "/mensagens").obj?.optJSONArray("mensagens")?.let(::setMessages) }
+        call("GET", "/mensagens").obj?.let(::take) }
+    /** Até onde este celular já sabe. O servidor segura a resposta até haver algo depois disto. */
+    private var mark: String? = null
+    private fun take(o: JSONObject) { o.optJSONArray("mensagens")?.let(::setMessages); mark = o.optString("marca").takeIf { it.isNotEmpty() } }
+    /** Fica esperando a próxima mensagem; volta assim que ela chega, ou em 25 s sem novidade. Falso: tente mais tarde. */
+    suspend fun awaitMessages(): Boolean { if (!enabled || !signedIn) return false
+        val from = mark ?: run { loadMessages(); return mark != null }
+        val r = call("GET", "/mensagens?marca=" + java.net.URLEncoder.encode(from, "UTF-8"), wait = 40_000); r.obj?.takeIf { r.ok }?.let(::take); return r.ok && mark != null }
     /** [step]: "aberta" ao abrir, "lida" quando a pessoa chega ao fim. Vale na hora no aparelho. */
     suspend fun mark(m: Message, step: String) { tell = tell + "${m.key}:$step"; messages = messages.map { if (it.id == m.id) it.copy(opened = true) else it }; loadMessages() }
     /** Baixa um anexo para a pasta temporária do app. */

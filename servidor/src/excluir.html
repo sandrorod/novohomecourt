@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Excluir a conta do Chuá</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111214);--ink:light-dark(#16171a,#eeefF1);--soft:light-dark(#5d6067,#a3a6ad);--line:light-dark(#c9ccd2,#43464d);--bad:light-dark(#b3261e,#ff8a80)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:460px;margin:auto;padding:48px 20px 80px}h1{font-size:30px;line-height:1.15;letter-spacing:-.02em;margin:0 0 12px}p{margin:0 0 14px}.s{color:var(--soft);font-size:15px}
+label{display:block;margin:16px 0 0;font-size:15px}input{display:block;width:100%;height:50px;margin-top:6px;padding:0 14px;font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:10px}
+button{width:100%;height:52px;margin-top:22px;font:inherit;font-weight:650;border:0;border-radius:10px;background:var(--bad);color:light-dark(#fff,#16171a);cursor:pointer}button:disabled{opacity:.6}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}#r{min-height:1.5em;margin-top:14px}
+</style>
+</head>
+<body><main>
+<h1>Excluir a conta do Chuá</h1>
+<div id="f">
+<p>Apaga a conta, os treinos, o histórico e, se você for técnico, o time. Não dá para desfazer.</p>
+<p class="s">Se você tem uma assinatura, cancele antes na Greenn, em adm.greenn.com.br: excluir a conta não para a cobrança. Os registros de pagamento e de acesso ficam guardados pelo prazo da lei.</p>
+<form><label>E-mail da conta<input id="e" type="email" autocomplete="username" required></label>
+<label>Senha<input id="s" type="password" autocomplete="current-password" required></label>
+<button>Excluir minha conta</button></form>
+<p class="s" style="margin-top:18px">Esqueceu a senha? Peça uma nova a quem cuida do Chuá, pelo contato da página. Atleta cadastrado sem e-mail pede a exclusão ao técnico do time.</p></div>
+<p id="r" role="status"></p>
+</main>
+<script>
+const $ = i => document.getElementById(i), b = document.querySelector('button'); let certo = false
+document.querySelector('form').onsubmit = async e => {
+  e.preventDefault()
+  if (!certo) { certo = true; b.textContent = 'Toque de novo para excluir de vez'; return }
+  b.disabled = true; $('r').textContent = ''
+  const r = await fetch('/excluir-conta', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: $('e').value, senha: $('s').value }) }).catch(() => null)
+  const j = r ? await r.json().catch(() => ({})) : {}
+  if (r && r.ok) { $('f').hidden = true; $('r').textContent = 'Conta excluída. Os seus dados foram apagados.'; return }
+  certo = false; b.disabled = false; b.textContent = 'Excluir minha conta'; $('r').textContent = j.mensagem || 'Sem internet. Tente de novo.'
+}
+</script></body></html>

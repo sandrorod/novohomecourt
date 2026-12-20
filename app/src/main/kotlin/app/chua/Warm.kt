@@ -211,8 +211,8 @@ private fun DrawScope.track(part: Part, pts: List<Offset>?, i: Int, fx: Float, f
     val panel = @Composable { m: Modifier -> Column(m.padding(horizontal = 20.dp, vertical = 14.dp)) {
         if (over) { Text("Aquecimento concluído", color = Ink, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 28.sp); Text(if (saved) "${d.name} em ${clock(spent.toInt())}. Já está no histórico." else "Você pulou mais da metade, então esta vez não entrou no histórico.", Modifier.padding(top = 4.dp, bottom = 16.dp), color = Soft, fontSize = 15.sp); BigButton("Concluir", Modifier.fillMaxWidth(), click = done) }
         else {
-            Text(part.of?.let { "Etapa ${part.stage}: $it" } ?: d.name, color = Soft, fontSize = 14.sp, maxLines = 1)
-            Row(verticalAlignment = Alignment.CenterVertically) { Text(part.name, Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 26.sp, maxLines = 2)
+            Text(part.of?.let { "Etapa ${part.stage}: $it" } ?: d.name, color = Soft, fontSize = 14.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) { Text(part.name, Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 26.sp)
                 if (part.reps > 0) { Num("${(el.floatValue.coerceAtLeast(0f) / part.lap).toInt().coerceAtMost(part.reps - 1) + if (ready) 0 else 1}", Big.LIVE, Ball); Text(" de ${part.reps}", Modifier.padding(top = 14.dp), color = Soft, fontSize = 17.sp) } else Num(clock(left), Big.LIVE, if (part.rest) Cyan else Ball) }
             Text(if (part.rest) "Respire. A próxima série começa sozinha." else part.say, Modifier.padding(top = 2.dp, bottom = 14.dp), color = Soft, fontSize = 15.sp, lineHeight = 20.sp, minLines = 2)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { BigButton(if (paused) "Continuar" else "Pausar", Modifier.weight(1f), strong = paused) { paused = !paused }; BigButton("Pular", Modifier.weight(1f), strong = false) { go(i + 1) } }

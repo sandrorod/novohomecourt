@@ -17,14 +17,16 @@ import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -40,24 +42,30 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val QUANDO = DateTimeFormatter.ofPattern("d 'de' MMM, HH:mm", Locale("pt", "BR"))
-private fun moment(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(QUANDO)
+private val BR = Locale("pt", "BR")
+private fun at(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
+private fun f(p: String) = DateTimeFormatter.ofPattern(p, BR)
+/** Quando foi, do jeito que se fala: a hora de hoje, ontem, o dia da semana ou a data. */
+private fun short(ms: Long, today: LocalDate = LocalDate.now()): String { val t = at(ms); val d = t.toLocalDate()
+    return when { d >= today -> t.format(f("HH:mm")); d == today.minusDays(1) -> "ontem"; d > today.minusDays(7) -> t.format(f("EEEE")).substringBefore("-"); d.year == today.year -> t.format(f("d 'de' MMM")).trimEnd('.'); else -> t.format(f("dd/MM/yy")) } }
+private fun long(ms: Long, today: LocalDate = LocalDate.now()): String { val t = at(ms); val d = t.toLocalDate()
+    return (when (d) { today -> "Hoje"; today.minusDays(1) -> "Ontem"; else -> t.format(f(if (d.year == today.year) "d 'de' MMMM" else "d 'de' MMMM 'de' yyyy")) }) + " às " + t.format(f("HH:mm")) }
 
 /** O sininho, com quantas mensagens ainda não foram abertas. */
 @Composable fun Bell(n: Int, click: () -> Unit) = Box {
@@ -68,40 +76,64 @@ private fun moment(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefa
 /** Todas as mensagens, das mais novas para as mais antigas. Em negrito, só o título das que ainda não foram abertas. */
 @Composable fun MessagesScreen(account: Account, back: () -> Unit, open: (Message) -> Unit) {
     LaunchedEffect(Unit) { account.loadMessages() }
+    val l = account.messages; val today = LocalDate.now()
     Head("Mensagens", back)
-    if (account.messages.isEmpty()) Text("Nenhuma mensagem ainda.", color = Soft)
-    for (m in account.messages) { Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Abrir") { open(m) }.padding(vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.padding(end = 12.dp).size(8.dp).clip(RoundedCornerShape(4.dp)).background(if (m.opened) Color.Transparent else Ball))
-        Column(Modifier.weight(1f)) { Text(m.title, fontSize = 16.sp, fontWeight = if (m.opened) FontWeight.Normal else FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(moment(m.at), color = Soft, fontSize = 13.sp) }
-        if (m.media.isNotEmpty()) Glyph(Ic.FILE, Soft, 18); Glyph(Ic.NEXT, Soft, 20, Modifier.padding(start = 6.dp)) }; HorizontalDivider(color = Rule) }
+    if (l.isEmpty()) { Text("Nada por aqui ainda.", Modifier.padding(top = 28.dp), fontWeight = FontWeight.SemiBold, fontSize = 18.sp); Text("Novidades do app e avisos da sua conta aparecem nesta tela.", Modifier.padding(top = 4.dp), color = Soft, lineHeight = 21.sp) }
+    l.groupBy { val d = at(it.at).toLocalDate(); when { d >= today -> "Hoje"; d > today.minusDays(7) -> "Últimos 7 dias"; else -> "Antes" } }.forEach { (day, list) ->
+        Text(day, Modifier.padding(top = 10.dp, bottom = 2.dp), color = Soft, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        list.forEachIndexed { i, m -> if (i > 0) HorizontalDivider(color = Rule); Entry(account, m) { open(m) } } }
 }
 
-/** A mensagem aberta. Conta como aberta ao entrar e como lida quando o fim dela aparece na tela. */
-@Composable fun MessageDialog(account: Account, m: Message, close: () -> Unit) {
-    val ctx = LocalContext.current; val scroll = rememberScrollState()
+@Composable private fun Entry(account: Account, m: Message, open: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Abrir", onClick = open).padding(vertical = 16.dp)) {
+    Column(Modifier.weight(1f)) {
+        Row { Text(m.title, Modifier.weight(1f), fontSize = 17.sp, lineHeight = 22.sp, fontWeight = if (m.opened) FontWeight.Normal else FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(short(m.at), Modifier.padding(start = 12.dp, top = 2.dp), color = if (m.opened) Soft else Ball, fontSize = 13.sp, fontWeight = if (m.opened) FontWeight.Normal else FontWeight.SemiBold) }
+        val line = m.text.lineSequence().filter { it.isNotBlank() }.joinToString(" "); if (line.isNotEmpty()) Text(line, Modifier.padding(top = 3.dp), color = Soft, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        fun many(k: String, one: String, more: String) = m.media.count { it.show == k }.let { if (it == 0) null else if (it == 1) one else "$it $more" }
+        listOfNotNull(many("imagem", "1 imagem", "imagens"), many("video", "1 vídeo", "vídeos"), many("arquivo", "1 PDF", "PDFs")).takeIf { it.isNotEmpty() }?.let { Row(Modifier.padding(top = 7.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(Ic.FILE, Soft, 16); Text(it.joinToString(", "), Modifier.padding(start = 5.dp), color = Soft, fontSize = 13.sp) } }
+    }
+    // A primeira imagem, pequena. As muito pesadas só baixam quando a mensagem é aberta.
+    m.media.firstOrNull { it.show == "imagem" && it.size < 3_000_000 }?.let { x -> val p = picture(account, x, 300); Box(Modifier.padding(start = 14.dp).size(68.dp).clip(RoundedCornerShape(10.dp)).background(Raised)) { p.value?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } } }
+}
+@Composable private fun picture(account: Account, x: Media, side: Int): State<ImageBitmap?> { val ctx = LocalContext.current; return produceState<ImageBitmap?>(null, x.id) { value = account.file(ctx.cacheDir, x)?.let { bitmap(it, side) } } }
+private suspend fun bitmap(f: File, side: Int): ImageBitmap? = withContext(Dispatchers.IO) { runCatching { val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeFile(f.path, o); BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = maxOf(1, maxOf(o.outWidth, o.outHeight) / side) })?.asImageBitmap() }.getOrNull() }
+
+/** A mensagem aberta, subindo de baixo: imagem e vídeo primeiro, depois o texto. Conta como aberta ao entrar e como lida quando o fim dela aparece na tela. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable fun MessageSheet(account: Account, m: Message, close: () -> Unit) {
+    val ctx = LocalContext.current; val scroll = rememberScrollState(); val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true); val scope = rememberCoroutineScope()
+    val (seen, files) = remember(m.key) { m.media.partition { it.show != "arquivo" } }
+    /** Imagens e vídeos que já apareceram (ou falharam): antes disso não dá para saber onde a mensagem termina. */
+    var loaded by remember(m.key) { mutableIntStateOf(0) }
     // Fora da tela: quem fecha depressa também tem a abertura avisada.
-    LaunchedEffect(m.key) { MessageJob.done(ctx, m); App.scope.launch { account.mark(m, "aberta") }; delay(1500); snapshotFlow { scroll.maxValue - scroll.value }.collect { if (it < 40) { App.scope.launch { account.mark(m, "lida") }; throw kotlinx.coroutines.CancellationException() } } }
-    Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 28.dp).widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Card).border(1.dp, Rule, RoundedCornerShape(22.dp))) {
-            Row(Modifier.padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 8.dp)) { Column(Modifier.weight(1f).padding(top = 6.dp)) { Text(m.title, color = Ink, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 25.sp); Text(moment(m.at), color = Soft, fontSize = 13.sp) }
-                IconBtn(Ic.CLOSE, "Fechar", click = close) }
-            Column(Modifier.weight(1f, fill = false).verticalScroll(scroll).padding(start = 20.dp, end = 20.dp, bottom = 22.dp)) {
-                if (m.text.isNotBlank()) SelectionContainer { Text(m.text, color = Ink, fontSize = 16.sp, lineHeight = 23.sp) }
-                for (x in m.media) Attachment(account, x)
+    LaunchedEffect(m.key) { MessageJob.done(ctx, m); App.scope.launch { account.mark(m, "aberta") }; delay(1500); snapshotFlow { loaded >= seen.size }.first { it }; delay(400); snapshotFlow { scroll.maxValue - scroll.value }.collect { if (it < 40) { App.scope.launch { account.mark(m, "lida") }; throw kotlinx.coroutines.CancellationException() } } }
+    ModalBottomSheet(close, Modifier.statusBarsPadding(), sheet, sheetMaxWidth = 620.dp, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), containerColor = Card, contentColor = Ink, dragHandle = null) {
+        // Com imagem, a folha já abre na altura final: o tamanho da imagem só se sabe depois de baixar.
+        Box(if (seen.isEmpty()) Modifier.weight(1f, fill = false) else Modifier.fillMaxHeight(.94f)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(bottom = 28.dp)) {
+                seen.firstOrNull()?.let { Attachment(account, it, hero = true) { loaded++ } }
+                Column(Modifier.padding(horizontal = 22.dp)) {
+                    Text(long(m.at), Modifier.padding(top = if (seen.isEmpty()) 28.dp else 20.dp, end = if (seen.isEmpty()) 52.dp else 0.dp), color = Soft, fontSize = 14.sp)
+                    Text(m.title, Modifier.padding(top = 4.dp, end = if (seen.isEmpty()) 40.dp else 0.dp), color = Ink, fontWeight = FontWeight.Bold, fontSize = 25.sp, lineHeight = 30.sp, letterSpacing = (-.3).sp)
+                    if (m.text.isNotBlank()) SelectionContainer { Text(m.text, Modifier.padding(top = 14.dp), color = Ink, fontSize = 17.sp, lineHeight = 26.sp) }
+                    for (x in seen.drop(1)) Attachment(account, x) { loaded++ }; for (x in files) Attachment(account, x)
+                }
             }
+            IconBtn(Ic.CLOSE, "Fechar", Modifier.align(Alignment.TopEnd).padding(14.dp), color = if (seen.isEmpty()) Ink else Color.White, fill = if (seen.isEmpty()) Raised else Glass, box = 44) { scope.launch { sheet.hide() }.invokeOnCompletion { close() } }
         }
     }
 }
 
-@Composable private fun Attachment(account: Account, x: Media) {
+@Composable private fun Attachment(account: Account, x: Media, /** A primeira, de ponta a ponta no alto da mensagem. */ hero: Boolean = false, ready: () -> Unit = {}) {
     val ctx = LocalContext.current; var file by remember(x.id) { mutableStateOf<File?>(null) }; var fail by remember(x.id) { mutableStateOf(false) }; var ask by remember(x.id) { mutableIntStateOf(if (x.show == "arquivo") 0 else 1) }
     var pic by remember(x.id) { mutableStateOf<ImageBitmap?>(null) }
     fun share() { val f = file ?: return; val u = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".story", f)
         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(u, x.type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }.onFailure { runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(x.type).putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null)) } } }
     LaunchedEffect(x.id, ask) { if (ask == 0) return@LaunchedEffect; fail = false; file = account.file(ctx.cacheDir, x); fail = file == null
-        if (x.show == "imagem") file?.let { f -> pic = withContext(Dispatchers.IO) { runCatching { val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeFile(f.path, o); BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = maxOf(1, maxOf(o.outWidth, o.outHeight) / 1600) })?.asImageBitmap() }.getOrNull() }; if (pic == null) fail = true }
+        if (x.show == "imagem") file?.let { f -> pic = bitmap(f, 1600); if (pic == null) fail = true }
+        if (ask == 1) ready()
         if (x.show == "arquivo" && file != null) share() }
-    Box(Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Raised), Alignment.Center) {
+    Box((if (hero) Modifier.heightIn(min = 120.dp) else Modifier.padding(top = 16.dp).clip(RoundedCornerShape(14.dp))).fillMaxWidth().background(Raised), Alignment.Center) {
         val f = file; val p = pic
         when {
             fail -> Text("Não deu para baixar ${x.name}. Toque para tentar de novo.", Modifier.clickable { ask++ }.padding(18.dp), color = Soft, fontSize = 14.sp)
@@ -128,17 +160,30 @@ object App { val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main) }
  * e mostra uma notificação com o título. Tocar abre a mensagem.
  */
 class MessageJob : JobService() {
-    private var work: Job? = null
+    private val works = mutableMapOf<Int, Job>()
     override fun onStartJob(p: JobParameters): Boolean { val app = application as ChuaApp
         if (!app.account.signedIn) { cancel(this); return false }
-        work = App.scope.launch { runCatching { app.account.loadMessages(); announce(app, app.account) }; jobFinished(p, false) }; return true }
-    override fun onStopJob(p: JobParameters): Boolean { work?.cancel(); return true }
+        // As próximas ficam marcadas antes de trabalhar: se o Android encerrar o app no meio, a corrente continua.
+        chain(this, app.account, p.jobId)
+        works[p.jobId] = App.scope.launch { runCatching { app.account.loadMessages(); announce(app, app.account) }; jobFinished(p, false) }; return true }
+    override fun onStopJob(p: JobParameters): Boolean { works.remove(p.jobId)?.cancel(); return true }
 
     companion object {
-        private const val ID = 20; private const val CHANNEL = "mensagens"; const val EXTRA = "mensagem"
-        fun schedule(ctx: Context) { val js = ctx.getSystemService(JobScheduler::class.java)
+        private const val ID = 20; private const val SOON = 21; private const val CHANNEL = "mensagens"; const val EXTRA = "mensagem"
+        fun schedule(ctx: Context, account: Account) { chain(ctx, account, 0); val js = ctx.getSystemService(JobScheduler::class.java)
             if (js.allPendingJobs.none { it.id == ID }) js.schedule(JobInfo.Builder(ID, ComponentName(ctx, MessageJob::class.java)).setPeriodic(15 * 60_000L).setPersisted(true).build()) }
-        fun cancel(ctx: Context) = ctx.getSystemService(JobScheduler::class.java).cancel(ID)
+        /**
+         * Sem o Firebase, uma busca por minuto. São dois pares que se revezam (21 e 22, 23 e 24): quem começa marca o outro par,
+         * nunca a si mesmo, porque remarcar o próprio número cancela a busca em andamento. O segundo do par é a reserva.
+         * O Android espaça tudo isso quando o celular está parado ou economizando bateria.
+         */
+        private fun chain(ctx: Context, account: Account, from: Int) { val js = ctx.getSystemService(JobScheduler::class.java)
+            if (account.pushConfig != null) { for (i in SOON..SOON + 3) if (i != from) js.cancel(i); return }
+            if (from == ID && (SOON..SOON + 3).any { js.getPendingJob(it) != null }) return
+            fun arm(id: Int, ms: Long) = js.schedule(JobInfo.Builder(id, ComponentName(ctx, MessageJob::class.java)).setMinimumLatency(ms - 20_000).setOverrideDeadline(ms).setPersisted(true).build())
+            val next = if (from == SOON || from == SOON + 1) SOON + 2 else SOON
+            arm(next, 60_000); arm(next + 1, 180_000); if (from == SOON || from == SOON + 2) js.cancel(from + 1) }
+        fun cancel(ctx: Context) = ctx.getSystemService(JobScheduler::class.java).run { cancel(ID); for (i in SOON..SOON + 3) cancel(i) }
         fun allowed(ctx: Context) = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         fun done(ctx: Context, m: Message) { ctx.getSystemService(NotificationManager::class.java).cancel(m.id.toInt()) }
         /** Uma notificação por envio: o mesmo envio nunca avisa duas vezes, e reenviar avisa de novo. */

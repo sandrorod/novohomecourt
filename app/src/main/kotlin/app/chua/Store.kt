@@ -112,7 +112,8 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 7) {
     fun endSession(id: Long, seconds: Int, score: Float? = null, detail: String = "") {
         val n = query("SELECT COUNT(*) FROM shot WHERE session=$id") { it.getInt(0) }.first()
         if (n == 0 && score == null) writableDatabase.delete("session", "id=$id", null)
-        else writableDatabase.update("session", ContentValues().apply { put("seconds", seconds); put("score", score); put("detail", detail); put("synced", 0) }, "id=$id", null)
+        else { if (plan.tierAt() == Tier.FREE) query("SELECT drill,start FROM session WHERE id=$id") { it.getString(0) to it.getLong(1) }.firstOrNull()?.let { freeUse(it) }
+            writableDatabase.update("session", ContentValues().apply { put("seconds", seconds); put("score", score); put("detail", detail); put("synced", 0) }, "id=$id", null) }
         version++
     }
     /** Conta excluída: apaga jogadores, treinos e arremessos deste celular e recomeça com um jogador novo. */
@@ -133,6 +134,9 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 7) {
         } finally { db.endTransaction() }
         putText("usados", used.joinToString(";") { "${it.first}|${it.second}|${it.third}" }); putText("apagar_servidor", gone.joinToString(",")); putText("rodadas_apagadas", laps.joinToString(";") { it.joinToString("|") }); version++
     }
+    /** O que já foi feito de graça neste celular. Vale para qualquer conta: criar outra não recomeça a semana. */
+    private fun freeUses(): List<Pair<String, Long>> = text("gratis_feitos").orEmpty().split(";").mapNotNull { x -> x.split("|").takeIf { it.size == 2 }?.let { l -> l[1].toLongOrNull()?.let { l[0] to it } } }
+    private fun freeUse(u: Pair<String, Long>) { val week = System.currentTimeMillis() - 8 * Plan.DAY; putText("gratis_feitos", (freeUses().filter { it.second > week } + u).joinToString(";") { "${it.first}|${it.second}" }) }
     private fun usedUp(): List<Triple<Long, String, Long>> = text("usados").orEmpty().split(";").mapNotNull { x -> x.split("|").takeIf { it.size == 3 }?.let { Triple(it[0].toLong(), it[1], it[2].toLong()) } }
     /** Apagados aqui que o servidor ainda não sabe. */
     var toErase: List<String> get() = text("apagar_servidor").orEmpty().split(",").filter { it.isNotEmpty() }; set(v) = putText("apagar_servidor", v.joinToString(",").ifEmpty { null })
@@ -233,8 +237,10 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 7) {
         fun same(id: String) = Drills.byIdOrNull(id)?.let { if (shoot) it in Drills.shooting else it !in Drills.shooting && it.group == d.group } == true
         val done = sessions(p.id).map { it.drill to it.start } + usedUp().filter { it.first == p.id }.map { it.second to it.third }
         // Relógio do celular adiantado na hora do treino não pode segurar mais de uma semana.
-        val last = done.filter { it.second >= since && same(it.first) }.maxOfOrNull { minOf(it.second, now) } ?: return null
+        val mine = done.filter { it.second >= since && same(it.first) }.maxOfOrNull { minOf(it.second, now) }; val here = freeUses().filter { same(it.first) }.maxOfOrNull { minOf(it.second, now) }
+        val last = maxOf(mine ?: 0L, here ?: 0L).takeIf { it > 0 } ?: return null
         val free = last + 7 * Plan.DAY; if (now >= free) return null
+        if (mine == null || mine + 7 * Plan.DAY <= now) return Block((if (shoot) "Neste celular já foi feito um treino de arremesso" else "Neste celular já foi feito um exercício de ${d.group.title}") + " de graça nesta semana. O limite vale para o aparelho, mesmo com outra conta.", free)
         return Block(if (shoot) "Você já fez o seu treino de arremesso. No plano grátis vale um a cada 7 dias." else "Você já fez o seu exercício de ${d.group.title}. No plano grátis vale um de cada categoria a cada 7 dias.", free)
     }
     private fun <T> query(sql: String, map: (Cursor) -> T): List<T> = readableDatabase.rawQuery(sql, null).use { c -> buildList { while (c.moveToNext()) add(map(c)) } }

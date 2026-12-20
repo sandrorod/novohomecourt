@@ -75,7 +75,7 @@ private val CoachPlan.known get() = drills.filter { Drills.byIdOrNull(it) != nul
                     Row(Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(Raised).clickable(onClickLabel = "Abrir ${d.name}") { open(d, plan) }.padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                         Check(id in t.done)
                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                            Text(d.name, fontWeight = FontWeight.Medium, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (free) Ink else Soft)
+                            Text(d.name, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 19.sp, color = if (free) Ink else Soft)
                             Text("${d.group.title} · ${d.length}", color = Soft, fontSize = 12.sp, maxLines = 1)
                         }
                         if (free) Glyph(Ic.NEXT, Soft, 18)
@@ -112,7 +112,7 @@ data class Planning(val plan: CoachPlan? = null, val preselect: Long? = null, /*
                 }
                 if (!plan.active) Text("Os atletas não veem este treino enquanto ele estiver desativado.", Modifier.padding(top = 6.dp), color = Soft, fontSize = 13.sp)
                 Sub("Exercícios", "Adicionar exercícios") { edit(Planning(plan, at = 2)) }
-                all.forEachIndexed { i, id -> val d = Drills.byId(id); Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) { Text("${i + 1}", Modifier.width(24.dp), color = Soft, fontSize = 15.sp); Text(d.name, Modifier.weight(1f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(d.length, color = Soft, fontSize = 13.sp) } }
+                all.forEachIndexed { i, id -> val d = Drills.byId(id); Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) { Text("${i + 1}", Modifier.width(24.dp), color = Soft, fontSize = 15.sp); Text(d.name, Modifier.weight(1f), fontSize = 15.sp, lineHeight = 19.sp); Text(d.length, color = Soft, fontSize = 13.sp) } }
                 Sub("Atletas", "Adicionar atletas") { edit(Planning(plan, at = 1)) }
                 for (mid in plan.members) { val m = account.members.firstOrNull { it.id == mid }; val p = account.playerOf(mid); val r = remember(store.version, p?.id) { p?.let { store.rounds(it.id, plan.id) }.orEmpty() }
                     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) { Text(m?.name ?: p?.name ?: "Atleta removido", Modifier.weight(1f).padding(end = 8.dp), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (m?.active == false) Soft else Ink)
@@ -189,7 +189,7 @@ data class Planning(val plan: CoachPlan? = null, val preselect: Long? = null, /*
                         Box(Modifier.size(24.dp).clip(CircleShape).background(if (on) Ball else Color.Transparent).border(1.5.dp, if (on) Ball else Soft, CircleShape), Alignment.Center) {
                             if (on) Text("${drills.indexOf(d.id) + 1}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                            Text(d.name, fontWeight = FontWeight.Medium, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(d.name, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 19.sp)
                             Text("${d.group.title} · ${d.length} · ${d.level}", color = Soft, fontSize = 12.sp, maxLines = 1)
                         }
                     }

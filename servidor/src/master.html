@@ -5,98 +5,127 @@
 <title>Chuá · Master</title>
 <script>try { const t = localStorage.getItem('chuaTema'); if (t) document.documentElement.dataset.theme = t } catch {}</script>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#131416);--ink:light-dark(#17181a,#edebe6);--soft:light-dark(#62605b,#a29f98);--line:light-dark(#e3dfd7,#2c2e32);--raised:light-dark(#f6f3ed,#1c1e21);--pop:light-dark(#fff,#191b1e);--or:#ff7c33;--link:light-dark(#b8430b,#ff9a5f);--ok:light-dark(#1b7a45,#63cf93);--bad:light-dark(#b3261e,#ff8a80);--warn:light-dark(#8a5a00,#f0c060)}
+:root{color-scheme:light dark;--bg:light-dark(#f3f4f6,#0e1013);--pop:light-dark(#fff,#16191d);--ink:light-dark(#14161a,#eceef1);--soft:light-dark(#5f646d,#9da3ad);--line:light-dark(#e3e5e9,#272b31);--linha:light-dark(#bfc3ca,#444a53);--raised:light-dark(#f3f4f6,#1f2328);--or:#ff6f24;--link:light-dark(#b4430a,#ff9a63);--ok:light-dark(#157347,#57cc8d);--bad:light-dark(#b3261e,#ff8a80);--warn:light-dark(#8a5a00,#f0c060);--trilho:light-dark(#14161a,#131518)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 [hidden]{display:none!important}*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-button,input,select{font:inherit;color:inherit}button{cursor:pointer}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums}
+button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
 :focus-visible{outline:2px solid var(--link);outline-offset:2px}
-h1,h2,h3,p,ul,dl,dd{margin:0}h1{font-size:30px;line-height:1.1;letter-spacing:-.02em}h3{font-size:16px}
-.suave{color:var(--soft)}.mini{font-size:14px}
-/* topo */
-header{background:var(--or);color:#17181a;padding:0 max(4vw,16px)}
-header>div{max-width:1200px;margin:auto;display:flex;align-items:center;gap:6px 24px;flex-wrap:wrap;min-height:60px}
-header strong{font-size:22px;letter-spacing:-.03em}header .fim{margin-left:auto;display:flex;align-items:center;gap:4px;font-size:14px}
-header :focus-visible{outline-color:#17181a}
-.abas{display:flex;overflow-x:auto;scrollbar-width:none}.abas button{flex:none;background:none;border:0;border-bottom:3px solid transparent;padding:0 12px;min-height:44px;font-weight:600;color:inherit;opacity:.72}
-.abas button[aria-selected=true]{opacity:1;border-color:currentColor}
-header .abas button{min-height:60px}
-.icone{width:44px;height:44px;display:grid;place-items:center;background:none;border:0;border-radius:6px}.icone svg,.olho svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.icone[aria-pressed=true]{background:#17181a1f}
-#sair{background:none;border:0;min-height:44px;padding:0 8px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
-main{width:min(1200px,100% - 2*max(4vw,16px));margin:auto;padding:28px 0 60px}
+h1,h2,h3,p,ul,dl,dd{margin:0}h1{font-size:26px;line-height:1.15;letter-spacing:-.025em;font-weight:700}h2{font-size:17px;letter-spacing:-.01em}h3{font-size:15px}
+.suave{color:var(--soft)}.mini{font-size:13px}svg{flex:none}
+/* trilho de navegação: lateral no computador, embaixo no celular */
+#trilho{background:var(--trilho);color:#fff}
+#trilho strong{font-size:23px;letter-spacing:-.04em}#trilho strong::before{content:"";display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--or);margin-right:9px}
+#menu button{display:flex;align-items:center;gap:12px;background:none;border:0;border-radius:8px;min-height:44px;padding:0 12px;color:#b4b9c2;font-weight:550;width:100%;text-align:left}
+#menu button:hover{color:#fff}#menu button[aria-selected=true]{background:#ffffff17;color:#fff}#menu button[aria-selected=true] svg{color:var(--or)}
+#trilho .icone,#sair{color:#b4b9c2}#trilho .icone:hover,#sair:hover{color:#fff}#trilho .icone[aria-pressed=true]{background:#ffffff17;color:#fff}#trilho :focus-visible{outline-color:#fff}
+#eu{font-size:13px;color:#b4b9c2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sair{background:none;border:0;min-height:44px;padding:0 10px;font-weight:550}
+.icone{width:44px;height:44px;display:grid;place-items:center;background:none;border:0;border-radius:8px;color:inherit}.icone svg,.olho svg,#menu svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+main{padding:34px clamp(16px,3.4vw,48px) 80px;max-width:1280px}
+@media(min-width:900px){body.dentro{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+ #trilho{position:sticky;top:0;height:100vh;padding:26px 14px 16px;display:flex;flex-direction:column}#trilho strong{padding:0 12px 24px}#menu{display:grid;gap:4px}#trilho .fim{margin-top:auto;display:grid;grid-template-columns:auto auto 1fr;align-items:center}#eu{grid-column:1/-1;padding:0 12px 8px}#sair{justify-self:end}}
+@media(max-width:899px){#trilho{display:flex;align-items:center;padding:4px 8px 4px 16px;position:sticky;top:0;z-index:2}#trilho .fim{margin-left:auto;display:flex;align-items:center}#eu{display:none}
+ #menu{position:fixed;inset:auto 0 0;z-index:3;background:var(--trilho);display:grid;grid-template-columns:repeat(5,1fr);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}#menu button{flex-direction:column;gap:3px;justify-content:center;font-size:11px;min-height:52px;padding:0 2px;text-align:center}main{padding-top:22px;padding-bottom:110px}}
+body:not(.dentro) #trilho{display:flex;align-items:center;justify-content:space-between;padding:10px 20px;position:static;height:auto}body:not(.dentro) main{max-width:none}body:not(.dentro) #trilho strong{padding:0}body:not(.dentro) #trilho .fim{display:flex;margin:0}
 /* campos e botões */
-input,select{background:var(--bg);border:1px solid light-dark(#b9b4a9,#4a4d53);border-radius:6px;padding:0 12px;height:44px;width:100%}
-dialog input,dialog select{background:var(--pop)}
-label{display:grid;gap:5px;font-size:14px;color:var(--soft)}label>*{color:var(--ink);font-size:16px}
-.bt{background:var(--or);color:#17181a;border:0;border-radius:6px;min-height:44px;padding:0 18px;font-weight:650;flex:none}.bt:hover{background:#f06c22}
-.bt.leve{background:none;color:inherit;border:1px solid light-dark(#b9b4a9,#4a4d53)}.bt.leve:hover{background:var(--raised)}
-.bt.perigo{background:none;color:var(--bad);border:1px solid}
+input,select,textarea{background:var(--pop);border:1px solid var(--linha);border-radius:8px;padding:0 12px;height:44px;width:100%}
+textarea{padding:11px 12px;height:auto;min-height:150px;resize:vertical}
+input[type=checkbox]{appearance:none;width:20px;height:20px;padding:0;border-radius:6px;border:1.5px solid var(--linha);background:var(--pop);display:grid;place-items:center;cursor:pointer;flex:none}
+input[type=checkbox]:checked,input[type=checkbox]:indeterminate{background:var(--or);border-color:var(--or)}input[type=checkbox]:checked::after{content:"";width:10px;height:5px;border:solid #14161a;border-width:0 0 2px 2px;transform:translateY(-1.5px) rotate(-45deg)}input[type=checkbox]:indeterminate::after{content:"";width:10px;height:2px;background:#14161a}
+label{display:grid;gap:6px;font-size:13px;color:var(--soft);font-weight:500}label>*{color:var(--ink);font-size:15px;font-weight:400}
+.bt{background:var(--or);color:#14161a;border:0;border-radius:8px;min-height:44px;padding:0 18px;font-weight:650;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:8px}.bt:hover{background:#f56316}.bt:disabled{opacity:.6}
+.bt.leve{background:var(--pop);color:inherit;border:1px solid var(--linha)}.bt.leve:hover{background:var(--raised)}
+.bt.perigo{background:none;color:var(--bad);border:1px solid}.bt.perigo:hover{background:color-mix(in srgb,var(--bad) 9%,transparent)}.bt.perigo.cheio{background:var(--bad);color:light-dark(#fff,#14161a);border:0}
 .senha{position:relative;display:block}.senha input{padding-right:48px}.olho{position:absolute;right:0;top:0;width:44px;height:44px;display:grid;place-items:center;background:none;border:0;color:var(--soft)}.olho .risco{display:none}.olho[aria-pressed=true] .risco{display:inline}
-#entrar{max-width:340px;margin:8vh auto;display:grid;gap:12px}.erro{color:var(--bad);font-size:14px;min-height:1.4em}
-/* contas */
-.numeros{display:flex;flex-wrap:wrap;gap:6px 36px;margin:12px 0 26px}.numeros div{display:flex;gap:7px;align-items:baseline}.numeros dt{color:var(--soft);order:2}.numeros dd{font-weight:700;font-size:20px;font-variant-numeric:tabular-nums}
-.barra{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px}.barra input{flex:1 1 240px;width:auto}.barra select{width:auto;flex:0 1 170px}
-table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:13px 16px 13px 0;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
-th{font-size:14px;font-weight:500;color:var(--soft);border-color:light-dark(#b9b4a9,#4a4d53);overflow-wrap:normal}small{display:block;font-size:14px;color:var(--soft)}.num{text-align:right}th:last-child,td:last-child{padding-right:0}
+#entrar{width:min(380px,100%);margin:9vh auto;display:grid;gap:14px}#entrar h1{font-size:32px}#entrar .bt{margin-top:6px;min-height:48px}.erro{color:var(--bad);font-size:14px;min-height:1.4em}
+/* páginas */
+.topo{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;margin-bottom:20px;flex-wrap:wrap;min-height:44px}
+.folha{background:var(--pop);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.barra{display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap}.barra .busca{flex:1 1 280px}
+.filtros{display:flex;gap:2px;margin:0 0 14px;overflow-x:auto;scrollbar-width:none}.filtros button{flex:none;background:none;border:0;border-radius:8px;min-height:40px;padding:0 13px;color:var(--soft);font-weight:550}.filtros button b{font-weight:500;opacity:.75;margin-left:5px}.filtros button[aria-pressed=true]{background:light-dark(#14161a,#eceef1);color:light-dark(#fff,#14161a)}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:13px 16px;border-bottom:1px solid var(--line);vertical-align:middle;overflow-wrap:anywhere}tbody tr:last-child td{border-bottom:0}
+th{font-size:13px;font-weight:500;color:var(--soft);padding-block:11px;overflow-wrap:normal;white-space:nowrap}small{display:block;font-size:13px;color:var(--soft);font-weight:400}.num{text-align:right}
 tr[data-id],tr[data-pg]{cursor:pointer}tr[data-id]:hover,tr[data-pg]:hover{background:var(--raised)}
-.nome{background:none;border:0;padding:0;font-weight:650;text-align:left}
-.PRO{color:var(--link);font-weight:650}.TEAM{color:var(--ok);font-weight:650}.atraso{color:var(--warn);font-weight:650}.FREE{color:var(--soft)}
-.lista{list-style:none;padding:0}.lista li{padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}.lista li:last-child{border:0}.lista small{display:block;font-size:14px;color:var(--soft)}
-.duas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px 48px;margin-top:20px}h2{font-size:20px;letter-spacing:-.01em}
-.topo{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
-textarea{font:inherit;background:var(--pop);border:1px solid light-dark(#b9b4a9,#4a4d53);border-radius:6px;padding:10px 12px;width:100%;min-height:130px;resize:vertical;color:var(--ink)}
-.anexos{display:flex;flex-wrap:wrap;gap:10px}.anexos>div{display:grid;gap:4px;font-size:14px;max-width:100%}.anexos img,.anexos video{max-width:100%;max-height:220px;border-radius:6px;background:#0002}#nLista{margin-top:8px}#nLista>div{width:150px;grid-template-rows:96px auto auto;align-content:start}#nLista>div>:first-child{width:150px;height:96px;object-fit:cover}.pdf{display:grid;place-items:center;border-radius:6px;background:#8883}#nLista span{overflow-wrap:anywhere}
-.situ{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.situ svg{flex:none}.lida{color:var(--ok)}.aberta{color:var(--link)}.enviada{color:var(--soft)}
-.pessoa{display:flex;align-items:center;gap:12px;justify-content:space-between}
-/* popup */
-dialog{width:min(600px,calc(100vw - 24px));height:min(580px,calc(100dvh - 24px));padding:0;border:1px solid var(--line);border-radius:10px;background:var(--pop);color:var(--ink);box-shadow:0 18px 50px #0005}dialog::backdrop{background:#0008}
-dialog[open]{display:flex;flex-direction:column}
-.cab{display:flex;gap:12px;padding:16px 8px 8px 20px}.cab>div{flex:1}.cab h2{overflow-wrap:anywhere}
-dialog .abas{border-bottom:1px solid var(--line);padding:0 8px;flex:none}dialog .abas button[aria-selected=true]{border-color:var(--or)}
-.corpo{flex:1;overflow-y:auto;padding:18px 20px}.corpo>section{display:grid;gap:16px}
-.campos{display:grid;grid-template-columns:1fr 1fr;gap:12px}.todo{grid-column:1/-1}.linha{display:flex;gap:10px;align-items:end;flex-wrap:wrap}.linha>label,.linha>.senha,.linha>input{flex:1 1 200px}
-.risca{border-top:1px solid var(--line);padding-top:16px;display:grid;gap:10px}
-.jogador{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;background:none;border:0;padding:0;text-align:left;font-weight:600}.jogador small{font-weight:400}.jogador svg{flex:none;color:var(--soft)}.jogador:hover span{color:var(--link)}
-.fatos{margin-bottom:16px}.fatos div{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px solid var(--line)}.fatos dt{color:var(--soft)}.fatos dd{text-align:right;overflow-wrap:anywhere}
+.nome{background:none;border:0;padding:0;font-weight:620;text-align:left;overflow-wrap:anywhere}
+.quem{display:flex;gap:12px;align-items:center}.rosto{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex:none;font-size:13px;font-weight:650;background:light-dark(#e6e8ec,#2a2f36);color:light-dark(#3d424b,#d4d8de)}
+.PRO{color:var(--link);font-weight:620}.TEAM{color:var(--ok);font-weight:620}.atraso{color:var(--warn);font-weight:620}.FREE{color:var(--soft)}
+.lista{list-style:none;padding:0}.lista li{padding:12px 0;border-bottom:1px solid var(--line)}.lista li:last-child{border:0}
+.folha>.lista{padding:0 18px}.folha>h2{padding:16px 18px 4px}
+.duas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:18px;align-items:start}
+.ajuste{display:flex;gap:10px 24px;align-items:flex-start;justify-content:space-between;padding:20px;border-bottom:1px solid var(--line);flex-wrap:wrap}.ajuste:last-child{border:0}.ajuste>div:first-child{flex:1 1 320px;max-width:62ch}.ajuste p{margin-top:4px;color:var(--soft)}.estado{font-weight:620;white-space:nowrap}.estado.sim{color:var(--ok)}.estado.nao{color:var(--soft)}
+/* mensagens */
+.quando{white-space:nowrap}@media(min-width:761px){#mensagens .passo b{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}.passo b{font-weight:inherit}
+.marca{width:52px;padding-right:0}.marca label{display:grid;place-items:center;width:44px;height:44px;margin:-10px -12px;cursor:pointer}
+.trecho{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;max-width:52ch}
+.passo{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;color:var(--soft)}.passo i{width:20px;height:20px;border-radius:50%;border:1.5px solid var(--linha);display:grid;place-items:center;flex:none}.passo i svg{display:none}
+.passo.foi{color:var(--ink)}.passo.foi i{border-color:var(--ok);color:var(--ok)}.passo.foi i svg{display:block}.passo.todos i{background:var(--ok);color:light-dark(#fff,#0e1013)}
+.passos{display:flex;flex-wrap:wrap;gap:6px 18px}.passo small{display:inline}
+#lote{position:sticky;bottom:18px;z-index:2;margin:16px auto 0;width:fit-content;max-width:100%;display:flex;align-items:center;gap:8px;padding:8px 8px 8px 18px;border-radius:12px;background:light-dark(#14161a,#eceef1);color:light-dark(#fff,#14161a);box-shadow:0 10px 30px #0004;font-weight:550}#lote .bt{background:none;border:0;color:inherit;min-height:40px;padding:0 14px}#lote .bt:hover{background:#8884}#lote .apaga{background:light-dark(#ff8a80,#b3261e);color:light-dark(#14161a,#fff)}#lote .apaga:hover{background:light-dark(#ff9d94,#c5342b)}
+.anexos{display:flex;flex-wrap:wrap;gap:12px}.anexos>div{display:grid;gap:5px;font-size:13px;max-width:100%}.anexos img,.anexos video{max-width:100%;max-height:260px;border-radius:10px;background:#0002}#nLista>div{width:150px;grid-template-rows:96px auto auto;align-content:start}#nLista>div>:first-child{width:150px;height:96px;object-fit:cover}.pdf{display:grid;place-items:center;border-radius:10px;background:var(--raised)}#nLista span{overflow-wrap:anywhere}
+.solta{display:grid;place-items:center;gap:2px;text-align:center;border:1.5px dashed var(--linha);border-radius:10px;padding:20px;cursor:pointer;color:var(--ink);font-size:15px}.solta:hover,.solta.em{border-color:var(--or);background:var(--raised)}.solta input{position:absolute;opacity:0;width:1px;height:1px}.solta:focus-within{outline:2px solid var(--link)}.solta span{font-size:13px;color:var(--soft)}
+/* gaveta: abre pela direita e, no celular, de baixo */
+dialog{border:0;color:var(--ink);background:var(--pop);padding:0}dialog::backdrop{background:#0b0d1080}
+.gaveta{margin:0 0 0 auto;width:min(580px,100vw);max-width:none;height:100dvh;max-height:none;box-shadow:-20px 0 60px #0003}.gaveta[open]{display:flex;flex-direction:column}
+@media(prefers-reduced-motion:no-preference){.gaveta[open]{animation:entra .22s cubic-bezier(.2,.8,.2,1)}@keyframes entra{from{transform:translateX(40px);opacity:0}}}
+.cab{display:flex;gap:12px;padding:20px 12px 12px 24px;align-items:flex-start}.cab>div{flex:1}.cab h2{font-size:21px;line-height:1.2;letter-spacing:-.02em;overflow-wrap:anywhere}.cab .suave{margin-top:3px}
+.gaveta .abas{display:flex;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line);padding:0 14px;flex:none}.gaveta .abas button{flex:none;background:none;border:0;border-bottom:2px solid transparent;min-height:44px;padding:0 10px;font-weight:550;color:var(--soft)}.gaveta .abas button[aria-selected=true]{color:var(--ink);border-color:var(--or)}
+.corpo{flex:1;overflow-y:auto;padding:22px 24px}.corpo>section{display:grid;gap:18px}.pe{padding:14px 24px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line);display:flex;gap:10px;justify-content:flex-end;align-items:center}
+.campos{display:grid;grid-template-columns:1fr 1fr;gap:14px}.todo{grid-column:1/-1}.linha{display:flex;gap:10px;align-items:end;flex-wrap:wrap}.linha>label,.linha>.senha,.linha>input{flex:1 1 200px}
+.risca{border-top:1px solid var(--line);padding-top:18px;display:grid;gap:12px}
+.jogador{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;background:none;border:0;padding:0;text-align:left;font-weight:600}.jogador svg{color:var(--soft)}.jogador:hover span{color:var(--link)}
+.fatos{margin-bottom:16px}.fatos div{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--line)}.fatos dt{color:var(--soft)}.fatos dd{text-align:right;overflow-wrap:anywhere}
+.corpo table td{padding-inline:0 12px}.corpo table td:last-child{padding-right:0}
 summary{cursor:pointer;font-weight:600;min-height:32px}
-#aviso{position:fixed;inset:auto 0 24px;margin:auto;width:fit-content;max-width:90vw;background:var(--ink);color:var(--bg);border:0;padding:12px 18px;border-radius:6px}
-@media(max-width:700px){header .fim{margin-left:auto}header nav{order:3;width:100%;}header .abas button{min-height:44px}#eu{display:none}
-.tab thead{display:none}.tab tr{display:grid;grid-template-columns:1fr auto;gap:2px 14px;padding:12px 0;border-bottom:1px solid var(--line)}.tab td{border:0;padding:0}.tab td:nth-child(2){text-align:right}#lista .num:nth-child(3){text-align:left}.tab td[data-l]::before{content:attr(data-l) " ";color:var(--soft)}.tab .num{text-align:right}.tab .so-largo{display:none}
-dialog{margin-bottom:0;width:100vw;max-width:100vw;height:min(620px,92dvh);border-radius:12px 12px 0 0;border-width:1px 0 0}.abas button{padding:0 8px;font-size:15px}header nav{margin-left:-8px}dialog .abas{padding:0 12px}dialog .abas button{font-size:14px}}
+#conf{margin:auto;width:min(420px,calc(100vw - 32px));border-radius:14px;padding:24px;box-shadow:0 24px 70px #0005}#conf h2{font-size:19px}#conf p{margin:8px 0 22px;color:var(--soft)}#conf div{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+#aviso{position:fixed;inset:auto 0 28px;margin:auto;width:fit-content;max-width:90vw;background:light-dark(#14161a,#eceef1);color:light-dark(#fff,#14161a);border:0;padding:13px 20px;border-radius:10px;font-weight:550}
+@media(max-width:760px){
+.tab thead{display:none}.tab tr{display:grid;grid-template-columns:1fr auto;gap:3px 14px;padding:14px 16px;border-bottom:1px solid var(--line)}.tab tbody tr:last-child{border:0}.tab td{border:0;padding:0}.tab td:nth-child(2){text-align:right}#lista .num:nth-child(3){text-align:left}.tab td[data-l]::before{content:attr(data-l) " ";color:var(--soft)}.tab .so-largo{display:none}.corpo .tab tr{padding-inline:0}
+#mensagens tr{grid-template-columns:36px 1fr auto;gap:4px 8px}#mensagens .marca{grid-row:1/4;width:auto}#mensagens td:nth-child(2){text-align:left;grid-column:2/4}#mensagens .para{grid-column:2}#mensagens .quando{grid-column:3;grid-row:2}#mensagens .pst{display:inline-block;grid-column:2/4}#mensagens .pst+.pst{display:none}#mensagens .pst .passos{display:flex}
+#aviso{bottom:90px}#lote{bottom:84px}
+.gaveta{margin:auto 0 0;width:100vw;height:min(720px,92dvh);border-radius:16px 16px 0 0}@keyframes entra{from{transform:translateY(40px);opacity:0}}.cab{padding-left:18px}.corpo{padding-inline:18px}.gaveta .abas{padding:0 8px}.gaveta .abas button{font-size:14px;padding:0 9px}.pe{padding-inline:18px}}
 </style>
 </head>
 <body>
-<header><div><strong>Chuá</strong>
-  <nav class="abas" role="tablist" aria-label="Painel" id="menu" hidden><button role="tab" data-aba="contas">Contas</button><button role="tab" data-aba="pagamentos">Pagamentos</button><button role="tab" data-aba="mensagens">Mensagens</button><button role="tab" data-aba="registro">Registro</button><button role="tab" data-aba="seguranca">Segurança</button></nav>
+<header id="trilho"><strong>Chuá</strong>
+  <nav role="tablist" aria-label="Painel" id="menu" hidden>
+    <button role="tab" data-aba="contas"><svg viewBox="0 0 24 24" width="21" height="21"><circle cx="9" cy="8" r="3.6"/><path d="M2.5 20c.6-4 3.200-5.800 6.500-5.800s5.900 1.800 6.500 5.800M16 4.800a3.500 3.500 0 0 1 0 6.500M18.500 14.800c1.700.9 2.700 2.600 3 5.200"/></svg>Contas</button>
+    <button role="tab" data-aba="pagamentos"><svg viewBox="0 0 24 24" width="21" height="21"><rect x="2.500" y="5" width="19" height="14" rx="2.500"/><path d="M2.500 10h19M6.500 15h3"/></svg>Pagamentos</button>
+    <button role="tab" data-aba="mensagens"><svg viewBox="0 0 24 24" width="21" height="21"><path d="M4 5h16v11.500H10.500L6 20v-3.500H4z"/></svg>Mensagens</button>
+    <button role="tab" data-aba="registro"><svg viewBox="0 0 24 24" width="21" height="21"><path d="M12 7v5.200l3.300 2M4.200 9A8.300 8.300 0 1 1 4 14.500M4 4.500V9h4.500"/></svg>Registro</button>
+    <button role="tab" data-aba="seguranca"><svg viewBox="0 0 24 24" width="21" height="21"><path d="M12 3l7.500 2.800v5.400c0 4.600-3 7.900-7.500 9.800-4.500-1.900-7.500-5.200-7.500-9.800V5.800zM8.800 12l2.300 2.300 4.300-4.600"/></svg>Segurança</button></nav>
   <div class="fim"><span id="eu"></span>
-    <button class="icone" data-tema="light" aria-label="Tema claro" title="Tema claro"><svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.3M12 19.200v2.300M2.5 12h2.300M19.2 12h2.300M5.3 5.300l1.6 1.600M17.1 17.100l1.6 1.600M5.3 18.700l1.6-1.600M17.1 6.900l1.6-1.6"/></svg></button>
-    <button class="icone" data-tema="dark" aria-label="Tema escuro" title="Tema escuro"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M20 14.500A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.500z"/></svg></button>
-    <button id="sair" hidden>Sair</button></div></div></header>
+    <button class="icone" data-tema="light" aria-label="Tema claro" title="Tema claro"><svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="12" r="4.200"/><path d="M12 2.500v2.300M12 19.200v2.300M2.500 12h2.300M19.200 12h2.300M5.300 5.300l1.600 1.600M17.100 17.100l1.600 1.600M5.300 18.700l1.600-1.600M17.100 6.900l1.600-1.600"/></svg></button>
+    <button class="icone" data-tema="dark" aria-label="Tema escuro" title="Tema escuro"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/></svg></button>
+    <button id="sair" hidden>Sair</button></div></header>
 <main>
   <form id="entrar" hidden>
     <h1>Painel master</h1>
-    <p class="suave">Entre com o e-mail e a senha da sua conta do app.</p>
+    <p class="suave">Use o e-mail e a senha da sua conta do app.</p>
     <label>E-mail<input id="email" type="email" autocomplete="username" required></label>
     <label>Senha<span class="senha"><input id="senha" type="password" autocomplete="current-password" required></span></label>
     <label id="codigoL" hidden>Código do autenticador<input id="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
     <button class="bt">Entrar</button><div class="erro" id="erroEntrar" role="alert"></div>
   </form>
   <div id="painel" hidden>
-    <section data-painel="contas"><h1>Contas</h1><dl class="numeros" id="numeros"></dl>
-      <div class="barra"><input id="busca" type="search" placeholder="Buscar por nome ou e-mail" aria-label="Buscar por nome ou e-mail"><select id="filtro" aria-label="Filtrar por plano"><option value="">Todos os planos</option><option value="FREE">Grátis</option><option value="PRO">Pro</option><option value="TEAM">Time</option><option value="ATLETA">Atletas de um time</option></select><button class="bt leve" id="atualizar">Atualizar</button></div>
-      <table class="tab"><thead><tr><th>Conta</th><th>Plano</th><th class="num">Jogadores</th><th class="num">Treinos</th><th>Último treino</th><th>Celular</th><th>Criada</th></tr></thead><tbody id="lista"></tbody></table>
+    <section data-painel="contas"><div class="topo"><h1>Contas</h1><span class="suave" id="numeros"></span></div>
+      <div class="barra"><input class="busca" id="busca" type="search" placeholder="Buscar por nome ou e-mail" aria-label="Buscar por nome ou e-mail"><button class="bt leve" id="atualizar">Atualizar</button></div>
+      <div class="filtros" id="filtro" role="group" aria-label="Filtrar por plano"></div>
+      <div class="folha"><table class="tab"><thead><tr><th>Conta</th><th>Plano</th><th class="num">Jogadores</th><th class="num">Treinos</th><th>Último treino</th><th>Celular</th><th>Criada</th></tr></thead><tbody id="lista"></tbody></table></div>
       <p class="suave mini" id="contagem" style="margin-top:12px"></p></section>
-    <section data-painel="pagamentos" hidden><h1>Pagamentos</h1><p class="suave" style="margin:8px 0 18px">Para incluir ou corrigir um pagamento, abra a conta.</p>
-      <table class="tab"><thead><tr><th>Data</th><th>Conta</th><th>Plano</th><th>Situação</th><th>Forma</th><th class="num">Valor</th></tr></thead><tbody id="pagamentos"></tbody></table></section>
-    <section data-painel="mensagens" hidden><div class="topo"><h1>Mensagens</h1><button class="bt" id="novaMsg">Nova mensagem</button></div>
-      <table class="tab"><thead><tr><th>Título</th><th>Para</th><th class="num">Enviadas</th><th class="num">Abertas</th><th class="num">Lidas</th><th>Data</th></tr></thead><tbody id="mensagens"></tbody></table></section>
-    <section data-painel="registro" hidden><h1>Registro</h1><div class="duas"><div><h2>O que o master fez</h2><ul class="lista" id="acoes"></ul></div><div><h2>Avisos recebidos da Greenn</h2><ul class="lista" id="avisos"></ul></div></div></section>
-    <section data-painel="seguranca" hidden><h1>Segurança</h1><p id="erradas" class="suave" style="margin:8px 0 22px"></p><h2>Verificação em duas etapas</h2><div id="etapas" style="max-width:60ch;margin-top:8px"></div></section>
+    <section data-painel="pagamentos" hidden><div class="topo"><h1>Pagamentos</h1><span class="suave" id="recebido"></span></div>
+      <div class="folha"><table class="tab"><thead><tr><th>Data</th><th>Conta</th><th>Plano</th><th>Situação</th><th>Forma</th><th class="num">Valor</th></tr></thead><tbody id="pagamentos"></tbody></table></div><p class="suave mini" style="margin-top:12px">Para incluir ou corrigir um pagamento, abra a conta.</p></section>
+    <section data-painel="mensagens" hidden><div class="topo"><h1>Mensagens</h1><button class="bt" id="novaMsg"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Nova mensagem</button></div>
+      <div class="folha"><table class="tab"><thead><tr><th class="marca"><label><input type="checkbox" id="todasMsg" aria-label="Selecionar todas"></label></th><th>Mensagem</th><th>Para</th><th>Enviada</th><th>Aberta</th><th>Lida</th><th>Data</th></tr></thead><tbody id="mensagens"></tbody></table></div>
+      <div id="lote" hidden><span id="loteN" role="status"></span><button class="bt" id="loteFim">Cancelar</button><button class="bt apaga" id="loteApaga">Apagar</button></div></section>
+    <section data-painel="registro" hidden><div class="topo"><h1>Registro</h1></div><div class="duas"><div class="folha"><h2>O que o master fez</h2><ul class="lista" id="acoes"></ul></div><div class="folha"><h2>Avisos da Greenn</h2><ul class="lista" id="avisos"></ul></div></div></section>
+    <section data-painel="seguranca" hidden><div class="topo"><h1>Segurança</h1></div><div class="folha">
+      <div class="ajuste" id="etapas"></div><div class="ajuste" id="naHora"></div><div class="ajuste"><div><h2>Senhas erradas</h2><p>Nas últimas 24 horas, em todas as contas. Depois de 8 erros, a pessoa espera 15 minutos.</p></div><span class="estado" id="erradas"></span></div></div></section>
   </div>
 </main>
-<dialog id="detalhe" aria-labelledby="dNome"></dialog>
-<dialog id="msg" aria-labelledby="mNome"></dialog>
+<dialog class="gaveta" id="detalhe" aria-labelledby="dNome"></dialog>
+<dialog class="gaveta" id="msg" aria-labelledby="mNome"></dialog>
+<dialog id="conf" aria-labelledby="cfT"><h2 id="cfT"></h2><p id="cfP"></p><div><button class="bt leve" id="cfN">Cancelar</button><button class="bt perigo cheio" id="cfS"></button></div></dialog>
 <div id="aviso" popover="manual" role="status"></div>
 <script>
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)]
@@ -118,6 +147,13 @@ const OLHO = '<button type="button" class="olho" aria-label="Mostrar senha" aria
 $('#entrar .senha').insertAdjacentHTML('beforeend', OLHO)
 const aviso = t => { const a = $('#aviso'); a.textContent = t; if (a.matches(':popover-open')) a.hidePopover(); a.showPopover(); clearTimeout(aviso.t); aviso.t = setTimeout(() => a.hidePopover(), 3000) }
 
+/** Pergunta antes do que não dá para desfazer. */
+function confirmar(titulo, texto, botao) { const c = $('#conf'); $('#cfT').textContent = titulo; $('#cfP').textContent = texto; $('#cfS').textContent = botao; c.showModal(); $('#cfN').focus()
+  return new Promise(ok => { const fim = v => { c.onclose = null; c.close(); ok(v) }; $('#cfS').onclick = () => fim(true); $('#cfN').onclick = () => fim(false); c.onclose = () => ok(false) }) }
+const inicial = t => String(t || '?').trim().split(/[\s@.]+/).filter(Boolean).slice(0, 2).map(x => x[0].toUpperCase()).join('') || '?'
+const rosto = t => `<span class="rosto" aria-hidden="true">${esc(inicial(t))}</span>`
+const CHECK = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>'
+
 // Tema: sol e lua. Sem escolha, segue o aparelho.
 const escuro = matchMedia('(prefers-color-scheme:dark)')
 function marcarTema() { const t = document.documentElement.dataset.theme || (escuro.matches ? 'dark' : 'light'); $$('[data-tema]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tema === t)) }
@@ -131,7 +167,8 @@ function ligarAbas(nav, mudou) {
   bs.forEach((b, i) => { b.onclick = () => ir(b.dataset.aba); b.onkeydown = e => { const p = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (p) ir(bs[(i + p + bs.length) % bs.length].dataset.aba, true) } })
   return ir
 }
-const irPagina = ligarAbas($('#menu'), n => $$('[data-painel]').forEach(s => s.hidden = s.dataset.painel !== n)); irPagina('contas')
+let pagina = ''
+const irPagina = ligarAbas($('#menu'), n => { pagina = n; if (n === 'mensagens' && token) listarMsgs().catch(() => {}); $$('[data-painel]').forEach(s => s.hidden = s.dataset.painel !== n) })
 
 // O olho mostra ou esconde a senha digitada, em qualquer campo de senha.
 document.addEventListener('click', e => { const b = e.target.closest('.olho'); if (!b) return
@@ -147,6 +184,7 @@ async function api(metodo, caminho, corpo) {
 }
 function mostrar() {
   $('#entrar').hidden = !!token; for (const s of ['#painel', '#sair', '#menu']) $(s).hidden = !token
+  document.body.classList.toggle('dentro', !!token)
   if (!token && $('#msg').open) $('#msg').close()
   $('#eu').textContent = token ? sessionStorage.getItem('chuaMasterEmail') || '' : ''
   if (token) carregar()
@@ -165,23 +203,25 @@ const acao = t => { const [k, ...r] = String(t).split(' '); return esc((ACOES[k]
 async function carregar() {
   try {
     const r = await api('GET', '/resumo')
-    $('#numeros').innerHTML = [['contas', r.contas], ['no grátis', r.por_plano.FREE], ['no Pro', r.por_plano.PRO], ['no Time', r.por_plano.TEAM], ['treinos', r.treinos], ['recebidos pela Greenn', reais(r.recebido_centavos)]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')
+    $('#numeros').textContent = `${r.treinos.toLocaleString('pt-BR')} treino${r.treinos === 1 ? '' : 's'} salvo${r.treinos === 1 ? '' : 's'}`
+    $('#recebido').textContent = `${reais(r.recebido_centavos)} recebidos pela Greenn`
     $('#pagamentos').innerHTML = linhasPagamento(r.pagamentos, true) || '<tr><td colspan="6" class="suave">Nenhum pagamento ainda</td></tr>'
     $('#avisos').innerHTML = r.eventos.map(e => `<li>${esc(String(e.tipo).replace('contractUpdated', 'Assinatura').replace('saleUpdated', 'Venda').replace(/\b(paid|unpaid|canceled|refunded|chargedback|trialing|pending_payment|ended)\b/, m => ({ paid: 'paga', unpaid: 'não paga', canceled: 'cancelada', refunded: 'devolvida', chargedback: 'contestada', trialing: 'em teste', pending_payment: 'aguardando pagamento', ended: 'encerrada' })[m]))}<br><span class="suave">Resultado: ${esc(String(e.resultado).replace(/_/g, ' '))}</span><small>${quando(e.recebido_em)}</small></li>`).join('') || '<li class="suave">Nenhum ainda</li>'
     $('#acoes').innerHTML = r.acoes.map(a => `<li>${acao(a.acao)}${a.alvo ? `, conta ${a.alvo}` : ''}<small>${quando(a.em)}, de ${esc(a.ip)}</small></li>`).join('') || '<li class="suave">Nada ainda</li>'
-    $('#erradas').textContent = r.senhas_erradas_24h === 1 ? '1 senha errada nas últimas 24 horas.' : `${r.senhas_erradas_24h || 'Nenhuma'} ${r.senhas_erradas_24h ? 'senhas erradas' : 'senha errada'} nas últimas 24 horas.`
+    $('#erradas').textContent = r.senhas_erradas_24h || 'Nenhuma'
+    $('#naHora').innerHTML = `<div><h2>Aviso na hora no celular</h2><p>${r.avisos_na_hora ? `Com o app fechado, a mensagem chega em segundos. ${r.celulares} celular${r.celulares === 1 ? '' : 'es'} pronto${r.celulares === 1 ? '' : 's'} para receber.` : 'Com o app aberto, a mensagem já chega na hora. Com ele fechado, pode levar alguns minutos até você ligar o Firebase: coloque FIREBASE_CONTA e FIREBASE_APP no Easypanel.'}</p></div><span class="estado ${r.avisos_na_hora ? 'sim' : 'nao'}">${r.avisos_na_hora ? 'Ligado' : 'Desligado'}</span>`
     etapas(r.duas_etapas)
     await listar(); await listarMsgs()
   } catch (err) { aviso(err.message) }
 }
 function etapas(ligada) {
-  const e = $('#etapas')
-  if (ligada) { e.textContent = 'Ligada. Além da senha, o painel pede o código do aplicativo autenticador.'; return }
-  e.innerHTML = '<p style="margin-bottom:14px">Desligada. Com ela ligada, ninguém entra só com a sua senha: precisa também do código do seu celular.</p><button class="bt" id="ligar2">Ligar</button>'
+  const e = $('#etapas'), base = (txt, lado) => `<div><h2>Verificação em duas etapas</h2>${txt}</div>${lado}`
+  if (ligada) { e.innerHTML = base('<p>Além da senha, o painel pede o código do aplicativo autenticador.</p>', '<span class="estado sim">Ligada</span>'); return }
+  e.innerHTML = base('<p>Com ela, ninguém entra só com a sua senha: precisa também do código do seu celular.</p>', '<button class="bt" id="ligar2">Ligar</button>')
   $('#ligar2').onclick = async () => {
     try {
       const j = await api('POST', '/2fa/novo')
-      e.innerHTML = `<p>No celular, abra o Google Authenticator (ou outro autenticador), toque em + e em "Inserir chave de configuração". Cole esta chave:</p><p style="word-break:break-all;margin:10px 0"><b>${esc(j.segredo)}</b></p><p><a style="color:var(--link)" href="${esc(j.link)}">Abrir direto no autenticador deste celular</a></p><p style="margin:14px 0 8px">Depois digite o código de 6 números que ele mostrar:</p><div class="linha"><input id="cod2" inputmode="numeric" maxlength="6" aria-label="Código de 6 números"><button class="bt" id="conf2">Confirmar</button></div>`
+      e.innerHTML = `<div><h2>Verificação em duas etapas</h2><p>No celular, abra o Google Authenticator (ou outro autenticador), toque em + e em "Inserir chave de configuração". Cole esta chave:</p><p style="word-break:break-all;margin:10px 0"><b>${esc(j.segredo)}</b></p><p><a style="color:var(--link)" href="${esc(j.link)}">Abrir direto no autenticador deste celular</a></p><p style="margin:14px 0 8px">Depois digite o código de 6 números que ele mostrar:</p><div class="linha"><input id="cod2" inputmode="numeric" maxlength="6" aria-label="Código de 6 números"><button class="bt" id="conf2">Confirmar</button></div></div>`
       $('#conf2').onclick = async () => { try { await api('POST', '/2fa/ligar', { codigo: $('#cod2').value }); aviso('Verificação em duas etapas ligada'); etapas(true) } catch (err) { aviso(err.message) } }
     } catch (err) { aviso(err.message) }
   }
@@ -194,16 +234,20 @@ const timesDe = c => c.times.map(t => `${t.convite === 'pendente' ? 'convite de'
 async function listar() {
   const j = await api('GET', '/contas?busca=' + encodeURIComponent($('#busca').value)); contas = j.contas; total = j.total; desenhar()
 }
+let filtro = ''
+const FILTROS = [['', 'Todas'], ['FREE', 'Grátis'], ['PRO', 'Pro'], ['TEAM', 'Time'], ['ATLETA', 'Atletas de um time']]
+const passa = (c, f) => !f || (f === 'ATLETA' ? c.times.length > 0 : c.plano.tipo === f && c.plano.origem !== 'time')
 function desenhar() {
-  const f = $('#filtro').value, l = contas.filter(c => !f || (f === 'ATLETA' ? c.times.length > 0 : c.plano.tipo === f && c.plano.origem !== 'time'))
-  $('#lista').innerHTML = l.map(c => `<tr data-id="${c.id}"><td><button class="nome">${esc(c.nome || c.email)}</button>${c.master ? ' <span class="suave">(master)</span>' : ''}<small>${esc(c.email)}</small>${c.times.length ? `<small>${timesDe(c)}</small>` : ''}</td>
+  const l = contas.filter(c => passa(c, filtro))
+  $('#filtro').innerHTML = FILTROS.map(([k, v]) => `<button data-f="${k}" aria-pressed="${k === filtro}">${v}<b>${contas.filter(c => passa(c, k)).length}</b></button>`).join('')
+  $('#lista').innerHTML = l.map(c => `<tr data-id="${c.id}"><td><div class="quem">${rosto(c.nome || c.email)}<div><button class="nome">${esc(c.nome || c.email)}</button>${c.master ? ' <span class="suave">(master)</span>' : ''}<small>${esc(c.email)}</small>${c.times.length ? `<small>${timesDe(c)}</small>` : ''}</div></div></td>
     <td>${planoTexto(c.plano)}</td><td class="num" data-l="Jogadores:">${c.jogadores}${c.plano.tipo === 'TEAM' ? ` de ${c.plano.vagas}` : ''}${c.inativos ? `<small>${c.inativos} inativo${c.inativos > 1 ? 's' : ''}</small>` : ''}</td>
     <td class="num" data-l="Treinos:">${c.treinos}</td><td class="so-largo">${c.ultimo_treino ? quando(c.ultimo_treino) : '<span class="suave">—</span>'}</td><td class="so-largo">${c.celular ? esc(c.celular) : '<span class="suave">desconectado</span>'}</td><td class="so-largo">${data(Date.parse(c.criada_em))}</td></tr>`).join('')
     || '<tr><td colspan="7" class="suave">Nenhuma conta encontrada</td></tr>'
   $('#contagem').textContent = `${l.length} de ${total} conta${total === 1 ? '' : 's'}`
 }
 let espera; $('#busca').oninput = () => { clearTimeout(espera); espera = setTimeout(() => listar().catch(e => aviso(e.message)), 250) }
-$('#filtro').onchange = desenhar; $('#atualizar').onclick = carregar
+$('#filtro').onclick = e => { const b = e.target.closest('[data-f]'); if (b) { filtro = b.dataset.f; desenhar(); $(`[data-f="${filtro}"]`).focus() } }; $('#atualizar').onclick = carregar
 $('#lista').onclick = e => { const tr = e.target.closest('tr[data-id]'); if (tr) abrir(tr.dataset.id) }
 
 // ---------- popup da conta
@@ -261,14 +305,15 @@ async function abrir(id) {
       if (Number.isNaN(v)) return aviso('Valor inválido'); if (!$('#gData').value) return aviso('Escolha a data')
       const corpo = { plano: $('#gPlano').value, vagas: $('#gVagas').value, valor_centavos: v, status: $('#gStatus').value, forma: $('#gForma').value, em: p && $('#gData').value === dia(p.em) ? p.em : Date.parse($('#gData').value + 'T12:00:00-03:00') }
       feito(p ? api('PATCH', `/pagamentos/${p.id}`, corpo) : api('POST', `/contas/${id}/pagamentos`, corpo), 'Pagamento salvo') }
-    if (p) $('#gApagar').onclick = e => { if (e.target.dataset.ok) return feito(api('DELETE', `/pagamentos/${p.id}`), 'Pagamento apagado'); e.target.dataset.ok = 1; e.target.textContent = 'Toque de novo para apagar' } }
+    if (p) $('#gApagar').onclick = async () => { if (await confirmar('Apagar este pagamento?', 'Sai do histórico da conta. Nenhum dinheiro é devolvido.', 'Apagar')) feito(api('DELETE', `/pagamentos/${p.id}`), 'Pagamento apagado') } }
   D.querySelectorAll('.jogador').forEach(b => b.onclick = () => abrirJogador(b.dataset.m))
   $('#novoPg').onclick = () => form(null)
   D.querySelectorAll('tr[data-pg]').forEach(tr => tr.onclick = () => form(c.pagamentos.find(p => p.id === +tr.dataset.pg)))
   $('#trocarSenha').onclick = () => feito(api('POST', `/contas/${id}/senha`, { senha: $('#novaSenha').value }), 'Senha trocada; o celular foi desconectado')
-  if (c.celular) $('#desconectar').onclick = () => feito(api('POST', `/contas/${id}/desconectar`), 'Celular desconectado')
+  if (c.celular) $('#desconectar').onclick = async () => await confirmar('Desconectar o celular?', 'A pessoa precisa entrar de novo com e-mail e senha.', 'Desconectar') && feito(api('POST', `/contas/${id}/desconectar`), 'Celular desconectado')
   $('#apagar').onclick = async () => {
     if ($('#confirma').value.trim().toLowerCase() !== c.email) return aviso('Digite o e-mail exato da conta')
+    if (!await confirmar(`Apagar a conta de ${c.nome || c.email}?`, 'A conta, o time dela e os treinos são apagados. Não dá para desfazer.', 'Apagar conta')) return
     try { await api('DELETE', '/contas/' + id); fechar(); aviso('Conta apagada'); carregar() } catch (err) { aviso(err.message) }
   }
 }
@@ -311,69 +356,98 @@ function treinosLista(l) {
 // ---------- mensagens
 const M = $('#msg'); let urls = []
 M.onclick = e => { if (e.target === M) M.close() }
-M.onclose = () => { urls.forEach(URL.revokeObjectURL); urls = [] }
+M.onclose = () => { aberta = 0; urls.forEach(URL.revokeObjectURL); urls = [] }
 const X = '<button class="icone" data-fechar aria-label="Fechar"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M6 6l12 12M18 6L6 18"/></svg></button>'
 const MB = 1024 * 1024, tam = b => b < MB ? Math.max(1, Math.round(b / 1024)) + ' KB' : (b / MB).toFixed(1).replace('.', ',') + ' MB'
 const TIPOS = { 'image/jpeg': 'imagem', 'image/png': 'imagem', 'image/webp': 'imagem', 'image/gif': 'imagem', 'video/mp4': 'video', 'video/webm': 'video', 'application/pdf': 'arquivo' }
 const mostra = (tipo, url, nome) => TIPOS[tipo] === 'imagem' ? `<img src="${url}" alt="${esc(nome)}">` : TIPOS[tipo] === 'video' ? `<video src="${url}" controls preload="metadata"></video>` : ''
+/** Um passo da mensagem: vazio, com check quando alguém chegou nele e cheio quando todo mundo chegou. */
+const passo = (nome, n, de) => `<span class="passo${n ? ' foi' : ''}${n && n >= de ? ' todos' : ''}"><i>${CHECK}</i><b>${nome}</b>${de === 1 ? '' : ` <small>${n} de ${de}</small>`}</span>`
+const passosDe = m => [['Enviada', m.enviadas], ['Aberta', m.abertas], ['Lida', m.lidas]].map(([k, n]) => passo(k, n, Math.max(1, m.enviadas)))
+let msgs = [], ultima = ''; const marcadas = new Set()
 async function listarMsgs() {
-  const l = (await api('GET', '/mensagens')).mensagens
-  $('#mensagens').innerHTML = l.map(m => `<tr data-id="${m.id}"><td><button class="nome">${esc(m.titulo)}</button>${m.midias.length ? `<small>${m.midias.length} anexo${m.midias.length > 1 ? 's' : ''}</small>` : ''}</td><td>${m.para_todos ? 'Todos' : m.enviadas === 1 ? '1 pessoa' : m.enviadas + ' pessoas'}</td><td class="num" data-l="Enviadas:">${m.enviadas}</td><td class="num" data-l="Abertas:">${m.abertas}</td><td class="num" data-l="Lidas:">${m.lidas}</td><td>${quando(m.em)}</td></tr>`).join('') || '<tr><td colspan="6" class="suave">Nenhuma mensagem enviada ainda</td></tr>'
+  const j = (await api('GET', '/mensagens')).mensagens, texto = JSON.stringify(j); if (texto === ultima) return
+  ultima = texto; msgs = j; for (const id of marcadas) if (!msgs.some(m => m.id === id)) marcadas.delete(id); desenharMsgs()
 }
-$('#mensagens').onclick = e => { const tr = e.target.closest('tr[data-id]'); if (tr) abrirMsg(tr.dataset.id) }
+function desenharMsgs() {
+  const foco = document.activeElement?.closest?.('#mensagens tr')?.dataset.id, tipo = document.activeElement?.type
+  $('#mensagens').innerHTML = msgs.map(m => { const p = passosDe(m)
+    return `<tr data-id="${m.id}"><td class="marca"><label><input type="checkbox" data-marca="${m.id}" aria-label="Selecionar ${esc(m.titulo)}"${marcadas.has(m.id) ? ' checked' : ''}></label></td><td><button class="nome">${esc(m.titulo)}</button><small class="trecho">${esc(m.texto || `${m.midias.length} anexo${m.midias.length > 1 ? 's' : ''}`)}</small></td>
+      <td class="para">${m.para_todos ? 'Todos' : m.para ? esc(m.para) : m.enviadas + ' pessoas'}</td>${matchMedia('(max-width:760px)').matches ? `<td class="pst"><div class="passos">${p.join('')}</div></td>` : p.map(x => `<td class="pst">${x}</td>`).join('')}<td class="quando suave">${hora(m.em)}</td></tr>` }).join('') || '<tr><td colspan="7" class="suave">Nenhuma mensagem enviada ainda</td></tr>'
+  if (foco) $(`#mensagens tr[data-id="${foco}"] ${tipo === 'checkbox' ? 'input' : 'button'}`)?.focus()
+  desenharLote()
+}
+matchMedia('(max-width:760px)').onchange = desenharMsgs
+function desenharLote() { const n = marcadas.size, t = $('#todasMsg'); $('#lote').hidden = !n; $('#loteN').textContent = n === 1 ? '1 selecionada' : `${n} selecionadas`; t.checked = n > 0 && n === msgs.length; t.indeterminate = n > 0 && n < msgs.length }
+$('#todasMsg').onchange = e => { marcadas.clear(); if (e.target.checked) msgs.forEach(m => marcadas.add(m.id)); desenharMsgs() }
+$('#loteFim').onclick = () => { marcadas.clear(); desenharMsgs() }
+async function apagarMsgs(ids) {
+  if (!await confirmar(ids.length === 1 ? 'Apagar esta mensagem?' : `Apagar ${ids.length} mensagens?`, 'Sai do sininho de todo mundo que recebeu. Não dá para desfazer.', 'Apagar')) return false
+  try { const r = await api('POST', '/mensagens/apagar', { ids }); ids.forEach(id => marcadas.delete(id)); aviso(r.apagadas === 1 ? 'Mensagem apagada' : `${r.apagadas} mensagens apagadas`); await listarMsgs(); desenharLote(); return true } catch (err) { aviso(err.message); return false }
+}
+$('#loteApaga').onclick = () => apagarMsgs([...marcadas])
+$('#mensagens').onclick = e => { const tr = e.target.closest('tr[data-id]'); if (!tr) return
+  if (e.target.closest('.marca')) { if (e.target.matches('input')) { const id = +tr.dataset.id; e.target.checked ? marcadas.add(id) : marcadas.delete(id); desenharLote() } return }
+  abrirMsg(tr.dataset.id) }
+// Os checks mudam sozinhos enquanto a página está à vista.
+let aberta = 0
+setInterval(async () => { if (!token || document.hidden || pagina !== 'mensagens') return
+  try { await listarMsgs(); if (aberta && M.open) { const m = await api('GET', '/mensagens/' + aberta), u = M.querySelector('#mQuem'); if (u) { u.innerHTML = pessoas(m); $('#mPassos').innerHTML = passosDe(m).join('') } } } catch {} }, 4000)
 const campoPara = (id, rotulo) => `<label>${rotulo}<select id="${id}"><option value="todos">Todos os usuários</option><option value="um">Uma pessoa</option></select></label><label id="${id}L" hidden>E-mail da pessoa<input id="${id}E" type="email" list="emails" autocomplete="off"></label>`
 const ligarPara = id => { $('#' + id).onchange = () => { $(`#${id}L`).hidden = $('#' + id).value !== 'um' } }
 const valorPara = id => $('#' + id).value === 'todos' ? 'todos' : $(`#${id}E`).value.trim()
 const emails = () => `<datalist id="emails">${contas.map(c => `<option value="${esc(c.email)}">${esc(c.nome || '')}</option>`).join('')}</datalist>`
-function abrirPopup(html) { M.innerHTML = html; M.querySelector('[data-fechar]').onclick = () => M.close(); if (!M.open) M.showModal(); M.querySelector('.corpo').scrollTop = 0 }
+function abrirPopup(html) { M.innerHTML = html; M.querySelector('[data-fechar]').onclick = () => M.close(); M.querySelector('[data-cancela]')?.addEventListener('click', () => M.close()); if (!M.open) M.showModal(); M.querySelector('.corpo').scrollTop = 0 }
 $('#novaMsg').onclick = () => {
   const arquivos = []
   abrirPopup(`<div class="cab"><div><h2 id="mNome">Nova mensagem</h2><div class="suave mini">Aparece no sininho do app e avisa no celular.</div></div>${X}</div>
     <div class="corpo"><section>${campoPara('nPara', 'Para')}${emails()}<label>Título<input id="nTitulo" maxlength="80"></label><label>Mensagem<textarea id="nTexto" maxlength="5000"></textarea></label>
-    <div><label>Imagens, vídeos ou PDF, até 5 de 30 MB cada<input id="nArq" type="file" multiple accept="${Object.keys(TIPOS).join(',')}" style="padding:8px 12px"></label></div><div class="anexos" id="nLista"></div>
-    <div><button class="bt" id="nEnviar">Enviar</button></div></section></div>`)
+    <label class="solta" id="nSolta">Escolher imagens, vídeos ou PDF<span>Ou arraste para cá. Até 5, com 30 MB cada.</span><input id="nArq" type="file" multiple accept="${Object.keys(TIPOS).join(',')}"></label><div class="anexos" id="nLista"></div></section></div>
+    <div class="pe"><button class="bt leve" data-cancela>Cancelar</button><button class="bt" id="nEnviar">Enviar</button></div>`)
   ligarPara('nPara')
   const desenha = () => { $('#nLista').innerHTML = arquivos.map((a, i) => `<div>${mostra(a.f.type, a.url, a.f.name) || '<b class="pdf">PDF</b>'}<span>${esc(a.f.name)}, ${tam(a.f.size)}</span><button class="bt leve" data-tira="${i}">Tirar</button></div>`).join(''); $$('[data-tira]').forEach(b => b.onclick = () => { arquivos.splice(+b.dataset.tira, 1); desenha() }) }
-  $('#nArq').onchange = e => { for (const f of e.target.files) {
+  const juntar = fs => { for (const f of fs) {
       if (!TIPOS[f.type]) aviso(`${f.name}: use JPG, PNG, WebP, GIF, MP4, WebM ou PDF`); else if (f.size > 30 * MB) aviso(`${f.name} passa de 30 MB`); else if (arquivos.length >= 5) aviso('No máximo 5 anexos')
       else { const url = URL.createObjectURL(f); urls.push(url); arquivos.push({ f, url }) } }
-    e.target.value = ''; desenha() }
+    desenha() }
+  $('#nArq').onchange = e => { juntar(e.target.files); e.target.value = '' }
+  const z = $('#nSolta'); z.ondragover = e => { e.preventDefault(); z.classList.add('em') }; z.ondragleave = () => z.classList.remove('em'); z.ondrop = e => { e.preventDefault(); z.classList.remove('em'); juntar(e.dataTransfer.files) }
   $('#nEnviar').onclick = async () => {
     const b = $('#nEnviar'), para = valorPara('nPara'), titulo = $('#nTitulo').value.trim(), texto = $('#nTexto').value.trim()
     if (!para) return aviso('Digite o e-mail da pessoa'); if (!titulo) return aviso('Escreva o título'); if (!texto && !arquivos.length) return aviso('Escreva a mensagem ou junte um anexo')
-    if (para === 'todos' && !b.dataset.ok) { b.dataset.ok = 1; b.textContent = `Toque de novo: vai para ${total} conta${total === 1 ? '' : 's'}`; return }
+    if (para === 'todos' && !await confirmar('Enviar para todo mundo?', `A mensagem vai para ${total} conta${total === 1 ? '' : 's'}.`, 'Enviar')) return
     b.disabled = true; b.textContent = 'Enviando…'
     try {
       // Já enviado ao servidor não sobe de novo se algo falhar no meio.
       for (const a of arquivos) if (!a.id) a.id = (await subir(a.f)).id
       await api('POST', '/mensagens', { para, titulo, texto, midias: arquivos.map(a => a.id) }); M.close(); aviso('Mensagem enviada'); await listarMsgs()
-    } catch (err) { aviso(err.message); b.disabled = false; b.textContent = 'Enviar'; delete b.dataset.ok }
+    } catch (err) { aviso(err.message); b.disabled = false; b.textContent = 'Enviar' }
   }
 }
 async function subir(f) {
   const r = await fetch(`${BASE}/midias?nome=${encodeURIComponent(f.name)}`, { method: 'POST', headers: { 'content-type': f.type, authorization: 'Bearer ' + token }, body: f }), j = await r.json().catch(() => ({}))
   if (!r.ok) throw new Error(r.status === 413 ? `${f.name} é grande demais para o servidor` : j.mensagem || 'Não deu para enviar o anexo'); return j
 }
-const SITU = { enviada: ['Enviada', '<path d="M5 12l4 4 9-9"/>'], aberta: ['Aberta', '<path d="M2 12l4 4 9-9M11 15l1 1 9-9"/>'], lida: ['Lida', '<path d="M2 12l4 4 9-9M11 15l1 1 9-9"/>'] }
-const situ = c => { const k = c.lida_em ? 'lida' : c.aberta_em ? 'aberta' : 'enviada'; return `<span class="situ ${k}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${SITU[k][1]}</svg>${SITU[k][0]}</span>` }
+const hora = ms => new Date(ms).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '')
+const pessoas = m => m.contas.map(c => `<li><div class="quem">${rosto(c.nome || c.email)}<div><b>${esc(c.nome || c.email)}</b><small>${esc(c.email)}</small></div></div><div class="passos" style="margin:9px 0 0 48px">${[['Enviada', c.enviada_em], ['Aberta', c.aberta_em], ['Lida', c.lida_em]].map(([k, t]) => `<span class="passo${t ? ' foi todos' : ''}"><i>${CHECK}</i>${k}${t ? ` <small>${hora(t)}</small>` : ''}</span>`).join('')}</div></li>`).join('') || '<li class="suave">Ninguém.</li>'
 async function abrirMsg(id) {
   let m; try { m = await api('GET', '/mensagens/' + id) } catch (err) { return aviso(err.message) }
-  abrirPopup(`<div class="cab"><div><h2 id="mNome">${esc(m.titulo)}</h2><div class="suave mini">${quando(m.em)}. ${m.enviadas} enviada${m.enviadas === 1 ? '' : 's'}, ${m.abertas} aberta${m.abertas === 1 ? '' : 's'}, ${m.lidas} lida${m.lidas === 1 ? '' : 's'}</div></div>${X}</div>
+  abrirPopup(`<div class="cab"><div><h2 id="mNome">${esc(m.titulo)}</h2><div class="suave mini">${quando(m.em)}</div><div class="passos" id="mPassos" style="margin-top:12px">${passosDe(m).join('')}</div></div>${X}</div>
     <nav class="abas" role="tablist" aria-label="Mensagem"><button role="tab" data-aba="texto">Mensagem</button><button role="tab" data-aba="quem">Quem recebeu</button><button role="tab" data-aba="de-novo">Reenviar</button></nav>
-    <div class="corpo"><section data-parte="texto">${m.texto ? `<p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(m.texto)}</p>` : ''}<div class="anexos">${m.midias.map(a => `<div data-mid="${a.id}"><span>${esc(a.nome)}, ${tam(a.tamanho)}</span></div>`).join('')}</div>
-      <div class="risca"><p class="suave mini">Apagar tira a mensagem do sininho de todos. Não dá para desfazer.</p><div><button class="bt perigo" id="mApagar">Apagar mensagem</button></div></div></section>
-    <section data-parte="quem"><ul class="lista">${m.contas.map(c => `<li class="pessoa"><span>${esc(c.nome || c.email)}<small>${esc(c.email)}, enviada ${quando(c.enviada_em)}${c.lida_em ? `, lida ${quando(c.lida_em)}` : c.aberta_em ? `, aberta ${quando(c.aberta_em)}` : ''}</small></span>${situ(c)}</li>`).join('') || '<li class="suave">Ninguém.</li>'}</ul></section>
-    <section data-parte="de-novo">${campoPara('rPara', 'Reenviar para')}${emails()}<p class="suave mini">Quem já tinha a mensagem recebe de novo, como não lida, e o celular avisa outra vez.</p><div><button class="bt" id="mReenviar">Reenviar</button></div></section></div>`)
+    <div class="corpo"><section data-parte="texto"><div class="anexos">${m.midias.map(a => `<div data-mid="${a.id}"><span class="suave">${esc(a.nome)}, ${tam(a.tamanho)}</span></div>`).join('')}</div>${m.texto ? `<p style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px;line-height:1.55">${esc(m.texto)}</p>` : ''}
+      <div class="risca"><div><button class="bt perigo" id="mApagar">Apagar mensagem</button></div></div></section>
+    <section data-parte="quem"><ul class="lista" id="mQuem">${pessoas(m)}</ul></section>
+    <section data-parte="de-novo">${campoPara('rPara', 'Reenviar para')}${emails()}<p class="suave mini">Quem já tinha a mensagem recebe de novo, como não lida, e o celular avisa outra vez.</p><div><button class="bt" id="mReenviar">Reenviar</button></div></section></div>`); aberta = id
   ligarAbas(M.querySelector('.abas'), n => M.querySelectorAll('[data-parte]').forEach(s => s.hidden = s.dataset.parte !== n))('texto'); ligarPara('rPara')
   $('#mReenviar').onclick = async () => { const para = valorPara('rPara'); if (!para) return aviso('Digite o e-mail da pessoa')
+    if (para === 'todos' && !await confirmar('Reenviar para todo mundo?', `A mensagem volta como nova em ${total} conta${total === 1 ? '' : 's'}.`, 'Reenviar')) return
     try { const r = await api('POST', `/mensagens/${id}/reenviar`, { para }); aviso(r.enviadas === 1 ? 'Reenviada para 1 pessoa' : `Reenviada para ${r.enviadas} pessoas`); await listarMsgs(); abrirMsg(id) } catch (err) { aviso(err.message) } }
-  $('#mApagar').onclick = async e => { if (!e.target.dataset.ok) { e.target.dataset.ok = 1; e.target.textContent = 'Toque de novo para apagar'; return }
-    try { await api('DELETE', '/mensagens/' + id); M.close(); aviso('Mensagem apagada'); await listarMsgs() } catch (err) { aviso(err.message) } }
+  $('#mApagar').onclick = async () => { if (await apagarMsgs([m.id])) M.close() }
   for (const a of m.midias) fetch(`${BASE}/midias/${a.id}`, { headers: { authorization: 'Bearer ' + token } }).then(r => r.ok ? r.blob() : null).then(b => {
     const d = M.querySelector(`[data-mid="${a.id}"]`); if (!b || !d) return
     const url = URL.createObjectURL(b); urls.push(url); d.insertAdjacentHTML('afterbegin', mostra(a.tipo, url, a.nome) || `<a href="${url}" download="${esc(a.nome)}" style="color:var(--link)">Baixar</a>`) })
 }
-mostrar()
+irPagina('contas'); mostrar()
 </script>
 </body>
 </html>

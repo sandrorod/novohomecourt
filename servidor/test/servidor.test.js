@@ -5,16 +5,18 @@ import { newDb } from 'pg-mem'
 import { criarApp } from '../src/app.js'
 import { migrate, SCHEMA } from '../src/db.js'
 import { DIA, vagasPeloValor, vitrine } from '../src/regras.js'
-import { codigoTotp, passoTotp } from '../src/seguranca.js'
+import { codigoTotp, passoTotp, senhaVazada } from '../src/seguranca.js'
+import { criarPush } from '../src/push.js'
+import { medidas, semRastro, pdfPerigoso } from '../src/midia.js'
 
 const TOKEN = 'chave-secreta-de-teste'
 const PLANOS = { 'plano-pro-m': { plano: 'pro_mensal' }, 'plano-time-10': { plano: 'time_mensal', vagas: 10 }, 'plano-time-2': { plano: 'time_mensal', vagas: 2 }, 'plano-time-1': { plano: 'time_mensal', vagas: 1 } }
 
-async function servidor(mais = {}) {
+async function servidor(mais = {}, opcoes = {}) {
   const mem = newDb(); const { Pool } = mem.adapters.createPg(); const db = new Pool()
   await migrate(db)
   const relogio = { t: Date.parse('2026-12-18T12:00:00Z') }
-  const app = criarApp(db, { greennSegredo: TOKEN, greennPlanos: { ...PLANOS, ...mais }, masters: ['chefe@exemplo.com'], agora: () => relogio.t })
+  const app = criarApp(db, { greennSegredo: TOKEN, greennPlanos: { ...PLANOS, ...mais }, masters: ['chefe@exemplo.com'], agora: () => relogio.t, ...opcoes })
   const s = app.listen(0); const base = `http://127.0.0.1:${s.address().port}`
   const chamar = async (metodo, caminho, corpo, token) => {
     const r = await fetch(base + caminho, { method: metodo, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: corpo === undefined ? undefined : JSON.stringify(corpo) })
@@ -28,6 +30,9 @@ async function servidor(mais = {}) {
     currentSale: { id: `${id}-${fim}`, status: 'paid', created_at: new Date(relogio.t).toISOString(), ...venda } })
   return { app, base, db, relogio, chamar, greenn, compra, fechar: () => s.close() }
 }
+const bloco = (nome, dados) => { const n = Buffer.alloc(4); n.writeUInt32BE(dados.length); return Buffer.concat([n, Buffer.from(nome, 'latin1'), dados, Buffer.alloc(4)]) }
+/** PNG com cabeçalho de verdade (o conteúdo não importa para o servidor). */
+const pngDe = (l, a, n = 10, extra = []) => { const h = Buffer.alloc(13); h.writeUInt32BE(l, 0); h.writeUInt32BE(a, 4); return Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), bloco('IHDR', h), ...extra, bloco('IDAT', Buffer.alloc(n, 7)), bloco('IEND', Buffer.alloc(0))]) }
 const conta = async (S, email, extra = {}) => (await S.chamar('POST', '/contas', { email, senha: 'segredo1', nome: email.split('@')[0], ...extra })).json
 
 test('todas as tabelas começam com chua_', () => {
@@ -513,7 +518,7 @@ test('mensagens do master: envio, aberta, lida, anexo, reenvio e apagar', async 
   try {
     const m = (await S.chamar('POST', '/master/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json.token
     const a = (await conta(S, 'ana@exemplo.com')).token, b = (await conta(S, 'bia@exemplo.com')).token
-    const png = Buffer.concat([Buffer.from([0x89]), Buffer.from('PNG\r\n\x1a\n', 'latin1'), Buffer.alloc(300_000, 7)])
+    const png = pngDe(800, 600, 300_000)
     const sobe = (tipo, corpo, t = m) => fetch(`${S.base}/master/midias?nome=foto.png`, { method: 'POST', headers: { 'content-type': tipo, authorization: `Bearer ${t}` }, body: corpo })
     assert.equal((await sobe('image/png', png, a)).status, 401)
     assert.equal((await sobe('text/html', Buffer.from('<script>'))).status, 400)
@@ -538,5 +543,108 @@ test('mensagens do master: envio, aberta, lida, anexo, reenvio e apagar', async 
     assert.equal((await S.chamar('DELETE', `/master/mensagens/${msg.id}`, undefined, a)).status, 401)
     await S.chamar('DELETE', `/master/mensagens/${msg.id}`, undefined, m)
     assert.equal((await caixa(a)).length, 0); assert.equal((await baixa(a)).status, 404)
+  } finally { S.fechar() }
+})
+
+test('mensagem chega na hora: o pedido espera, acorda ao enviar e ao apagar', async () => {
+  const S = await servidor({}, { espera: 4000 })
+  try {
+    const m = (await S.chamar('POST', '/master/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json.token, a = (await conta(S, 'ana@exemplo.com')).token
+    const marca = (await S.chamar('GET', '/mensagens', undefined, a)).json.marca
+    let t = Date.now(); const espera = S.chamar('GET', `/mensagens?marca=${marca}`, undefined, a)
+    await new Promise(r => setTimeout(r, 300))
+    const msg = (await S.chamar('POST', '/master/mensagens', { para: 'todos', titulo: 'Jogo', texto: 'Sábado' }, m)).json
+    const r = (await espera).json; assert.equal(r.mensagens[0].titulo, 'Jogo'); const levou = Date.now() - t; assert.ok(levou >= 300 && levou < 2500, `levou ${levou}`)
+    assert.notEqual(r.marca, marca)
+    const outra = S.chamar('GET', `/mensagens?marca=${r.marca}`, undefined, a); await new Promise(r => setTimeout(r, 200))
+    assert.equal((await S.chamar('POST', '/master/mensagens/apagar', { ids: [msg.id] }, a)).status, 401)
+    assert.equal((await S.chamar('POST', '/master/mensagens/apagar', { ids: [msg.id, 999, 'x'] }, m)).json.apagadas, 1)
+    assert.equal((await outra).json.mensagens.length, 0)
+    t = Date.now(); const v = (await S.chamar('GET', '/mensagens', undefined, a)).json.marca; await S.chamar('GET', `/mensagens?marca=${v}`, undefined, a); assert.ok(Date.now() - t >= 3900) // nada novo: segura até o fim
+  } finally { S.fechar() }
+})
+
+test('aviso pelo Firebase: só o número da mensagem, celular que sumiu é esquecido', async () => {
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }), pedidos = []
+  const C = { project_id: 'chua-teste', client_email: 'servidor@chua-teste.iam', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }) }
+  const A = { project_info: { project_id: 'chua-teste', project_number: '123' }, client: [{ client_info: { mobilesdk_app_id: '1:123:android:abc', android_client_info: { package_name: 'app.chua.basquete' } }, api_key: [{ current_key: 'publica' }] }] }
+  const buscar = async (url, o) => { pedidos.push([url, o.body]); return url.includes('oauth2') ? Response.json({ access_token: 'acesso', expires_in: 3600 }) : new Response('{}', { status: String(o.body).includes('morto') ? 404 : 200 }) }
+  assert.equal(criarPush(null, A), null); assert.equal(criarPush(C, { ...A, project_info: { project_id: 'outro', project_number: '1' } }), null)
+  const push = criarPush(C, A, { buscar }), S = await servidor({}, { push })
+  try {
+    const m = (await S.chamar('POST', '/master/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json.token
+    const a = await conta(S, 'ana@exemplo.com'), b = (await conta(S, 'bia@exemplo.com')).token
+    assert.deepEqual(a.conta.push, { projeto: 'chua-teste', remetente: '123', app_id: '1:123:android:abc', chave: 'publica' })
+    assert.equal((await S.chamar('POST', '/eu/aparelho', { push: 'curto' }, a.token)).status, 400)
+    await S.chamar('POST', '/eu/aparelho', { push: 'celular-da-ana-0123456789' }, a.token); await S.chamar('POST', '/eu/aparelho', { push: 'celular-morto-0123456789' }, b)
+    const x = (await S.chamar('POST', '/master/mensagens', { para: 'todos', titulo: 'Segredo do título', texto: 'texto' }, m)).json
+    const quantos = async () => (await S.db.query('SELECT push FROM chua_aparelhos')).rows.map(r => r.push)
+    for (let i = 0; i < 50 && (await quantos()).length > 1; i++) await new Promise(r => setTimeout(r, 40))
+    assert.deepEqual(await quantos(), ['celular-da-ana-0123456789'])
+    const envios = pedidos.filter(p => p[0].includes('messages:send')).map(p => p[1]); assert.equal(envios.length, 2)
+    assert.equal(JSON.parse(envios[0]).message.data.mensagem, String(x.id)); assert.ok(!envios.join().includes('Segredo'))
+    const [cab, corpo, ass] = new URLSearchParams(pedidos[0][1]).get('assertion').split('.'); assert.ok(crypto.verify('RSA-SHA256', Buffer.from(`${cab}.${corpo}`), publicKey, Buffer.from(ass, 'base64url')))
+    await S.chamar('POST', '/sair', undefined, a.token); assert.equal((await quantos()).length, 0) // saiu: não recebe mais
+  } finally { S.fechar() }
+})
+
+test('anexos: sem localização, sem imagem gigante e sem PDF com ação', async () => {
+  // JPEG com Exif (virado, com GPS) e dados da imagem
+  const exif = Buffer.concat([Buffer.from('Exif\0\0MM', 'latin1'), Buffer.from([0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0]), Buffer.from('GPS-23.5505-46.6333')])
+  const seg = (m, d) => { const n = Buffer.alloc(2); n.writeUInt16BE(d.length + 2); return Buffer.concat([Buffer.from([0xff, m]), n, d]) }
+  const sof = Buffer.from([8, 2, 88, 3, 32, 3, 1, 0, 0]), fim = Buffer.concat([seg(0xda, Buffer.from([1, 2])), Buffer.from('pixels'), Buffer.from([0xff, 0xd9])])
+  const jpg = Buffer.concat([Buffer.from([0xff, 0xd8]), seg(0xe1, exif), seg(0xfe, Buffer.from('feito em casa')), seg(0xc0, sof), fim])
+  assert.deepEqual(medidas('image/jpeg', jpg), [800, 600])
+  const limpo = semRastro('image/jpeg', jpg); assert.ok(!limpo.includes('GPS') && !limpo.includes('casa')); assert.deepEqual(medidas('image/jpeg', limpo), [800, 600]); assert.ok(limpo.subarray(-fim.length).equals(fim))
+  assert.equal(limpo[2 + 4 + 6 + 8 + 2 + 9], 6) // continua virada para o lado certo
+  assert.ok(semRastro('image/jpeg', limpo).equals(limpo))
+  const png = pngDe(10, 10, 10, [bloco('tEXt', Buffer.from('GPS aqui'))]); assert.ok(semRastro('image/png', png).equals(pngDe(10, 10)))
+  const pedaco = (k, d) => { const n = Buffer.alloc(4); n.writeUInt32LE(d.length); return Buffer.concat([Buffer.from(k), n, d]) }
+  const x = Buffer.alloc(10); x[0] = 0x08; x.writeUIntLE(99, 4, 3); x.writeUIntLE(49, 7, 3)
+  const junta = l => { const c = Buffer.concat(l), n = Buffer.alloc(4); n.writeUInt32LE(c.length + 4); return Buffer.concat([Buffer.from('RIFF'), n, Buffer.from('WEBP'), c]) }
+  const webp = junta([pedaco('VP8X', x), pedaco('VP8 ', Buffer.alloc(12)), pedaco('EXIF', Buffer.from('GPS lugar!'))]), w = semRastro('image/webp', webp)
+  assert.deepEqual(medidas('image/webp', webp), [100, 50]); assert.ok(!w.includes('GPS')); assert.equal(w[20] & 0x0c, 0); assert.equal(w.readUInt32LE(4), w.length - 8)
+  const cx = (k, d) => { const n = Buffer.alloc(4); n.writeUInt32BE(d.length + 8); return Buffer.concat([n, Buffer.from(k, 'latin1'), d]) }
+  const mp4 = Buffer.concat([cx('ftyp', Buffer.from('isom')), cx('mdat', Buffer.from('+12.3456-045.6789/')), cx('moov', cx('udta', Buffer.concat([cx('\xa9xyz', Buffer.from('\0\x12\x15\xc7-23.5505-046.6333/', 'latin1')), cx('loci', Buffer.from('casa da Ana'))])))])
+  const v = semRastro('video/mp4', mp4); assert.equal(v.length, mp4.length); assert.ok(!v.includes('-23.5505') && !v.includes('Ana')); assert.ok(v.includes('+12.3456-045.6789/')) // a imagem (mdat) não muda
+  assert.ok(pdfPerigoso(Buffer.from('%PDF-1.4 /OpenAction << /S /JavaScript /JS (x) >>'))); assert.ok(!pdfPerigoso(Buffer.from('%PDF-1.4 /Type /Page /JSize')))
+  const S = await servidor()
+  try {
+    const m = (await S.chamar('POST', '/master/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json.token
+    const sobe = async (tipo, corpo) => (await (await fetch(`${S.base}/lps/midias?nome=a`, { method: 'POST', headers: { 'content-type': tipo, authorization: `Bearer ${m}` }, body: corpo })).json()).erro
+    assert.equal(await sobe('image/png', pngDe(20_000, 20_000)), 'imagem_enorme'); assert.equal(await sobe('application/pdf', Buffer.from('%PDF-1.4 /Launch')), 'pdf_com_acao'); assert.equal(await sobe('image/svg+xml', Buffer.from('<svg onload="x"/>')), 'anexo_invalido'); assert.equal(await sobe('image/jpeg', jpg), undefined)
+  } finally { S.fechar() }
+})
+
+test('treinos: ninguém mexe no de outra conta, números absurdos e limite grátis no servidor', async () => {
+  const S = await servidor()
+  try {
+    const a = (await conta(S, 'ana@exemplo.com')).token, b = (await conta(S, 'bia@exemplo.com')).token; S.relogio.t += 30 * DIA
+    const t = (id, exercicio, mais = {}) => ({ id, exercicio, inicio: S.relogio.t, segundos: 60, cestas: 5, total: 10, arremessos: [], ...mais })
+    const manda = async (x, k = a) => { const r = (await S.chamar('POST', '/treinos', [x], k)).json; return r.recusados[0]?.erro ?? 'ok' }
+    assert.equal(await manda(t('u1', 'livre')), 'ok')
+    assert.equal(await manda(t('u1', 'livre', { cestas: 99, total: 99 }), b), 'de_outra_conta')
+    assert.equal(await manda(t('u1', 'livre', { cestas: 6 })), 'ok'); assert.equal((await S.chamar('GET', '/treinos', undefined, a)).json[0].cestas, 6) // corrigir o próprio pode
+    assert.equal(await manda(t('u2', 'livre')), 'limite_gratis'); assert.equal(await manda(t('u3', 'burpee')), 'ok')
+    assert.equal(await manda(t('n1', 'prancha', { cestas: -5, total: 1e12, segundos: -3, pontos: 'x' })), 'ok'); const n = (await S.chamar('GET', '/treinos', undefined, a)).json.find(x => x.id === 'n1'); assert.deepEqual([n.cestas, n.total, n.segundos, n.pontos], [0, 5000, 0, null])
+    assert.equal(await manda(t('f1', 'salto', { inicio: S.relogio.t + 30 * DIA })), 'data_invalida')
+    await S.compra('ana@exemplo.com', 'plano-pro-m', 'c1'); assert.equal(await manda(t('u2', 'livre')), 'ok')
+    S.relogio.t += 8 * DIA; assert.equal(await manda(t('u4', 'livre')), 'ok')
+  } finally { S.fechar() }
+})
+
+test('excluir a conta pela página, menor de idade com responsável e senha vazada', async () => {
+  const S = await servidor({}, { senhaVazada: async s => s === 'vazada-123' })
+  try {
+    const p = await fetch(S.base + '/excluir-conta'); assert.equal(p.status, 200); assert.match(p.headers.get('content-security-policy'), /nonce-/); assert.match(await p.text(), /<script nonce="/)
+    assert.equal((await S.chamar('POST', '/contas', { email: 'x@exemplo.com', senha: 'vazada-123' })).json.erro, 'senha_vazada')
+    assert.equal((await S.chamar('POST', '/contas', { email: 'x@exemplo.com', senha: 'segredo1', aceite: true, menor: true })).json.erro, 'sem_responsavel')
+    const a = (await S.chamar('POST', '/contas', { email: 'x@exemplo.com', senha: 'segredo1', aceite: true, menor: true, responsavel: 'Rosa Lima' })).json.token
+    assert.equal((await S.chamar('GET', '/eu/dados', undefined, a)).json.aceites[0].responsavel, 'Rosa Lima')
+    assert.equal((await S.chamar('POST', '/excluir-conta', { email: 'x@exemplo.com', senha: 'errada00' })).status, 401)
+    assert.equal((await S.chamar('POST', '/excluir-conta', { email: 'x@exemplo.com', senha: 'segredo1' })).status, 200); assert.equal((await S.chamar('GET', '/eu', undefined, a)).status, 401)
+    const sha1 = crypto.createHash('sha1').update('abc12345').digest('hex').toUpperCase(); let pediu
+    assert.equal(await senhaVazada('abc12345', async u => { pediu = u; return new Response(`${sha1.slice(5)}:12\r\nFFF:0`) }), true); assert.ok(pediu.endsWith('/' + sha1.slice(0, 5)))
+    assert.equal(await senhaVazada('abc12345', async () => { throw new Error('fora') }), false)
   } finally { S.fechar() }
 })

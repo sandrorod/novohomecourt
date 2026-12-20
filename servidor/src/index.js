@@ -1,6 +1,8 @@
 import pg from 'pg'
 import { criarApp } from './app.js'
 import { migrate } from './db.js'
+import { criarPush } from './push.js'
+import { senhaVazada } from './seguranca.js'
 
 // Aceita aspas, ponto e vírgula e espaços que costumam vir junto ao colar no painel.
 const semAspas = v => String(v ?? '').trim().replace(/^["']+|["']+$/g, '').trim()
@@ -12,7 +14,10 @@ let greennLinks = {}
 try { greennLinks = JSON.parse(semAspas(process.env.GREENN_LINKS) || '{}') } catch { console.error('GREENN_LINKS não é um JSON válido') }
 const greennSegredo = semAspas(process.env.GREENN_SEGREDO)
 const masters = String(process.env.MASTER_EMAILS ?? '').split(/[,;\s]+/).map(semAspas).filter(Boolean)
-const app = criarApp(db, { greennSegredo, greennPlanos, greennLinks, masters })
+const json = nome => { const t = String(process.env[nome] ?? '').trim().replace(/^'+|'+$/g, ''); if (!t) return null; try { return JSON.parse(t) } catch { console.error(`${nome} não é um JSON válido`); return null } }
+const firebase = [json('FIREBASE_CONTA'), json('FIREBASE_APP')], push = criarPush(...firebase)
+console.log(push ? 'Avisos na hora: ligados (Firebase)' : firebase.some(Boolean) ? 'Avisos na hora: desligados. Confira FIREBASE_CONTA e FIREBASE_APP: os dois precisam ser do mesmo projeto, com o app app.chua.basquete' : 'Avisos na hora: desligados (faltam FIREBASE_CONTA e FIREBASE_APP)')
+const app = criarApp(db, { greennSegredo, greennPlanos, greennLinks, masters, push, senhaVazada })
 console.log(masters.length ? `Master: ${masters.map(e => e.replace(/^(.).*(@.*)$/, '$1***$2')).join(', ')}` : 'Master: nenhum e-mail em MASTER_EMAILS')
 console.log(greennSegredo.length >= 16 ? `Greenn: ligada, ${Object.keys(greennPlanos).length} produto(s)` : 'Greenn: desligada (GREENN_SEGREDO precisa de 16 caracteres ou mais)')
 try { await app.prepararMaster(semAspas(process.env.MASTER_SENHA)) } catch (e) { console.error('MASTER_SENHA não usada:', e.message) }

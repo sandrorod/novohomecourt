@@ -27,6 +27,8 @@ Node 22 + Postgres. **Toda tabela do banco começa com `chua_`.**
      GREENN_PLANOS=<o JSON do passo 5>
      GREENN_LINKS=<o JSON dos links de pagamento, passo 8>
      MASTER_EMAILS=<seu e-mail de master; vários separados por vírgula>
+     FIREBASE_CONTA=<opcional: aviso na hora com o app fechado, ver "Aviso na hora">
+     FIREBASE_APP=<opcional: idem>
      MASTER_SENHA=<só para criar ou recuperar a senha do primeiro master; apague depois de entrar>
      ```
    - **Domains:** adicione um domínio (ex.: `api-chua.ijtffp.easypanel.host`), porta **3000**, HTTPS ligado.
@@ -38,6 +40,18 @@ Node 22 + Postgres. **Toda tabela do banco começa com `chua_`.**
 - Endereço: `https://chua.maisbasquete.com.br/lps` (o site encaminha `/lps` para este servidor; também responde direto em `/lps` e `/master` no domínio do servidor).
 - Só entra quem está em `MASTER_EMAILS`. No primeiro acesso, se esse e-mail ainda não tem conta, a conta é criada com a senha digitada. A sessão do painel é separada da do celular: entrar no painel não derruba o app.
 - Mostra todas as contas (plano, time, treinos, celular), o histórico de pagamentos e o total recebido. Para cada conta: dar plano sem Greenn (cortesia), tirar plano manual, trocar senha, desconectar o celular e apagar a conta.
+
+## Aviso na hora (Firebase)
+
+Com o app aberto, a mensagem já chega na hora. Para chegar também com o app fechado, o Android exige o Firebase, do Google (grátis):
+
+1. Em https://console.firebase.google.com, **Criar projeto** (nome `chua`; pode desligar o Google Analytics).
+2. Na página do projeto, **Adicionar app > Android**. Nome do pacote: `app.chua.basquete`. Registre e baixe o **google-services.json**. O resto do passo a passo da tela pode ser pulado.
+3. Engrenagem > **Configurações do projeto > Contas de serviço > Gerar nova chave privada**. Baixa outro JSON. Este é secreto: não mande para ninguém nem para o GitHub.
+4. No Easypanel, `chua-api` > **Environment**: `FIREBASE_APP=` com o conteúdo do primeiro arquivo e `FIREBASE_CONTA=` com o do segundo, cada um **em uma linha só**. Salve e clique em **Deploy**.
+5. Confira em `/lps`, Segurança: "Aviso na hora no celular" deve mostrar **Ligado**. Os celulares entram na conta de prontos quando abrem o app.
+
+Pelo Google passa só o número da mensagem; título, texto e anexos o app busca direto neste servidor.
 
 ## Greenn
 
@@ -81,6 +95,9 @@ DATABASE_URL=postgres://... GREENN_SEGREDO=... npm start
 | `POST /time/membros` · `PATCH`/`DELETE /time/membros/:id` | cria (com e-mail e senha opcionais), ativa/desativa, edita, exclui atleta |
 | `POST /time/convites` · `POST /convites/:id/aceitar\|recusar` | convite para quem já tem conta |
 | `POST /time/planos` · `PATCH`/`DELETE /time/planos/:id` | técnico cria, edita, desativa e apaga treinos para atletas escolhidos |
+| `GET /mensagens?marca=` | espera até 25 s por novidade depois da marca e responde na hora em que ela chega |
+| `POST /eu/aparelho` | endereço de aviso do celular no Firebase |
+| `GET`/`POST /excluir-conta` | página para excluir a conta sem o app |
 | `GET /mensagens` · `POST /mensagens/:id/aberta\|lida` · `GET /mensagens/midias/:id` | mensagens da conta, aviso de abertura e leitura, anexos |
 | `/lps/...` (= `/master/...`) | painel master: `entrar`, `contas`, `contas/:id`, `plano`, `senha`, `desconectar`, `pagamentos`, `membros/:id`, `resumo` |
 | `POST /greenn/:segredo` | avisos de pagamento da Greenn |

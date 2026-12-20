@@ -20,6 +20,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private fun reais(c: Int) = "R$ " + java.text.NumberFormat.getNumberInstance(java.util.Locale("pt", "BR")).apply { minimumFractionDigits = 2; maximumFractionDigits = 2 }.format(c / 100.0)
 
@@ -39,8 +40,16 @@ private fun reais(c: Int) = "R$ " + java.text.NumberFormat.getNumberInstance(jav
         Text("Trocar de plano é uma nova assinatura. Depois de pagar a nova, cancele a antiga na Greenn para não pagar as duas.", Modifier.padding(top = 10.dp), fontSize = 14.sp, lineHeight = 19.sp)
         TextButton({ runCatching { uri.openUri("https://adm.greenn.com.br") } }, contentPadding = PaddingValues(0.dp)) { Text("Abrir minhas assinaturas na Greenn") }
     }
+    AlreadyPaid(store, account)
     LegalLinks()
 }
+
+/** Quem já pagou (ou trocou de celular) puxa o plano na hora, sem esperar. */
+@Composable private fun AlreadyPaid(store: Store, account: Account) { val scope = rememberCoroutineScope(); var busy by remember { mutableStateOf(false) }; var said by remember { mutableStateOf<String?>(null) }
+    OutlinedButton({ busy = true; scope.launch { val ok = account.sync(); busy = false
+        said = if (!ok) "Sem internet. Tente de novo." else if (store.plan.tierAt() != Tier.FREE) "Tudo certo: ${store.plan.name}." else "Ainda não achamos um pagamento para ${account.email}. Pix e cartão entram em minutos; boleto leva até 3 dias úteis. Confira se a compra foi feita com este e-mail." } },
+        Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 48.dp), enabled = !busy, shape = RoundedCornerShape(14.dp)) { Text(if (busy) "Procurando…" else "Já paguei, atualizar meu plano", color = Ink) }
+    said?.let { Text(it, Modifier.padding(top = 8.dp), color = Soft, fontSize = 14.sp, lineHeight = 19.sp) } }
 
 @Composable private fun OfferCard(o: Offer, plan: Plan, ready: Boolean, pay: (String) -> Unit) {
     val mine = plan.tierAt() != Tier.FREE && plan.name == o.name

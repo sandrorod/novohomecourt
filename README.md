@@ -6,6 +6,14 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.21
+
+- Mensagens na hora com o app aberto (o servidor segura a conexão até haver novidade) e, com o Firebase ligado no servidor, também com o app fechado.
+- Painel master redesenhado: menu lateral, gaveta de detalhes, seleção de várias mensagens para apagar e checks de enviada, aberta e lida que mudam sozinhos.
+- Tela de termos, lista de mensagens e mensagem aberta refeitas; nomes de exercício inteiros; número e altura na mesma linha.
+- Idade e nome do responsável no cadastro; motivo da câmera e dos avisos antes do pedido do Android; botão "Já paguei, atualizar meu plano"; limite do grátis também por aparelho.
+- Servidor: página para excluir a conta, senha vazada recusada, anexos conferidos e sem GPS, limite semanal conferido também no servidor. Ver `servidor/SEGURANCA.md`.
+
 ## Novidades da 0.20
 
 - Aquecimento – Basquete: 15 exercícios em 4 etapas com o boneco animado, setas, voz e contagem, mais a rotina completa.

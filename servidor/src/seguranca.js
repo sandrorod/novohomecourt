@@ -37,3 +37,15 @@ export function passoTotp(segredo, codigo, agora) {
   for (const p of [atual, atual - 1, atual + 1]) if (crypto.timingSafeEqual(Buffer.from(codigoTotp(segredo, p)), Buffer.from(c))) return p
   return null
 }
+
+/**
+ * A senha já apareceu em vazamentos de outros sites? Consulta o Have I Been Pwned mandando só os 5 primeiros
+ * caracteres do resumo da senha: nem a senha nem de quem ela é saem daqui. Sem resposta, deixa passar.
+ */
+export async function senhaVazada(senha, buscar = fetch) {
+  const h = crypto.createHash('sha1').update(String(senha)).digest('hex').toUpperCase()
+  try {
+    const r = await buscar(`https://api.pwnedpasswords.com/range/${h.slice(0, 5)}`, { headers: { 'Add-Padding': 'true' }, signal: AbortSignal.timeout(2500) })
+    return r.ok && (await r.text()).split('\n').some(l => { const [fim, n] = l.trim().split(':'); return fim === h.slice(5) && Number(n) > 0 })
+  } catch { return false }
+}

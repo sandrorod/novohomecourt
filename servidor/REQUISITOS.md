@@ -1,6 +1,6 @@
 # 40 requisitos de segurança, LGPD e consumidor
 
-Situação na versão 0.17.
+Situação na versão 0.21.
 
 | # | Requisito | Situação | Como |
 |---|---|---|---|

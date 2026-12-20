@@ -100,6 +100,12 @@ val LocalScroll = compositionLocalOf<androidx.compose.foundation.ScrollState?> {
         pick = { if (p.active) store.select(if (p.id == store.player.id) null else p) }, dress = dress, edit = edit)
 }
 
+/** Número da camisa e altura, lado a lado. */
+@Composable fun NumberAndHeight(num: String, setNum: (String) -> Unit, h: String, setH: (String) -> Unit) { val keys = KeyboardOptions(keyboardType = KeyboardType.Number)
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+        OutlinedTextField(num, { setNum(it.filter(Char::isDigit).take(2)) }, Modifier.weight(1f), label = { Text("Número", maxLines = 1) }, singleLine = true, keyboardOptions = keys)
+        OutlinedTextField(h, { setH(it.filter(Char::isDigit).take(3)) }, Modifier.weight(1f), label = { Text("Altura", maxLines = 1) }, suffix = { Text("cm", color = Soft) }, singleLine = true, keyboardOptions = keys) } }
+
 @Composable private fun AddMemberDialog(account: Account, close: () -> Unit, say: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var invite by remember { mutableStateOf(false) }; var name by remember { mutableStateOf("") }; var h by remember { mutableStateOf("170") }
@@ -117,8 +123,7 @@ val LocalScroll = compositionLocalOf<androidx.compose.foundation.ScrollState?> {
                 Text("Ele recebe um pedido na conta dele e entra no time quando aceitar.", color = Soft, fontSize = 13.sp) }
             else {
                 OutlinedTextField(name, { name = it.take(40) }, label = { Text("Nome e sobrenome") }, singleLine = true)
-                OutlinedTextField(num, { num = it.filter(Char::isDigit).take(2) }, label = { Text("Número da camisa") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                OutlinedTextField(h, { h = it.filter(Char::isDigit).take(3) }, label = { Text("Altura em cm") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                NumberAndHeight(num, { num = it }, h) { h = it }
                 OutlinedTextField(email, { email = it.take(80) }, label = { Text("E-mail (opcional)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
                 if (email.isNotBlank()) PasswordField(pass, { pass = it }, "Senha para o atleta", hint = "Pelo menos 8 caracteres")
                 Tick(allowed, "O atleta autorizou o cadastro. Se for menor de 18 anos, o responsável autorizou.") { allowed = it }
@@ -136,8 +141,7 @@ val LocalScroll = compositionLocalOf<androidx.compose.foundation.ScrollState?> {
         dismissButton = { TextButton(close) { Text("Cancelar") } }, title = { Text("Editar atleta") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(name, { name = it.take(40) }, label = { Text("Nome e sobrenome") }, singleLine = true)
-            OutlinedTextField(num, { num = it.filter(Char::isDigit).take(2) }, label = { Text("Número da camisa") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            OutlinedTextField(h, { h = it.filter(Char::isDigit).take(3) }, label = { Text("Altura em cm") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                NumberAndHeight(num, { num = it }, h) { h = it }
             m.email?.let { Text("Conta: $it", color = Soft, fontSize = 13.sp) }
             Toggle("Ativo", p.active, { v -> scope.launch { val r = account.setMemberActive(m, v); if (r.ok) close() else err = r.message } }, "Inativo aparece na lista, mas não lança treinos")
             TextButton({ if (!sure) sure = true else scope.launch { val r = account.removeMember(m); if (r.ok) { close(); say("${p.name} saiu do time. Os treinos dele continuam guardados.") } else err = r.message } }) { Text(if (sure) "Toque de novo para excluir" else "Excluir do time", color = Ball) }
@@ -218,20 +222,20 @@ const val SITE = "https://chua.maisbasquete.com.br"
     val scope = rememberCoroutineScope()
     var create by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }; var email by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(account.email.orEmpty()) }; var pass by remember { mutableStateOf("") }
     var name by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(store.player.name.takeIf { it != "Jogador 1" }.orEmpty()) }; var h by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("${store.player.heightCm}") }
-    var ok by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }; var err by remember { mutableStateOf<String?>(null) }
+    val age = remember { Age() }; var ok by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }; var err by remember { mutableStateOf<String?>(null) }
     Section(if (create) "Criar conta" else "Entrar") {
         Row(Modifier.padding(bottom = 6.dp), Arrangement.spacedBy(8.dp)) { Chip("Entrar", !create) { create = false; err = null }; Chip("Criar conta", create) { create = true; err = null } }
         if (create) OutlinedTextField(name, { name = it.take(40) }, Modifier.fillMaxWidth(), label = { Text("Seu nome e sobrenome") }, singleLine = true)
         OutlinedTextField(email, { email = it.take(80) }, Modifier.fillMaxWidth(), label = { Text("E-mail") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
         PasswordField(pass, { pass = it }, "Senha", Modifier.fillMaxWidth(), if (create) "Pelo menos 8 caracteres" else null)
         if (create) { OutlinedTextField(h, { h = it.filter(Char::isDigit).take(3) }, Modifier.fillMaxWidth(), label = { Text("Altura em cm") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            Tick(ok, "Li e aceito os termos e a política de privacidade. Tenho 18 anos ou mais, ou autorização do meu responsável.") { ok = it }; LegalLinks() }
+            AgeChoice(age, Modifier.padding(top = 12.dp, bottom = 6.dp)); Tick(ok, "Li e aceito os termos de uso e a política de privacidade.") { ok = it }; LegalLinks() }
         err?.let { Text(it, color = Ball, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp)) }
         BigButton(if (busy) "Aguarde…" else if (create) "Criar minha conta" else "Entrar na conta", Modifier.fillMaxWidth().padding(top = 10.dp)) {
             if (busy) return@BigButton
-            err = when { email.isBlank() || pass.isBlank() -> "Preencha o e-mail e a senha."; create && name.isBlank() -> "Diga o seu nome."; create && pass.length < 8 -> "A senha precisa ter pelo menos 8 caracteres."; create && !ok -> "Marque que aceita os termos para criar a conta."; else -> null }
+            err = when { email.isBlank() || pass.isBlank() -> "Preencha o e-mail e a senha."; create && name.isBlank() -> "Diga o seu nome."; create && pass.length < 8 -> "A senha precisa ter pelo menos 8 caracteres."; create && !ok -> "Marque que aceita os termos para criar a conta."; create && age.error != null -> age.error; else -> null }
             if (err != null) return@BigButton
-            busy = true; scope.launch { val r = if (create) account.signUp(email.trim(), pass, name.trim(), h.toIntOrNull() ?: 170) else account.signIn(email.trim(), pass); busy = false; if (!r.ok) err = r.message }
+            busy = true; scope.launch { val r = if (create) account.signUp(email.trim(), pass, name.trim(), h.toIntOrNull() ?: 170, age.guardian) else account.signIn(email.trim(), pass); busy = false; if (!r.ok) err = r.message }
         }
         Text(if (create) "Já comprou um plano? Use o mesmo e-mail da compra na Greenn, e ele entra sozinho." else "A conta fica aberta em um celular por vez. Os seus treinos vêm junto.", color = Soft, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
     }
@@ -244,11 +248,6 @@ const val SITE = "https://chua.maisbasquete.com.br"
         LoginForm(store, account)
     }
 }
-
-/** Conta sem aceite desta versão dos termos. */
-@Composable fun TermsDialog(account: Account) { val scope = rememberCoroutineScope(); var err by remember { mutableStateOf<String?>(null) }
-    AlertDialog({}, { TextButton({ scope.launch { val r = account.accept(); err = if (r.ok) null else r.message } }) { Text("Aceito") } }, dismissButton = { TextButton({ scope.launch { account.signOut() } }) { Text("Sair da conta") } },
-        title = { Text("Termos e privacidade") }, text = { Column { Text("Para continuar, leia e aceite os termos de uso e a política de privacidade. Se você tem menos de 18 anos, peça para o seu responsável ler e autorizar."); LegalLinks(); err?.let { Text(it, color = Ball) } } }) }
 
 @Composable private fun PasswordDialog(account: Account, close: () -> Unit) {
     val scope = rememberCoroutineScope(); var old by remember { mutableStateOf("") }; var new by remember { mutableStateOf("") }; var msg by remember { mutableStateOf<String?>(null) }; var done by remember { mutableStateOf(false) }

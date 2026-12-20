@@ -7,7 +7,8 @@
 | Treinos (números, sem imagens) | histórico | até excluir a conta |
 | Pagamentos (e-mail, plano, valor, data) | liberar o plano, obrigação fiscal | 5 anos |
 | Entradas na conta (IP, data, aparelho) | segurança, Marco Civil art. 15 | 6 meses |
-| Aceites dos termos | prova | até excluir a conta |
+| Endereço de aviso do celular (Firebase) | aviso de mensagem | até sair da conta |
+| Aceites dos termos, com o nome do responsável de quem é menor | prova | até excluir a conta |
 | Ações do master | auditoria | 1 ano |
 
 O aviso da Greenn traz CPF, telefone e endereço: o servidor usa o e-mail e descarta o resto. A limpeza dos prazos roda uma vez por dia.
@@ -21,6 +22,18 @@ No Easypanel, serviço do Postgres, aba de backups: agende uma cópia diária pa
 3. **Avaliar:** que dados e quantas pessoas foram afetados.
 4. **Avisar:** se houver risco relevante, comunique a ANPD e as pessoas em até 3 dias úteis (Resolução CD/ANPD 15/2024): o que aconteceu, quais dados, o que foi feito e como se proteger.
 5. **Corrigir e registrar** o ocorrido.
+
+## Conferido na 0.21
+- Trocar a senha derruba as outras sessões e os avisos dos outros celulares. Senha que já vazou é recusada (Have I Been Pwned; só 5 letras do código da senha saem do servidor; se ele estiver fora do ar, o cadastro segue).
+- Login, cadastro e convite têm limite de tentativas, para ninguém descobrir em massa quais e-mails existem.
+- O limite semanal do grátis é conferido no servidor e também por celular: conta nova ou app alterado não libera mais treinos salvos.
+- Anexos do master: o conteúdo tem de bater com o tipo, SVG e executável não entram, imagem de até 12.000 pixels de lado, PDF com script ou ação automática é recusado, localização da foto e do vídeo é removida, 30 MB por arquivo e 2 GB no total.
+- Erros do banco não aparecem para quem usa; só no log.
+
+## Depende de você
+- **E-mail em seu nome:** o domínio não tem SPF nem DMARC, então qualquer um pode mandar e-mail fingindo ser de lá. Se você não usa e-mail nesse domínio, crie dois registros TXT: `@` com `v=spf1 -all` e `_dmarc` com `v=DMARC1; p=reject`. Se usa, peça ao provedor do e-mail os valores certos.
+- **Banco:** não abra a porta do Postgres para a internet no Easypanel.
+- **Código:** o repositório do GitHub é público, porque a página baixa o APK de lá. O código pode ser copiado. Para fechar, o APK precisa ir para outro lugar antes.
 
 ## Rotina
 - A cada versão: `npm test` e `npm audit --omit=dev`.

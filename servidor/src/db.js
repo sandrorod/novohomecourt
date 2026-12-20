@@ -41,7 +41,8 @@ CREATE TABLE IF NOT EXISTS chua_consentimentos (
   conta_id INTEGER NOT NULL,
   versao TEXT NOT NULL,
   ip TEXT,
-  em BIGINT NOT NULL
+  em BIGINT NOT NULL,
+  responsavel TEXT
 );
 CREATE TABLE IF NOT EXISTS chua_acessos (
   id SERIAL PRIMARY KEY,
@@ -171,6 +172,11 @@ CREATE TABLE IF NOT EXISTS chua_midias (
   dados TEXT NOT NULL,
   criada_em BIGINT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS chua_aparelhos (
+  push TEXT PRIMARY KEY,
+  conta_id INTEGER NOT NULL,
+  em BIGINT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS chua_master_sessoes (
   token TEXT PRIMARY KEY,
   conta_id INTEGER NOT NULL,
@@ -191,7 +197,7 @@ export async function migrate(db) {
   if (pgs.length && !pgs.includes('forma')) await db.query('ALTER TABLE chua_pagamentos ADD COLUMN forma TEXT')
   // Treinos do técnico de antes da 0.20: sem limite de vezes, ativos; os feitos não diziam de qual treino eram.
   for (const [tabela, coluna, tipo] of [['chua_planos_treino', 'vezes', 'INTEGER NOT NULL DEFAULT 0'], ['chua_planos_treino', 'dias', 'INTEGER NOT NULL DEFAULT 0'], ['chua_planos_treino', 'ativo', 'BOOLEAN NOT NULL DEFAULT true'],
-    ['chua_treinos', 'plano_id', 'INTEGER'], ['chua_treinos', 'plano_titulo', 'TEXT'], ['chua_treinos', 'plano_total', 'INTEGER'], ['chua_treinos', 'rodada', 'TEXT']]) {
+    ['chua_consentimentos', 'responsavel', 'TEXT'], ['chua_treinos', 'plano_id', 'INTEGER'], ['chua_treinos', 'plano_titulo', 'TEXT'], ['chua_treinos', 'plano_total', 'INTEGER'], ['chua_treinos', 'rodada', 'TEXT']]) {
     const tem = (await db.query('SELECT column_name FROM information_schema.columns WHERE table_name=$1', [tabela])).rows.map(r => r.column_name)
     if (tem.length && !tem.includes(coluna)) await db.query(`ALTER TABLE ${tabela} ADD COLUMN ${coluna} ${tipo}`)
   }

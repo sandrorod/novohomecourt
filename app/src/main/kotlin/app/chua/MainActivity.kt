@@ -49,6 +49,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -56,7 +58,9 @@ import kotlin.math.sqrt
 
 class ChuaApp : Application() { val store by lazy { Store(this) }
     /** Uma só para o app e para a busca de mensagens em segundo plano. */
-    val account by lazy { Account(store) } }
+    val account by lazy { Account(store) }
+    // O aviso pode acordar o app fechado: o Firebase precisa estar pronto antes de qualquer tela.
+    override fun onCreate() { super.onCreate(); if (account.signedIn) Push.start(this, account.pushConfig) } }
 
 private sealed interface Screen {
     data object Tabs : Screen
@@ -101,9 +105,15 @@ class MainActivity : ComponentActivity() {
     // Conta: plano, time e treinos sobem e descem sozinhos enquanto houver internet.
     val app = ctx.applicationContext as ChuaApp; val account = app.account
     LaunchedEffect(account.token, account.mustAccept) { while (account.signedIn) { account.sync(); MessageJob.announce(app, account); delay(30_000) } }
-    // Avisos: pede a permissão uma vez, depois de entrar na conta, e liga a busca de mensagens em segundo plano.
+    // Com o app na tela, uma conexão fica esperando: a mensagem aparece assim que é enviada.
+    val life = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(account.token, account.mustAccept) { life.repeatOnLifecycle(Lifecycle.State.STARTED) { var rest = 2_000L
+        while (account.signedIn) { if (account.awaitMessages()) { rest = 2_000L; MessageJob.announce(app, account) } else { delay(rest); rest = minOf(rest * 2, 30_000L) } } } }
+    LaunchedEffect(account.token, account.pushConfig) { if (account.signedIn && Push.start(app, account.pushConfig)) Push.register(account) }
+    // Avisos: explica, pede a permissão uma vez, depois de entrar na conta, e liga a busca de mensagens em segundo plano.
+    var askNotify by remember { mutableStateOf(false) }
     val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    LaunchedEffect(account.signedIn, account.mustAccept) { if (account.signedIn) { MessageJob.schedule(app); if (!account.mustAccept && !MessageJob.allowed(app) && store.text("pediu_avisos") == null) { store.putText("pediu_avisos", "1"); notify.launch(Manifest.permission.POST_NOTIFICATIONS) } } else MessageJob.cancel(app) }
+    LaunchedEffect(account.signedIn, account.mustAccept, account.pushConfig) { if (account.signedIn) { MessageJob.schedule(app, account); if (!account.mustAccept && !MessageJob.allowed(app) && store.text("pediu_avisos") == null) { askNotify = true } } else MessageJob.cancel(app) }
     var message by remember { mutableStateOf<Message?>(null) }
     var block by remember { mutableStateOf<Block?>(null) }
     // Técnico montando um treino (com o atleta escolhido já marcado).
@@ -115,8 +125,9 @@ class MainActivity : ComponentActivity() {
     // O boneco dos exercícios usa o visual do jogador escolhido.
     val look = store.player.look; SideEffect { Athlete.look = look }
     var pending by remember { mutableStateOf<Screen?>(null) }; var denied by remember { mutableStateOf(false) }; var rival by remember { mutableStateOf<Drill?>(null) }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) pending?.let { screen = it } else denied = true; pending = null }
-    fun withCamera(s: Screen) { if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) screen = s else { pending = s; ask.launch(Manifest.permission.CAMERA) } }
+    var asked by remember { mutableStateOf(false) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> asked = false; if (ok) pending?.let { screen = it } else denied = true; pending = null }
+    fun withCamera(s: Screen) { if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) screen = s else pending = s }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) screen = Screen.Shoot(Drills.shooting.first(), listOf(store.player), u) }
     /** O que fazer depois de escolher o atleta no aviso. */
     var after by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -137,7 +148,7 @@ class MainActivity : ComponentActivity() {
     // Sem conta, o app abre em entrar ou criar conta. Um treino em andamento nunca é interrompido.
     val gate = account.enabled && !account.signedIn && screen == Screen.Tabs
     LaunchedEffect(gate) { if (gate) { tab = 0; aba.value = null } } // quem entra começa pelo início
-    if (gate) WelcomeScreen(store, account) else when (val s = screen) {
+    if (gate) WelcomeScreen(store, account) else if (account.signedIn && account.mustAccept && screen == Screen.Tabs) TermsScreen(account) else when (val s = screen) {
         is Screen.Shoot -> key(s) { ShootScreen(s.drill, s.players, s.video, store, coach) { id -> screen = if (id == null) Screen.Tabs else Screen.Detail(id) } }
         is Screen.Intro -> { BackHandler { screen = Screen.Tabs }; IntroScreen(store, s.drill, { screen = Screen.Tabs }, { screen = Screen.Past(s.drill, s) }) { start(s.drill, s.plan) } }
         is Screen.Guide -> key(s) { WarmScreen(s.drill, store.player, store, coach) { screen = Screen.Tabs } }
@@ -158,12 +169,16 @@ class MainActivity : ComponentActivity() {
             1 -> HistoryTab(store, keep) { screen = Screen.Detail(it) }
             2 -> ProgressTab(store); else -> SettingsTab(store, account, aba, { screen = Screen.Plans() }) { planning = it } } } } }
     }
-    if (account.signedIn && account.mustAccept && screen == Screen.Tabs) TermsDialog(account)
     if (!gate) planning?.let { PlanEditor(account, it) { planning = null } }
-    if (!gate && !account.mustAccept && screen !is Screen.Shoot && screen !is Screen.Moves && screen !is Screen.Guide) message?.let { MessageDialog(account, it) { message = null } }
+    if (!gate && !account.mustAccept && screen !is Screen.Shoot && screen !is Screen.Moves && screen !is Screen.Guide) message?.let { MessageSheet(account, it) { message = null } }
     block?.let { b -> if (b.choose) ChooseDialog(b, store, { block = null }, { block = null; tab = 3; aba.value = Page.PLAYERS; screen = Screen.Tabs }) { p -> store.select(p); block = null; after?.invoke() } else BlockDialog(b, { block = null }) { block = null; screen = Screen.Plans(screen) } }
     if (account.kicked) AlertDialog({ account.kicked = false }, { TextButton({ account.kicked = false }) { Text("Entendi") } }, title = { Text("Conta aberta em outro celular") },
         text = { Text("Sua conta só fica aberta em um celular por vez. Os treinos deste aparelho continuam salvos aqui; entre de novo em Ajustes, Conta, para voltar a usá-la neste celular.") })
+    // O motivo vem antes do pedido do Android.
+    if (pending != null && !asked) AlertDialog({ pending = null }, { TextButton({ asked = true; ask.launch(Manifest.permission.CAMERA) }) { Text("Continuar") } }, dismissButton = { TextButton({ pending = null }) { Text("Agora não") } },
+        title = { Text("Ligar a câmera") }, text = { Text("O app usa a câmera para ver a bola, o aro e os seus movimentos, e contar por você. A imagem é analisada no celular e não é enviada para ninguém.") })
+    if (askNotify && screen == Screen.Tabs) AlertDialog({}, { TextButton({ askNotify = false; store.putText("pediu_avisos", "1"); notify.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Continuar") } }, dismissButton = { TextButton({ askNotify = false; store.putText("pediu_avisos", "1") }) { Text("Agora não") } },
+        title = { Text("Avisos no celular") }, text = { Text("Avisamos quando chega uma mensagem sobre a sua conta, o seu plano ou o app. Nada de propaganda de terceiros. Dá para desligar nos Ajustes.") })
     if (denied) AlertDialog({ denied = false }, { TextButton({ denied = false; ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null))) }) { Text("Abrir ajustes") } },
         dismissButton = { TextButton({ denied = false }) { Text("Agora não") } }, title = { Text("O app precisa da câmera") }, text = { Text("É por ela que os arremessos são contados. As imagens não saem do celular.") })
     rival?.let { d -> val others = store.trainers().filter { it.id != store.player.id }
@@ -204,7 +219,7 @@ class Keep { val train = ScrollState(0); val trainSide = ScrollState(0); val row
             if (d.seconds != null) Canvas(Modifier.padding(end = 5.dp).size(12.dp, 14.dp)) { val c = Offset(size.width / 2, size.height * .58f); val r = size.width * .42f; val w = 1.4.dp.toPx(); drawCircle(Lime, r, c, style = androidx.compose.ui.graphics.drawscope.Stroke(w)); drawLine(Lime, c, c + Offset(r * .45f, -r * .45f), w); drawLine(Lime, Offset(c.x, 0f), Offset(c.x, c.y - r), w) }
             Text(if (d.contest) "${d.seconds} s" else d.length, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium) }
     }
-    Text(d.name, Modifier.padding(top = 8.dp), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1)
+    Text(d.name, Modifier.padding(top = 8.dp), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 19.sp)
     Row(verticalAlignment = Alignment.CenterVertically) { Text(d.level, color = Soft, fontSize = 13.sp); if (d.stars.isNotEmpty() && stars > 0) Stars(stars, 10, Modifier.padding(start = 8.dp)) }
 }
 
@@ -219,7 +234,9 @@ class Keep { val train = ScrollState(0); val trainSide = ScrollState(0); val row
         Scene(free, if (side) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().height(236.dp), run = true, foot = .93f, scale = .86f)
         Column(Modifier.padding(horizontal = if (side) 14.dp else 18.dp).padding(top = if (side) 8.dp else 12.dp, bottom = if (side) 12.dp else 18.dp)) {
             Text("Arremesso livre", color = Ink, fontWeight = FontWeight.Bold, fontSize = if (side) 19.sp else 22.sp, letterSpacing = (-.2).sp)
-            if (!side) Text(if (p.todayShots == 0) "A câmera conta cada cesta e cada erro" else "${p.todayShots} ${if (p.todayShots == 1) "arremesso" else "arremessos"} hoje", Modifier.padding(top = 2.dp), Soft)
+            // Sempre em uma linha: em tela estreita ou letra grande, a letra diminui.
+            if (!side) androidx.compose.foundation.text.BasicText(if (p.todayShots == 0) "A câmera conta cada cesta e cada erro" else "${p.todayShots} ${if (p.todayShots == 1) "arremesso" else "arremessos"} hoje", Modifier.padding(top = 2.dp), androidx.compose.ui.text.TextStyle(color = Soft), maxLines = 1, softWrap = false,
+                autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(9.sp, 16.sp, .25.sp))
             Row(Modifier.fillMaxWidth().padding(top = if (side) 8.dp else 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { BigButton("Arremessar", Modifier.weight(1.15f), click = shoot); BigButton(if (side) "Vídeo" else "Usar vídeo", Modifier.weight(1f), strong = false, click = video)
                 Surface(past, Modifier.size(56.dp), shape = RoundedCornerShape(14.dp), color = Raised) { Box(Modifier.semantics { contentDescription = "Histórico do arremesso livre" }, Alignment.Center) { Glyph(Ic.HISTORY) } } }
         } } }
