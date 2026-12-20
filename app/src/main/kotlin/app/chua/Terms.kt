@@ -32,12 +32,13 @@ class Age { var adult by mutableStateOf<Boolean?>(null); var name by mutableStat
     /** Nome do responsável, só para menor de idade. */ val guardian get() = if (adult == false) name.trim() else null
     val error get() = if (adult == null) "Diga se você tem 18 anos ou mais." else if (adult == false && name.trim().length < 3) "Escreva o nome do seu responsável." else null }
 
-@Composable fun AgeChoice(a: Age, modifier: Modifier = Modifier) = Column(modifier.fillMaxWidth()) {
+/** [athlete]: quem responde é o técnico, sobre o atleta que está cadastrando. */
+@Composable fun AgeChoice(a: Age, modifier: Modifier = Modifier, athlete: Boolean = false) = Column(modifier.fillMaxWidth()) {
     @Composable fun option(v: Boolean, text: String) = Row(Modifier.fillMaxWidth().selectable(a.adult == v, role = Role.RadioButton) { a.adult = v }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(22.dp).border(if (a.adult == v) 7.dp else 1.5.dp, if (a.adult == v) Ball else Soft, CircleShape)); Text(text, Modifier.padding(start = 12.dp), fontSize = 16.sp) }
-    option(true, "Tenho 18 anos ou mais"); option(false, "Tenho menos de 18 anos")
+    option(true, if (athlete) "Tem 18 anos ou mais" else "Tenho 18 anos ou mais"); option(false, if (athlete) "Tem menos de 18 anos" else "Tenho menos de 18 anos")
     if (a.adult == false) { OutlinedTextField(a.name, { a.name = it.take(80) }, Modifier.fillMaxWidth(), label = { Text("Nome do pai, da mãe ou do responsável") }, singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
-        Text("Essa pessoa precisa ler os termos e autorizar o uso.", Modifier.padding(top = 4.dp), color = Soft, fontSize = 14.sp) } }
+        Text(if (athlete) "Escreva o nome de quem autorizou. Ele fica registrado." else "Essa pessoa precisa ler os termos e autorizar o uso. O nome fica registrado.", Modifier.padding(top = 4.dp), color = Soft, fontSize = 14.sp) } }
 
 /** Conta sem aceite desta versão dos termos: o essencial em quatro frases, os textos completos e a idade. */
 @Composable fun TermsScreen(account: Account) {
@@ -54,7 +55,7 @@ class Age { var adult by mutableStateOf<Boolean?>(null); var name by mutableStat
             Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 22.dp)) {
                 Text("O combinado antes do jogo", Modifier.padding(top = 4.dp, bottom = 16.dp), fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 33.sp, letterSpacing = (-.5).sp)
                 point("A câmera não sai do celular.", "Ela conta os arremessos e os movimentos aqui mesmo. Só os números vão para a sua conta.")
-                point("Quem é de um time divide os treinos.", "O técnico vê o seu nome, altura, e-mail e resultados. Você sai do time quando quiser.")
+                point("Quem é de um time divide os treinos.", "O técnico vê o seu nome, foto, altura, e-mail e resultados. Você sai do time quando quiser.")
                 point("Os dados são seus.", "Em Ajustes, dá para baixar uma cópia ou apagar a conta.")
                 point("Sentiu dor, pare.", "O app não substitui médico nem professor.")
                 paper("Termos de uso", "termos.html"); paper("Política de privacidade", "privacidade.html"); HorizontalDivider(color = Rule)

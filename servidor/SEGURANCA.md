@@ -23,11 +23,17 @@ No Easypanel, serviço do Postgres, aba de backups: agende uma cópia diária pa
 4. **Avisar:** se houver risco relevante, comunique a ANPD e as pessoas em até 3 dias úteis (Resolução CD/ANPD 15/2024): o que aconteceu, quais dados, o que foi feito e como se proteger.
 5. **Corrigir e registrar** o ocorrido.
 
+## Conferido na 0.22
+- Tudo o que entra tem limite, para ninguém encher o servidor: foto de 1,5 MB e 1.600 pixels, vídeo de 10 MB, PDF de 3 MB, 3 anexos por mensagem, 500 MB de anexos no total, foto de perfil de 150 KB, e teto de exercícios, treinos, atletas e tamanho dos textos. O site também recusa envios grandes antes de chegarem ao servidor.
+- Entrar com Google ou Apple: o servidor confere a assinatura, o destinatário, o prazo e o desafio criado pelo app. O código de volta vale uma vez e por pouco tempo.
+- Texto dentro de imagem, vídeo ou PDF nunca é lido nem executado: o arquivo é só guardado e mostrado.
+- Autorizações ficam num registro próprio, que continua depois da exclusão da conta por 5 anos.
+
 ## Conferido na 0.21
 - Trocar a senha derruba as outras sessões e os avisos dos outros celulares. Senha que já vazou é recusada (Have I Been Pwned; só 5 letras do código da senha saem do servidor; se ele estiver fora do ar, o cadastro segue).
 - Login, cadastro e convite têm limite de tentativas, para ninguém descobrir em massa quais e-mails existem.
 - O limite semanal do grátis é conferido no servidor e também por celular: conta nova ou app alterado não libera mais treinos salvos.
-- Anexos do master: o conteúdo tem de bater com o tipo, SVG e executável não entram, imagem de até 12.000 pixels de lado, PDF com script ou ação automática é recusado, localização da foto e do vídeo é removida, 30 MB por arquivo e 2 GB no total.
+- Anexos do master: o conteúdo tem de bater com o tipo, SVG e executável não entram, PDF com script ou ação automática é recusado, localização da foto e do vídeo é removida.
 - Erros do banco não aparecem para quem usa; só no log.
 
 ## Depende de você

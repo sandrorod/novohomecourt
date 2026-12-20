@@ -73,6 +73,14 @@ export function vagasPeloValor(plano, centavos) {
   return Number.isInteger(n) && n >= 1 && n <= 500 ? n : null
 }
 
+/** Como está o pagamento de uma conta, para o master filtrar. [assinaturas] são só as da própria conta. */
+export const SITUACOES = { em_dia: 'Em dia', atrasado: 'Atrasado', cancelado: 'Cancelado, ainda vale', cortesia: 'Cortesia', vencido: 'Venceu', nunca: 'Nunca pagou' }
+export function situacaoDe(assinaturas, agora = Date.now()) {
+  const a = vigente(assinaturas, agora)
+  if (!a) return assinaturas.some(x => !x.codigo.startsWith('manual:')) ? 'vencido' : 'nunca'
+  return a.codigo.startsWith('manual:') ? 'cortesia' : a.status === 'cancelada' ? 'cancelado' : a.status === 'atrasada' || agora > Number(a.vence_em) ? 'atrasado' : 'em_dia'
+}
+
 /** Como um pagamento foi feito. */
 export const FORMAS = ['Pix', 'Cartão de crédito', 'Cartão de débito', 'Boleto', 'Transferência', 'Dinheiro', 'Outro']
 /** O nome que a Greenn usa (se mandar) na nossa lista; desconhecido fica sem forma. */
@@ -93,6 +101,16 @@ export function frequencia(vezes, dias) {
 }
 
 /** Anexos que uma mensagem do master pode levar: tipo do arquivo → como o app mostra. */
+const MB = 1024 * 1024
+/**
+ * Tudo o que entra tem teto. O painel já encolhe as fotos antes de mandar; aqui é a trava que vale.
+ * 1.600 pixels enchem a tela de qualquer celular, e 10 MB dão uns 40 segundos de vídeo em HD.
+ */
+export const LIMITES = {
+  anexo: { imagem: 1.5 * MB, video: 10 * MB, arquivo: 3 * MB }, anexos: 3, lado: 1600, ladoVideo: 1920, espaco: 500 * MB,
+  foto: 150 * 1024, ladoFoto: 512,
+  titulo: 80, texto: 2000, exercicios: 30, planos: 60, atletas: 600, treinos: 20_000, arremessos: 1000,
+}
 export const ANEXOS = { 'image/jpeg': 'imagem', 'image/png': 'imagem', 'image/webp': 'imagem', 'image/gif': 'imagem', 'video/mp4': 'video', 'video/webm': 'video', 'application/pdf': 'arquivo' }
 /** Confere os primeiros bytes: o conteúdo precisa ser mesmo do tipo dito. */
 export function anexoConfere(tipo, b) {

@@ -24,6 +24,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -80,7 +82,29 @@ object Big { const val COUNT = 132; const val RESULT = 68; const val LIVE = 48; 
 @Composable fun Num(text: String, size: Int, color: Color = Ink, modifier: Modifier = Modifier) =
     Text(text, modifier, color = color, maxLines = 1, softWrap = false, style = TextStyle(fontFamily = Board, fontWeight = FontWeight.Bold, fontSize = size.sp, lineHeight = size.sp, fontFeatureSettings = "tnum"))
 
-@Composable fun Stat(value: String, label: String, modifier: Modifier = Modifier, color: Color = Ink) = Column(modifier) { Num(value, Big.STAT, color); Text(label, color = Soft, fontSize = 13.sp, maxLines = 1, softWrap = false) }
+/** Uma linha que nunca é cortada: sem espaço, a letra diminui até [min]. */
+@Composable fun Fit(text: String, size: Float, modifier: Modifier = Modifier, color: Color = LocalContentColor.current, weight: FontWeight = FontWeight.Normal, min: Float = 9f, font: FontFamily? = null, align: TextAlign = TextAlign.Unspecified) =
+    androidx.compose.foundation.text.BasicText(text, modifier, TextStyle(color = color, fontWeight = weight, fontFamily = font, textAlign = align, fontFeatureSettings = if (font == Board) "tnum" else null), maxLines = 1, softWrap = false,
+        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(min.sp, size.sp, .25.sp))
+
+/** Um número e o que ele é. [center]: no meio do espaço. */
+@Composable fun Stat(value: String, label: String, modifier: Modifier = Modifier, color: Color = Ink, center: Boolean = false) = Column(modifier, horizontalAlignment = if (center) Alignment.CenterHorizontally else Alignment.Start) {
+    Fit(value, Big.STAT.toFloat(), color = color, weight = FontWeight.Bold, min = 12f, font = Board); Fit(label, 13f, color = Soft) }
+
+/** Grupo de uma tela, no padrão dos Ajustes: nome pequeno em cima e um cartão liso. [pad]: o conteúdo não é uma lista de linhas. */
+@Composable fun Pack(title: String, note: String? = null, pad: Boolean = false, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Column(modifier.fillMaxWidth()) {
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) { Text(title, Modifier.weight(1f), color = Soft, fontSize = 14.sp, fontWeight = FontWeight.Medium); if (note != null) Text(note, color = Soft, fontSize = 14.sp) }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Card).then(if (pad) Modifier.padding(16.dp) else Modifier), content = content) }
+/** Linha de um [Pack]: ícone, nome, uma explicação embaixo, o valor e o que houver no fim. */
+@Composable fun Line(icon: Ic?, title: String, value: String? = null, last: Boolean = false, note: String? = null, color: Color = Ink, end: @Composable () -> Unit = { Glyph(Ic.NEXT, Soft, 18) }, click: (() -> Unit)?) = Column {
+    Row(Modifier.fillMaxWidth().then(if (click != null) Modifier.clickable(onClick = click) else Modifier).heightIn(min = 54.dp).padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) Glyph(icon, if (color == Ink) Soft else color, 22)
+        Column(Modifier.weight(1f).padding(start = if (icon != null) 14.dp else 0.dp, end = 10.dp)) { Text(title, fontSize = 16.sp, color = color); if (note != null) Text(note, Modifier.padding(top = 1.dp), color = Soft, fontSize = 13.sp, lineHeight = 17.sp) }
+        if (value != null) Text(value, Modifier.padding(end = 6.dp).widthIn(max = 150.dp), color = Soft, fontSize = 14.sp, textAlign = TextAlign.End); end() }
+    if (!last) HorizontalDivider(Modifier.padding(start = if (icon != null) 50.dp else 14.dp), color = Rule) }
+/** Linha que liga e desliga. */
+@Composable fun SwitchLine(icon: Ic, title: String, on: Boolean, set: (Boolean) -> Unit, note: String? = null, last: Boolean = false) =
+    Line(icon, title, last = last, note = note, end = { Switch(on, set, colors = SwitchDefaults.colors(checkedTrackColor = Ball, checkedThumbColor = Color.White)) }) { set(!on) }
 
 @Composable fun Head(title: String, back: (() -> Unit)? = null, action: @Composable () -> Unit = {}) = Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp)) {
     if (back != null) Row(verticalAlignment = Alignment.CenterVertically) { RoundIcon("Voltar", back) { drawLine(Ink, Offset(size.width * .6f, size.height * .32f), Offset(size.width * .42f, size.height * .5f), 2.5.dp.toPx(), StrokeCap.Round); drawLine(Ink, Offset(size.width * .42f, size.height * .5f), Offset(size.width * .6f, size.height * .68f), 2.5.dp.toPx(), StrokeCap.Round) }; Spacer(Modifier.weight(1f)); action() }
@@ -97,13 +121,13 @@ object Big { const val COUNT = 132; const val RESULT = 68; const val LIVE = 48; 
 
 @Composable fun BigButton(text: String, modifier: Modifier = Modifier, strong: Boolean = true, click: () -> Unit) = Surface(
     click, modifier.heightIn(min = 56.dp), shape = RoundedCornerShape(14.dp), color = if (strong) Ball else Raised, contentColor = if (strong) Color.White else Ink) {
-    Box(Modifier.padding(horizontal = 12.dp, vertical = 14.dp), Alignment.Center) { Text(text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, softWrap = false) }
+    Box(Modifier.padding(horizontal = 8.dp, vertical = 14.dp), Alignment.Center) { Fit(text, 16f, weight = FontWeight.SemiBold) }
 }
 
 /** Botão para usar em cima da imagem da câmera. */
 @Composable fun GlassButton(text: String, modifier: Modifier = Modifier, on: Boolean = false, click: () -> Unit) = Surface(
     click, modifier.heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp), color = if (on) Ball else Glass, contentColor = Color.White) {
-    Box(Modifier.padding(horizontal = 13.dp, vertical = 10.dp), Alignment.Center) { Text(text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1) }
+    Box(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), Alignment.Center) { Fit(text, 15f, weight = FontWeight.SemiBold) }
 }
 /** Placar de canto, legível de longe. */
 @Composable fun ScoreBox(text: String, modifier: Modifier = Modifier, color: Color = Lime, size: Int = Big.LIVE, under: String? = null) = Column(modifier.background(Glass, RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 8.dp)) { Num(text, size, color); if (under != null) Text(under, color = Color.White, fontSize = 13.sp) }
@@ -171,10 +195,16 @@ fun tidyArc(a: List<Pair<Float, Float>>, made: Boolean): List<Pair<Float, Float>
     return l.mapIndexed { i, p -> if (i <= k) p else { val f = (i - k).toFloat() / (l.lastIndex - k); val g = f * f; p.first - ex * g to p.second - ey * g } }
 }
 
-/** Histórico de arcos na câmera e no vídeo gravado: os últimos [ARCS], o mais novo forte e os outros finos. */
+/** Porcentagem arredondada, igual em todas as telas. */
+fun pct(made: Int, total: Int) = if (total == 0) 0 else Math.round(made * 100f / total)
+/** Histórico de arcos na câmera e no vídeo gravado: os últimos [ARCS]. */
 const val ARCS = 10
-/** Força do arco de [age] arremessos atrás. */
-fun arcFade(age: Int) = if (age == 0) 1f else (.8f - .06f * (age - 1)).coerceAtLeast(.3f)
+/** Largura do arco no histórico, comparada com a do arco da bola no ar. */
+const val ARC_PAST = .85f
+/** Força do arco de [age] arremessos atrás: o mais novo é cheio e os outros vão se apagando. */
+fun arcFade(age: Int) = if (age == 0) 1f else (.72f - .06f * (age - 1)).coerceAtLeast(.24f)
+/** Força do arco na mão de quem arremessa; cresce até o aro, para os arcos não virarem um bolo de linhas na saída. */
+const val ARC_TAIL = .22f
 
 /**
  * Um arco na imagem da câmera. Contorno escuro para aparecer sobre céu, árvore ou tabela; cesta em linha cheia, erro tracejado.
@@ -182,13 +212,15 @@ fun arcFade(age: Int) = if (age == 0) 1f else (.8f - .06f * (age - 1)).coerceAtL
  */
 fun DrawScope.arcTrail(p: List<Offset>, color: Color, width: Float, alpha: Float = 1f, strong: Boolean = false, miss: Boolean = false) {
     if (p.size < 2 || alpha <= 0f) return
-    val path = Path().apply { moveTo(p[0].x, p[0].y); for (i in 1 until p.size) lineTo(p[i].x, p[i].y) }
-    val dash = if (miss) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(width * 2.6f, width * 2.4f)) else null
-    val edge = width + (if (strong) 3 else 2).dp.toPx() * .8f
-    drawPath(path, Color.Black, (if (strong) .5f else .32f) * alpha, Stroke(edge, cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = dash))
-    drawPath(path, color, alpha, Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = dash))
+    val path = smooth(p); val dash = if (miss) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(width * 2.2f, width * 2.1f)) else null
+    fun tone(c: Color, a: Float) = androidx.compose.ui.graphics.Brush.linearGradient(0f to c.copy(alpha = a * ARC_TAIL), .55f to c.copy(alpha = a), 1f to c.copy(alpha = a), start = p.first(), end = p.last())
+    drawPath(path, tone(Color.Black, (if (strong) .45f else .28f) * alpha), style = Stroke(width + 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = dash))
+    drawPath(path, tone(color, alpha), style = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = dash))
     if (strong) arcEnd(p.last(), color, width, miss)
 }
+/** Curva que passa pelos pontos sem quinas. */
+fun smooth(p: List<Offset>) = Path().apply { moveTo(p[0].x, p[0].y)
+    for (i in 1 until p.lastIndex) { val m = (p[i] + p[i + 1]) / 2f; quadraticTo(p[i].x, p[i].y, m.x, m.y) }; lineTo(p.last().x, p.last().y) }
 /** Fim do arco: ponto na cesta, x no erro. */
 private fun DrawScope.arcEnd(z: Offset, color: Color, width: Float, miss: Boolean) {
     if (miss) { val r = width * 1.5f; for ((c, w) in listOf(Color.Black.copy(alpha = .5f) to width * 1.9f, color to width)) { drawLine(c, z - Offset(r, r), z + Offset(r, r), w, StrokeCap.Round); drawLine(c, z + Offset(-r, r), z + Offset(r, -r), w, StrokeCap.Round) } }
@@ -196,7 +228,8 @@ private fun DrawScope.arcEnd(z: Offset, color: Color, width: Float, miss: Boolea
 }
 
 /** Arcos do treino, como a câmera viu: todos juntos, só acertos ou só erros, e um de cada vez ao tocar ou nas setas. */
-@Composable fun ArcBoard(shots: List<SavedShot>) {
+/** [hint]: avisa se o gráfico está à vista e sem arco escolhido, para a página mostrar a dica no rodapé. */
+@Composable fun ArcBoard(shots: List<SavedShot>, hint: (Boolean) -> Unit = {}) {
     val all = remember(shots) { shots.mapIndexedNotNull { i, s -> if (s.arc.size >= 4) Triple(i, s, tidyArc(s.arc, s.made)) else null } }; if (all.isEmpty()) return
     var only by remember { mutableStateOf<Boolean?>(null) }; var pick by remember(shots.size) { mutableStateOf<Int?>(null) }
     val list = all.filter { only == null || it.second.made == only }; val sel = list.firstOrNull { it.first == pick }; val hits = all.count { it.second.made }
@@ -208,7 +241,9 @@ private fun DrawScope.arcEnd(z: Offset, color: Color, width: Float, miss: Boolea
     val pts = all.flatMap { it.third }; val l = minOf(-1.6f, pts.minOf { it.first }); val r = maxOf(1.6f, pts.maxOf { it.first }); val t = minOf(-2f, pts.minOf { it.second }); val b = maxOf(1.4f, pts.maxOf { it.second })
     val green = Make; val orange = Miss; val rim = Ink
     fun place(w: Float, h: Float, pad: Float): Triple<Float, Float, Float> { val k = minOf((w - 2 * pad) / (r - l), (h - 2 * pad) / (b - t)); return Triple(k, (w - (r - l) * k) / 2 - l * k, (h - (b - t) * k) / 2 - t * k) }
-    Canvas(Modifier.widthIn(max = 560.dp).fillMaxWidth().aspectRatio(((r - l) / (b - t)).coerceIn(1.1f, 1.8f)).clip(RoundedCornerShape(14.dp)).background(Card)
+    val page = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height; var seen by remember { mutableStateOf(false) }
+    LaunchedEffect(seen, sel == null) { hint(seen && sel == null) }; DisposableEffect(Unit) { onDispose { hint(false) } }
+    Canvas(Modifier.onGloballyPositioned { val r = it.boundsInWindow(); seen = r.height > it.size.height * .5f && r.top < page * .85f }.widthIn(max = 560.dp).fillMaxWidth().aspectRatio(((r - l) / (b - t)).coerceIn(1.1f, 1.8f)).clip(RoundedCornerShape(12.dp)).background(Ground)
         .pointerInput(list) { detectTapGestures { o -> val (k, ox, oy) = place(size.width.toFloat(), size.height.toFloat(), 18.dp.toPx())
             val near = list.map { a -> a to a.third.minOf { (x, y) -> kotlin.math.hypot(ox + x * k - o.x, oy + y * k - o.y) } }.minByOrNull { it.second }
             pick = near?.takeIf { it.second < 28.dp.toPx() && it.first.first != pick }?.first?.first } }
@@ -222,17 +257,17 @@ private fun DrawScope.arcEnd(z: Offset, color: Color, width: Float, miss: Boolea
         drawLine(rim, at(-.5f to 0f), at(.5f to 0f), 4.dp.toPx(), StrokeCap.Round)
         sel?.let { a -> val c = if (a.second.made) green else orange; line(a.third.map(::at), c, 4.dp.toPx()); arcEnd(at(a.third.last()), c, 4.dp.toPx(), !a.second.made); drawCircle(c, 4.dp.toPx(), at(a.third.first())) }
     }
-    Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         val i = list.indexOf(sel); fun go(d: Int) { pick = list[if (i < 0) (if (d > 0) 0 else list.lastIndex) else (i + d + list.size) % list.size].first }
-        TextButton({ go(-1) }) { Text("Anterior") }
-        Text(sel?.let { (n, s) -> "Arremesso ${n + 1}: ${if (s.made) "cesta" else "erro"}" + if (s.x != null && s.y != null) ", a %.1f m".format(java.util.Locale("pt", "BR"), kotlin.math.hypot(s.x, s.y)) else "" } ?: "Toque num arco para ver só ele", Modifier.weight(1f), color = if (sel == null) Soft else Ink, fontSize = 14.sp, textAlign = TextAlign.Center)
-        TextButton({ go(1) }) { Text("Próximo") } }
+        IconBtn(Ic.BACK, "Arremesso anterior", box = 44) { go(-1) }
+        Text(sel?.let { (n, s) -> "Arremesso ${n + 1}: ${if (s.made) "cesta" else "erro"}" + if (s.x != null && s.y != null) ", a %.1f m".format(java.util.Locale("pt", "BR"), kotlin.math.hypot(s.x, s.y)) else "" } ?: if (list.size == 1) "1 arremesso" else "${list.size} arremessos", Modifier.weight(1f), color = if (sel == null) Soft else Ink, fontSize = 14.sp, textAlign = TextAlign.Center)
+        IconBtn(Ic.NEXT, "Próximo arremesso", box = 44) { go(1) } }
     Text((if (all.size < shots.size) "${shots.size - all.size} de ${shots.size} sem arco: a câmera não viu a bola o bastante. " else "") + "Linha cheia é cesta; tracejada é erro.", color = Soft, fontSize = 13.sp, lineHeight = 18.sp)
 }
 
 fun DrawScope.line(p: List<Offset>, color: Color, width: Float, dashed: Boolean = false, alpha: Float = 1f) {
     if (p.size < 2) return
-    val path = Path().apply { moveTo(p[0].x, p[0].y); for (q in p.drop(1)) lineTo(q.x, q.y) }
+    val path = smooth(p)
     drawPath(path, color, alpha, Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round,
         pathEffect = if (dashed) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(width * 3, width * 3)) else null))
 }

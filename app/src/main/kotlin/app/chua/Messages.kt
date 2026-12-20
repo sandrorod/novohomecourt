@@ -23,10 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -35,7 +32,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.transformable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,7 +50,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -98,52 +99,69 @@ private fun long(ms: Long, today: LocalDate = LocalDate.now()): String { val t =
 @Composable private fun picture(account: Account, x: Media, side: Int): State<ImageBitmap?> { val ctx = LocalContext.current; return produceState<ImageBitmap?>(null, x.id) { value = account.file(ctx.cacheDir, x)?.let { bitmap(it, side) } } }
 private suspend fun bitmap(f: File, side: Int): ImageBitmap? = withContext(Dispatchers.IO) { runCatching { val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeFile(f.path, o); BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = maxOf(1, maxOf(o.outWidth, o.outHeight) / side) })?.asImageBitmap() }.getOrNull() }
 
-/** A mensagem aberta, subindo de baixo: imagem e vídeo primeiro, depois o texto. Conta como aberta ao entrar e como lida quando o fim dela aparece na tela. */
-@OptIn(ExperimentalMaterial3Api::class)
+private val LINK = Regex("""\b(?:https?://|www\.)[^\s<>]+""", RegexOption.IGNORE_CASE)
+/** O texto com os endereços clicáveis. Só http e https: nada que abra outro app escondido. */
+private fun linked(t: String) = androidx.compose.ui.text.buildAnnotatedString { var at = 0
+    for (m in LINK.findAll(t)) { val u = m.value.trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '"', '\''); append(t.substring(at, m.range.first))
+        pushLink(androidx.compose.ui.text.LinkAnnotation.Url(if (u.startsWith("http", true)) u else "https://$u", androidx.compose.ui.text.TextLinkStyles(androidx.compose.ui.text.SpanStyle(color = Ball, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)))); append(u); pop(); at = m.range.first + u.length }
+    append(t.substring(at)) }
+
+/** A mensagem aberta, no alto da tela: título, texto e, embaixo, os anexos em miniatura. Conta como aberta ao entrar e como lida quando o fim dela aparece na tela. */
 @Composable fun MessageSheet(account: Account, m: Message, close: () -> Unit) {
-    val ctx = LocalContext.current; val scroll = rememberScrollState(); val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true); val scope = rememberCoroutineScope()
-    val (seen, files) = remember(m.key) { m.media.partition { it.show != "arquivo" } }
-    /** Imagens e vídeos que já apareceram (ou falharam): antes disso não dá para saber onde a mensagem termina. */
-    var loaded by remember(m.key) { mutableIntStateOf(0) }
+    val ctx = LocalContext.current; val scroll = rememberScrollState(); val (seen, files) = remember(m.key) { m.media.partition { it.show != "arquivo" } }
+    var show by remember(m.key) { mutableStateOf<Int?>(null) }
     // Fora da tela: quem fecha depressa também tem a abertura avisada.
-    LaunchedEffect(m.key) { MessageJob.done(ctx, m); App.scope.launch { account.mark(m, "aberta") }; delay(1500); snapshotFlow { loaded >= seen.size }.first { it }; delay(400); snapshotFlow { scroll.maxValue - scroll.value }.collect { if (it < 40) { App.scope.launch { account.mark(m, "lida") }; throw kotlinx.coroutines.CancellationException() } } }
-    ModalBottomSheet(close, Modifier.statusBarsPadding(), sheet, sheetMaxWidth = 620.dp, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), containerColor = Card, contentColor = Ink, dragHandle = null) {
-        // Com imagem, a folha já abre na altura final: o tamanho da imagem só se sabe depois de baixar.
-        Box(if (seen.isEmpty()) Modifier.weight(1f, fill = false) else Modifier.fillMaxHeight(.94f)) {
-            Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(bottom = 28.dp)) {
-                seen.firstOrNull()?.let { Attachment(account, it, hero = true) { loaded++ } }
-                Column(Modifier.padding(horizontal = 22.dp)) {
-                    Text(long(m.at), Modifier.padding(top = if (seen.isEmpty()) 28.dp else 20.dp, end = if (seen.isEmpty()) 52.dp else 0.dp), color = Soft, fontSize = 14.sp)
-                    Text(m.title, Modifier.padding(top = 4.dp, end = if (seen.isEmpty()) 40.dp else 0.dp), color = Ink, fontWeight = FontWeight.Bold, fontSize = 25.sp, lineHeight = 30.sp, letterSpacing = (-.3).sp)
-                    if (m.text.isNotBlank()) SelectionContainer { Text(m.text, Modifier.padding(top = 14.dp), color = Ink, fontSize = 17.sp, lineHeight = 26.sp) }
-                    for (x in seen.drop(1)) Attachment(account, x) { loaded++ }; for (x in files) Attachment(account, x)
-                }
-            }
-            IconBtn(Ic.CLOSE, "Fechar", Modifier.align(Alignment.TopEnd).padding(14.dp), color = if (seen.isEmpty()) Ink else Color.White, fill = if (seen.isEmpty()) Raised else Glass, box = 44) { scope.launch { sheet.hide() }.invokeOnCompletion { close() } }
-        }
-    }
+    LaunchedEffect(m.key) { MessageJob.done(ctx, m); App.scope.launch { account.mark(m, "aberta") }; delay(1500); snapshotFlow { scroll.maxValue - scroll.value }.collect { if (it < 40) { App.scope.launch { account.mark(m, "lida") }; throw kotlinx.coroutines.CancellationException() } } }
+    val full = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    androidx.compose.ui.window.Dialog(close, full) { BoxWithConstraints(Modifier.fillMaxSize().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClickLabel = "Fechar", onClick = close), Alignment.TopCenter) {
+        // O topo da mensagem fica a 5% da altura da tela.
+        Column(Modifier.padding(top = maxHeight * .05f, start = 14.dp, end = 14.dp).widthIn(max = 620.dp).fillMaxWidth().heightIn(max = maxHeight * .88f).clip(RoundedCornerShape(22.dp)).background(Card).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { }) {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) { Text(long(m.at), Modifier.weight(1f), color = Soft, fontSize = 14.sp); IconBtn(Ic.CLOSE, "Fechar", box = 42, click = close) }
+            Column(Modifier.weight(1f, fill = false).verticalScroll(scroll).padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 24.dp)) {
+                Text(m.title, color = Ink, fontWeight = FontWeight.Bold, fontSize = 23.sp, lineHeight = 28.sp, letterSpacing = (-.3).sp)
+                if (m.text.isNotBlank()) SelectionContainer { Text(remember(m.text) { linked(m.text) }, Modifier.padding(top = 12.dp), color = Ink, fontSize = 17.sp, lineHeight = 25.sp) }
+                if (seen.isNotEmpty()) BoxWithConstraints(Modifier.padding(top = 18.dp).fillMaxWidth()) { val cell = (maxWidth - 16.dp) / 3
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { seen.forEachIndexed { i, x -> Thumb(account, x, Modifier.size(cell)) { show = i } } } }
+                for (x in files) Paper(account, x)
+            } } } }
+    show?.let { i -> Viewer(account, seen, i) { show = null } }
 }
 
-@Composable private fun Attachment(account: Account, x: Media, /** A primeira, de ponta a ponta no alto da mensagem. */ hero: Boolean = false, ready: () -> Unit = {}) {
-    val ctx = LocalContext.current; var file by remember(x.id) { mutableStateOf<File?>(null) }; var fail by remember(x.id) { mutableStateOf(false) }; var ask by remember(x.id) { mutableIntStateOf(if (x.show == "arquivo") 0 else 1) }
-    var pic by remember(x.id) { mutableStateOf<ImageBitmap?>(null) }
+/** Miniatura quadrada de uma imagem ou de um vídeo. */
+@Composable private fun Thumb(account: Account, x: Media, modifier: Modifier, open: () -> Unit) { val ctx = LocalContext.current
+    val pic by produceState<ImageBitmap?>(null, x.id) { value = account.file(ctx.cacheDir, x)?.let { f -> if (x.show == "video") still(f) else bitmap(f, 480) } }
+    Box(modifier.clip(RoundedCornerShape(12.dp)).background(Raised).clickable(onClickLabel = if (x.show == "video") "Abrir o vídeo ${x.name}" else "Abrir a imagem ${x.name}", onClick = open), Alignment.Center) {
+        pic?.let { Image(it, x.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        if (x.show == "video") Box(Modifier.size(42.dp).background(Glass, RoundedCornerShape(21.dp)), Alignment.Center) { Glyph(Ic.PLAY, Color.White, 20) } } }
+private suspend fun still(f: File): ImageBitmap? = withContext(Dispatchers.IO) { runCatching { val r = android.media.MediaMetadataRetriever(); try { r.setDataSource(f.path); r.getFrameAtTime(0)?.let { b -> val k = 480f / maxOf(b.width, b.height, 480); android.graphics.Bitmap.createScaledBitmap(b, (b.width * k).toInt().coerceAtLeast(1), (b.height * k).toInt().coerceAtLeast(1), true) }?.asImageBitmap() } finally { r.release() } }.getOrNull() }
+
+/** Imagens e vídeos em tela cheia: passe para o lado para ver os outros, aproxime com dois dedos ou toque duas vezes. */
+@Composable private fun Viewer(account: Account, all: List<Media>, first: Int, close: () -> Unit) = androidx.compose.ui.window.Dialog(close, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    val ctx = LocalContext.current; val st = androidx.compose.foundation.pager.rememberPagerState(first) { all.size }; var zoomed by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        androidx.compose.foundation.pager.HorizontalPager(st, Modifier.fillMaxSize(), userScrollEnabled = !zoomed) { i -> val x = all[i]; var ask by remember { mutableIntStateOf(0) }; var fail by remember { mutableStateOf(false) }
+            val got by produceState<Pair<File, ImageBitmap?>?>(null, x.id, ask) { fail = false; val f = account.file(ctx.cacheDir, x); val b = if (f != null && x.show == "imagem") bitmap(f, 2048) else null; if (f == null || x.show == "imagem" && b == null) fail = true else value = f to b }
+            Box(Modifier.fillMaxSize(), Alignment.Center) { val g = got
+                if (fail) Text("Não deu para abrir. Toque para tentar de novo.", Modifier.clickable { ask++ }.padding(24.dp), color = Color.White, fontSize = 15.sp)
+                else if (g == null) Text("Abrindo…", color = Color.White.copy(alpha = .7f), fontSize = 15.sp)
+                else if (g.second == null) { if (st.currentPage == i) Player(g.first) } else Zoom(g.second!!, x.name, st.currentPage == i) { zoomed = it } } }
+        IconBtn(Ic.CLOSE, "Fechar", Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(12.dp), Color.White, Glass, 46, close)
+        if (all.size > 1) Text("${st.currentPage + 1} de ${all.size}", Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp).background(Glass, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 5.dp), color = Color.White, fontSize = 14.sp)
+    } }
+@Composable private fun Zoom(p: ImageBitmap, name: String, here: Boolean, zoomed: (Boolean) -> Unit) { var k by remember { mutableFloatStateOf(1f) }; var o by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }; var box by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    LaunchedEffect(here) { if (!here) { k = 1f; o = androidx.compose.ui.geometry.Offset.Zero } }; LaunchedEffect(k > 1f, here) { if (here) zoomed(k > 1f) }
+    fun put(z: Float, d: androidx.compose.ui.geometry.Offset) { k = z.coerceIn(1f, 5f); val mx = box.width * (k - 1) / 2; val my = box.height * (k - 1) / 2; o = androidx.compose.ui.geometry.Offset(d.x.coerceIn(-mx, mx), d.y.coerceIn(-my, my)) }
+    val t = androidx.compose.foundation.gestures.rememberTransformableState { z, pan, _ -> put(k * z, o + pan) }
+    Image(p, name, Modifier.fillMaxSize().onSizeChanged { box = it }.pointerInput(Unit) { detectTapGestures(onDoubleTap = { if (k > 1f) put(1f, androidx.compose.ui.geometry.Offset.Zero) else put(2.5f, (androidx.compose.ui.geometry.Offset(box.width / 2f, box.height / 2f) - it) * 1.5f) }) }
+        .transformable(t, canPan = { k > 1f }).graphicsLayer { scaleX = k; scaleY = k; translationX = o.x; translationY = o.y }, contentScale = ContentScale.Fit) }
+
+/** PDF: baixa ao tocar e abre no leitor do celular. */
+@Composable private fun Paper(account: Account, x: Media) { val ctx = LocalContext.current; var file by remember(x.id) { mutableStateOf<File?>(null) }; var fail by remember(x.id) { mutableStateOf(false) }; var ask by remember(x.id) { mutableIntStateOf(0) }
     fun share() { val f = file ?: return; val u = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".story", f)
         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(u, x.type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }.onFailure { runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(x.type).putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null)) } } }
-    LaunchedEffect(x.id, ask) { if (ask == 0) return@LaunchedEffect; fail = false; file = account.file(ctx.cacheDir, x); fail = file == null
-        if (x.show == "imagem") file?.let { f -> pic = bitmap(f, 1600); if (pic == null) fail = true }
-        if (ask == 1) ready()
-        if (x.show == "arquivo" && file != null) share() }
-    Box((if (hero) Modifier.heightIn(min = 120.dp) else Modifier.padding(top = 16.dp).clip(RoundedCornerShape(14.dp))).fillMaxWidth().background(Raised), Alignment.Center) {
-        val f = file; val p = pic
-        when {
-            fail -> Text("Não deu para baixar ${x.name}. Toque para tentar de novo.", Modifier.clickable { ask++ }.padding(18.dp), color = Soft, fontSize = 14.sp)
-            x.show == "arquivo" -> Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Abrir ${x.name}") { if (file != null) share() else ask++ }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(Ic.FILE); Column(Modifier.padding(start = 12.dp).weight(1f)) { Text(x.name, color = Ink, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(if (ask > 0 && file == null) "Baixando…" else size(x.size), color = Soft, fontSize = 13.sp) } }
-            p != null -> Image(p, x.name, Modifier.fillMaxWidth().aspectRatio(p.width / p.height.toFloat()), contentScale = ContentScale.Fit)
-            x.show == "video" && f != null -> Player(f)
-            else -> Text("Baixando ${if (x.show == "video") "o vídeo" else "a imagem"}…", Modifier.padding(28.dp), color = Soft, fontSize = 14.sp)
-        }
-    }
-}
+    LaunchedEffect(x.id, ask) { if (ask == 0) return@LaunchedEffect; fail = false; file = account.file(ctx.cacheDir, x); fail = file == null; if (file != null) share() }
+    Row(Modifier.padding(top = 12.dp).clip(RoundedCornerShape(12.dp)).fillMaxWidth().background(Raised).clickable(onClickLabel = "Abrir ${x.name}") { if (file != null) share() else ask++ }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(Ic.FILE)
+        Column(Modifier.padding(start = 12.dp).weight(1f)) { Text(x.name, color = Ink, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(if (fail) "Não deu para baixar. Toque para tentar de novo." else if (ask > 0 && file == null) "Baixando…" else size(x.size), color = Soft, fontSize = 13.sp) } } }
 private fun size(b: Long) = if (b >= 1_000_000) "%.1f MB".format(Locale("pt", "BR"), b / 1e6) else "${maxOf(1, b / 1000)} kB"
 
 @Composable private fun Player(f: File) { var ratio by remember { mutableFloatStateOf(16 / 9f) }; var on by remember { mutableStateOf(false) }; var ended by remember { mutableStateOf(false) }; var view by remember { mutableStateOf<android.widget.VideoView?>(null) }
@@ -189,6 +207,9 @@ class MessageJob : JobService() {
         /** Uma notificação por envio: o mesmo envio nunca avisa duas vezes, e reenviar avisa de novo. */
         fun announce(app: ChuaApp, account: Account) { if (!allowed(app)) return
             val store = app.store; val told = store.text("msg_avisadas").orEmpty().split(",").toSet(); val fresh = account.messages.filter { !it.opened && it.key !in told }; val nm = app.getSystemService(NotificationManager::class.java)
+            // Apagada no painel para todo mundo: o aviso dela também sai do celular.
+            val gone = told.filter { k -> k.isNotEmpty() && account.messages.none { it.key == k } }; for (k in gone) k.substringBefore(":").toIntOrNull()?.let { id -> if (account.messages.none { it.id.toInt() == id }) nm.cancel(id) }
+            if (gone.isNotEmpty()) store.putText("msg_avisadas", (told - gone.toSet()).filter { it.isNotEmpty() }.joinToString(","))
             if (fresh.isEmpty()) return
             nm.createNotificationChannel(NotificationChannel(CHANNEL, "Mensagens", NotificationManager.IMPORTANCE_HIGH))
             for (m in fresh.take(5).reversed()) { val tap = PendingIntent.getActivity(app, m.id.toInt(), Intent(app, MainActivity::class.java).putExtra(EXTRA, m.id).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

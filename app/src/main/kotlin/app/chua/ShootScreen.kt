@@ -341,12 +341,13 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
                     val ax = anchor[0]; val ay = anchor[1]; val aw = anchor[2]
                     // Traço proporcional ao aro: com a cesta longe, um traço grosso cobriria o aro.
                     val thick = (aw * kx * .11f).coerceIn(2.dp.toPx(), 4.5.dp.toPx())
-                    // Histórico: os últimos arcos do treino. O da última bola fica forte; os anteriores, finos.
+                    // Histórico: os últimos arcos do treino, com 85% da largura do arco da bola no ar. Os mais velhos vão se apagando.
+                    val past = 5.dp.toPx() * ARC_PAST
                     if (store.arcHistory) game?.shots?.drop(box.scene)?.let { all -> val air = st.inFlight || st.flying
                         for (i in maxOf(0, all.size - ARCS) until all.size) { val e = all[i]; val a = e.shot.arc; if (a.size < 2) continue; val age = all.size - 1 - i
                             val q = a.map { Offset((ax + it.first * aw) * kx, (ay + it.second * aw) * ky) }
                             // Bola no ar: o histórico recua para o arremesso novo aparecer.
-                            arcTrail(q, if (e.shot.made) Lime else Miss, if (age == 0) thick else maxOf(thick * .55f, 1.5.dp.toPx()), arcFade(age) * if (air) .45f else 1f, strong = age == 0 && !air, miss = !e.shot.made) } }
+                            arcTrail(q, if (e.shot.made) Lime else Miss, past, arcFade(age) * if (air) .45f else 1f, strong = age == 0 && !air, miss = !e.shot.made) } }
                     if (store.showArc) {
                         if (!store.arcHistory && !st.inFlight && !st.flying && st.hoopSeen) lastArc?.let { (p, m) -> val q = p.map { Offset((ax + it.first * aw) * kx, (ay + it.second * aw) * ky) }
                             arcTrail(q, if (m) Lime else Miss, thick, strong = true, miss = !m) }
@@ -555,7 +556,7 @@ fun DrawScope.onFire(c: Offset, r: Float, d: Offset) {
     if (drill.duel) Row(Modifier.align(Alignment.TopStart).background(Glass, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 6.dp), Arrangement.spacedBy(18.dp)) { for (i in 0..1) { val on = g.turn == i && !g.finished
         Column { Num("${g.of(i).count { it.shot.made }}", Big.STAT, if (on) Lime else Color.White); Text(g.name(i), color = if (on) Lime else Soft, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) } } }
     else if (drill.contest) Rack(g, Modifier.align(Alignment.TopStart))
-    else Score(g.made, drill.shots ?: g.shots.size, if (g.shots.isEmpty()) null else g.made * 100 / g.shots.size,
+    else Score(g.made, drill.shots ?: g.shots.size, if (g.shots.isEmpty()) null else pct(g.made, g.shots.size),
         if (g.run >= Fire.STREAK) "Em chamas · ${g.run}" else if (g.run >= 2) "${g.run} seguidas" else "${g.missed} ${if (g.missed == 1) "erro" else "erros"}", g.run >= 2, g.run >= Fire.STREAK, Modifier.align(Alignment.TopStart))
     Column(Modifier.align(Alignment.TopEnd), Arrangement.spacedBy(8.dp), Alignment.End) {
         if (left != null) ScoreBox("%d:%02d".format(left / 60, left % 60), size = Big.SCORE, color = if (left <= 5) Color(0xFFFF7B72) else Color.White)

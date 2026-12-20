@@ -78,7 +78,7 @@ val LocalScroll = compositionLocalOf<androidx.compose.foundation.ScrollState?> {
         }
         val sent = account.members.filter { it.invite == "pendente" || it.invite == "recusado" }
         if (sent.isNotEmpty()) Spacer(Modifier.height(12.dp))
-        if (sent.isNotEmpty()) Section("Convites") { for (m in sent) Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (sent.isNotEmpty()) Section("Convites enviados") { for (m in sent) Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Text(m.email ?: m.name, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(if (m.invite == "pendente") "Aguardando a resposta" else "Recusado", color = if (m.invite == "pendente") Soft else Miss, fontSize = 13.sp) }
             IconBtn(Ic.RESEND, "Enviar de novo", box = 38) { scope.launch { val r = account.inviteAgain(m); msg = if (r.ok) "Convite enviado de novo." else r.message } }; Spacer(Modifier.width(6.dp))
             IconBtn(Ic.TRASH, "Apagar o convite", box = 38, color = Miss) { scope.launch { val r = account.removeMember(m); if (!r.ok) msg = r.message } } } }
@@ -110,11 +110,11 @@ val LocalScroll = compositionLocalOf<androidx.compose.foundation.ScrollState?> {
     val scope = rememberCoroutineScope()
     var invite by remember { mutableStateOf(false) }; var name by remember { mutableStateOf("") }; var h by remember { mutableStateOf("170") }
     var num by remember { mutableStateOf("") }; var email by remember { mutableStateOf("") }; var pass by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }; var err by remember { mutableStateOf<String?>(null) }
-    var allowed by remember { mutableStateOf(false) }
+    var allowed by remember { mutableStateOf(false) }; val age = remember { Age() }
     val cm = h.toIntOrNull()
-    val ok = if (invite) email.contains("@") else name.isNotBlank() && num.isNotEmpty() && cm != null && cm in 80..250 && (email.isBlank() || (email.contains("@") && pass.length >= 8)) && allowed
+    val ok = if (invite) email.contains("@") else name.isNotBlank() && num.isNotEmpty() && cm != null && cm in 80..250 && (email.isBlank() || (email.contains("@") && pass.length >= 8)) && allowed && age.error == null
     AlertDialog(close, { TextButton({ busy = true; scope.launch {
-        val r = if (invite) account.invite(email.trim()) else account.addMember(name.trim(), cm!!, email.trim().ifBlank { null }, pass, Look().copy(number = num.toIntOrNull() ?: 0).code())
+        val r = if (invite) account.invite(email.trim()) else account.addMember(name.trim(), cm!!, email.trim().ifBlank { null }, pass, Look().copy(number = num.toIntOrNull() ?: 0).code(), age.guardian)
         busy = false; if (r.ok) { close(); say(if (invite) "Convite enviado. Quando o atleta aceitar, ele aparece em Ativos." else if (email.isNotBlank()) "Atleta criado. Ele entra no celular dele com ${email.trim()} e a senha que você escolheu." else "Atleta criado.") } else err = r.message } }, enabled = ok && !busy) { Text(if (invite) "Convidar" else "Criar") } },
         dismissButton = { TextButton(close) { Text("Cancelar") } }, title = { Text("Novo atleta") },
         text = { Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -126,7 +126,8 @@ val LocalScroll = compositionLocalOf<androidx.compose.foundation.ScrollState?> {
                 NumberAndHeight(num, { num = it }, h) { h = it }
                 OutlinedTextField(email, { email = it.take(80) }, label = { Text("E-mail (opcional)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
                 if (email.isNotBlank()) PasswordField(pass, { pass = it }, "Senha para o atleta", hint = "Pelo menos 8 caracteres")
-                Tick(allowed, "O atleta autorizou o cadastro. Se for menor de 18 anos, o responsável autorizou.") { allowed = it }
+                AgeChoice(age, athlete = true)
+                Tick(allowed, if (age.adult == false) "O responsável autorizou o cadastro." else "O atleta autorizou o cadastro.") { allowed = it }
                 Text("Com e-mail e senha, o atleta treina no próprio celular e o treino aparece aqui assim que termina.", color = Soft, fontSize = 13.sp)
             }
             err?.let { Text(it, color = Ball, fontSize = 13.sp) }
@@ -153,38 +154,44 @@ val LocalScroll = compositionLocalOf<androidx.compose.foundation.ScrollState?> {
 @Composable fun AccountSection(store: Store, account: Account, offers: () -> Unit) {
     val scope = rememberCoroutineScope()
     if (!account.enabled) { Section("Conta") { Text("A conta online ainda não está ligada nesta versão do app. Tudo continua funcionando e salvo neste celular.", color = Soft) }; return }
-    if (!account.signedIn) { LoginForm(store, account); return }
-    val plan = store.plan
-    Section("Sua conta") {
-        Text(account.email.orEmpty(), fontWeight = FontWeight.SemiBold)
-        Text(plan.name, color = Ball, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
-        when {
-            plan.tierAt() == Tier.FREE -> Text("Plano grátis: um treino de arremesso e um exercício de cada categoria a cada 7 dias. Assine para treinar à vontade; o histórico fica guardado.", color = Soft, fontSize = 13.sp)
-            plan.late() -> Text("Venceu em ${day(plan.until)}. Ainda vale até ${day(plan.graceUntil)}; renove para não voltar ao plano grátis.", color = Ball, fontSize = 13.sp)
-            plan.until > 0 -> Text("Renova ou vence em ${day(plan.until)}.", color = Soft, fontSize = 13.sp)
-        }
-        if (plan.tierAt() == Tier.TEAM) Text("Time${account.teamName?.let { ": $it" }.orEmpty()} · ${plan.seats} vagas", color = Soft, fontSize = 13.sp)
-        BigButton(if (plan.tierAt() == Tier.FREE) "Assinar plano" else "Trocar plano", Modifier.fillMaxWidth().padding(vertical = 10.dp), click = offers)
-        // Só quem compra cancela: atleta de time não vê.
-        if (plan.tierAt() != Tier.FREE && account.payments.isNotEmpty()) { val uri = androidx.compose.ui.platform.LocalUriHandler.current
-            TextButton({ runCatching { uri.openUri("https://adm.greenn.com.br") } }, contentPadding = PaddingValues(0.dp)) { Text("Cancelar a assinatura") }
-            Text("Abre a Greenn. Entre com o e-mail da compra e abra Minhas Compras. O plano vale até o fim do período pago.", color = Soft, fontSize = 13.sp) }
-        var change by remember { mutableStateOf(false) }
-        TextButton({ change = true }, contentPadding = PaddingValues(0.dp)) { Text("Trocar a senha") }
-        var out by remember { mutableStateOf(false) }
-        BigButton("Sair da conta", Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp), strong = false) { out = true }
-        if (out) AlertDialog({ out = false }, { TextButton({ out = false; scope.launch { account.signOut() } }) { Text("Sair", color = Miss) } }, dismissButton = { TextButton({ out = false }) { Text("Cancelar") } },
-            title = { Text("Sair da conta?") }, text = { Text("Os treinos continuam guardados. Para voltar, entre com o seu e-mail e a sua senha.") })
-        if (change) PasswordDialog(account) { change = false }
-    }
-    if (account.joined.isNotEmpty()) Section("Times em que você está") {
-        var leave by remember { mutableStateOf<Pair<Long, String>?>(null) }; var err by remember { mutableStateOf<String?>(null) }
-        for (t in account.joined) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text(t.second.ifBlank { "Time" }, Modifier.weight(1f)); TextButton({ leave = t }) { Text("Sair do time") } }
-        Text("O técnico vê o seu nome, altura, visual, e-mail e treinos.", color = Soft, fontSize = 13.sp); err?.let { Text(it, color = Ball, fontSize = 13.sp) }
+    if (!account.signedIn) return
+    val plan = store.plan; val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    var change by remember { mutableStateOf(false) }; var out by remember { mutableStateOf(false) }
+    PhotoCard(store, account)
+    val free = plan.tierAt() == Tier.FREE; val cancel = !free && account.payments.isNotEmpty() // só quem compra cancela: atleta de time não vê
+    Pack("Plano") {
+        Line(Ic.CARD, if (free) "Grátis" else plan.name, if (plan.tierAt() == Tier.TEAM) "${plan.seats} vagas" else null, note = when { free -> "Um treino de arremesso e um exercício de cada categoria a cada 7 dias."
+            plan.late() -> "Venceu em ${day(plan.until)}. Ainda vale até ${day(plan.graceUntil)}."; plan.until > 0 -> "Renova ou vence em ${day(plan.until)}."; else -> null }, end = {}, click = null)
+        Line(Ic.TUNE, if (free) "Assinar um plano" else "Trocar de plano", last = !cancel, color = if (free) Ball else Ink, click = offers)
+        if (cancel) Line(Ic.OUT, "Cancelar a assinatura", last = true, note = "Abre a Greenn. Entre com o e-mail da compra, em Minhas Compras. O plano vale até o fim do período pago.") { runCatching { uri.openUri("https://adm.greenn.com.br") } } }
+    Pack("Acesso") {
+        Line(Ic.KEY, if (account.noPassword) "Criar uma senha" else "Trocar a senha", note = if (account.noPassword) "Para entrar também com o e-mail." else null) { change = true }
+        Line(Ic.POWER, "Sair da conta", last = true, color = Miss, end = {}) { out = true } }
+    if (out) AlertDialog({ out = false }, { TextButton({ out = false; scope.launch { account.signOut() } }) { Text("Sair", color = Miss) } }, dismissButton = { TextButton({ out = false }) { Text("Cancelar") } },
+        title = { Text("Sair da conta?") }, text = { Text("Os treinos continuam guardados. Para voltar, é só entrar de novo.") })
+    if (change) PasswordDialog(account) { change = false }
+    if (account.joined.isNotEmpty()) { var leave by remember { mutableStateOf<Pair<Long, String>?>(null) }; var err by remember { mutableStateOf<String?>(null) }
+        Pack("Times em que você está") { account.joined.forEachIndexed { i, t -> Line(Ic.PEOPLE, t.second.ifBlank { "Time" }, last = i == account.joined.lastIndex, note = "O técnico vê o seu nome, altura, visual, e-mail e treinos.", end = { Text("Sair", color = Miss, fontSize = 15.sp, fontWeight = FontWeight.Medium) }) { leave = t } } }
+        err?.let { Text(it, Modifier.padding(top = 6.dp), color = Miss, fontSize = 13.sp) }
         leave?.let { t -> AlertDialog({ leave = null }, { TextButton({ leave = null; scope.launch { val r = account.leaveTeam(t.first); err = if (r.ok) null else r.message } }) { Text("Sair do time") } }, dismissButton = { TextButton({ leave = null }) { Text("Cancelar") } },
             title = { Text("Sair do time?") }, text = { Text("O técnico deixa de ver os seus treinos. Eles continuam com você. Se era o time que pagava o seu plano, a sua conta volta ao plano grátis.") }) }
     }
 }
+
+/** Quem está nesta conta, com a foto. Na conta de time, é a foto do time. */
+@Composable private fun PhotoCard(store: Store, account: Account) { val scope = rememberCoroutineScope(); val ctx = androidx.compose.ui.platform.LocalContext.current; val team = account.admin
+    var menu by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }; var err by remember { mutableStateOf<String?>(null) }
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) { busy = true; scope.launch { err = account.savePhoto(ctx, u); busy = false } } }
+    fun choose() = pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Card).padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(96.dp).clickable(onClickLabel = if (team) "Trocar a foto do time" else "Trocar a foto") { if (busy) return@clickable; if (account.photo != null) menu = true else choose() }) {
+            val p = account.photo; if (p != null) androidx.compose.foundation.Image(p, if (team) "Foto do time" else "Sua foto", Modifier.fillMaxSize().clip(androidx.compose.foundation.shape.CircleShape), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            else Box(Modifier.fillMaxSize().background(Raised, androidx.compose.foundation.shape.CircleShape), Alignment.Center) { Glyph(if (team) Ic.PEOPLE else Ic.USER, Soft, 44) }
+            Box(Modifier.align(Alignment.BottomEnd).size(34.dp).background(Card, androidx.compose.foundation.shape.CircleShape).padding(3.dp).background(Ball, androidx.compose.foundation.shape.CircleShape), Alignment.Center) { Glyph(Ic.PHOTO, androidx.compose.ui.graphics.Color.White, 17) }
+            DropdownMenu(menu, { menu = false }) { DropdownMenuItem({ Text("Escolher outra foto") }, { menu = false; choose() }); DropdownMenuItem({ Text("Tirar a foto", color = Miss) }, { menu = false; busy = true; scope.launch { err = account.removePhoto(); busy = false } }) } }
+        Text(if (team) account.teamName?.takeIf { it.isNotBlank() } ?: "Meu time" else store.player.name, Modifier.padding(top = 12.dp), fontWeight = FontWeight.SemiBold, fontSize = 19.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(account.email.orEmpty(), color = Soft, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (busy) Text("Guardando a foto…", Modifier.padding(top = 6.dp), color = Soft, fontSize = 13.sp); err?.let { Text(it, Modifier.padding(top = 6.dp), color = Miss, fontSize = 13.sp) } } }
 
 /** Convite de um time, para aceitar ou recusar. Aparece no início e em Conta até ser respondido. */
 @Composable fun InviteCards(account: Account, modifier: Modifier = Modifier) { val scope = rememberCoroutineScope(); var err by remember { mutableStateOf<String?>(null) }
@@ -199,61 +206,24 @@ val LocalScroll = compositionLocalOf<androidx.compose.foundation.ScrollState?> {
 private fun reais(c: Int) = (if (c < 0) "-" else "") + "R$ %d,%02d".format(kotlin.math.abs(c) / 100, kotlin.math.abs(c) % 100)
 
 /** Histórico de pagamentos: data, plano, situação e, para quem pagou, o valor. */
-@Composable private fun PaymentsSection(title: String, list: List<Payment>, mine: Boolean) = Section(title) {
-    if (list.isEmpty()) Text(if (mine) "Nenhum pagamento ainda. As compras pela Greenn aparecem aqui assim que são aprovadas." else "", color = Soft, fontSize = 13.sp)
-    for (p in list.take(24)) Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(p.plan + if (p.seats > 1) " · ${p.seats} vagas" else "", fontWeight = FontWeight.Medium, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(day(p.at), p.status, p.how, p.team).joinToString(" · "), color = Soft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        p.cents?.let { Text(reais(it), color = if (it < 0) Miss else Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) }
-    }
+@Composable private fun PaymentsSection(title: String, list: List<Payment>, mine: Boolean) = Pack(title) {
+    if (list.isEmpty()) Line(Ic.CARD, "Nenhum pagamento ainda", last = true, note = if (mine) "As compras pela Greenn aparecem aqui assim que são aprovadas." else null, end = {}, click = null)
+    val l = list.take(24); l.forEachIndexed { i, p -> Line(Ic.CARD, p.plan + if (p.seats > 1) ", ${p.seats} vagas" else "", last = i == l.lastIndex, note = listOfNotNull(day(p.at), p.status, p.how, p.team).joinToString(", "),
+        end = { p.cents?.let { Text(reais(it), color = if (it < 0) Miss else Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) } }, click = null) }
 }
 
 const val SITE = "https://chua.maisbasquete.com.br"
 @Composable private fun LinkText(text: String, page: String) { val uri = androidx.compose.ui.platform.LocalUriHandler.current
     Text(text, Modifier.clickable { runCatching { uri.openUri("$SITE/$page") } }.padding(vertical = 8.dp), color = Ball, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
 @Composable fun LegalLinks() = Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) { LinkText("Termos de uso", "termos.html"); LinkText("Privacidade", "privacidade.html") }
-@Composable private fun Tick(on: Boolean, text: String, set: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().clickable { set(!on) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+@Composable fun Tick(on: Boolean, text: String, set: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().clickable { set(!on) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
     Checkbox(on, set, colors = CheckboxDefaults.colors(checkedColor = Ball, checkmarkColor = androidx.compose.ui.graphics.Color.White)); Text(text, fontSize = 13.sp, lineHeight = 17.sp) }
 
-/** Entrar ou criar conta. Usado na abertura do app e em Ajustes, Conta. */
-@Composable fun LoginForm(store: Store, account: Account) {
-    val scope = rememberCoroutineScope()
-    var create by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }; var email by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(account.email.orEmpty()) }; var pass by remember { mutableStateOf("") }
-    var name by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(store.player.name.takeIf { it != "Jogador 1" }.orEmpty()) }; var h by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("${store.player.heightCm}") }
-    val age = remember { Age() }; var ok by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }; var err by remember { mutableStateOf<String?>(null) }
-    Section(if (create) "Criar conta" else "Entrar") {
-        Row(Modifier.padding(bottom = 6.dp), Arrangement.spacedBy(8.dp)) { Chip("Entrar", !create) { create = false; err = null }; Chip("Criar conta", create) { create = true; err = null } }
-        if (create) OutlinedTextField(name, { name = it.take(40) }, Modifier.fillMaxWidth(), label = { Text("Seu nome e sobrenome") }, singleLine = true)
-        OutlinedTextField(email, { email = it.take(80) }, Modifier.fillMaxWidth(), label = { Text("E-mail") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
-        PasswordField(pass, { pass = it }, "Senha", Modifier.fillMaxWidth(), if (create) "Pelo menos 8 caracteres" else null)
-        if (create) { OutlinedTextField(h, { h = it.filter(Char::isDigit).take(3) }, Modifier.fillMaxWidth(), label = { Text("Altura em cm") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            AgeChoice(age, Modifier.padding(top = 12.dp, bottom = 6.dp)); Tick(ok, "Li e aceito os termos de uso e a política de privacidade.") { ok = it }; LegalLinks() }
-        err?.let { Text(it, color = Ball, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp)) }
-        BigButton(if (busy) "Aguarde…" else if (create) "Criar minha conta" else "Entrar na conta", Modifier.fillMaxWidth().padding(top = 10.dp)) {
-            if (busy) return@BigButton
-            err = when { email.isBlank() || pass.isBlank() -> "Preencha o e-mail e a senha."; create && name.isBlank() -> "Diga o seu nome."; create && pass.length < 8 -> "A senha precisa ter pelo menos 8 caracteres."; create && !ok -> "Marque que aceita os termos para criar a conta."; create && age.error != null -> age.error; else -> null }
-            if (err != null) return@BigButton
-            busy = true; scope.launch { val r = if (create) account.signUp(email.trim(), pass, name.trim(), h.toIntOrNull() ?: 170, age.guardian) else account.signIn(email.trim(), pass); busy = false; if (!r.ok) err = r.message }
-        }
-        Text(if (create) "Já comprou um plano? Use o mesmo e-mail da compra na Greenn, e ele entra sozinho." else "A conta fica aberta em um celular por vez. Os seus treinos vêm junto.", color = Soft, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
-    }
-}
-
-/** Abertura do app sem conta: entrar ou criar. */
-@Composable fun WelcomeScreen(store: Store, account: Account) = Box(Modifier.fillMaxSize().background(Ground).safeDrawingPadding().imePadding(), Alignment.TopCenter) {
-    Column(Modifier.widthIn(max = 480.dp).fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 18.dp, vertical = 28.dp)) {
-        Text("Chuá", color = Ball, fontWeight = FontWeight.Bold, fontSize = 40.sp); Text("Entre ou crie a sua conta para treinar.", Modifier.padding(top = 2.dp, bottom = 18.dp), fontSize = 17.sp)
-        LoginForm(store, account)
-    }
-}
-
 @Composable private fun PasswordDialog(account: Account, close: () -> Unit) {
-    val scope = rememberCoroutineScope(); var old by remember { mutableStateOf("") }; var new by remember { mutableStateOf("") }; var msg by remember { mutableStateOf<String?>(null) }; var done by remember { mutableStateOf(false) }
-    AlertDialog(close, { if (done) TextButton(close) { Text("Ok") } else TextButton({ scope.launch { val r = account.changePassword(old, new); done = r.ok; msg = if (r.ok) null else r.message } }, enabled = old.isNotEmpty() && new.length >= 8) { Text("Trocar") } },
-        dismissButton = { if (!done) TextButton(close) { Text("Cancelar") } }, title = { Text(if (done) "Senha trocada" else "Trocar a senha") }, text = { if (!done) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PasswordField(old, { old = it }, "Senha atual")
+    val first = remember { account.noPassword }; val scope = rememberCoroutineScope(); var old by remember { mutableStateOf("") }; var new by remember { mutableStateOf("") }; var msg by remember { mutableStateOf<String?>(null) }; var done by remember { mutableStateOf(false) }
+    AlertDialog(close, { if (done) TextButton(close) { Text("Ok") } else TextButton({ scope.launch { val r = account.changePassword(old, new); done = r.ok; msg = if (r.ok) null else r.message } }, enabled = (old.isNotEmpty() || first) && new.length >= 8) { Text(if (first) "Criar" else "Trocar") } },
+        dismissButton = { if (!done) TextButton(close) { Text("Cancelar") } }, title = { Text(if (first) (if (done) "Senha criada" else "Criar uma senha") else if (done) "Senha trocada" else "Trocar a senha") }, text = { if (!done) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!first) PasswordField(old, { old = it }, "Senha atual")
             PasswordField(new, { new = it }, "Senha nova", hint = "Pelo menos 8 caracteres"); msg?.let { Text(it, color = Ball, fontSize = 13.sp) } } })
 }
 
@@ -264,14 +234,14 @@ const val SITE = "https://chua.maisbasquete.com.br"
     val save = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")) { u ->
         if (u != null) scope.launch { val t = account.myData()
             note = if (t != null && runCatching { ctx.contentResolver.openOutputStream(u)!!.use { it.write(t.toByteArray()) } }.isSuccess) "Cópia salva." else "Não deu para salvar a cópia. Confira a internet e tente de novo." } }
-    Section("Seus dados") {
-        TextButton({ save.launch("meus-dados-chua.json") }, contentPadding = PaddingValues(0.dp)) { Text("Baixar uma cópia") }
-        TextButton({ del = true }, contentPadding = PaddingValues(0.dp)) { Text("Excluir minha conta", color = Miss) }
-        LegalLinks(); note?.let { Text(it, color = Soft, fontSize = 13.sp) }
-    }
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    Pack("Documentos") { Line(Ic.FILE, "Termos de uso") { runCatching { uri.openUri("$SITE/termos.html") } }; Line(Ic.SHIELD, "Política de privacidade", last = true) { runCatching { uri.openUri("$SITE/privacidade.html") } } }
+    if (account.signedIn) Pack("Seus dados") {
+        Line(Ic.DOWN_FILE, "Baixar uma cópia", note = note ?: "Tudo o que a sua conta guarda, com as suas autorizações.") { save.launch("meus-dados-chua.json") }
+        Line(Ic.TRASH, "Excluir minha conta", last = true, color = Miss) { del = true } }
     if (del) { var pass by remember { mutableStateOf("") }; var err by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }
         AlertDialog({ del = false }, { TextButton({ busy = true; scope.launch { val r = account.deleteAccount(pass); busy = false; if (r.ok) del = false else err = r.message } }, enabled = pass.isNotEmpty() && !busy) { Text("Excluir para sempre", color = Miss) } },
-            dismissButton = { TextButton({ del = false }) { Text("Cancelar") } }, title = { Text("Excluir a conta?") }, text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            dismissButton = { TextButton({ del = false }) { Text("Cancelar") } }, title = { Text("Excluir a conta?") }, text = { Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("A conta e todos os treinos são apagados, aqui e no servidor. Não dá para desfazer. Se você tem uma assinatura, cancele antes na Greenn: excluir a conta não para a cobrança.")
-                PasswordField(pass, { pass = it }, "Sua senha"); err?.let { Text(it, color = Ball, fontSize = 13.sp) } } }) }
+                if (account.noPassword) OutlinedTextField(pass, { pass = it.take(80) }, label = { Text("Escreva o e-mail da conta") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)) else PasswordField(pass, { pass = it }, "Sua senha"); err?.let { Text(it, color = Ball, fontSize = 13.sp) } } }) }
 }

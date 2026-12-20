@@ -38,6 +38,7 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 7) {
         fun set(n: Boolean) { v = n; prefs.edit().putBoolean(key, n).apply() }
     }
     private val arcP = flag("arco", true); private val skelP = flag("esqueleto", false); private val histP = flag("historico_arcos", false)
+    private val introP = flag("voz_explica", true); /** A voz que explica o exercício antes de começar. */ var introVoice get() = introP.v; set(v) = introP.set(v)
     private val voiceP = flag("voz", true); private val soundP = flag("som", true); private val sideP = flag("camera_lado", false)
     var showArc get() = arcP.v; set(v) = arcP.set(v)
     var showSkeleton get() = skelP.v; set(v) = skelP.set(v)
@@ -169,6 +170,7 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 7) {
         }
     }
     // ---- conta e sincronia
+    /** Pasta de arquivos do app. */ val files: java.io.File = ctx.filesDir
     fun text(key: String): String? = prefs.getString(key, null)
     fun putText(key: String, v: String?) { prefs.edit().apply { if (v == null) remove(key) else putString(key, v) }.apply() }
     fun remoteOf(p: Player): String? = query("SELECT remote FROM player WHERE id=${p.id}") { it.getString(0) }.firstOrNull()
@@ -280,20 +282,14 @@ class Progress(store: Store, player: Player) {
         "Drible" to skill(Group.BALL), "Físico" to skill(Group.HARD), "Agilidade" to skill(Group.MOVE, Group.FALL), "Mente rápida" to skill(Group.MIND),
         "Volume na semana" to Ratings.volume(week.sumOf { it.total }),
     )
-    val medals: List<Triple<String, String, Boolean>> = listOf(
-        Triple("Primeira cesta", "Faça 1 cesta", made >= 1),
-        Triple("Mão quente", "5 cestas seguidas", bestRun >= 5),
-        Triple("Imparável", "10 cestas seguidas", bestRun >= 10),
-        Triple("Cem bolas", "100 arremessos", total >= 100),
-        Triple("Mil bolas", "1.000 arremessos", total >= 1000),
-        Triple("Semana cheia", "7 dias seguidos treinando", dayStreak >= 7),
-        Triple("Linha perfeita", "10 de 10 em lances livres", sessions.any { it.drill == "lance_livre" && it.made >= 10 }),
-        Triple("Mão de ouro", "20 pontos no Desafio de 3 pontos", (bests["tres_pontos"] ?: 0f) >= 20f),
-        Triple("Abdômen de ferro", "3 estrelas no Circuito abdominal", (bests["circuito_abdominal"] ?: 0f) >= 460f),
-        Triple("Voo", "Salto de 50 cm", (bestJump ?: 0f) >= 50f),
-        Triple("Mãos rápidas", "150 dribles em Ritmo máximo", (bests["ritmo"] ?: 0f) >= 150f),
-        Triple("Cabeça erguida", "3 estrelas em Alvo único", (bests["drible_alvo"] ?: 0f) >= 360f),
-        Triple("Motor ligado", "3 estrelas no Circuito completo", (bests["circuito"] ?: 0f) >= 520f),
-        Triple("Colecionador", "Junte 20 estrelas", allStars >= 20),
-    )
+    private fun mark(id: String) = (bests[id] ?: 0f).toInt()
+    val medals: List<Medal> = listOf(
+        Medal("Primeira cesta", "Faça 1 cesta", "1", 0, made, 1), Medal("Mão quente", "5 cestas seguidas", "5", 0, bestRun, 5), Medal("Imparável", "10 cestas seguidas", "10", 1, bestRun, 10),
+        Medal("Cem bolas", "100 arremessos", "100", 0, total, 100), Medal("Mil bolas", "1.000 arremessos", "1000", 2, total, 1000), Medal("Semana cheia", "7 dias seguidos treinando", "7", 1, dayStreak, 7),
+        Medal("Linha perfeita", "10 de 10 em lances livres", "10/10", 2, sessions.filter { it.drill == "lance_livre" }.maxOfOrNull { it.made } ?: 0, 10), Medal("Mão de ouro", "20 pontos no Desafio de 3 pontos", "20", 2, mark("tres_pontos"), 20),
+        Medal("Abdômen de ferro", "460 pontos no Circuito abdominal", "460", 2, mark("circuito_abdominal"), 460), Medal("Voo", "Salto de 50 cm", "50", 1, mark("salto"), 50), Medal("Mãos rápidas", "150 dribles em Ritmo máximo", "150", 1, mark("ritmo"), 150),
+        Medal("Cabeça erguida", "360 pontos em Alvo único", "360", 1, mark("drible_alvo"), 360), Medal("Motor ligado", "520 pontos no Circuito completo", "520", 2, mark("circuito"), 520), Medal("Colecionador", "Junte 20 estrelas", "20", 1, allStars, 20))
 }
+
+/** [badge]: o que vai escrito nela. [tier]: 0 bronze, 1 prata, 2 ouro. */
+class Medal(val name: String, val how: String, val badge: String, val tier: Int, now: Int, val goal: Int) { val now = now.coerceIn(0, goal); val won get() = now >= goal; val part get() = now / goal.toFloat() }

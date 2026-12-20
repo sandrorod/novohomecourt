@@ -3,6 +3,7 @@ package app.chua
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -31,6 +32,8 @@ data class CoachPlan(val id: Long, val title: String, val drills: List<String>, 
     /** [times] vezes a cada [days] dias; 0 = sem limite. Desativado, os atletas não veem. */ val times: Int = 0, val days: Int = 0, val active: Boolean = true)
 /** Anexo de uma mensagem. [show]: imagem, video ou arquivo. */
 data class Media(val id: Long, val type: String, val name: String, val size: Long, val show: String)
+/** Entrada com Google ou Apple a meio caminho: [step] diz o que falta da pessoa. */
+data class Social(val code: String, val step: Step, val email: String, val name: String = "") { enum class Step { NEW, PASSWORD } }
 /** Mensagem enviada pelo Chuá. [sent]: quantas vezes foi enviada; reenviada, volta a ser nova. */
 data class Message(val id: Long, val title: String, val text: String, val at: Long, val sent: Int, val opened: Boolean, val media: List<Media>) { val key get() = "$id:$sent" }
 
@@ -73,7 +76,7 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
     }
 
     private fun signedOut(other: Boolean) {
-        token = null; mark = null; store.putText("conta_token", null); store.putText("eu_guardado", null); setMessages(JSONArray()); store.putText("msg_avisar", null); members = emptyList(); invites = emptyList(); teamName = null; setPlans(JSONArray()); payments = emptyList(); teamPayments = emptyList(); joined = emptyList(); pending(false)
+        token = null; mark = null; store.putText("conta_token", null); store.putText("eu_guardado", null); setMessages(JSONArray()); store.putText("msg_avisar", null); photoFile.delete(); store.putText("foto_de", null); photo = null; noPassword = false; store.putText("autorizou", null); members = emptyList(); invites = emptyList(); teamName = null; setPlans(JSONArray()); payments = emptyList(); teamPayments = emptyList(); joined = emptyList(); pending(false)
         store.savePlan(Plan()); if (other) kicked = true
     }
     private fun keep(r: Reply) {
@@ -90,28 +93,80 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
     /** [guardian]: nome do responsável que autorizou, quando a pessoa é menor de 18 anos. */
     private fun JSONObject.age(guardian: String?) = apply { if (guardian != null) put("menor", true).put("responsavel", guardian) }
     suspend fun signUp(email: String, password: String, name: String, height: Int, guardian: String? = null): Reply =
-        call("POST", "/contas", JSONObject().put("email", email).put("senha", password).put("nome", name).put("altura", height).put("aceite", true).put("aparelho", aparelho()).age(guardian), auth = false).also { if (it.ok) { keep(it); if (store.since == 0L) store.since = System.currentTimeMillis(); sync() } }
+        call("POST", "/contas", JSONObject().put("email", email).put("senha", password).put("nome", name).put("altura", height).put("aceite", true).put("aparelho", aparelho()).age(guardian), auth = false).also { if (it.ok) { keep(it); came("email"); if (store.since == 0L) store.since = System.currentTimeMillis(); sync() } }
     suspend fun signIn(email: String, password: String): Reply =
-        call("POST", "/entrar", JSONObject().put("email", email).put("senha", password).put("aparelho", aparelho()), auth = false).also { if (it.ok) { keep(it); sync() } }
+        call("POST", "/entrar", JSONObject().put("email", email).put("senha", password).put("aparelho", aparelho()), auth = false).also { if (it.ok) { keep(it); came("email"); sync() } }
+    // ---- entrar com Google ou Apple: abre no navegador e volta por chua://entrar
+    /** Quais estão ligados no servidor. */
+    var google by mutableStateOf(store.text("entra_google") == "1"); private set
+    var apple by mutableStateOf(store.text("entra_apple") == "1"); private set
+    var social by mutableStateOf<Social?>(null)
+    /** Esperando a resposta do servidor depois de voltar do navegador. */ var entering by mutableStateOf(false); private set
+    var socialError by mutableStateOf<String?>(null)
+    /** Como foi a última entrada: google, apple ou email. */ val lastWay get() = store.text("entrou_com")
+    private fun came(way: String) = store.putText("entrou_com", way)
+    suspend fun ways() { if (!enabled) return; call("GET", "/entrar/opcoes", auth = false).let { r -> if (r.ok) r.obj?.let { google = it.optBoolean("google"); apple = it.optBoolean("apple"); store.putText("entra_google", if (google) "1" else null); store.putText("entra_apple", if (apple) "1" else null) } } }
+    private fun b64(b: ByteArray) = android.util.Base64.encodeToString(b, android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP)
+    /** O endereço que abre no navegador. O segredo fica só neste celular: sem ele, o código da volta não serve para ninguém. */
+    fun socialUrl(way: String): String { val secret = b64(ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }); store.putText("entrar_segredo", "$way:$secret"); social = null; socialError = null
+        return base.trimEnd('/') + "/entrar/$way/ir?desafio=" + b64(java.security.MessageDigest.getInstance("SHA-256").digest(secret.toByteArray())) }
+    suspend fun returned(code: String?, error: String?) { if (signedIn || store.text("entrar_segredo") == null) return
+        if (code == null) { socialError = if (error == "cancelado") null else "Não deu para entrar. Tente de novo."; return }
+        entering = true; val r = finish(code); entering = false; if (!r.ok && social == null) socialError = r.message }
+    /** Troca o código da volta pela conta. [password]: já existia conta com senha nesse e-mail. [name] e os outros: conta nova. */
+    suspend fun finish(code: String, password: String? = null, name: String? = null, height: Int = 170, guardian: String? = null): Reply {
+        val (way, secret) = store.text("entrar_segredo").orEmpty().split(":").let { it[0] to it.getOrElse(1) { "" } }
+        val r = call("POST", "/entrar/conta", JSONObject().put("codigo", code).put("segredo", secret).put("aparelho", aparelho()).apply { password?.let { put("senha", it) }; name?.let { put("nome", it).put("altura", height).put("aceite", true); age(guardian) } }, auth = false)
+        if (r.ok && r.obj?.optBoolean("conta_nova") == true) { social = Social(code, Social.Step.NEW, r.obj!!.optString("email"), r.obj!!.optString("nome").takeIf { it != "null" }.orEmpty()); return r }
+        if (r.error == "pede_senha") { social = Social(code, Social.Step.PASSWORD, r.message); return r }
+        if (r.ok) { keep(r); came(way); store.putText("entrar_segredo", null); social = null; if (name != null && store.since == 0L) store.since = System.currentTimeMillis(); sync() }
+        return r }
+
+    // ---- foto da conta (no time, a foto do time)
+    /** Entrou com Google ou Apple e nunca criou senha. */ var noPassword by mutableStateOf(false); private set
+    private val photoFile get() = java.io.File(store.files, "foto_conta.jpg")
+    var photo by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null); private set
+    private fun readPhoto() { photo = if (store.text("foto_de") == null) null else runCatching { android.graphics.BitmapFactory.decodeFile(photoFile.path) }.getOrNull()?.let { b -> b.asImageBitmap() } }
+    private suspend fun raw(method: String, body: ByteArray?): Pair<Int, ByteArray> = withContext(Dispatchers.IO) { val c = URL(base.trimEnd('/') + "/eu/foto").openConnection() as HttpURLConnection
+        try { c.requestMethod = method; c.connectTimeout = 8000; c.readTimeout = 20000; c.setRequestProperty("Authorization", "Bearer $token")
+            if (body != null) { c.setRequestProperty("Content-Type", "image/jpeg"); c.doOutput = true; c.setFixedLengthStreamingMode(body.size); c.outputStream.use { it.write(body) } }
+            val k = c.responseCode; k to ((if (k < 400) c.inputStream else c.errorStream)?.use { it.readBytes() } ?: ByteArray(0)) } catch (e: Exception) { 0 to ByteArray(0) } }
+    /** Baixa a foto quando ela mudou em outro celular, e some com ela se foi tirada. */
+    private suspend fun syncPhoto(at: Long) { if (at == 0L) { if (store.text("foto_de") != null) { photoFile.delete(); store.putText("foto_de", null); photo = null }; return }
+        if (store.text("foto_de") == "$at" && photo != null) return
+        val (k, b) = raw("GET", null); if (k == 200 && b.isNotEmpty()) { withContext(Dispatchers.IO) { photoFile.writeBytes(b) }; store.putText("foto_de", "$at"); readPhoto() } }
+    private var photoAt = 0L
+    /** Guarda a foto escolhida: recortada no quadrado do meio e pequena. Devolve o erro, ou null. */
+    suspend fun savePhoto(ctx: android.content.Context, u: android.net.Uri): String? { val b = withContext(Dispatchers.IO) { squareJpeg(ctx, u) } ?: return "Não deu para abrir essa imagem."
+        val (k, r) = raw("PUT", b); if (k == 0) return "Sem internet. Tente de novo."
+        val o = runCatching { JSONObject(String(r)) }.getOrNull(); if (k !in 200..299 || o == null) return o?.optString("mensagem")?.takeIf { it.isNotEmpty() } ?: "Não deu para guardar a foto."
+        apply(o); syncPhoto(photoAt); return null }
+    suspend fun removePhoto(): String? { val r = call("DELETE", "/eu/foto"); if (!r.ok) return r.message; r.obj?.takeIf { it.has("conta") }?.let(::apply); syncPhoto(0L); return null }
+
+    /** Permissões do celular que valem como autorização ficam registradas na conta, só quando mudam. [notices] nulo: este Android não pergunta. */
+    suspend fun permits(camera: Boolean, notices: Boolean?) { if (!signedIn || mustAccept) return; val now = "$email|$camera|$notices"; if (store.text("autorizou") == now) return
+        val a = call("POST", "/eu/autorizacoes", JSONObject().put("tipo", "camera").put("permitiu", camera)).ok; val b = notices == null || call("POST", "/eu/autorizacoes", JSONObject().put("tipo", "avisos").put("permitiu", notices)).ok
+        if (a && b) store.putText("autorizou", now) }
+
     suspend fun signOut() { if (signedIn) call("POST", "/sair"); signedOut(false) }
 
     /** Plano, time e convites; depois envia e baixa treinos. Chamado ao abrir o app e de tempos em tempos. */
     suspend fun sync(): Boolean {
         if (!enabled || !signedIn) return false
         val r = call("GET", "/eu"); r.obj?.takeIf { r.ok }?.let { apply(it) } ?: return false
-        erase(); push(); pull(); loadMessages(); return true
+        syncPhoto(photoAt); erase(); push(); pull(); loadMessages(); return true
     }
 
     /** Times de que esta conta participa como atleta: id e nome. */
     var joined by mutableStateOf<List<Pair<Long, String>>>(emptyList()); private set
     suspend fun leaveTeam(id: Long): Reply = call("DELETE", "/times/$id").also { if (it.ok) it.obj?.let(::apply) }
-    suspend fun changePassword(old: String, new: String): Reply = call("POST", "/eu/senha", JSONObject().put("atual", old).put("nova", new))
+    suspend fun changePassword(old: String, new: String): Reply = call("POST", "/eu/senha", JSONObject().put("nova", new).apply { if (!noPassword) put("atual", old) }).also { if (it.ok) noPassword = false }
     private fun pending(on: Boolean) { mustAccept = on; store.putText("aceite_pendente", if (on) "1" else null) }
     suspend fun accept(guardian: String?): Reply = call("POST", "/eu/aceite", JSONObject().age(guardian)).also { if (it.ok) it.obj?.let(::apply) }
     /** Cópia de tudo o que o servidor guarda da conta, em JSON. null se não deu. */
     suspend fun myData(): String? = call("GET", "/eu/dados").let { if (it.ok) it.obj?.toString(2) else null }
     /** Apaga a conta no servidor e os treinos dela neste celular. */
-    suspend fun deleteAccount(password: String): Reply = call("POST", "/eu/excluir", JSONObject().put("senha", password)).also { if (it.ok) { store.wipe(); store.putText("conta_email", null); email = null; signedOut(false) } }
+    suspend fun deleteAccount(proof: String): Reply = call("POST", "/eu/excluir", JSONObject().put(if (noPassword) "confirmar" else "senha", proof)).also { if (it.ok) { store.wipe(); store.putText("conta_email", null); email = null; signedOut(false) } }
 
     /** Planos à venda, com os links de pagamento. Sem internet, só os preços. */
     suspend fun offers(): List<Offer>? = call("GET", "/planos", auth = false).obj?.optJSONArray("planos")?.let { a -> runCatching { (0 until a.length()).map { i -> a.getJSONObject(i).let { o ->
@@ -120,6 +175,7 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
 
     /** O que as telas mostram da conta. Fica guardado no aparelho: abre na hora, mesmo sem internet ou depois de atualizar o app. */
     private fun show(eu: JSONObject) {
+        eu.optJSONObject("conta")?.let { noPassword = it.optBoolean("sem_senha"); photoAt = if (it.isNull("foto")) 0L else it.optLong("foto") }
         invites = eu.optJSONArray("convites")?.let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o -> Invite(o.getLong("id"), o.getString("time")) } } }.orEmpty()
         joined = eu.optJSONArray("times")?.let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o -> o.getLong("id") to o.optString("nome") } } }.orEmpty()
         fun pays(k: String) = eu.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o ->
@@ -258,7 +314,8 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
         val tmp = java.io.File(out.path + ".parte"); c.inputStream.use { i -> tmp.outputStream().use { i.copyTo(it) } }; tmp.renameTo(out); out }.getOrNull() }
 
     // ---- time
-    suspend fun addMember(name: String, height: Int, email: String?, password: String?, look: String): Reply = call("POST", "/time/membros", JSONObject().put("nome", name).put("altura", height).put("visual", look).apply { if (!email.isNullOrBlank()) { put("email", email); put("senha", password) } }).also { if (it.ok) it.obj?.let(::apply) }
+    /** [guardian]: nome do responsável que autorizou, se o atleta é menor de 18 anos. */
+    suspend fun addMember(name: String, height: Int, email: String?, password: String?, look: String, guardian: String?): Reply = call("POST", "/time/membros", JSONObject().age(guardian).put("autorizado", true).put("nome", name).put("altura", height).put("visual", look).apply { if (!email.isNullOrBlank()) { put("email", email); put("senha", password) } }).also { if (it.ok) it.obj?.let(::apply) }
     suspend fun invite(email: String): Reply = call("POST", "/time/convites", JSONObject().put("email", email)).also { if (it.ok) it.obj?.let(::apply) }
     /** Manda o convite de novo: um recusado volta a valer, um pendente sai e entra outra vez. */
     suspend fun inviteAgain(m: Member): Reply { if (m.invite == "pendente") removeMember(m).let { if (!it.ok) return it }; return invite(m.email.orEmpty()) }
@@ -273,5 +330,17 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
     fun memberOf(p: Player): Member? = store.remoteOf(p)?.takeIf { it.startsWith("m") }?.drop(1)?.toLongOrNull()?.let { id -> members.firstOrNull { it.id == id } }
 
     // Por último: as telas abrem com o que foi guardado (convites, time, pagamentos), antes de a internet responder.
-    init { if (token != null) runCatching { store.text("eu_guardado")?.let { show(JSONObject(it)) } } }
+    init { readPhoto(); if (token != null) runCatching { store.text("eu_guardado")?.let { show(JSONObject(it)) } } }
 }
+
+/** A imagem escolhida, de pé, recortada no quadrado do meio e com no máximo 400 px: o suficiente para um rosto na tela. */
+private fun squareJpeg(ctx: android.content.Context, u: android.net.Uri): ByteArray? = runCatching {
+    val cr = ctx.contentResolver; val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }; cr.openInputStream(u)!!.use { android.graphics.BitmapFactory.decodeStream(it, null, o) }
+    var k = 1; while (minOf(o.outWidth, o.outHeight) / (k * 2) >= 400) k *= 2
+    val b = cr.openInputStream(u)!!.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = k }) } ?: return null
+    val turn = runCatching { cr.openInputStream(u)!!.use { android.media.ExifInterface(it) }.getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1) }.getOrDefault(1).let { if (it == 6) 90f else if (it == 3) 180f else if (it == 8) 270f else 0f }
+    val n = minOf(b.width, b.height); val side = minOf(n, 400); val out = android.graphics.Bitmap.createBitmap(side, side, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(out); c.drawColor(-1)
+    // Foto em pé: o rosto costuma estar acima do meio.
+    val x = (b.width - n) / 2; val y = if (turn == 0f) (b.height - n) / 3 else (b.height - n) / 2
+    c.rotate(turn, side / 2f, side / 2f); c.drawBitmap(b, android.graphics.Rect(x, y, x + n, y + n), android.graphics.Rect(0, 0, side, side), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+    java.io.ByteArrayOutputStream().also { out.compress(android.graphics.Bitmap.CompressFormat.JPEG, 84, it) }.toByteArray() }.getOrNull()

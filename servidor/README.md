@@ -12,7 +12,10 @@ Node 22 + Postgres. **Toda tabela do banco começa com `chua_`.**
 - **Vagas:** quem paga o próprio plano Pro não ocupa vaga. Se o plano diminuir (ex.: de 20 para 10), os que sobram ficam inativos: aparecem na lista, mas não lançam treinos. O admin escolhe quem fica ativo (desativa um para ativar outro). Se um atleta para de pagar o próprio plano e não há vaga, ele fica inativo e a conta dele vira grátis.
 - **Atleta de time:** tem tudo liberado enquanto está ativo e o plano do time está em dia. Se o time para de pagar, todos voltam ao próprio plano (ou ao grátis) até o time pagar de novo. Quem é removido também: volta para a própria assinatura, se estiver paga, ou para o grátis.
 - **Frequência dos treinos do técnico:** `vezes` a cada `dias`. O app não deixa refazer antes do prazo. O técnico edita, desativa e apaga o treino; apagar não mexe no histórico dos atletas.
-- **Mensagens:** o master envia texto, imagem, vídeo e arquivos (até 30 MB) para todos ou para uma conta, reenvia e apaga. O painel mostra enviada, aberta e lida.
+- **Mensagens:** o master envia texto, imagem, vídeo e arquivos para todos ou para contas escolhidas por busca, tipo de conta e situação do pagamento. Até 3 anexos: foto de 1,5 MB e 1.600 pixels de lado (o painel encolhe antes de mandar), vídeo de 10 MB e PDF de 3 MB; 500 MB no total. O painel mostra enviada, aberta e lida, 10 por página. Ao apagar, escolha entre tirar só do painel ou também do app de quem recebeu.
+- **Aviso de treino:** criar ou alterar um treino do técnico manda uma mensagem aos atletas dele, com o resumo e os exercícios.
+- **Autorizações:** tudo o que a pessoa autoriza ou retira fica em `chua_consentimentos`, com nome, e-mail, responsável (menor de 18 anos), versão dos termos, IP e celular. Continua guardado por 5 anos depois que a conta é excluída. O painel mostra em **Registros**.
+- **Foto de perfil:** JPG de até 150 KB e 512 pixels; o app já corta e encolhe.
 - **Vencimento:** depois de vencer, o plano ainda vale por 3 dias de carência. Depois disso, a conta volta a ser grátis. Reembolso e chargeback cortam na hora.
 
 ## Colocar no ar no Easypanel
@@ -27,6 +30,9 @@ Node 22 + Postgres. **Toda tabela do banco começa com `chua_`.**
      GREENN_PLANOS=<o JSON do passo 5>
      GREENN_LINKS=<o JSON dos links de pagamento, passo 8>
      MASTER_EMAILS=<seu e-mail de master; vários separados por vírgula>
+     URL_PUBLICA=<o endereço deste servidor, com https://>
+     GOOGLE_CLIENT_ID=<opcional: botão Entrar com Google>
+     APPLE_SERVICE_ID=<opcional: botão Entrar com Apple>
      FIREBASE_CONTA=<opcional: aviso na hora com o app fechado, ver "Aviso na hora">
      FIREBASE_APP=<opcional: idem>
      MASTER_SENHA=<só para criar ou recuperar a senha do primeiro master; apague depois de entrar>
@@ -52,6 +58,21 @@ Com o app aberto, a mensagem já chega na hora. Para chegar também com o app fe
 5. Confira em `/lps`, Segurança: "Aviso na hora no celular" deve mostrar **Ligado**. Os celulares entram na conta de prontos quando abrem o app.
 
 Pelo Google passa só o número da mensagem; título, texto e anexos o app busca direto neste servidor.
+
+## Entrar com Google e Apple
+
+Os botões só aparecem no app depois de configurados aqui. Nenhum deles pede chave secreta.
+
+**Google (grátis):**
+1. Em https://console.cloud.google.com, crie o projeto `chua` (ou use o do Firebase) e abra **APIs e serviços > Tela de permissão OAuth**. Tipo **Externo**, nome **Chuá**, seu e-mail e a página `https://chua.maisbasquete.com.br/privacidade.html`. Depois, **Publicar aplicativo**.
+2. **Credenciais > Criar credenciais > ID do cliente OAuth**, tipo **Aplicativo da Web**.
+3. Em **URIs de redirecionamento autorizados**, coloque `<URL_PUBLICA>/entrar/google/volta`.
+4. Copie o ID (termina em `.apps.googleusercontent.com`) para `GOOGLE_CLIENT_ID` e clique em **Deploy**.
+
+**Apple (precisa da conta Apple Developer, paga por ano):**
+1. Em https://developer.apple.com/account, **Identifiers**, crie um **App ID** com **Sign in with Apple** ligado.
+2. Crie um **Services ID** (ex.: `br.com.maisbasquete.chua`), ligue **Sign in with Apple** e, em **Configure**, informe o domínio deste servidor e a URL de volta `<URL_PUBLICA>/entrar/apple/volta`.
+3. Copie o Services ID para `APPLE_SERVICE_ID` e clique em **Deploy**.
 
 ## Greenn
 
@@ -90,6 +111,9 @@ DATABASE_URL=postgres://... GREENN_SEGREDO=... npm start
 | `POST /entrar` | entra `{email, senha, aparelho}` e derruba o outro celular |
 | `GET /eu` · `PATCH /eu` | conta, plano valendo, time (se admin), convites e times do atleta |
 | `POST /sair` | sai deste celular |
+| `GET /entrar/opcoes` · `GET /entrar/:provedor/ir?desafio=` · `POST /entrar/:provedor/volta` · `POST /entrar/conta` | entrar com Google ou Apple: o que está ligado, ida, volta e troca do código pela sessão |
+| `GET`/`PUT`/`DELETE /eu/foto` | foto de perfil |
+| `POST /eu/autorizacoes` | registra o que a pessoa autorizou ou retirou no celular |
 | `POST /treinos` · `GET /treinos?desde=` | envia treinos (sem duplicar) e baixa o histórico |
 | `GET /time/treinos?desde=` | treinos dos atletas do time (admin) |
 | `POST /time/membros` · `PATCH`/`DELETE /time/membros/:id` | cria (com e-mail e senha opcionais), ativa/desativa, edita, exclui atleta |
@@ -99,6 +123,6 @@ DATABASE_URL=postgres://... GREENN_SEGREDO=... npm start
 | `POST /eu/aparelho` | endereço de aviso do celular no Firebase |
 | `GET`/`POST /excluir-conta` | página para excluir a conta sem o app |
 | `GET /mensagens` · `POST /mensagens/:id/aberta\|lida` · `GET /mensagens/midias/:id` | mensagens da conta, aviso de abertura e leitura, anexos |
-| `/lps/...` (= `/master/...`) | painel master: `entrar`, `contas`, `contas/:id`, `plano`, `senha`, `desconectar`, `pagamentos`, `membros/:id`, `resumo` |
+| `/lps/...` (= `/master/...`) | painel master: `entrar`, `contas`, `contas/:id`, `plano`, `senha`, `desconectar`, `pagamentos`, `membros/:id`, `resumo`, `mensagens?pagina=`, `registro?parte=&tipo=&busca=&pagina=` |
 | `POST /greenn/:segredo` | avisos de pagamento da Greenn |
 | `POST /eu/aceite` · `GET /eu/dados` · `POST /eu/excluir` · `POST /eu/senha` · `DELETE /times/:id` | aceite dos termos, cópia dos dados, exclusão da conta, troca de senha e saída do time |

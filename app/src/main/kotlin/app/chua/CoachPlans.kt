@@ -190,7 +190,7 @@ data class Planning(val plan: CoachPlan? = null, val preselect: Long? = null, /*
                             if (on) Text("${drills.indexOf(d.id) + 1}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
                             Text(d.name, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 19.sp)
-                            Text("${d.group.title} · ${d.length} · ${d.level}", color = Soft, fontSize = 12.sp, maxLines = 1)
+                            Text("${d.group.title} · ${d.length}", color = Soft, fontSize = 12.sp, maxLines = 1)
                         }
                     }
                 }

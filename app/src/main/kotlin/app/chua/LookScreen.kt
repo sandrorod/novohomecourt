@@ -38,8 +38,8 @@ import kotlinx.coroutines.withContext
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(close) { Text("Cancelar") }; Spacer(Modifier.weight(1f))
-                Text("Personagem de ${p.name}", fontWeight = FontWeight.SemiBold, fontSize = 17.sp); Spacer(Modifier.weight(1f))
+                TextButton(close) { Text("Cancelar") }
+                Text("Personagem de ${p.name}", Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 TextButton({ save(d) }) { Text("Salvar") } }
             Preview(d, Modifier.fillMaxWidth().height(260.dp))
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {

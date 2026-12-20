@@ -76,7 +76,7 @@ private fun reais(c: Int) = "R$ " + java.text.NumberFormat.getNumberInstance(jav
 @Composable fun ChooseDialog(b: Block, store: Store, close: () -> Unit, create: () -> Unit, pick: (Player) -> Unit) { val l = store.trainers()
     AlertDialog(close, { if (l.isEmpty()) TextButton(create) { Text("Ir para Jogadores") } }, dismissButton = { TextButton(close) { Text("Cancelar") } }, title = { Text("Quem vai treinar?") },
         text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) { Text(if (l.isEmpty()) "${b.text} Crie ou ative um atleta para começar." else b.text, Modifier.padding(bottom = 8.dp), color = Soft)
-            for (p in l) Text(p.name, Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { pick(p) }.padding(horizontal = 12.dp, vertical = 14.dp), fontWeight = FontWeight.SemiBold, fontSize = 17.sp) } }) }
+            for (p in l) Text(p.name, Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { pick(p) }.padding(horizontal = 8.dp, vertical = 1.4.dp), fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 24.sp) } }) }
 
 /** Limite do grátis atingido: contador até liberar e o caminho para assinar. */
 @Composable fun BlockDialog(b: Block, close: () -> Unit, plans: () -> Unit) {

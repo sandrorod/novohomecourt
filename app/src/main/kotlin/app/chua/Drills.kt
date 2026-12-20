@@ -179,3 +179,10 @@ object Drills {
     fun byId(id: String) = all.firstOrNull { it.id == id } ?: shooting.first()
     fun byIdOrNull(id: String) = all.firstOrNull { it.id == id }
 }
+
+/** O que a voz conta na tela do exercício: para que serve e, passo a passo, o que o boneco está fazendo. */
+fun Drill.spoken(): String { fun dot(t: String) = t.trim().let { if (it.endsWith(".") || it.endsWith("!") || it.endsWith("?")) it else "$it." }
+    val how = steps.ifEmpty { listOf("Apoie o celular firme, com o aro e o jogador na imagem.", "Arremesse. Os acertos e os erros são contados sozinhos.") }
+    return buildString { append(dot(name)); append(' '); append(dot(about)); warm?.let { append(" Comece assim: "); append(dot(it.start.replaceFirstChar { c -> c.lowercase() })) }
+        append(" Veja no desenho. "); how.forEachIndexed { i, s -> append(listOf("Primeiro: ", "Depois: ", "Em seguida: ").getOrElse(i) { if (i == how.lastIndex) "Por fim: " else "" }); append(dot(s)); append(' ') }
+        warm?.care?.takeIf { it.isNotEmpty() }?.let { append("Cuidados. "); it.forEach { c -> append(dot(c)); append(' ') } } }.trim() }

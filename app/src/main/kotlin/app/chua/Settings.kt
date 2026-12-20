@@ -27,13 +27,6 @@ enum class Page(val title: String, val icon: Ic) {
     TRAINING("Durante o treino", Ic.TUNE), RECORDING("Gravação de vídeo", Ic.CAMERA), HELP("Como posicionar o celular", Ic.HELP), ABOUT("Sobre o app", Ic.INFO)
 }
 
-@Composable private fun Line(icon: Ic, title: String, value: String? = null, last: Boolean = false, end: @Composable () -> Unit = { Glyph(Ic.NEXT, Soft, 18) }, click: (() -> Unit)?) = Column {
-    Row(Modifier.fillMaxWidth().then(if (click != null) Modifier.clickable(onClick = click) else Modifier).heightIn(min = 54.dp).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Glyph(icon, Soft, 22); Text(title, Modifier.weight(1f).padding(start = 14.dp, end = 10.dp), fontSize = 16.sp)
-        if (value != null) Text(value, Modifier.padding(end = 6.dp).widthIn(max = 150.dp), color = Soft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); end() }
-    if (!last) HorizontalDivider(Modifier.padding(start = 50.dp), color = Rule) }
-@Composable private fun Pack(title: String, content: @Composable ColumnScope.() -> Unit) { Text(title, Modifier.padding(start = 4.dp, top = 14.dp, bottom = 8.dp), color = Soft, fontSize = 14.sp, fontWeight = FontWeight.Medium); Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Card), content = content) }
-
 @Composable internal fun SettingsTab(store: Store, account: Account, open: MutableState<Page?>, offers: () -> Unit, plan: (Planning) -> Unit) {
     val scope = rememberCoroutineScope(); val ctx = LocalContext.current
     var edit by remember { mutableStateOf<Player?>(null) }; var dress by remember { mutableStateOf<Player?>(null) }; var adding by remember { mutableStateOf(false) }
@@ -45,7 +38,8 @@ enum class Page(val title: String, val icon: Ic) {
             Head("Ajustes")
             val me = if (coach) null else store.player
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Card).clickable { page = Page.ACCOUNT }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (me != null) Avatar(me.look, Modifier.size(52.dp), "Visual de ${me.name}") { dress = me } else Box(Modifier.size(52.dp).clip(RoundedCornerShape(26.dp)).background(Raised), Alignment.Center) { Glyph(Ic.PEOPLE, Ink, 26) }
+                val pic = account.photo; if (pic != null) androidx.compose.foundation.Image(pic, if (coach) "Foto do time" else "Sua foto", Modifier.size(52.dp).clip(RoundedCornerShape(26.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                else if (me != null) Avatar(me.look, Modifier.size(52.dp), "Visual de ${me.name}") { dress = me } else Box(Modifier.size(52.dp).clip(RoundedCornerShape(26.dp)).background(Raised), Alignment.Center) { Glyph(Ic.PEOPLE, Ink, 26) }
                 Column(Modifier.weight(1f).padding(horizontal = 14.dp)) { Text(me?.name ?: account.teamName?.takeIf { it.isNotBlank() } ?: "Time", fontWeight = FontWeight.SemiBold, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(account.email ?: "Sem conta neste celular", color = Soft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(store.plan.let { if (it.tierAt() == Tier.FREE) "Plano grátis" else it.name }, color = Ball, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
                 Glyph(Ic.NEXT, Soft, 18) }
@@ -67,18 +61,23 @@ enum class Page(val title: String, val icon: Ic) {
                 Page.PLANS -> PlansSection(account, store, plan)
                 Page.ACCOUNT -> { InviteCards(account); AccountSection(store, account, offers) }
                 Page.PAYMENTS -> PaymentsPage(account)
-                Page.DATA -> { Section("Câmera e treinos") { Text("As imagens são analisadas no celular e não são enviadas para lugar nenhum. O vídeo só fica guardado se você tocar em Gravar treino, e vai para a galeria do próprio celular. Com a conta ligada, só os números dos treinos (cestas, pontos, arcos) vão para a sua conta, para você ver em outro celular e o técnico acompanhar.", color = Soft, fontSize = 15.sp, lineHeight = 21.sp); if (!account.signedIn) LegalLinks() }
-                    if (account.signedIn) DataSection(account) }
-                Page.TRAINING -> { Section("Na tela") { Toggle("Arco da bola", store.showArc, { store.showArc = it }, "Desenha a trajetória do arremesso"); Toggle("Histórico de arcos", store.arcHistory, { store.arcHistory = it }, "Mantém na tela os arcos dos últimos $ARCS arremessos"); Toggle("Esqueleto do jogador", store.showSkeleton, { store.showSkeleton = it }, "Linhas sobre o corpo. Gasta mais bateria") }
-                    Section("Som") { Toggle("Voz", store.voice, { store.voice = it }, "Ordens dos exercícios e próxima posição"); Toggle("Efeitos", store.sound, { store.sound = it }, "Rede, aro, fogo, apito e buzina") }
-                    Section("Câmera") { Toggle("Câmera de lado", store.sideView, { store.sideView = it }, "Ligue se o celular filma da lateral da quadra. Muda o cálculo do mapa e libera a medida dos ângulos") } }
-                Page.RECORDING -> Section("Sons que entram no vídeo") { Toggle("Voz", store.recVoice, { store.recVoice = it }); Toggle("Rede e aro", store.recNet, { store.recNet = it }, "Cesta, ferro e bola longe")
-                    Toggle("Fogo", store.recFire, { store.recFire = it }, "Quando a sequência pega fogo e quando apaga"); Toggle("Apito, buzina e contagem", store.recCall, { store.recCall = it }, "Início, fim, troca de lugar e relógio")
-                    Text("Vale mesmo com a voz ou os efeitos desligados no treino.", Modifier.padding(top = 4.dp), color = Soft, fontSize = 13.sp) }
-                Page.HELP -> Section("Antes de arremessar") { for (t in listOf("Use um tripé ou apoie o celular firme.", "Enquadre o aro, a tabela e o arremessador, com espaço acima do aro para o arco.", "Quanto maior o aro na imagem, melhor a contagem.", "Evite sol direto na lente.")) Row(Modifier.padding(vertical = 6.dp)) { Glyph(Ic.CHECK, Ball, 20); Text(t, Modifier.padding(start = 12.dp), fontSize = 15.sp, lineHeight = 21.sp) } }
-                Page.ABOUT -> { Section("Versão") { Text("Chuá ${BuildConfig.VERSION_NAME}", fontWeight = FontWeight.SemiBold, fontSize = 17.sp); Text("Compilação ${BuildConfig.VERSION_CODE}", color = Soft, fontSize = 13.sp); LegalLinks() }
-                    Section("Inteligência artificial") { Text("A bola, o aro e os movimentos são reconhecidos por inteligência artificial dentro do celular. Ela pode errar: no fim do treino, toque no arremesso para corrigir.", color = Soft, fontSize = 15.sp, lineHeight = 21.sp) }
-                    Section("Licenças") { Text("Jetpack Compose, CameraX e ONNX Runtime (Apache 2.0 e MIT). ML Kit (Google). Corpo do personagem: MakeHuman (CC0). Movimentos: CMU Graphics Lab Motion Capture. Modelo de visão: Element-Detect-Basketball, feito com Ultralytics YOLOv8 (AGPL-3.0).", color = Soft, fontSize = 13.sp) } }
+                Page.DATA -> { Pack("Câmera e treinos") {
+                        Line(Ic.CAMERA, "Imagens", note = "São analisadas no celular e não vão para lugar nenhum.", end = {}, click = null)
+                        Line(Ic.PLAY, "Vídeos", note = "Só existem se você gravar, e ficam na galeria do celular.", end = {}, click = null)
+                        Line(Ic.LIST, "Números dos treinos", last = true, note = "Cestas, pontos e arcos vão para a sua conta, para você e o seu técnico verem.", end = {}, click = null) }
+                    DataSection(account) }
+                Page.TRAINING -> { Pack("Na tela") { SwitchLine(Ic.ARC, "Arco da bola", store.showArc, { store.showArc = it }, "Desenha o caminho do arremesso"); SwitchLine(Ic.ARCS, "Histórico de arcos", store.arcHistory, { store.arcHistory = it }, "Mantém na tela os últimos $ARCS arremessos"); SwitchLine(Ic.BODY, "Esqueleto do jogador", store.showSkeleton, { store.showSkeleton = it }, "Linhas sobre o corpo. Gasta mais bateria", last = true) }
+                    Pack("Som") { SwitchLine(Ic.VOICE, "Voz no treino", store.voice, { store.voice = it }, "Ordens dos exercícios e próxima posição"); SwitchLine(Ic.INFO, "Voz na explicação", store.introVoice, { store.introVoice = it }, "Conta como se faz cada exercício"); SwitchLine(Ic.NET, "Efeitos", store.sound, { store.sound = it }, "Rede, aro, fogo, apito e buzina", last = true) }
+                    Pack("Câmera") { SwitchLine(Ic.SIDE, "Câmera de lado", store.sideView, { store.sideView = it }, "Para o celular na lateral da quadra. Acerta o mapa e mede os ângulos", last = true) } }
+                Page.RECORDING -> { Pack("Sons que entram no vídeo") { SwitchLine(Ic.VOICE, "Voz", store.recVoice, { store.recVoice = it }, "Ordens dos exercícios"); SwitchLine(Ic.NET, "Rede e aro", store.recNet, { store.recNet = it }, "Cesta, ferro e bola longe")
+                        SwitchLine(Ic.FIRE, "Fogo", store.recFire, { store.recFire = it }, "Quando a sequência acende e quando apaga"); SwitchLine(Ic.WHISTLE, "Apito e buzina", store.recCall, { store.recCall = it }, "Início, fim, troca de lugar e relógio", last = true) }
+                    Text("Entram no vídeo mesmo com o som do treino desligado.", Modifier.padding(start = 4.dp, top = 10.dp), color = Soft, fontSize = 13.sp) }
+                Page.HELP -> Pack("Antes de arremessar") { Line(Ic.TRIPOD, "Celular firme", note = "Use um tripé ou apoie bem o celular.", end = {}, click = null); Line(Ic.FRAME, "Aro e jogador na imagem", note = "Deixe espaço acima da tabela para o arco.", end = {}, click = null)
+                    Line(Ic.NET, "Aro grande na tela", note = "Quanto maior o aro, melhor a contagem.", end = {}, click = null); Line(Ic.SUN, "Sem sol na lente", last = true, note = "Contra a luz, a câmera perde a bola.", end = {}, click = null) }
+                Page.ABOUT -> { val uri = androidx.compose.ui.platform.LocalUriHandler.current
+                    Pack("Aplicativo") { Line(Ic.INFO, "Versão", BuildConfig.VERSION_NAME, end = {}, click = null); Line(Ic.CHIP, "Inteligência artificial", last = true, note = "Reconhece a bola, o aro e os movimentos dentro do celular. Ela pode errar: no fim do treino, toque no arremesso para corrigir.", end = {}, click = null) }
+                    Pack("Documentos") { Line(Ic.FILE, "Termos de uso") { runCatching { uri.openUri("$SITE/termos.html") } }; Line(Ic.SHIELD, "Política de privacidade", last = true) { runCatching { uri.openUri("$SITE/privacidade.html") } } }
+                    Pack("Licenças", pad = true) { Text("Jetpack Compose, CameraX e ONNX Runtime (Apache 2.0 e MIT). ML Kit (Google). Corpo do personagem: MakeHuman (CC0). Movimentos: CMU Graphics Lab Motion Capture. Modelo de visão: Element-Detect-Basketball, feito com Ultralytics YOLOv8 (AGPL-3.0).", color = Soft, fontSize = 13.sp, lineHeight = 18.sp) } }
             }
         }
     } }

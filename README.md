@@ -6,6 +6,16 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.22
+
+- Contagem: cesta que sai da rede andando de lado não vira mais erro; corte no vídeo ou aro fora da imagem no meio do lance não conta erro que ninguém viu.
+- Explicação do exercício com voz, e botão de ligar e desligar no canto.
+- Entrada nova, com Google e Apple (quando configurados no servidor); foto de perfil ou do time.
+- Mensagens: janela no alto, links que abrem, fotos em miniatura embaixo do texto; aviso de treino criado ou alterado; o master apaga só do painel ou de todos.
+- Resultado, evolução, medalhas e ajustes refeitos; nível do exercício só na imagem; arco do histórico com 85% da largura do arco ao vivo.
+- Painel: página Registros (autorizações, ações e Greenn), busca e filtros para escolher quem recebe a mensagem.
+- Servidor: limites menores para tudo que é enviado e registro de todas as autorizações, com o responsável do menor. Ver `servidor/README.md`.
+
 ## Novidades da 0.21
 
 - Mensagens na hora com o app aberto (o servidor segura a conexão até haver novidade) e, com o Firebase ligado no servidor, também com o app fechado.
@@ -135,7 +145,7 @@ Para uso próprio não há problema. Antes de publicar ou vender o app, troque o
 
 `CHUA_SEED=5001` troca os arremessos simulados. `CHUA_VIDEOS=<pasta>` roda vídeos reais (formato em `RealVideoTest.kt`).
 `FullVideoTest` e `FilmedTest` rodam vídeos inteiros e uma tela filmada (formatos nos próprios arquivos).
-`AutoTest` roda vídeos sem marcar o aro, com as caixas do modelo em arquivos `.det` (`CHUA_AUTO=<pasta>`; `ferramentas/det.py` gera os `.det` e `ferramentas/auto.sh [clipe] [log]` roda o teste).
+`AutoTest` roda vídeos sem marcar o aro, com as caixas do modelo em arquivos `.det` (`CHUA_AUTO=<pasta>`; `ferramentas/prep.sh` prepara o vídeo e gera os `.det` e `ferramentas/auto.sh [clipe] [log]` roda o teste).
 Para a sensibilidade foram usados, além dos seus vídeos, trechos de jogos e de um estudo científico com licença CC BY (Wikimedia Commons, PLOS One): só para teste, nada disso vai dentro do app.
 Nas versões debug e prova (`:app:assembleProva`, rápida como a final), `am start -n app.chua.basquete/app.chua.MainActivity -e treino drible_alvo -e video file:///...` abre um treino com um vídeo no lugar da câmera.
 A versão release está assinada com a chave de depuração: serve para instalar direto, não para a Play Store.

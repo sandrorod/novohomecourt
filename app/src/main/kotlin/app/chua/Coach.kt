@@ -47,7 +47,7 @@ class Coach(private val ctx: Context, private val store: Store) {
             if (s == TextToSpeech.SUCCESS) {
                 val r = tts?.setLanguage(Locale("pt", "BR"))
                 ready = r != null && r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED
-                tts?.setSpeechRate(1.15f)
+                tts?.setSpeechRate(1.15f); waiting?.let { waiting = null; if (ready) explain(it) }
                 tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
                     override fun onStart(id: String?) {}
                     override fun onDone(id: String?) { id?.let { pending.remove(it)?.invoke() } }
@@ -68,6 +68,10 @@ class Coach(private val ctx: Context, private val store: Store) {
     private fun play(s: AudioTrack?) { if (s == null) return; if (store.sound) runCatching { s.stop(); s.reloadStaticData(); s.play() }
         if (if (s === topS) store.recNet else store.recCall) tap?.let { t -> synthPcm[s]?.let { t(it, android.os.SystemClock.elapsedRealtime()) } } }
 
+    /** O que falta explicar enquanto a voz do celular ainda está abrindo. */ private var waiting: String? = null
+    /** Explica um exercício, sem pressa. Tem o próprio botão de ligar, na tela do exercício. */
+    fun explain(text: String) { if (!ready) { waiting = text; return }; tts?.setSpeechRate(1f); tts?.speak(text.take(3900), TextToSpeech.QUEUE_FLUSH, null, "explica"); tts?.setSpeechRate(1.15f) }
+    fun hush() { waiting = null; tts?.stop() }
     fun say(text: String) { if (!ready) return; if (store.voice) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "chua")
         // Para o vídeo: a mesma frase vira um arquivo, e o som entra na hora em que foi dita.
         if (!store.recVoice) return; val t = tap ?: return; val at = android.os.SystemClock.elapsedRealtime(); val key = text.lowercase().hashCode()

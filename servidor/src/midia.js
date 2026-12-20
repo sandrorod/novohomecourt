@@ -18,8 +18,14 @@ export function medidas(tipo, b) {
   } catch {}
   return null
 }
-/** Imagem pequena no arquivo e gigante aberta trava o celular: até 12 mil pixels de lado e 50 milhões no total. */
-export const cabeNaTela = m => !!m && m[0] > 0 && m[1] > 0 && m[0] <= 12_000 && m[1] <= 12_000 && m[0] * m[1] <= 50_000_000
+/** Imagem pequena no arquivo e gigante aberta trava o celular: o maior lado tem limite. */
+export const cabeNaTela = (m, lado) => !!m && m[0] > 0 && m[1] > 0 && m[0] <= lado && m[1] <= lado
+/** Maior lado da imagem de um MP4 (bloco tkhd de cada faixa). 0 se não der para saber. */
+export function ladoDoVideo(b) {
+  let maior = 0
+  for (let p = b.indexOf('tkhd'); p > 3; p = b.indexOf('tkhd', p + 4)) { const n = b.readUInt32BE(p - 4), fim = p - 4 + n; if ((n === 92 || n === 104) && fim <= b.length) maior = Math.max(maior, b.readUInt32BE(fim - 8) >>> 16, b.readUInt32BE(fim - 4) >>> 16) }
+  return maior
+}
 
 /** Os blocos de um JPEG até a imagem começar: marcador, início e fim. */
 function partesJpeg(b) {

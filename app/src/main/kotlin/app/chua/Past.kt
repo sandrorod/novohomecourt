@@ -48,7 +48,7 @@ fun List<Session>.of(d: Drill) = filter { it.drill == d.id && (d.makes == null |
     val list = every.within(from, to)
     // Dez de cada vez: perto do fim da página, entram mais dez.
     LaunchedEffect(list.size) { snapshotFlow { scroll.maxValue - scroll.value }.collect { if (it < 900 && more < list.size) more += 10 } }
-    Head(d.name, back); Text("Histórico de ${store.player.name}", color = Soft)
+    Head(d.name, back); if (store.player.id != NOBODY.id) Text("Histórico de ${store.player.name}", color = Soft)
     if (every.isEmpty()) { Text("Você ainda não fez este exercício. O resultado aparece aqui assim que terminar o primeiro.", Modifier.padding(top = 24.dp), fontSize = 17.sp, lineHeight = 24.sp); return }
     Dates(from, to, Modifier.padding(top = 12.dp)) { a, b -> from = a; to = b; more = 10 }
     if (list.isEmpty()) { Text("Nenhuma vez nesse período.", Modifier.padding(top = 18.dp), Soft, fontSize = 16.sp); return }

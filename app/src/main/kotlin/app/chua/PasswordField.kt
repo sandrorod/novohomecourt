@@ -18,11 +18,11 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 
 /** Campo de senha com o olho que mostra ou esconde o que foi digitado. Começa sempre escondido. */
-@Composable fun PasswordField(value: String, change: (String) -> Unit, label: String, modifier: Modifier = Modifier, hint: String? = null) {
+@Composable fun PasswordField(value: String, change: (String) -> Unit, label: String, modifier: Modifier = Modifier, hint: String? = null, /** Tecla de concluir do teclado. */ done: (() -> Unit)? = null) {
     var show by remember { mutableStateOf(false) }
-    OutlinedTextField(value, { change(it.take(64)) }, modifier, label = { Text(label) }, singleLine = true,
+    OutlinedTextField(value, { change(it.take(64)) }, modifier, label = { Text(label) }, singleLine = true, shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
         visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = if (done != null) androidx.compose.ui.text.input.ImeAction.Done else androidx.compose.ui.text.input.ImeAction.Default), keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = done?.let { { it() } }),
         trailingIcon = { IconButton({ show = !show }, Modifier.semantics { contentDescription = if (show) "Esconder senha" else "Mostrar senha" }) { Eye(crossed = show) } },
         supportingText = hint?.let { { Text(it) } })
 }

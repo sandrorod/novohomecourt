@@ -40,7 +40,7 @@ private fun entries(l: List<Session>): List<Entry> = l.groupBy { s -> s.work?.le
         picked?.let { p -> Checkbox(s.id in p, null, Modifier.padding(end = 14.dp), colors = tint) }
         Column(Modifier.weight(1f)) { Text(Drills.byId(s.drill).name, fontWeight = if (inside) FontWeight.Medium else FontWeight.SemiBold, fontSize = if (inside) 15.sp else 17.sp)
             if (!inside) Text((if (whole) names[s.player]?.let { "$it · " }.orEmpty() else "") + s.moment, color = Soft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        Column(horizontalAlignment = Alignment.End) { Num(s.headline(), if (inside) 18 else Big.ROW); if (s.total > 0) Text("${s.made * 100 / s.total}%", color = Soft, fontSize = 13.sp) } }
+        Column(horizontalAlignment = Alignment.End) { Num(s.headline(), if (inside) 18 else Big.ROW); if (s.total > 0) Text("${pct(s.made, s.total)}%", color = Soft, fontSize = 13.sp) } }
     Column(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.weight(1f).fillMaxWidth(), st, contentPadding = PaddingValues(horizontal = 18.dp)) {
         item { Head("Histórico") { if (all.isNotEmpty()) TextButton({ picked = if (picked == null) emptySet() else null }) { Text(if (picked == null) "Selecionar" else "Cancelar") } } }
