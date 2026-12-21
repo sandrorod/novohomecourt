@@ -18,7 +18,7 @@ import kotlin.math.sin
 
 // Desenhos próprios do app, feitos em código: cada treino mostra na capa o que se faz nele.
 
-fun Group.glow() = when (this) { Group.HARD -> Color(0xFF9E1B1B); Group.FALL -> Color(0xFF8A1F4D); Group.BALL -> Color(0xFFB83A0B); Group.SHOOT -> Color(0xFF0E5F6E); Group.MOVE -> Color(0xFF4A6A0A); Group.MIND -> Color(0xFF5A2E9E); Group.WARM -> Color(0xFF8A5A0A) }
+fun Group.glow() = when (this) { Group.HARD -> Color(0xFF9E1B1B); Group.DUEL -> Color(0xFFA3420C); Group.FALL -> Color(0xFF8A1F4D); Group.BALL -> Color(0xFFB83A0B); Group.SHOOT -> Color(0xFF0E5F6E); Group.MOVE -> Color(0xFF4A6A0A); Group.MIND -> Color(0xFF5A2E9E); Group.WARM -> Color(0xFF8A5A0A) }
 
 fun DrawScope.basketball(c: Offset, r: Float, turn: Float = 0f) {
     drawCircle(Brush.radialGradient(listOf(Color(0xFFFF9A5A), Color(0xFFF0601E), Color(0xFFA83A0A)), c + Offset(-r * .35f, -r * .4f), r * 1.7f), r, c)

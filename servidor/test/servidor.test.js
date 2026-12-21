@@ -10,7 +10,7 @@ import { criarPush } from '../src/push.js'
 import { medidas, semRastro, pdfPerigoso, ladoDoVideo } from '../src/midia.js'
 import { criarIdentidade } from '../src/identidade.js'
 import { EXERCICIOS, resumoDoTreino } from '../src/exercicios.js'
-import { enderecoInterno, linkOk, centavos, lerPagina, buscar } from '../src/loja.js'
+import { enderecoInterno, linkOk, centavos, lerPagina, buscar, semSite, proximoLink } from '../src/loja.js'
 import { readFileSync } from 'node:fs'
 
 const TOKEN = 'chave-secreta-de-teste'
@@ -189,6 +189,22 @@ test('técnico cria treino para atletas e o atleta recebe', async () => {
     const apagado = await S.chamar('DELETE', `/time/planos/${r.json.id}`, undefined, tec.token)
     assert.equal(apagado.json.time.planos.length, 0)
     assert.equal((await S.chamar('GET', '/eu', undefined, bia.token)).json.treinos_do_tecnico.length, 0)
+    // treino do técnico marca o autor; atleta não muda nem apaga treino do técnico
+    const t2 = await S.chamar('POST', '/time/planos', { titulo: 'Terça', exercicios: ['teste'], membros: [a.id] }, tec.token)
+    const recebido = (await S.chamar('GET', '/eu', undefined, bia.token)).json.treinos_do_tecnico[0]
+    assert.equal(recebido.autor, 'tecnico'); assert.equal(t2.json.time.planos[0].autor, 'tecnico')
+    assert.equal((await S.chamar('PATCH', `/time/planos/${t2.json.id}`, { ativo: false }, bia.token)).status, 403)
+    assert.equal((await S.chamar('PATCH', `/eu/planos/${t2.json.id}`, { ativo: false }, bia.token)).status, 404)
+    await S.chamar('DELETE', `/eu/planos/${t2.json.id}`, undefined, bia.token)
+    assert.equal((await S.chamar('GET', '/eu', undefined, bia.token)).json.treinos_do_tecnico.length, 1)
+    // treino próprio: só a dona vê, muda e apaga; não vai para o técnico nem para outros atletas
+    const meu = await S.chamar('POST', '/eu/planos', { titulo: 'Só meu', exercicios: ['drible'], membros: [b.id], vezes: 1, dias: 2 }, bia.token)
+    assert.equal(meu.status, 201); assert.equal(meu.json.meus_treinos[0].autor, 'eu'); assert.equal(meu.json.meus_treinos[0].membros, undefined)
+    assert.equal((await S.chamar('GET', '/eu', undefined, tec.token)).json.time.planos.length, 1)
+    assert.equal((await S.chamar('PATCH', `/time/planos/${meu.json.id}`, { ativo: false }, tec.token)).status, 404)
+    assert.equal((await S.chamar('PATCH', `/eu/planos/${meu.json.id}`, { titulo: 'x' , exercicios: ['teste'] }, tec.token)).status, 404)
+    assert.equal((await S.chamar('PATCH', `/eu/planos/${meu.json.id}`, { titulo: 'Só meu 2', exercicios: ['teste'] }, bia.token)).json.meus_treinos[0].titulo, 'Só meu 2')
+    assert.equal((await S.chamar('DELETE', `/eu/planos/${meu.json.id}`, undefined, bia.token)).json.meus_treinos.length, 0)
   } finally { S.fechar() }
 })
 
@@ -814,6 +830,10 @@ test('lojinha: link aceito, endereço interno, preço e leitura da página', asy
   for (const l of ['http://loja.com.br', 'https://127.0.0.1/x', 'https://[::1]/', 'https://user:x@loja.com', 'https://loja.com:8080/', 'javascript:alert(1)', 'https://localhost/', '']) assert.equal(linkOk(l), null, l)
   await assert.rejects(buscar('https://localhost.localdomain.invalid/', 1000))
   assert.equal(centavos('1.299,90'), 129990); assert.equal(centavos('1299.90'), 129990); assert.equal(centavos('R$ 49,9'), 4990); assert.equal(centavos(89.9), 8990); assert.equal(centavos('1.299'), 129900); assert.equal(centavos('abc'), null); assert.equal(centavos(0), null)
+  assert.equal(semSite('Kit joelheira | Shopee Brasil', null, 'https://shopee.com.br/p/1'), 'Kit joelheira'); assert.equal(semSite('Bola - Tamanho 7', null, 'https://loja.com.br/x'), 'Bola - Tamanho 7')
+  assert.equal(proximoLink('<script>var CONFIG={httpUrl:"https:\\/\\/shopee.com.br\\/product\\/1\\/2?a=1\\u0026b=2"}</script>', 'https://br.shp.ee/x'), 'https://shopee.com.br/product/1/2?a=1&b=2')
+  assert.equal(proximoLink('<script>var CONFIG={httpUrl:"http://10.0.0.1/x"}</script>', 'https://br.shp.ee/x'), null)
+  assert.equal(lerPagina('<html>"price_min":4990000000</html>', 'https://shopee.com.br/product/1/2').preco, 4990000)
   const ld = lerPagina(`<html><head><title>Loja X</title><meta property="og:image" content="/i/b.jpg"><script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Product","name":"Bola de basquete &amp; bomba","image":["https://cdn.loja.com/b.jpg"],"offers":{"@type":"Offer","price":"189.90","priceCurrency":"BRL"}}]}</script></head></html>`, 'https://loja.com/p')
   assert.deepEqual(ld, { nome: 'Bola de basquete & bomba', imagem: 'https://cdn.loja.com/b.jpg', preco: 18990 })
   const meta = lerPagina(`<meta content="Tênis de quadra" property="og:title"><meta property="og:image" content="//cdn.loja.com/t.webp"><meta property="product:price:amount" content="349,00">`, 'https://loja.com/p')

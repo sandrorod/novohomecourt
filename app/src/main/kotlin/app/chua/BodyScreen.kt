@@ -60,7 +60,7 @@ private class Seat(val drill: Drill, val player: Player, val coach: Coach) {
         if (b != null) lostAt = 0L else if (lostAt == 0L) lostAt = now
         for (e in g.step(t, b?.pose(ratio), b?.ball == true)) when (e) {
             is Ev.Hit -> { pops += Pop(e.at, "+${e.points}", e.tint.color(), now); coach.hit(e.points >= 8) }
-            is Ev.Bad -> { pops += Pop(e.at, "${e.points}", Color(0xFFFF7B72), now); coach.bad() }
+            is Ev.Bad -> { pops += Pop(e.at, if (e.points == 0) "não valeu" else "${e.points}", Color(0xFFFF7B72), now); coach.bad() }
             is Ev.Gone -> pops += Pop(e.at, if (g.targets.any { it.moving } || drill.group == Group.FALL) "Caiu" else "Tarde", Soft, now)
             is Ev.Bounce -> Unit
             is Ev.Level -> { show("Nível ${e.n}", now); coach.level() }
@@ -221,7 +221,7 @@ internal fun DrawScope.words(m: TextMeasurer, s: String, c: Offset, sp: Float, c
 }
 
 /** Treinos que dizem o que fazer agora, em letras grandes. */
-private val CALLS = setOf(Mode.SQUATJUMP, Mode.BURPEE, Mode.SHADOW, Mode.LEVELS) + MoveGame.FLOOR
+private val CALLS = setOf(Mode.SQUATJUMP, Mode.BURPEE, Mode.SHADOW, Mode.LEVELS, Mode.SLIDE, Mode.BURST) + MoveGame.FLOOR
 
 /** Tudo o que flutua sobre a imagem durante a partida. [w] = largura da área deste jogador. */
 private fun DrawScope.play(g: MoveGame, s: Seat, w: Float, t: Long, m: TextMeasurer) {

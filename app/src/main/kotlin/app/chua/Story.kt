@@ -185,7 +185,9 @@ private fun paint(ctx: Context, t: Tale, tm: TextMeasurer, photo: ImageBitmap?, 
 
 private fun lerp(a: Color, b: Color, t: Float) = androidx.compose.ui.graphics.lerp(a, b, t)
 
-private fun file(ctx: Context, b: Bitmap): Uri { val f = File(ctx.cacheDir, "story").apply { mkdirs() }.let { File(it, "chua_story.png") }; f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }; return FileProvider.getUriForFile(ctx, ctx.packageName + ".story", f) }
+// Um arquivo novo a cada envio: Instagram e WhatsApp guardam a imagem pelo endereço e mandariam a anterior.
+private fun file(ctx: Context, b: Bitmap): Uri { val dir = File(ctx.cacheDir, "story").apply { mkdirs() }; dir.listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - 3_600_000 }?.forEach { it.delete() }
+    val f = File(dir, "chua_story_${System.currentTimeMillis()}.png"); f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }; return FileProvider.getUriForFile(ctx, ctx.packageName + ".story", f) }
 private fun share(ctx: Context, u: Uri) { val i = Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); i.clipData = ClipData.newRawUri("story", u); ctx.startActivity(Intent.createChooser(i, null)) }
 private fun copy(ctx: Context, u: Uri) = ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newUri(ctx.contentResolver, "Chuá", u))
 private fun save(ctx: Context, b: Bitmap): Boolean = runCatching {
@@ -208,7 +210,8 @@ private fun save(ctx: Context, b: Bitmap): Boolean = runCatching {
     fun make(s: Style) = if (s == Style.BOARD) stats(ctx, t, tm, photo, shown) else paint(ctx, t, tm, photo, shown)
     LaunchedEffect(shown, photo, style) { for (s in listOf(style) + Style.entries) { val k = Triple(s, shown, photo); if (k !in pics) pics[k] = withContext(Dispatchers.Default) { make(s) } } }
     suspend fun pic(s: Style) = pics[Triple(s, shown, photo)] ?: withContext(Dispatchers.Default) { make(s) }
-    fun send(act: (Uri) -> Unit) { go.launch { val b = pic(style); val u = withContext(Dispatchers.IO) { runCatching { file(ctx, b) }.getOrNull() }; if (u == null) note = "Não deu para criar a imagem. Confira o espaço livre." else act(u) } }
+    // O desenho que está na tela no momento do toque.
+    fun send(act: (Uri) -> Unit) { val now = Style.entries[pages.currentPage]; go.launch { val b = pic(now); val u = withContext(Dispatchers.IO) { runCatching { file(ctx, b) }.getOrNull() }; if (u == null) note = "Não deu para criar a imagem. Confira o espaço livre." else act(u) } }
     val view = @Composable { m: Modifier -> HorizontalPager(pages, m.aspectRatio(9f / 16, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(14.dp)), pageSpacing = 10.dp) { i -> val l = Style.entries[i]
         Box(Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)), Alignment.BottomCenter) {
             // Quadriculado: o jeito conhecido de mostrar que ali não há fundo.
@@ -222,7 +225,7 @@ private fun save(ctx: Context, b: Bitmap): Boolean = runCatching {
         Text(note ?: shown.tip, Modifier.padding(top = 8.dp).fillMaxWidth(), Soft, fontSize = 14.sp, minLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.spacedBy(10.dp)) {
             if (shown == Bg.CLEAR) BigButton("Copiar", Modifier.weight(1f)) { send { copy(ctx, it); note = "Copiado. No story, toque na tela e cole." } }
-            if (android.os.Build.VERSION.SDK_INT >= 29) BigButton("Salvar", Modifier.weight(1f), strong = false) { go.launch { val b = pic(style); note = if (withContext(Dispatchers.IO) { save(ctx, b) }) "Salvo na galeria, em Pictures/Chua." else "Não deu para salvar. Confira o espaço livre." } }
+            if (android.os.Build.VERSION.SDK_INT >= 29) BigButton("Salvar", Modifier.weight(1f), strong = false) { val now = Style.entries[pages.currentPage]; go.launch { val b = pic(now); note = if (withContext(Dispatchers.IO) { save(ctx, b) }) "Salvo na galeria, em Pictures/Chua." else "Não deu para salvar. Confira o espaço livre." } }
             if (shown != Bg.CLEAR) BigButton("Compartilhar", Modifier.weight(1.4f)) { send { share(ctx, it) } } }
         if (shown == Bg.PHOTO) TextButton(::choose, Modifier.align(Alignment.CenterHorizontally)) { Text("Trocar foto") } }
     if (wide()) Row(Modifier.fillMaxSize().background(Ground).safeDrawingPadding().padding(16.dp), Arrangement.spacedBy(28.dp)) {

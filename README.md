@@ -6,6 +6,17 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.24
+- Desafios: seção nova com Duelo, Duelo de reação e **OnFire**, em que dois jogadores arremessam ao mesmo tempo na mesma cesta. `Duo` roda dois `ShotEngine` no mesmo quadro (um por lado do aro) e `Players` decora as cores da camisa e do calção de cada um, só na memória e só durante o jogo. Dá para jogar contra um convidado, que não fica guardado.
+- Exercícios: só conta o movimento completo, feito pela mesma pessoa. Saltos contam na aterrissagem, e agachar pela metade, recuar da câmera ou outra pessoa passar na frente não contam.
+- Treinos mostram quem criou. O jogador monta treinos só para ele e não muda os do técnico; no treino do time, nenhum atleta vem marcado.
+- Cartões de treino iguais nas duas áreas, nível junto da imagem, bolinhas do arremesso por arremesso mais juntas, story com a imagem que está na tela e lojinha com visual novo.
+- Links curtos da Shopee trazem nome e foto (o preço a Shopee não mostra: é digitado no painel).
+
+### Quanto o OnFire acerta
+- Simulação (`DuoTest`): 95% dos lances com o dono e o resultado certos; 93% com o modelo lento.
+- Imagem real montada (`AutoTest.dois`: lances de verdade, o segundo jogador é o vídeo espelhado com a camisa tingida): 43 de 50 com o modelo a cada 170 a 230 ms, sem trocar o jogador; 39 de 50 (3 com o jogador trocado) a cada 100 ms; 31 de 50 (3 trocados) a cada 330 ms, um celular lento. Quase todo erro é de duas bolas chegando ao aro com menos de 0,2 s de diferença. Falta medir com dois jogadores filmados juntos de verdade.
+
 ## Novidades da 0.23
 - Lojinha: produtos com link de parceiro, em grade, separados por categoria e com pesquisa. O ícone fica no topo da página inicial, ao lado do sininho.
 - Painel master, aba Lojinha: categorias (com ordem), produtos com imagem e preço lidos da página da loja, preço relido a cada 6 horas e cliques contados.

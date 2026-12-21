@@ -27,9 +27,13 @@ data class Member(val id: Long, val name: String, val height: Int, val look: Str
 data class Invite(val id: Long, val team: String)
 /** Um pagamento (ou cortesia, reembolso). [cents] nulo: sem valor (atleta vendo o plano do time). */
 data class Payment(val at: Long, val plan: String, val seats: Int, val status: String, val cents: Int?, val team: String?, /** Pix, cartão… */ val how: String? = null)
-/** Treino montado pelo técnico: exercícios e, para o técnico, os atletas que recebem. */
+/** Treino montado pelo técnico (exercícios e, para o técnico, os atletas que recebem) ou pelo próprio jogador ([mine]: só ele usa e só ele muda). */
 data class CoachPlan(val id: Long, val title: String, val drills: List<String>, val created: Long, val members: List<Long>, val team: String?,
-    /** [times] vezes a cada [days] dias; 0 = sem limite. Desativado, os atletas não veem. */ val times: Int = 0, val days: Int = 0, val active: Boolean = true)
+    /** [times] vezes a cada [days] dias; 0 = sem limite. Desativado, os atletas não veem. */ val times: Int = 0, val days: Int = 0, val active: Boolean = true,
+    val mine: Boolean = false, /** Nome de quem criou, quando é o técnico. */ val author: String? = null) {
+    /** "Criado por você" ou "Criado pelo técnico Fulano". */
+    val by get() = if (mine) "Criado por você" else "Criado pelo técnico" + (author?.let { " $it" } ?: "")
+}
 /** Anexo de uma mensagem. [show]: imagem, video ou arquivo. */
 data class Media(val id: Long, val type: String, val name: String, val size: Long, val show: String)
 /** Entrada com Google ou Apple a meio caminho: [step] diz o que falta da pessoa. */
@@ -50,6 +54,8 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
     var teamName by mutableStateOf<String?>(null); private set
     /** Técnico: todos os treinos do time. Atleta: os que recebeu. */
     var plans by mutableStateOf(readPlans(store.text("treinos_tecnico"))); private set
+    /** Treinos que a própria conta montou para si. */
+    var own by mutableStateOf(readPlans(store.text("treinos_meus"))); private set
     var payments by mutableStateOf<List<Payment>>(emptyList()); private set
     var teamPayments by mutableStateOf<List<Payment>>(emptyList()); private set
     /** Falta aceitar os termos de uso (conta criada pelo técnico, conta antiga ou termos novos). */
@@ -226,6 +232,7 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
             setPlans(time.optJSONArray("planos") ?: JSONArray())
         } else {
             setPlans(eu.optJSONArray("treinos_do_tecnico") ?: JSONArray())
+            (eu.optJSONArray("meus_treinos") ?: JSONArray()).toString().let { store.putText("treinos_meus", it); own = readPlans(it) }
             // Conta pessoal ou de atleta: o jogador do aparelho é a própria conta.
             val mine = store.playerByRemote("eu") ?: store.ownPlayer().also { store.setRemote(it.id, "eu") }
             store.upsertRemote("eu", conta.optString("nome").ifBlank { mine.name }, conta.optInt("altura", mine.heightCm), conta.optString("visual").takeIf { it.isNotEmpty() && it != "null" } ?: mine.look.code(), true)
@@ -284,10 +291,11 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
     private fun setPlans(a: JSONArray) { store.putText("treinos_tecnico", a.toString()); plans = readPlans(a.toString()) }
     private fun readPlans(t: String?): List<CoachPlan> = try { val a = JSONArray(t ?: "[]"); (0 until a.length()).map { a.getJSONObject(it).let { o ->
         fun list(k: String) = o.optJSONArray(k)?.let { l -> (0 until l.length()).map { i -> l.get(i).toString() } }.orEmpty()
-        CoachPlan(o.getLong("id"), o.optString("titulo"), list("exercicios"), o.optLong("criado_em"), list("membros").mapNotNull { it.toLongOrNull() }, o.optString("time").takeIf { it.isNotEmpty() }, o.optInt("vezes"), o.optInt("dias"), o.optBoolean("ativo", true)) } } } catch (e: Exception) { emptyList() }
+        CoachPlan(o.getLong("id"), o.optString("titulo"), list("exercicios"), o.optLong("criado_em"), list("membros").mapNotNull { it.toLongOrNull() }, o.optString("time").takeIf { it.isNotEmpty() }, o.optInt("vezes"), o.optInt("dias"), o.optBoolean("ativo", true),
+            o.optString("autor") == "eu", o.optString("autor_nome").takeIf { it.isNotEmpty() && it != "null" }) } } } catch (e: Exception) { emptyList() }
     /** Treinos do técnico para este jogador do aparelho. */
     fun plansFor(p: Player): List<CoachPlan> { val r = store.remoteOf(p) ?: return emptyList()
-        return if (r == "eu" && !admin) plans.filter { it.active } else if (r.startsWith("m")) r.drop(1).toLongOrNull()?.let { id -> plans.filter { it.active && id in it.members } }.orEmpty() else emptyList() }
+        return if (r == "eu" && !admin) (own + plans).filter { it.active } else if (r.startsWith("m")) r.drop(1).toLongOrNull()?.let { id -> plans.filter { it.active && id in it.members } }.orEmpty() else emptyList() }
     /** Em que pé está o treino para este jogador: o que falta, e quando libera de novo. */
     fun turn(plan: CoachPlan, p: Player): Turn = turn(plan.drills.filter { Drills.byIdOrNull(it) != null }, plan.times, plan.days, store.rounds(p.id, plan.id))
     /** Começar um exercício do treino: a passada em que ele entra, ou por que ainda não pode. */
@@ -295,13 +303,16 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
         if (ok) return Work(plan.id, plan.title, plan.drills.size, t.round?.takeIf { d.id !in t.done } ?: java.util.UUID.randomUUID().toString()) to null
         val day = t.next ?: java.time.LocalDate.now().plusDays(1); val rule = paceText(plan.times, plan.days)
         val why = if (t.round != null) "Você já fez este exercício desta vez. Faltam os outros do treino." else "Você já fez este treino."
-        return null to Block("$why O técnico definiu “${plan.title}” para $rule. Libera ${day.near()}.", day.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(), coach = true) }
+        return null to Block("$why ${if (plan.mine) "Você definiu" else "O técnico definiu"} “${plan.title}” para $rule. Libera ${day.near()}.", day.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(), coach = true) }
     fun playerOf(memberId: Long): Player? = store.playerByRemote("m$memberId")
     /** Cria ([id] nulo) ou corrige um treino do time. */
     suspend fun savePlan(id: Long?, title: String, drills: List<String>, memberIds: List<Long>, times: Int, days: Int): Reply =
         call(if (id == null) "POST" else "PATCH", "/time/planos" + (id?.let { "/$it" } ?: ""), JSONObject().put("titulo", title).put("exercicios", JSONArray(drills)).put("membros", JSONArray(memberIds)).put("vezes", times).put("dias", days)).also { if (it.ok) it.obj?.let(::apply) }
-    suspend fun setPlanActive(plan: CoachPlan, on: Boolean): Reply = call("PATCH", "/time/planos/${plan.id}", JSONObject().put("ativo", on)).also { if (it.ok) it.obj?.let(::apply) }
-    suspend fun deletePlan(plan: CoachPlan): Reply = call("DELETE", "/time/planos/${plan.id}").also { if (it.ok) it.obj?.let(::apply) }
+    suspend fun setPlanActive(plan: CoachPlan, on: Boolean): Reply = call("PATCH", (if (plan.mine) "/eu/planos/" else "/time/planos/") + plan.id, JSONObject().put("ativo", on)).also { if (it.ok) it.obj?.let(::apply) }
+    suspend fun deletePlan(plan: CoachPlan): Reply = call("DELETE", (if (plan.mine) "/eu/planos/" else "/time/planos/") + plan.id).also { if (it.ok) it.obj?.let(::apply) }
+    /** Cria ([id] nulo) ou corrige um treino do próprio jogador: não vai para mais ninguém. */
+    suspend fun saveOwnPlan(id: Long?, title: String, drills: List<String>, times: Int, days: Int): Reply =
+        call(if (id == null) "POST" else "PATCH", "/eu/planos" + (id?.let { "/$it" } ?: ""), JSONObject().put("titulo", title).put("exercicios", JSONArray(drills)).put("vezes", times).put("dias", days)).also { if (it.ok) it.obj?.let(::apply) }
 
     // ---- mensagens
     var messages by mutableStateOf(readMessages(store.text("mensagens"))); private set

@@ -61,8 +61,13 @@ data class Look(val skin: Int = SKINS[1], val hair: Int = HAIRS[1], val shirt: I
                 var r = LIN[c shr 16 and 255]; var g = LIN[c shr 8 and 255]; var b = LIN[c and 255]
                 // Luz: nas cores escuras vem da máscara; nas claras, sai da própria imagem.
                 val shade = if (mat == 4 || mat == 7 || mat == 12) (m shr 8 and 255) / 255f * 2f else (lum(r, g, b) / lum(old[0], old[1], old[2])).coerceIn(0f, 2.2f)
-                val wt = if (mat == 12) 1f else (m and 255) / 255f
-                r += (new[0] - old[0]) * shade * wt; g += (new[1] - old[1]) * shade * wt; b += (new[2] - old[2]) * shade * wt
+                // Encostado no lugar do número é camisa inteira: sem isto fica um risco em volta dele nas camisas claras.
+                val at = y * k * mask.width + x * k; val row = k * mask.width
+                val seam = mat == 4 && (m and 255) < 255 && intArrayOf(at - k, at + k, at - row, at + row).any { it in mk.indices && (mk[it] shr 16 and 255) == 12 }
+                val wt = if (mat == 12 || seam) 1f else (m and 255) / 255f
+                // O que sobra da cor de fábrica encolhe junto quando a cor nova é mais escura: senão o ruído da imagem vira mancha.
+                val q = if (mat == 4 || mat == 7 || mat == 12) 1f else 1f - wt * (1f - (lum(new[0], new[1], new[2]) / lum(old[0], old[1], old[2])).coerceAtMost(1f))
+                r = new[0] * shade * wt + (r - old[0] * shade * wt) * q; g = new[1] * shade * wt + (g - old[1] * shade * wt) * q; b = new[2] * shade * wt + (b - old[2] * shade * wt) * q
                 if (mat == 12) {
                     val u = (m and 255) / 255f; val v = (m ushr 24) / 255f; val s = num[(v * (ns - 1)).toInt() * ns + (u * (ns - 1)).toInt()]; val a = (s ushr 24) / 255f
                     if (a > 0f) { r += (LIN[s shr 16 and 255] * shade - r) * a; g += (LIN[s shr 8 and 255] * shade - g) * a; b += (LIN[s and 255] * shade - b) * a }

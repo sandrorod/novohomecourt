@@ -272,8 +272,9 @@ fun DrawScope.line(p: List<Offset>, color: Color, width: Float, dashed: Boolean 
         pathEffect = if (dashed) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(width * 3, width * 3)) else null))
 }
 
-@Composable fun Legend() = Row(Modifier.padding(top = 6.dp), Arrangement.spacedBy(16.dp)) {
-    for ((m, t) in listOf(true to "Acerto", false to "Erro")) Row(verticalAlignment = Alignment.CenterVertically) {
-        Canvas(Modifier.size(14.dp)) { mark(m, center, 5.dp.toPx()) }; Text(t, Modifier.padding(start = 6.dp), fontSize = 13.sp, color = Soft)
+/** Acertos e erros lado a lado, marca e palavra na mesma linha. */
+@Composable fun Legend() = Row(Modifier.padding(top = 6.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
+    for ((m, t) in listOf(true to "Acertos", false to "Erros")) Row(Modifier.height(18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.size(12.dp)) { mark(m, center, 5.dp.toPx()) }; Text(t, Modifier.padding(start = 6.dp), fontSize = 13.sp, lineHeight = 13.sp, color = Soft)
     }
 }

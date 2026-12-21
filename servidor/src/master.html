@@ -647,7 +647,8 @@ async function produtoLoja(p) {
       if (d.nome && !$('#pNome').value.trim()) $('#pNome').value = d.nome
       if (d.preco != null) $('#pPreco').value = (d.preco / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 })
       if (d.imagem) { imagem = d.imagem; const u = URL.createObjectURL(new Blob([Uint8Array.from(atob(d.imagem.dados), c => c.charCodeAt(0))], { type: d.imagem.tipo })); urls.push(u); foto(u) }
-      $('#pLido').textContent = [d.nome ? 'Nome' : null, d.preco != null ? 'preço' : null, d.imagem ? 'imagem' : null].filter(Boolean).join(', ').replace(/^./, c => c.toUpperCase()) + (d.nome || d.preco != null || d.imagem ? ' lidos da página. Confira antes de salvar.' : 'A página não mostrou nome, preço nem imagem. Preencha à mão.')
+      $('#pLido').textContent = [d.nome ? 'Nome' : null, d.preco != null ? 'preço' : null, d.imagem ? 'imagem' : null].filter(Boolean).join(', ').replace(/^./, c => c.toUpperCase()) + (d.nome || d.preco != null || d.imagem ? ' lidos da página. Confira antes de salvar.' : 'A página não mostrou nome, preço nem imagem. Preencha à mão.') + ((d.nome || d.imagem) && d.preco == null ? ' Esta loja não deixa ler o preço: digite o valor (a atualização sozinha foi desligada).' : '')
+      if (d.preco == null) $('#pAuto').checked = false
     } catch (err) { $('#pLido').textContent = err.message } finally { b.disabled = false; b.textContent = 'Ler dados do link' } }
   $('#pSalva').onclick = async () => { const b = $('#pSalva')
     const corpo = { link: $('#pLink').value.trim(), nome: $('#pNome').value.trim(), categoria_id: +$('#pCat').value, preco: $('#pPreco').value.trim() || null, auto: $('#pAuto').checked, ativo: $('#pAtivo').checked, ...(imagem === undefined ? {} : { imagem }) }

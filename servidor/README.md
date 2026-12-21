@@ -75,7 +75,7 @@ Os botões só aparecem no app depois de configurados aqui. Nenhum deles pede ch
 3. Copie o Services ID para `APPLE_SERVICE_ID` e clique em **Deploy**.
 
 ## Lojinha
-Produtos com link de parceiro, cadastrados no painel (aba Lojinha). O servidor lê nome, imagem e preço na página do produto (dados estruturados e etiquetas `og:`/`product:`) e relê os preços a cada 6 horas. Só busca páginas `https://` de endereço público: nada da rede interna, até 5 redirecionamentos, 10 s e 3 MB por página. Lojas grandes às vezes bloqueiam a leitura automática; aí o preço é preenchido à mão (e "Atualizar o preço sozinho" fica desligado). Tabelas: `chua_loja_categorias` e `chua_loja_produtos`.
+Produtos com link de parceiro, cadastrados no painel (aba Lojinha). O servidor lê nome, imagem e preço na página do produto (dados estruturados e etiquetas `og:`/`product:`) e relê os preços a cada 6 horas. Só busca páginas `https://` de endereço público: nada da rede interna, até 5 redirecionamentos, 10 s e 3 MB por página. Lojas grandes às vezes bloqueiam a leitura automática; aí o preço é preenchido à mão (e "Atualizar o preço sozinho" fica desligado). Links curtos da Shopee (`br.shp.ee`) são seguidos até o produto e trazem nome e foto; o preço não vem na página dela e é sempre digitado. Tabelas: `chua_loja_categorias` e `chua_loja_produtos`.
 
 ## Greenn
 
@@ -122,6 +122,7 @@ DATABASE_URL=postgres://... GREENN_SEGREDO=... npm start
 | `POST /time/membros` · `PATCH`/`DELETE /time/membros/:id` | cria (com e-mail e senha opcionais), ativa/desativa, edita, exclui atleta |
 | `POST /time/convites` · `POST /convites/:id/aceitar\|recusar` | convite para quem já tem conta |
 | `POST /time/planos` · `PATCH`/`DELETE /time/planos/:id` | técnico cria, edita, desativa e apaga treinos para atletas escolhidos |
+| `POST /eu/planos` · `PATCH`/`DELETE /eu/planos/:id` | jogador cria, edita e apaga treinos só dele; ninguém mais vê |
 | `GET /mensagens?marca=` | espera até 25 s por novidade depois da marca e responde na hora em que ela chega |
 | `POST /eu/aparelho` | endereço de aviso do celular no Firebase |
 | `GET`/`POST /excluir-conta` | página para excluir a conta sem o app |

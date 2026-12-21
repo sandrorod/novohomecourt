@@ -26,6 +26,9 @@ data class Session(val id: Long, val player: Long, val drill: String, val start:
     val day: LocalDate get() = dayOf(start)
 }
 
+/** Código do convidado de um desafio, que não está na lista de jogadores. */
+const val GUEST = -1L
+
 /** Tudo fica no aparelho. Cada arremesso é gravado na hora, então fechar o app não perde o treino. */
 class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 7) {
     private val prefs = ctx.getSharedPreferences("ajustes", Context.MODE_PRIVATE)
@@ -117,6 +120,8 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 7) {
             writableDatabase.update("session", ContentValues().apply { put("seconds", seconds); put("score", score); put("detail", detail); put("synced", 0) }, "id=$id", null) }
         version++
     }
+    /** O convidado de um desafio joga e aparece no placar, mas não é jogador da conta: nada dele fica guardado. */
+    fun forgetGuests() { writableDatabase.run { execSQL("DELETE FROM shot WHERE session IN (SELECT id FROM session WHERE player=$GUEST)"); delete("session", "player=$GUEST", null) } }
     /** Conta excluída: apaga jogadores, treinos e arremessos deste celular e recomeça com um jogador novo. */
     fun wipe() { writableDatabase.run { delete("shot", null, null); delete("session", null, null); delete("player", null, null) }; select(addPlayer("Jogador 1", 170)) }
     /** Apaga treinos do histórico. O servidor é avisado na próxima sincronia, e o treino apagado ainda conta no limite da semana. */

@@ -40,6 +40,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -55,8 +56,9 @@ import kotlin.math.hypot
 enum class Stage { SETUP, MARK, COUNT, LIVE }
 
 /** Placar de um treino de arremesso. Grava cada arremesso na hora. */
-class ShootGame(val drill: Drill, private val players: List<Player>, private val store: Store, private val coach: Coach) {
-    private val ids = players.map { store.startSession(it.id, drill.id) }
+class ShootGame(val drill: Drill, private val players: List<Player>, private val store: Store, private val coach: Coach, /** Jogador do aparelho: é dele o resultado que abre no fim. */ private val mine: Int = 0) {
+    // O jogador do aparelho primeiro: se o desafio faz parte de um treino dele, é na sessão dele que isso fica anotado.
+    private val ids = LongArray(players.size).also { store.forgetGuests(); for (i in players.indices.sortedByDescending { it == mine }) it[i] = store.startSession(players[i].id, drill.id) }
     class Entry(val shot: SavedShot, val session: Long, val who: Int, /** Lugar escolhido por quem treina ou pela sequência do treino: o reconhecimento não troca. */ val fixed: Boolean)
     var shots by mutableStateOf(listOf<Entry>()); private set
     var spot by mutableStateOf(drill.route.firstOrNull()); private set
@@ -65,33 +67,37 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
     val made get() = shots.count { it.shot.made }
     /** Pontos do Desafio de 3 pontos. */ val points get() = Contest.score(shots.map { it.shot.made })
     val missed get() = shots.size - made
-    val run get() = shots.takeLastWhile { it.shot.made }.size
+    val run get() = if (drill.both) maxOf(run(0), run(1)) else shots.takeLastWhile { it.shot.made }.size
+    /** Cestas seguidas de um dos jogadores. */ fun run(i: Int) = of(i).takeLastWhile { it.shot.made }.size
     val turn get() = if (players.size > 1) shots.size % players.size else 0
-    val firstSession get() = ids.first()
+    val firstSession get() = ids[mine]
     fun of(i: Int) = shots.filter { it.who == i }
     fun name(i: Int) = players[i].name
     val seconds get() = ((SystemClock.elapsedRealtime() - start) / 1000).toInt()
 
     fun pick(s: Spot?) { spot = s }
-    fun add(made: Boolean, auto: Shot? = null, arc: List<Pair<Float, Float>> = emptyList()): Long? {
+    fun add(made: Boolean, auto: Shot? = null, arc: List<Pair<Float, Float>> = emptyList(), by: Int = -1): Long? {
         if (finished) return null
-        val who = turn; val ok = store.sideView
+        val who = if (by >= 0) by else turn; val ok = store.sideView
         val s = SavedShot(0, seconds * 1000L, made, spot, auto?.releaseAngle?.takeIf { ok }, auto?.entryAngle?.takeIf { ok }, auto?.peakAboveRimM, arc)
         val id = store.addShot(ids[who], s); shots = shots + Entry(s.copy(id = id), ids[who], who, spot != null)
-        ring(made, arc); advance(); return id
+        ring(made, arc, who); advance(); return id
     }
     /** Lugar da quadra descoberto pelas linhas, às vezes só depois de alguns arremessos. */
     fun place(id: Long, p: Pt) { shots = shots.map { e -> if (e.shot.id != id) e else { val z = if (e.fixed) e.shot.spot else Spot.at(p); store.setPlace(id, z, p.x, p.y); Entry(e.shot.copy(spot = z, x = p.x, y = p.y), e.session, e.who, e.fixed) } } }
     fun flipLast() { val e = shots.lastOrNull() ?: return; store.setMade(e.shot.id, !e.shot.made); shots = shots.dropLast(1) + Entry(e.shot.copy(made = !e.shot.made), e.session, e.who, e.fixed); check() }
+    /** O último arremesso era do outro jogador. */
+    fun swapLast() { val e = shots.lastOrNull() ?: return; val w = 1 - e.who; store.deleteShot(e.shot.id); val id = store.addShot(ids[w], e.shot); shots = shots.dropLast(1) + Entry(e.shot.copy(id = id), ids[w], w, e.fixed) }
     fun dropLast() { val e = shots.lastOrNull() ?: return; store.deleteShot(e.shot.id); shots = shots.dropLast(1); route() }
 
     /** O som diz o que aconteceu: rede, ferro, bola que passou longe, fogo que acende ou apaga. Nada de voz para acerto e erro. */
-    private fun ring(m: Boolean, arc: List<Pair<Float, Float>>) {
-        val before = shots.dropLast(1).takeLastWhile { it.shot.made }.size
+    private fun ring(m: Boolean, arc: List<Pair<Float, Float>>, who: Int) {
+        val before = shots.dropLast(1).filter { !drill.both || it.who == who }.takeLastWhile { it.shot.made }.size
         // Chegou à altura do aro sem passar perto dele: nem ferro deu.
         val far = !m && arc.size > 3 && arc.last().second > -.15f && arc.minOf { hypot(it.first, it.second) } > 1f
-        if (m) coach.net(run == Fire.STREAK, drill.contest && Contest.gold(shots.size - 1)) else coach.iron(far, before >= Fire.STREAK)
-        if (drill.duel && shots.size < (drill.shots ?: 0)) coach.say("Vez de ${name(turn)}")
+        if (m) coach.net((if (drill.both) run(who) else run) == Fire.STREAK, drill.contest && Contest.gold(shots.size - 1)) else coach.iron(far, before >= Fire.STREAK)
+        if (drill.both) { if (m) coach.say(name(who)) }
+        else if (drill.duel && shots.size < (drill.shots ?: 0)) coach.say("Vez de ${name(turn)}")
     }
     private fun advance() { val b = spot; route(); check(); if (!finished && spot != b) { coach.move(); coach.say(spot!!.label) } }
     private fun route() { if (drill.route.isNotEmpty()) spot = drill.route[(shots.size / drill.perSpot).coerceAtMost(drill.route.lastIndex)] }
@@ -101,7 +107,7 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
     }
     fun finish() {
         if (finished) return
-        finished = true; val sec = seconds; ids.forEach { store.endSession(it, sec, if (drill.contest && shots.isNotEmpty()) points.toFloat() else null) }
+        finished = true; val sec = seconds; ids.forEach { store.endSession(it, sec, if (drill.contest && shots.isNotEmpty()) points.toFloat() else null) }; store.forgetGuests()
         if (shots.isNotEmpty()) { coach.horn(); if (drill.duel) coach.say(result()) }
     }
     fun result(): String { val a = of(0).count { it.shot.made }; val b = of(1).count { it.shot.made }; return if (a == b) "Empate, $a a $b" else "${name(if (a > b) 0 else 1)} venceu por ${maxOf(a, b)} a ${minOf(a, b)}" }
@@ -137,6 +143,11 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
     var fps by remember { mutableIntStateOf(30) }
     var count by remember { mutableIntStateOf(3) }; var left by remember { mutableIntStateOf(drill.seconds ?: 0) }
     var askEnd by remember { mutableStateOf(false) }
+    /** Dois ao mesmo tempo: quem começa à esquerda do aro e quem começa à direita. */
+    var swapped by remember { mutableStateOf(false) }; val people = remember { Players() }; var known by remember { mutableStateOf(false) }; val names = rememberTextMeasurer(); var skip by remember { mutableStateOf(false) }; var final by remember { mutableStateOf(false) }
+    val order = if (swapped) players.reversed() else players
+    fun counter(h: Hoop, f: Frame?, guided: Boolean): Counter { val log: ((String) -> Unit)? = if (BuildConfig.TEST) { m -> if ("bola?" !in m) android.util.Log.d("Chua", m) } else null
+        return if (drill.both) Duo(h, f, guided, people, log) else ShotEngine(h, f, guided, log = log) }
     val rotation = rememberRotation()
     KeepScreen(); val wide = wide()
     /** Sem reconhecer sozinho: a pessoa pediu para marcar, ou o aro não foi achado. */
@@ -157,7 +168,7 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
         /** Relógio do aparelho em que o primeiro quadro aparece e a hora desse quadro. */ @Volatile var due = 0L; @Volatile var t0 = -1L; @Volatile var ended = false
         fun lead(t: Long) = due + (t - t0) - SystemClock.elapsedRealtime() } }
     val lens = remember { FloatArray(1) }
-    val box = remember { object { var engine: ShotEngine? = null; var g: ShootGame? = null; @Volatile var found: Found? = null; var w = 0; var h = 0; var zoom = 1f; val feet = LinkedHashMap<Long, Feet>(); var placer = Placer(video != null); var cuts = 0; @Volatile var scene = 0; var eyes: Eyes? = null; @Volatile var newest: Frame? = null; var n = 0; var since = 0L; var rec: Recorder? = null; @Volatile var wantRec = false; val born = HashMap<Long, Long>()
+    val box = remember { object { var engine: Counter? = null; var g: ShootGame? = null; @Volatile var found: Found? = null; var w = 0; var h = 0; var zoom = 1f; val feet = LinkedHashMap<Long, Feet>(); var placer = Placer(video != null); var cuts = 0; @Volatile var scene = 0; var eyes: Eyes? = null; @Volatile var newest: Frame? = null; var n = 0; var since = 0L; var rec: Recorder? = null; @Volatile var wantRec = false; val born = HashMap<Long, Long>()
         /** Rastro da bola que acabou de cair, até o lance ser decidido: o arco não some no meio. */ var keep: List<ArcPoint>? = null; var keepAt = 0L } }
     var recording by remember { mutableStateOf(false) }; var recNote by remember { mutableStateOf<String?>(null) }; var recSec by remember { mutableIntStateOf(0) }
     /** Fecha o vídeo gravado (na thread dos quadros) e avisa onde ficou. */
@@ -173,12 +184,12 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
     DisposableEffect(Unit) { onDispose { eyes.close() } }
     /** Sem linhas reconhecidas, tenta de novo daqui a pouco (aí já vale a estimativa). */
     fun retry() { android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ place() }, 6500) }
-    fun begin() { live = null; last = null; lastArc = null; game = ShootGame(drill, players, store, coach); stage = Stage.LIVE }
+    fun begin() { live = null; last = null; lastArc = null; game = ShootGame(drill, order, store, coach, order.indexOf(players[0])); stage = Stage.LIVE }
     fun look(s: Sight, f: Frame) {
-        val h = eyes.hoop(s); rimOk = h != null || (stage == Stage.SETUP && rimOk && s.rim != null)
+        val h = eyes.hoop(s); if (drill.both) { people.see(s, h?.first ?: s.rim?.hoop()); known = people.ready }; rimOk = h != null || (stage == Stage.SETUP && rimOk && s.rim != null)
         if (h != null && !manual && (box.engine == null || stage != Stage.LIVE)) { box.found = Found(h.first, s.f, true)
             // Aro firme na imagem: começa sozinho.
-            if (stage == Stage.SETUP && video == null && h.second >= 1400) main.execute { if (stage == Stage.SETUP && !manual) stage = Stage.COUNT } }
+            if (stage == Stage.SETUP && video == null && h.second >= 1400 && (!drill.both || people.ready || skip)) main.execute { if (stage == Stage.SETUP && !manual) stage = Stage.COUNT } }
     }
     /** Um arremesso decidido pelo motor entra no placar (e no vídeo, se estiver gravando). */
     fun scored(s: Shot, h: Hoop, g: ShootGame, now: Long, spot: Pt? = null, live: Boolean = true) {
@@ -186,19 +197,19 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
         val ok = s.result == ShotResult.MAKE; val arc = tidyArc(cutAtRim(s.arc.map { (it.x - h.cx) / h.w to (it.y - h.cy) / h.w }), ok)
         // No vídeo: de 1 s antes de a bola sair da mão até 1,5 s depois de ela cair (no aro), com folga para o aviso de cesta.
         box.rec?.let { it.last = Triple(arc, ok, SystemClock.elapsedRealtime()); it.shot(minOf(s.startMs, s.arc.firstOrNull()?.tMs ?: s.startMs), maxOf(s.rimMs(h), now - 1200)) }
-        main.execute { box.keep = null; last = s; lastArc = arc to ok; flash = ok; val id = g.add(ok, s, arc); if (id != null) { if (spot != null) g.place(id, spot) else if (s.from != null && live) { box.feet[id] = s.from!!; box.born[id] = SystemClock.elapsedRealtime(); place(); retry() } } }
+        main.execute { box.keep = null; last = s; lastArc = arc to ok; flash = ok; val id = g.add(ok, s, arc, s.who); if (id != null) { if (spot != null) g.place(id, spot) else if (s.from != null && live) { box.feet[id] = s.from!!; box.born[id] = SystemClock.elapsedRealtime(); place(); retry() } } }
     }
     /** Entrega um quadro ao gravador, com o placar do momento. */
     fun film(w: Int, h: Int, g: ShootGame, give: (Recorder) -> Unit) {
         if (box.wantRec && box.rec == null) box.rec = runCatching { Recorder(ctx, w, h, cut = video == null || TestFlags.cut) }.getOrElse { box.wantRec = false; main.execute { recording = false; recNote = "Não deu para gravar o vídeo neste celular." }; null }
-        box.rec?.let { r -> if (!box.wantRec) stopRec() else { r.made = g.made; r.total = g.shots.size; r.fire = g.run >= Fire.STREAK; r.goal = drill.shots; r.spot = g.spot?.label
+        box.rec?.let { r -> if (!box.wantRec) stopRec() else { r.made = g.made; r.total = g.shots.size; r.duo = if (drill.both) listOf(0, 1).map { i -> Triple(g.name(i), g.of(i).count { it.shot.made }, g.of(i).size) } else null; r.fire = g.run >= Fire.STREAK; r.goal = drill.shots; r.spot = g.spot?.label
             r.history = if (store.arcHistory) g.shots.drop(box.scene).map { it.shot.arc to it.shot.made } else null; r.dots = g.shots.mapNotNull { e -> mapPoint(e.shot)?.let { Triple(it.first, it.second, e.shot.made) } }
             give(r); if (r.failed) stopRec() else if (r.seconds != recSec) main.execute { recSec = r.seconds } } }
     }
     /** Vídeo da galeria: analisa um quadro que só vai aparecer daqui a alguns instantes. */
     fun ahead(f: Frame, draw: java.util.concurrent.ExecutorService, show: Boolean = true) {
         box.w = f.w; box.h = f.h; box.zoom = 1f; if (reel.t0 < 0) reel.t0 = f.tMs
-        val e = box.engine ?: box.found?.let { a -> ShotEngine(a.hoop, a.f, a.guided, if (BuildConfig.TEST) { m -> if ("bola?" !in m) android.util.Log.d("Chua", m) } else null).also { box.engine = it } } ?: return
+        val e = box.engine ?: box.found?.let { a -> counter(a.hoop, a.f, a.guided).also { box.engine = it } } ?: return
         val st = e.process(f)
         if (st.cuts != box.cuts) { if (st.cuts > 0) { eyes.cut(); box.placer.cut() }; box.cuts = st.cuts }
         eyes.drain { e.see(it); box.placer.see(it) }
@@ -213,15 +224,17 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
     }
     /** O que aparece junto do quadro de [t]: o arco do lance, já conferido, crescendo com a bola. */
     fun scene(t: Long, st: EngineState?): EngineState? { if (st == null) return null
-        val h = st.hoop; val fly = reel.flies.firstOrNull { it.arc.size > 2 && t in it.arc.first().tMs..it.rim + 120 }
+        val h = st.hoop; val now = reel.flies.filter { it.arc.size > 2 && t in it.arc.first().tMs..it.rim + 120 }; val fly = now.firstOrNull()
         // Aro fora da imagem: não dá para saber onde desenhar.
-        if (!st.hoopSeen) return st.copy(ball = null, trail = emptyList(), inFlight = false, flying = false, finished = null)
+        if (!st.hoopSeen) return st.copy(ball = null, trail = emptyList(), inFlight = false, flying = false, finished = null, mate = null)
         // Quase sem folga (celular muito lento): mostra o que o motor sabe agora.
-        if (fly == null) return if (reel.lead(reel.ready.lastOrNull()?.t ?: t) < 700 && !reel.ended) st.copy(finished = null) else st.copy(ball = null, trail = emptyList(), inFlight = false, flying = false, finished = null)
+        if (fly == null) return if (reel.lead(reel.ready.lastOrNull()?.t ?: t) < 700 && !reel.ended) st.copy(finished = null) else st.copy(ball = null, trail = emptyList(), inFlight = false, flying = false, finished = null, mate = null)
+        fun air(fly: Fly): EngineState {
         val k = fly.arc.indexOfLast { it.tMs <= t }; val a = fly.arc[k]; val b = fly.arc.getOrNull(k + 1)
         val head = if (b == null || b.tMs <= a.tMs) a else { val q = (t - a.tMs).toFloat() / (b.tMs - a.tMs); ArcPoint(a.x + (b.x - a.x) * q, a.y + (b.y - a.y) * q, t) }
         val trail = (fly.arc.take(k + 1) + head).map { ArcPoint(h.cx + it.x * h.w, h.cy + it.y * h.w, it.tMs) }
-        return st.copy(ball = trail.last(), trail = trail, inFlight = true, flying = true, finished = null)
+        return st.copy(ball = trail.last(), trail = trail, inFlight = true, flying = true, finished = null, mate = null) }
+        return air(fly).copy(mate = now.getOrNull(1)?.let(::air))
     }
     fun onFrame(f: Frame) = synchronized(box) {
         if (dims.first != f.w || dims.second != f.h) dims = f.w to f.h
@@ -234,7 +247,7 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
         if (store.showSkeleton) tracker.value.offer(f)
         if (stage != Stage.MARK) eyes.offer(f, live?.busy == true, live?.hoop?.takeIf { live?.hoopSeen == true })
         val g = game; if (stage != Stage.LIVE || g == null || g.finished) { box.engine = null; stopRec(); eyes.drain { look(it, f) }; return@synchronized }
-        val e = box.engine?.takeIf { box.g === g } ?: box.found?.let { a -> ShotEngine(a.hoop, a.f, a.guided, if (BuildConfig.TEST) { m -> if ("bola?" !in m) android.util.Log.d("Chua", m) } else null).also { box.engine = it; box.g = g } }
+        val e = box.engine?.takeIf { box.g === g } ?: box.found?.let { a -> counter(a.hoop, a.f, a.guided).also { box.engine = it; box.g = g } }
         if (e == null) { eyes.drain { look(it, f) }; return@synchronized }
         val st = e.process(f); live = st
         // Corte no vídeo: nada do que foi desenhado na cena anterior vale nesta.
@@ -279,7 +292,7 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
                 end?.let { f -> for (i in 1..45) if (isActive) ahead(Frame(f.w, f.h, f.y, f.u, f.v, f.tMs + i * 33L), draw, show = false)
                     eyes.drain { box.engine?.see(it) }
                     // O que só o modelo de visão viu no fim do vídeo também conta.
-                    box.engine?.let { e -> e.flush(f.tMs + 1500)?.let { s -> val h = reel.ready.lastOrNull()?.st?.hoop ?: box.found!!.hoop; reel.flies += Fly(s, h, s.arc.map { ArcPoint((it.x - h.cx) / h.w, (it.y - h.cy) / h.w, it.tMs) }, s.rimMs(h), box.cuts, s.from?.let { q -> locate(q) }) } } }
+                    box.engine?.let { e -> e.close(f.tMs + 1500).forEach { s -> val h = reel.ready.lastOrNull()?.st?.hoop ?: box.found!!.hoop; reel.flies += Fly(s, h, s.arc.map { ArcPoint((it.x - h.cx) / h.w, (it.y - h.cy) / h.w, it.tMs) }, s.rimMs(h), box.cuts, s.from?.let { q -> locate(q) }) } } }
             } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (t: Throwable) { if (BuildConfig.TEST) android.util.Log.e("Chua", "vídeo", t); error = "A leitura do vídeo parou no meio. Tente um MP4 gravado pela câmera do celular." }
             finally { reel.ended = true; draw.shutdown() }
         } }
@@ -316,10 +329,11 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
     LaunchedEffect(last) { if (last != null) { delay(ARC_MS); lastArc = null; delay(maxOf(0, 1500 - ARC_MS)); flash = null } }
     // Bola subindo de novo: o arco do arremesso anterior sai da tela na hora.
     val flying = live?.let { it.inFlight || it.flying } == true
-    LaunchedEffect(flying) { if (flying) { lastArc = null; flash = null } }
+    LaunchedEffect(flying) { if (flying && !drill.both) { lastArc = null; flash = null } }
     val over = game?.finished == true
     LaunchedEffect(over) { if (over) { delay(900)
         if (video != null && game!!.shots.isEmpty()) { error = "Nenhum arremesso encontrado. Confira se a mira estava bem em cima do aro e se a bola aparece indo até ele."; return@LaunchedEffect }
+        if (drill.both && game!!.shots.isNotEmpty()) { final = true; return@LaunchedEffect }
         done(game!!.takeIf { it.shots.isNotEmpty() }?.firstSession) } }
     BackHandler { if (stage == Stage.LIVE && !over) askEnd = true else if (stage == Stage.MARK) { if (video == null) manual = false; stage = Stage.SETUP } else done(null) }
 
@@ -334,8 +348,12 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
                 if (store.showSkeleton && stage != Stage.MARK) body?.let { skeleton(it) }
                 val st = live; val (fw, fh) = dims
                 if (video == null && ((stage == Stage.SETUP && !manual) || stage == Stage.COUNT)) eyes.sight?.let { if (it.f.w == fw && it.f.h == fh) found(it) }
+                // O nome em cima da cabeça mostra que o app sabe quem é quem.
+                if (drill.both && stage != Stage.MARK && fw > 0) for (q in people.now) { val hot = game?.let { it.run(q.who) >= Fire.STREAK } == true
+                    val at = Offset(q.box.cx * size.width / fw, (q.box.y0 * size.height / fh - 18.dp.toPx()).coerceAtLeast(14.dp.toPx())); val s = order.getOrNull(q.who)?.name ?: continue; val c = if (hot) Color(0xFFFF7A1A) else if (q.who == 0) Lime else Cyan
+                    val half = names.measure(s, androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Bold, fontSize = 14.sp)).size.width / 2 + 9.dp.toPx(); drawRoundRect(c, at - Offset(half, 11.dp.toPx()), Size(half * 2, 22.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(7.dp.toPx())); words(names, s, at, 14f, Color.White) }
                 if (stage == Stage.LIVE && st != null && fw > 0) {
-                    val kx = size.width / fw; val ky = size.height / fh; val h = st.hoop; val hot = (game?.run ?: 0) >= Fire.STREAK
+                    val kx = size.width / fw; val ky = size.height / fh; val h = st.hoop; val hot = game?.let { g -> (if (drill.both) g.run(people.side(-1, h)) else g.run) >= Fire.STREAK } == true
                     // Os arcos ficam parados: só acompanham o aro se a câmera de fato mudou de lugar ou de aproximação.
                     if (anchor[2] == 0f || hypot(h.cx - anchor[0], h.cy - anchor[1]) > .6f * h.w || abs(h.w / anchor[2] - 1f) > .2f) { anchor[0] = h.cx; anchor[1] = h.cy; anchor[2] = h.w }
                     val ax = anchor[0]; val ay = anchor[1]; val aw = anchor[2]
@@ -343,14 +361,15 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
                     val thick = (aw * kx * .11f).coerceIn(2.dp.toPx(), 4.5.dp.toPx())
                     // Histórico: os últimos arcos do treino, com 85% da largura do arco da bola no ar. Os mais velhos vão se apagando.
                     val past = 5.dp.toPx() * ARC_PAST
+                    fun tone(e: ShootGame.Entry) = if (!e.shot.made) Miss else if (drill.both && e.who == 1) Cyan else Lime
                     if (store.arcHistory) game?.shots?.drop(box.scene)?.let { all -> val air = st.inFlight || st.flying
                         for (i in maxOf(0, all.size - ARCS) until all.size) { val e = all[i]; val a = e.shot.arc; if (a.size < 2) continue; val age = all.size - 1 - i
                             val q = a.map { Offset((ax + it.first * aw) * kx, (ay + it.second * aw) * ky) }
                             // Bola no ar: o histórico recua para o arremesso novo aparecer.
-                            arcTrail(q, if (e.shot.made) Lime else Miss, past, arcFade(age) * if (air) .45f else 1f, strong = age == 0 && !air, miss = !e.shot.made) } }
+                            arcTrail(q, tone(e), past, arcFade(age) * if (air) .45f else 1f, strong = age == 0 && !air, miss = !e.shot.made) } }
                     if (store.showArc) {
                         if (!store.arcHistory && !st.inFlight && !st.flying && st.hoopSeen) lastArc?.let { (p, m) -> val q = p.map { Offset((ax + it.first * aw) * kx, (ay + it.second * aw) * ky) }
-                            arcTrail(q, if (m) Lime else Miss, thick, strong = true, miss = !m) }
+                            arcTrail(q, game?.shots?.lastOrNull()?.takeIf { drill.both }?.let(::tone) ?: if (m) Lime else Miss, thick, strong = true, miss = !m) }
                         if (st.trail.size > 2 && (st.inFlight || st.flying)) { box.keep = st.trail; box.keepAt = SystemClock.elapsedRealtime() }
                         else box.keep?.takeIf { lastArc == null && SystemClock.elapsedRealtime() - box.keepAt < 1500 }?.let { k -> val q = k.map { Offset(it.x * kx, it.y * ky) }; line(q, Ball, 14.dp.toPx(), alpha = .22f); line(q, Ball, 5.dp.toPx()) }
                         if (st.trail.size > 2 && (st.inFlight || st.flying)) { val q = st.trail.map { Offset(it.x * kx, it.y * ky) }
@@ -358,6 +377,9 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
                             else { line(q, Ball, 14.dp.toPx(), alpha = .25f); line(q, Ball, 5.dp.toPx()) }
                             if (!hot) st.ball?.let { b -> drawCircle(Color.White, h.w * .3f * kx, Offset(b.x * kx, b.y * ky), style = Stroke(2.5.dp.toPx())) } }
                     }
+                    // A bola do outro jogador, no mesmo quadro.
+                    st.mate?.takeIf { it.inFlight || it.flying }?.let { z -> if (store.showArc && z.trail.size > 2) { val q = z.trail.map { Offset(it.x * kx, it.y * ky) }; line(q, Ball, 14.dp.toPx(), alpha = .25f); line(q, Ball, 5.dp.toPx()) }
+                        z.ball?.let { b -> drawCircle(Color.White, h.w * .3f * kx, Offset(b.x * kx, b.y * ky), style = Stroke(2.5.dp.toPx())) } }
                     // Três cestas seguidas: a bola pega fogo até o próximo erro.
                     if (hot && (st.inFlight || st.flying)) st.ball?.let { b -> val t = st.trail; val d = if (t.size > 1) t[t.size - 1].let { a -> t[t.size - 2].let { z -> Offset((a.x - z.x) * kx, (a.y - z.y) * ky) } } else Offset(0f, -1f)
                         onFire(Offset(b.x * kx, b.y * ky), maxOf(h.w * .27f * kx, 7.dp.toPx()), d) }
@@ -372,6 +394,8 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
                     Column(Modifier.align(Alignment.TopCenter).widthIn(max = if (wide) 460.dp else 400.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
                         if (manual) Note("Toque no aro", if (video != null) (if (slow) "Não achei o aro sozinho. " else "") + "Arraste o tempo até o aro aparecer bem e toque nele." else "A imagem para quando você tocar.")
                         else if (eyes.broken) Note("Toque no aro", "Este celular não conseguiu reconhecer a cena sozinho.")
+                        else if (drill.both && rimOk && !known) Note("Um de cada lado da cesta", if (slow) "Fiquem separados, um à esquerda e outro à direita do aro, de corpo inteiro na imagem." else "Decorando o uniforme de cada um. Fiquem separados, de corpo inteiro na imagem.")
+                        else if (drill.both && rimOk && people.twins) Note("Uniformes parecidos", "Cada um fica do seu lado do aro, senão o app pode trocar os jogadores.")
                         else if (rimOk) Note("Aro encontrado", "Segure firme. A contagem começa sozinha.")
                         else Note("Procurando o aro", if (video != null) "Olhando o vídeo em %d:%02d.".format((at / 60000).toInt(), (at / 1000).toInt() % 60) else if (slow) "Chegue mais perto, use o zoom ou toque no aro para marcar à mão." else "Aponte para a tabela, com espaço em cima para o arco.")
                         if (!manual && !eyes.broken) Scene3(eyes.sight, eyes.court != null)
@@ -382,6 +406,8 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
                         if (video == null && zoomMax > 1f) Row(Modifier.background(Glass, Round).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Num("%.1f×".format(zoom), 20, Color.White, Modifier.width(48.dp)); Slider(zoom, { zoom = it }, Modifier.weight(1f), valueRange = 1f..zoomMax) }
                         Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) { GlassButton("Cancelar") { done(null) }
+                            if (drill.both) GlassButton("Trocar os nomes") { swapped = !swapped }
+                            if (drill.both && rimOk && !known && slow && !manual) GlassButton("Começar assim mesmo") { skip = true }
                             if (video != null && !manual) GlassButton("Marcar à mão") { slow = false; manual = true } }
                     }
                 }
@@ -409,19 +435,31 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
                         Canvas(Modifier.size(10.dp)) { drawCircle(Color(0xFFFF3B30)) }; Text("Gravando %d:%02d".format(recSec / 60, recSec % 60), Modifier.padding(start = 8.dp), Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                     if (live?.hoopSeen != true) Text(if (video != null) "Aro fora da imagem" else "Procurando o aro. Aponte para a tabela.", Modifier.align(if (wide) Alignment.TopCenter else Alignment.BottomCenter).padding(bottom = if (wide) 0.dp else 120.dp).background(Glass, Round).padding(horizontal = 16.dp, vertical = 9.dp), Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     else if (fps < 18 && video == null) Text("Câmera lenta: $fps quadros por segundo. Mais luz melhora a contagem.", Modifier.align(Alignment.Center).background(Glass, Round).padding(12.dp), Color(0xFFFFC23D))
-                    flash?.let { m -> Column(Modifier.align(Alignment.TopCenter).padding(top = if (wide) 14.dp else 84.dp).background(if (m) Lime else Glass, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    flash?.let { m -> Column(Modifier.align(Alignment.TopCenter).padding(top = if (wide) 14.dp else if (drill.both) 150.dp else 84.dp).background(if (m) Lime else Glass, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Num(if (m) "CESTA!" else "ERROU", Big.FLASH, if (m) Dark else Color.White)
+                        if (drill.both) g.shots.lastOrNull()?.let { Text(g.name(it.who), color = if (m) Dark else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
                         g.shots.lastOrNull()?.shot?.let { s -> if (s.x != null && s.y != null && s.spot != null) Text("%s, %.1f m".format(Spot.at(Pt(s.x, s.y)).label, hypot(s.x, s.y)), color = if (m) Dark else Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                         if (store.sideView) last?.releaseAngle?.let { Text("Saída a %.0f°".format(it), color = if (m) Dark else Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) } } }
                 }
                 else -> {}
             }
+            if (final) game?.let { g -> DuelEnd(g, Modifier.align(Alignment.Center), { done(g.firstSession) }) { done(null) } }
             recNote?.let { Text(it, Modifier.align(Alignment.TopCenter).padding(top = 44.dp).background(Glass, Round).padding(horizontal = 14.dp, vertical = 8.dp), Color.White, fontSize = 14.sp) }
             error?.let { Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) { Note("Não deu certo", it); BigButton("Voltar", Modifier.padding(top = 14.dp)) { done(null) } } }
         }
     }
     if (askEnd) AlertDialog({ askEnd = false }, { TextButton({ askEnd = false; game?.finish(); if (game?.shots.isNullOrEmpty()) done(null) }) { Text("Encerrar") } },
         dismissButton = { TextButton({ askEnd = false }) { Text("Continuar") } }, title = { Text("Encerrar o treino?") }, text = { Text("O que já foi contado fica salvo no histórico.") })
+}
+
+/** Fim do desafio: os dois lado a lado e quem venceu. */
+@Composable private fun DuelEnd(g: ShootGame, modifier: Modifier, mine: () -> Unit, close: () -> Unit) = Column(modifier.widthIn(max = 440.dp).background(Color(0xF20D0E10), RoundedCornerShape(20.dp)).padding(horizontal = 24.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    val m = List(2) { i -> g.of(i).count { it.shot.made } }
+    Text(if (m[0] == m[1]) "Empate" else "${g.name(if (m[0] > m[1]) 0 else 1)} venceu", color = Color.White, style = MaterialTheme.typography.headlineSmall)
+    Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 18.dp)) { for (i in 0..1) { val l = g.of(i); val c = if (i == 0) Lime else Cyan; var best = 0; var n = 0; for (e in l) { n = if (e.shot.made) n + 1 else 0; best = maxOf(best, n) }
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) { Text(g.name(i), color = c, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1); Num("${m[i]}", Big.COUNT / 2, c)
+            Text("${m[i]} de ${l.size} arremessos", color = Color.White, fontSize = 14.sp); Text(if (l.isEmpty()) "–" else "${pct(m[i], l.size)}% de acerto", color = Color.White, fontSize = 14.sp); Text("melhor sequência: $best", color = Soft, fontSize = 13.sp) } } }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { BigButton("Fechar", Modifier.weight(1f), strong = false) { close() }; BigButton("Meus números", Modifier.weight(1.3f)) { mine() } }
 }
 
 /** Marca na imagem a bola e os jogadores reconhecidos. O aro não é marcado: basta o aviso de que foi encontrado. */
@@ -553,7 +591,10 @@ fun DrawScope.onFire(c: Offset, r: Float, d: Offset) {
 
 @Composable private fun BoxScope.Hud(g: ShootGame, store: Store, drill: Drill, left: Int?, wide: Boolean, recording: Boolean, rec: () -> Unit, end: () -> Unit) {
     var fix by remember { mutableStateOf(false) }; var place by remember { mutableStateOf(false) }
-    if (drill.duel) Row(Modifier.align(Alignment.TopStart).background(Glass, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 6.dp), Arrangement.spacedBy(18.dp)) { for (i in 0..1) { val on = g.turn == i && !g.finished
+    if (drill.both) Row(Modifier.align(Alignment.TopStart).background(Glass, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 6.dp), Arrangement.spacedBy(20.dp)) { for (i in 0..1) { val l = g.of(i); val m = l.count { it.shot.made }; val c = if (i == 0) Lime else Cyan
+        Column { Row(verticalAlignment = Alignment.CenterVertically) { Num("$m", Big.SCORE, c); if (g.run(i) >= Fire.STREAK) FlameIcon(Modifier.padding(start = 6.dp).size(18.dp, 24.dp)) }
+            Text(g.name(i), Modifier.widthIn(max = 110.dp), c, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis); Text("${l.size - m} ${if (l.size - m == 1) "erro" else "erros"}" + if (l.isEmpty()) "" else " · ${pct(m, l.size)}%", color = Color.White, fontSize = 12.sp) } } }
+    else if (drill.duel) Row(Modifier.align(Alignment.TopStart).background(Glass, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 6.dp), Arrangement.spacedBy(18.dp)) { for (i in 0..1) { val on = g.turn == i && !g.finished
         Column { Num("${g.of(i).count { it.shot.made }}", Big.STAT, if (on) Lime else Color.White); Text(g.name(i), color = if (on) Lime else Soft, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) } } }
     else if (drill.contest) Rack(g, Modifier.align(Alignment.TopStart))
     else Score(g.made, drill.shots ?: g.shots.size, if (g.shots.isEmpty()) null else pct(g.made, g.shots.size),
@@ -568,7 +609,8 @@ fun DrawScope.onFire(c: Offset, r: Float, d: Offset) {
     var open by remember { mutableStateOf(false) }
     Column(Modifier.align(Alignment.BottomStart), Arrangement.spacedBy(8.dp)) {
         if (fix) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-            GlassButton("+ Cesta") { g.add(true) }; GlassButton("+ Erro") { g.add(false) }
+            if (drill.both) { for (i in 0..1) { GlassButton("+ Cesta ${g.name(i)}") { g.add(true, by = i) }; GlassButton("+ Erro ${g.name(i)}") { g.add(false, by = i) } }; if (g.shots.isNotEmpty()) GlassButton("Era do outro") { g.swapLast() } }
+            else { GlassButton("+ Cesta") { g.add(true) }; GlassButton("+ Erro") { g.add(false) } }
             if (g.shots.isNotEmpty()) { GlassButton("Trocar último") { g.flipLast() }; GlassButton("Apagar último") { g.dropLast() } }
         }
         ShootMenu(store, recording, "Encerrar", rec = rec, end = end) {

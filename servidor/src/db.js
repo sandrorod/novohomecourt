@@ -142,7 +142,9 @@ CREATE TABLE IF NOT EXISTS chua_planos_treino (
   criado_em BIGINT NOT NULL,
   vezes INTEGER NOT NULL DEFAULT 0,
   dias INTEGER NOT NULL DEFAULT 0,
-  ativo BOOLEAN NOT NULL DEFAULT true
+  ativo BOOLEAN NOT NULL DEFAULT true,
+  autor_id INTEGER,
+  dono_id INTEGER
 );
 CREATE TABLE IF NOT EXISTS chua_planos_treino_atletas (
   id SERIAL PRIMARY KEY,
@@ -241,7 +243,7 @@ export async function migrate(db) {
   const pgs = (await db.query("SELECT column_name FROM information_schema.columns WHERE table_name='chua_pagamentos'")).rows.map(r => r.column_name)
   if (pgs.length && !pgs.includes('forma')) await db.query('ALTER TABLE chua_pagamentos ADD COLUMN forma TEXT')
   // Treinos do técnico de antes da 0.20: sem limite de vezes, ativos; os feitos não diziam de qual treino eram.
-  for (const [tabela, coluna, tipo] of [['chua_planos_treino', 'vezes', 'INTEGER NOT NULL DEFAULT 0'], ['chua_planos_treino', 'dias', 'INTEGER NOT NULL DEFAULT 0'], ['chua_planos_treino', 'ativo', 'BOOLEAN NOT NULL DEFAULT true'],
+  for (const [tabela, coluna, tipo] of [['chua_planos_treino', 'vezes', 'INTEGER NOT NULL DEFAULT 0'], ['chua_planos_treino', 'autor_id', 'INTEGER'], ['chua_planos_treino', 'dono_id', 'INTEGER'], ['chua_planos_treino', 'dias', 'INTEGER NOT NULL DEFAULT 0'], ['chua_planos_treino', 'ativo', 'BOOLEAN NOT NULL DEFAULT true'],
     ['chua_contas', 'sem_senha', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_mensagens', 'origem', "TEXT NOT NULL DEFAULT 'master'"], ['chua_mensagens', 'oculta', 'BOOLEAN NOT NULL DEFAULT false'],
     ['chua_consentimentos', 'responsavel', 'TEXT'], ['chua_consentimentos', 'tipo', "TEXT NOT NULL DEFAULT 'termos'"], ['chua_consentimentos', 'texto', "TEXT NOT NULL DEFAULT ''"], ['chua_consentimentos', 'permitiu', 'BOOLEAN NOT NULL DEFAULT true'],
     ['chua_consentimentos', 'menor', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_consentimentos', 'email', 'TEXT'], ['chua_consentimentos', 'nome', 'TEXT'], ['chua_consentimentos', 'aparelho', 'TEXT'], ['chua_consentimentos', 'por', 'TEXT'], ['chua_consentimentos', 'apagada_em', 'BIGINT'],

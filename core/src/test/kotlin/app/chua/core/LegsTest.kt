@@ -55,5 +55,30 @@ class LegsTest {
     @Test fun paradoNaoPontua() { for (m in all + Mode.CIRCUIT) { val g = play(m, work = false); assertTrue("$m deu ${g.hits}", g.hits == 0) } }
     /** O que o usuário pediu: mexer só os braços não serve para nada nestes exercícios. */
     @Test fun soBracoNaoPontua() { for (m in all.filter { it != Mode.CORNERS } + Mode.CIRCUIT) { val g = play(m) { b, t -> b.handL = Pt(b.x - .12f, .5f + .25f * sin(t * 7)); b.handR = Pt(b.x + .12f, .5f + .25f * cos(t * 6)) }; assertTrue("$m deu ${g.hits} só com os braços", g.hits <= if (m == Mode.BURST || m == Mode.LEVELS) 2 else 0) } }
+    /** Movimento pela metade ou errado: nada pode contar. */
+    @Test fun pelaMetadeNaoVale() {
+        fun none(m: Mode, why: String, most: Int = 0, f: (Body, Float) -> Unit) { val g = play(m, only = f); assertTrue("$m contou ${g.hits}: $why", g.hits <= most) }
+        none(Mode.JACKS, "abriu e nunca fechou") { b, t -> if (t > 2) { b.arms = 1f; b.open = 1f } }
+        none(Mode.JACKS, "só as pernas") { b, t -> b.open = (1 - cos(2 * PI * t)).toFloat() / 2 }
+        none(Mode.JACKS, "só os braços") { b, t -> b.arms = (1 - cos(2 * PI * t)).toFloat() / 2 }
+        none(Mode.JACKS, "abriu pouco") { b, t -> val k = (1 - cos(2 * PI * t)).toFloat() / 2; b.arms = k; b.open = k * .4f }
+        none(Mode.SQUATJUMP, "agachou e levantou sem saltar") { b, t -> b.squat = .2f * (1 - cos(2 * PI * t / 2)).toFloat() }
+        none(Mode.SQUATJUMP, "saltou sem agachar") { b, t -> if (t % 1.5f < .06f) b.jump() }
+        none(Mode.BURPEE, "mão no pé com as pernas esticadas") { b, t -> val q = t % 3f; b.lean = if (q < 1.2f) 1f else 0f; if (q < 1.2f) { b.handL = Pt(b.x - .05f, .88f); b.handR = Pt(b.x + .05f, .88f) } else b.arms = 1f; if (q in 2f..2.1f) b.jump() }
+        none(Mode.BURPEE, "sem o salto") { b, t -> val q = t % 3f; b.squat = if (q < 1.4f) .7f else 0f; b.lean = if (q < 1.4f) 1f else 0f; if (q < 1.4f) { b.handL = Pt(b.x - .06f, .88f); b.handR = Pt(b.x + .06f, .88f) }; b.arms = if (q > 1.6f) 1f else 0f }
+        none(Mode.KNEES, "joelho baixo") { b, t -> b.kneeL = .35f * max(0f, sin(t * 10)); b.kneeR = .35f * max(0f, -sin(t * 10)) }
+        none(Mode.KNEES, "um joelho só", 1) { b, t -> b.kneeL = max(0f, sin(t * 10)) }
+        none(Mode.SKATER, "balançar sem tirar o pé do chão") { b, t -> b.x = b.ratio / 2 + .16f * sin(PI.toFloat() * t) }
+        none(Mode.SKATER, "andar devagar de um lado ao outro") { b, t -> b.x = b.ratio / 2 + .3f * sin(t * .9f); b.kneeL = .4f * max(0f, sin(t * 7)); b.kneeR = .4f * max(0f, -sin(t * 7)) }
+        none(Mode.REBOUND, "braço no alto sem saltar") { b, _ -> b.handL = Pt(b.x - .05f, 0f); b.handR = Pt(b.x + .05f, 0f) }
+        none(Mode.QUICK, "atravessar a quadra andando (fora as viradas, em que se pisa no lugar)", 15) { b, t -> b.x = b.ratio * (.5f + .4f * sin(t * .8f)); b.kneeL = .35f * max(0f, sin(t * 7)); b.kneeR = .35f * max(0f, -sin(t * 7)) }
+        none(Mode.BURST, "correr sem driblar") { b, t -> b.x = b.ratio * (.5f + .4f * sin(t * .8f)) }
+    }
+    /** Alguém passa atrás e o detector pula para essa pessoa por um instante: o corpo dela não completa o movimento do jogador. */
+    @Test fun outraPessoaNaoConta() { for (m in listOf(Mode.JACKS, Mode.SQUATJUMP, Mode.KNEES, Mode.QUICK, Mode.SKATER, Mode.BURPEE)) {
+        val g = MoveGame(m, 16f / 9, seed = 3); val a = Body(16f / 9); val z = Body(16f / 9)
+        for (i in 0 until 1200) { val t = i * .05f; a.t = t; z.t = t; val odd = i % 30 in 20..25; z.x = a.x + .55f; z.arms = 1f; z.open = 1f; z.kneeL = 1f; z.squat = if (i % 60 < 30) .5f else 0f; if (i % 30 == 21) z.jump()
+            g.step(1000L + i * 50, (if (odd) z else a).pose(), false) }
+        assertEquals("$m contou com outra pessoa", 0, g.hits) } }
     @Test fun andarNaoVale() { for (m in listOf(Mode.JACKS, Mode.KNEES, Mode.SQUATJUMP, Mode.BURPEE, Mode.SHUTTLE, Mode.REBOUND)) { val g = play(m) { b, t -> b.x = b.ratio * (.5f + .3f * sin(t * .9f)); b.kneeL = .3f * max(0f, sin(t * 7)); b.kneeR = .3f * max(0f, -sin(t * 7)) }; assertTrue("$m deu ${g.hits} andando", g.hits == 0) } }
 }

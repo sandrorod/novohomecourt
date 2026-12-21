@@ -27,7 +27,8 @@ class Floor {
         size = if (size == 0f || b.torso > size) b.torso else size - .004f * (size - b.torso)
         rise = (h.y - s.y) / size; val foot = Pt((l.x + r.x) / 2, (l.y + r.y) / 2)
         legs = (h.y - foot.y) / size; tall = (max(l.y, r.y) - h.y) / size; long = abs(s.x - foot.x) / size
-        val a = kl.to(s) / size; val c = kr.to(s) / size; knee = if (a < c - .22f) -1 else if (c < a - .22f) 1 else 0
+        val a = kl.to(s) / size; val c = kr.to(s) / size; // Perto do peito de verdade, com a outra perna esticando: mexer pouco as duas não conta.
+        knee = if (a < c - .35f && a < 1.3f) -1 else if (c < a - .35f && c < 1.3f) 1 else 0
         propped = listOf(13, 14, 15, 16).any { i -> b[i]?.let { it.y - s.y > .3f * size } == true }
         val k = if (abs(foot.x - s.x) < .01f) 0f else ((h.x - s.x) / (foot.x - s.x)).coerceIn(0f, 1f); sag = (h.y - (s.y + k * (foot.y - s.y))) / size
     }

@@ -22,22 +22,30 @@ class Legs {
     var handsDown = false; private set
     /** Mão mais baixa, em troncos acima do chão. */ var hand = 9f; private set
     /** Ombros, em troncos acima do chão. */ var chest = 9f; private set
+    /** Acabou de pousar de um salto de verdade: os dois pés saíram e voltaram ao chão em tempo de gente. */ var landed = false; private set
+    /** Quadril acima do chão, em troncos: em pé passa de 1,6. */ var seat = 9f; private set
     var seen = false; private set
+    private var upAt = -1L; private var wide = 0f
     private var high = -1L; private var tall = 0f
 
-    fun reset() { size = 0f; ground = 0f; stand = 0f; tall = 0f; depth = 0f; air = false; knee = 0; step = 0; seen = false; high = -1L }
+    fun reset() { size = 0f; ground = 0f; stand = 0f; tall = 0f; depth = 0f; air = false; knee = 0; step = 0; seen = false; high = -1L; landed = false; upAt = -1L; wide = 0f }
 
     fun step(t: Long, b: Pose) {
-        val l = b[27]; val r = b[28]; val hip = b.hips; val sh = b.shoulders; seen = l != null && r != null && hip != null && sh != null; if (!seen) return
+        val l = b[27]; val r = b[28]; val hip = b.hips; val sh = b.shoulders; seen = l != null && r != null && hip != null && sh != null; landed = false; if (!seen) return
         l!!; r!!; hip!!; sh!!
         // Inclinado para a frente o tronco encolhe na imagem: vale o maior visto há pouco.
         size = if (size == 0f) b.torso else if (b.torso > size) size + .3f * (b.torso - size) else size - .003f * (size - b.torso)
+        // Andou para trás: tronco e ombros encolhem juntos. Inclinado, só o tronco encolhe.
+        val a11 = b[11]; val a12 = b[12]; if (a11 != null && a12 != null) { val q = a11.to(a12); wide = if (q > wide) wide + .3f * (q - wide) else wide - .003f * (wide - q)
+            val f = max(b.torso / size, if (wide > 0f) q / wide else 1f); if (f < .93f) { size += .06f * (f * size - size); wide += .06f * (f * wide - wide) } }
         val low = max(l.y, r.y); if (ground == 0f) { ground = low; stand = low - hip.y }
         val lift = (ground - low) / size
+        val flew = air
         air = lift > .12f && hip.y < ground - stand - .06f * size && (high < 0 || t - high < 1000)
         if (lift > .12f) { if (high < 0) high = t else if (t - high > 1000) { ground = low; high = -1 } } else { high = -1
             ground += (if (low > ground) .35f else .06f) * (low - ground) }
-        val leg = low - hip.y
+        if (air && !flew) upAt = t else if (!air && flew) landed = lift <= .12f && t - upAt in 90..900
+        val leg = low - hip.y; seat = (ground - hip.y) / size
         if (!air) { val k = leg / size; tall = if (tall == 0f) k else if (k > tall) tall + .25f * (k - tall) else tall - .0005f * (tall - k); stand = tall * size; depth = (1 - leg / stand).coerceIn(0f, 1f) } else depth = 0f
         val kl = b[25]; val kr = b[26]
         // Coxa erguida: o joelho chega perto da altura do quadril enquanto o outro continua embaixo.

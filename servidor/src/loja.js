@@ -9,6 +9,8 @@ import { anexoConfere } from './regras.js'
 
 export const LOJA = { nome: 80, categoria: 40, link: 600, pagina: 3_000_000, imagem: 1_200_000, ladoImagem: 2400, redirecionamentos: 5, espera: 10_000, releitura: 6 * 3600_000 }
 const IMAGENS = ['image/jpeg', 'image/png', 'image/webp']
+// Várias lojas (a Shopee, por exemplo) só mostram nome e foto do produto para quem se apresenta como navegador.
+const NAVEGADOR = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'
 
 /** Endereço da rede interna, do próprio servidor ou reservado: a lojinha nunca busca nada lá. */
 export function enderecoInterno(ip) {
@@ -42,7 +44,7 @@ export async function buscar(endereco, max, aceita = () => true) {
   let u = linkOk(endereco); if (!u) throw new Error('link inválido')
   for (let i = 0; i <= LOJA.redirecionamentos; i++) {
     const r = await new Promise((ok, erro) => {
-      const req = https.get(u, { lookup: procurar, timeout: LOJA.espera, headers: { 'user-agent': 'Mozilla/5.0 (compatible; ChuaLoja/1.0)', accept: 'text/html,application/xhtml+xml,image/*;q=0.8', 'accept-language': 'pt-BR,pt;q=0.9', 'accept-encoding': 'gzip, deflate, br' } }, res => {
+      const req = https.get(u, { lookup: procurar, timeout: LOJA.espera, headers: { 'user-agent': NAVEGADOR, accept: 'text/html,application/xhtml+xml,image/avif,image/webp,image/*;q=0.8,*/*;q=0.5', 'accept-language': 'pt-BR,pt;q=0.9', 'accept-encoding': 'gzip, deflate, br' } }, res => {
         if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) { res.resume(); return ok({ ir: res.headers.location }) }
         if (res.statusCode !== 200) { res.resume(); return erro(new Error(`a loja respondeu ${res.statusCode}`)) }
         const tipo = String(res.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase()
@@ -76,6 +78,26 @@ export function centavos(v) {
   const n = Number(s); return Number.isFinite(n) && n > 0 && n < 10_000_000 ? Math.round(n * 100) : null
 }
 
+/** Nome longo cortado no fim de uma palavra, sem deixar barra ou traço solto no fim. */
+const cortar = t => { t = String(t ?? '').replace(/\s+/g, ' ').trim(); if (t.length <= LOJA.nome) return t; const c = t.slice(0, LOJA.nome + 1); return c.slice(0, Math.max(c.lastIndexOf(' '), 40)).replace(/[\s/|,;:–—-]+$/, '') }
+const hostDe = base => { try { return new URL(base).hostname.toLowerCase() } catch { return '' } }
+
+/** Tira do título o nome da loja no fim ("Bola oficial | Shopee Brasil" vira "Bola oficial"). */
+export function semSite(t, site, base) {
+  const nome = String(t ?? '').replace(/\s+/g, ' ').trim(), m = nome.match(/^(.{6,}?)\s+[|–—-]\s+([^|–—]{2,40})$/)
+  if (!m) return nome
+  const marca = hostDe(base).replace(/^(www|m|br)\./, '').split('.')[0], fim = m[2].toLowerCase()
+  return (marca && fim.includes(marca)) || (site && fim.includes(String(site).toLowerCase())) ? m[1].trim() : nome
+}
+
+/** Link curto que abre o produto por script (o br.shp.ee da Shopee) ou por meta refresh: para onde ele leva. */
+export function proximoLink(html, base) {
+  const h = String(html).slice(0, 200_000)
+  const v = (h.match(/httpUrl\s*:\s*"((?:[^"\\]|\\.)+)"/) ?? [])[1] ?? (h.match(/<meta[^>]+http-equiv=["']refresh["'][^>]*content=["'][^"']*url=([^"'>\s]+)/i) ?? [])[1]
+  if (!v) return null
+  try { return linkOk(new URL(JSON.parse(`"${v.replace(/"/g, '\\"')}"`), base).href)?.href ?? null } catch { return null }
+}
+
 /** Nome, imagem e preço que a página do produto declara (dados estruturados primeiro, depois as etiquetas meta). */
 export function lerPagina(html, base) {
   const h = String(html).slice(0, LOJA.pagina), achado = { nome: null, imagem: null, preco: null }
@@ -85,7 +107,7 @@ export function lerPagina(html, base) {
     if (Array.isArray(o)) return o.forEach(visitar)
     const tipo = [].concat(o['@type'] ?? []).map(String)
     if (tipo.some(t => /product/i.test(t)) || o.offers) {
-      achado.nome ??= o.name ? texto(o.name).slice(0, LOJA.nome) : null
+      achado.nome ??= o.name ? cortar(texto(o.name)) : null
       const im = [].concat(o.image ?? [])[0]; achado.imagem ??= im ? url(typeof im === 'object' ? im.url ?? im.contentUrl : im) : null
       for (const of of [].concat(o.offers ?? [])) achado.preco ??= centavos(of?.price ?? of?.lowPrice ?? of?.priceSpecification?.price ?? [].concat(of?.priceSpecification ?? [])[0]?.price)
     }
@@ -97,15 +119,20 @@ export function lerPagina(html, base) {
     const k = (t.match(/\b(?:property|name|itemprop)\s*=\s*["']([^"']+)["']/i) ?? [])[1]?.toLowerCase(), v = (t.match(/\bcontent\s*=\s*["']([^"']*)["']/i) ?? [])[1]
     if (k && v != null && !(k in metas)) metas[k] = v
   }
-  achado.nome ??= texto(metas['og:title'] ?? metas['twitter:title'] ?? (h.match(/<title[^>]*>([^<]*)<\/title>/i) ?? [])[1] ?? '').slice(0, LOJA.nome) || null
+  achado.nome ??= cortar(semSite(texto(metas['og:title'] ?? metas['twitter:title'] ?? (h.match(/<title[^>]*>([^<]*)<\/title>/i) ?? [])[1] ?? ''), metas['og:site_name'], base)) || null
   achado.imagem ??= url(metas['og:image:secure_url'] ?? metas['og:image'] ?? metas['twitter:image'] ?? '')
+  // Shopee: o preço vem nos dados da página multiplicado por 100 000 (quando ela mostra; para visitante às vezes vem vazio).
+  if (/(^|\.)shopee\./.test(hostDe(base))) achado.preco ??= (n => n ? Math.round(n / 1000) : null)(Number((h.match(/"price_min":(\d{6,})/) ?? h.match(/"price":(\d{6,})/) ?? [])[1]))
   achado.preco ??= centavos(metas['product:price:amount'] ?? metas['og:price:amount'] ?? metas['price'] ?? metas['twitter:data1'] ?? (h.match(/itemprop=["']price["'][^>]*content=["']([^"']+)["']/i) ?? [])[1])
   return achado
 }
 
 /** Lê o produto no link: nome, preço e a imagem já baixada (se for imagem aceita e de tamanho razoável). */
 export async function lerLink(link) {
-  const p = await buscar(link, LOJA.pagina, t => t === 'text/html' || t === 'application/xhtml+xml')
+  const html = t => t === 'text/html' || t === 'application/xhtml+xml'
+  let p = await buscar(link, LOJA.pagina, html)
+  const outro = proximoLink(p.dados.toString('utf8'), p.url)
+  if (outro && outro !== p.url) p = await buscar(outro, LOJA.pagina, html)
   const d = lerPagina(p.dados.toString('utf8'), p.url); let imagem = null
   if (d.imagem) try {
     const i = await buscar(d.imagem, LOJA.imagem + 1, t => IMAGENS.includes(t))

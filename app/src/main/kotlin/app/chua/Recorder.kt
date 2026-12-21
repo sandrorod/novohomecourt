@@ -52,6 +52,7 @@ class Recorder(private val ctx: Context, fw: Int, fh: Int, private val cut: Bool
     /** Três ou mais cestas seguidas: a bola do vídeo aparece em chamas. */
     @Volatile var fire = false
     @Volatile var made = 0; @Volatile var total = 0; @Volatile var goal: Int? = null; @Volatile var spot: String? = null
+    /** Com dois jogadores: nome, cestas e arremessos de cada um. */ @Volatile var duo: List<Triple<String, Int, Int>>? = null
     /** Último arremesso: arco em larguras de aro a partir do aro, se entrou e quando (relógio do aparelho). */
     @Volatile var last: Triple<List<Pair<Float, Float>>, Boolean, Long>? = null
     /** Arcos de todos os arremessos (histórico ligado) ou nulo. */
@@ -206,6 +207,11 @@ class Recorder(private val ctx: Context, fw: Int, fh: Int, private val cut: Bool
     /** Placar, mapa e o aviso de cesta, em coordenadas do vídeo. */
     private fun hud(c: Canvas) {
         val s = minOf(w, h) / 360f; val m = 14 * s
+        duo?.let { l -> val wide = l.map { (n, _, _) -> text.textSize = 12 * s; maxOf(text.measureText(n.take(14)), 52 * s) }
+            fill.color = 0xB80A0B0D.toInt(); c.drawRoundRect(RectF(m, m, m + wide.sum() + 44 * s, m + 58 * s), 12 * s, 12 * s, fill); var x = 2 * m
+            for ((i, p) in l.withIndex()) { val k = if (i == 0) green else 0xFF4FB3FF.toInt(); text.color = k; text.textSize = 26 * s; c.drawText("${p.second}", x, m + 27 * s, text); text.color = 0xB8FFFFFF.toInt(); val q = text.measureText("${p.second}"); text.textSize = 14 * s; c.drawText("/${p.third}", x + q + 2 * s, m + 27 * s, text)
+                text.color = k; text.textSize = 12 * s; c.drawText(p.first.take(14), x, m + 46 * s, text); x += wide[i] + 18 * s }
+            said(c, s, m); return }
         // Placar compacto no canto, no mesmo estilo da tela.
         val big = "$made"; val small = "/${goal ?: total}"; val pct = if (total == 0) "–" else "${pct(made, total)}%"
         val note = if (fire) "Em chamas" else (spot?.let { "$it · " } ?: "") + "${total - made} ${if (total - made == 1) "erro" else "erros"}"
@@ -219,7 +225,10 @@ class Recorder(private val ctx: Context, fw: Int, fh: Int, private val cut: Bool
         val tx = 2 * m + left + 24 * s
         text.textSize = 15 * s; text.color = 0xFFFFFFFF.toInt(); c.drawText(pct, tx, m + 24 * s, text)
         text.textSize = 11 * s; text.color = if (fire) 0xFFFF7A1A.toInt() else 0xFF959CA5.toInt(); c.drawText(note, tx, m + 39 * s, text)
-        map(c, s, m)
+        map(c, s, m); said(c, s, m)
+    }
+    /** O aviso de cesta ou erro. */
+    private fun said(c: Canvas, s: Float, m: Float) {
         last?.takeIf { SystemClock.elapsedRealtime() - it.third < 1600 }?.let { (_, ok, _) ->
             val word = if (ok) "CESTA!" else "ERROU"; text.textSize = 24 * s; val ww = text.measureText(word)
             val r = RectF(w - m - ww - 24 * s, m, w - m, m + 34 * s)

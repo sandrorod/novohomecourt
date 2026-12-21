@@ -28,6 +28,7 @@ enum class Spot(val label: String, val points: Int, val x: Float, val y: Float) 
 
 enum class Group(val title: String, val about: String) {
     WARM("Aquecimento", "Comece por aqui. O boneco mostra e conta com você, sem câmera"),
+    DUEL("Desafios", "Dois jogadores, um contra o outro"),
     HARD("Treino intenso", "Corpo inteiro e abdominais. Só mexer os braços não conta"),
     FALL("Objetos em movimento", "Corra, agache e salte para pegar com a mão"), BALL("Drible", "Toque nos alvos sem parar de driblar"), SHOOT("Arremesso", "Conta acertos e erros sozinho"),
     MOVE("Agilidade e reação", "Pernas rápidas, sem bola"), MIND("Mente rápida", "Pense enquanto corre de um lado ao outro")
@@ -43,6 +44,7 @@ data class Drill(
     val seconds: Int? = null, val shots: Int? = null, val makes: Int? = null, val endOnMiss: Boolean = false,
     val route: List<Spot> = emptyList(), val perSpot: Int = 0, val duel: Boolean = false,
     val steps: List<String> = emptyList(), val stars: List<Int> = emptyList(), val hard: Int = 1,
+    /** Os dois jogadores arremessam ao mesmo tempo, cada um com a sua bola. */ val both: Boolean = false,
     /** Desafio de 3 pontos: vale a soma dos carrinhos, com a bola de ouro valendo 2. */ val contest: Boolean = false,
     /** Aquecimento guiado: sem câmera e sem pontos. */ val warm: Warm? = null,
 ) {
@@ -66,7 +68,10 @@ object Drills {
             route = listOf(Spot.MID_L, Spot.PAINT, Spot.FREE, Spot.MID_R), perSpot = 5, stars = listOf(6, 10, 14), hard = 2),
         Drill("vinte", "Vinte cestas", "Só termina quando entrarem 20. Vale o tempo.", Group.SHOOT, makes = 20, hard = 2),
         Drill("sem_errar", "Sem errar", "O primeiro erro encerra. Até onde vai a sequência?", Group.SHOOT, endOnMiss = true, stars = listOf(3, 6, 10), hard = 3),
-        Drill("duelo", "Duelo", "Dois jogadores, um arremesso de cada vez, 10 para cada.", Group.SHOOT, shots = 20, duel = true),
+        Drill("duelo", "Duelo", "Dois jogadores, um arremesso de cada vez, 10 para cada.", Group.DUEL, shots = 20, duel = true),
+        Drill("onfire", "OnFire", "Dois jogadores, duas bolas, a mesma cesta, ao mesmo tempo. Quem faz mais cestas em 90 segundos?", Group.DUEL, seconds = 90, duel = true, both = true, hard = 3,
+            steps = listOf("Apoie o celular firme, de frente para a cesta, com o aro e os dois jogadores inteiros na imagem.", "Cada um fica de um lado do aro, com a sua bola. Uniformes de cores bem diferentes ajudam muito.",
+                "Antes de começar, o app decora as cores de cada jogador. O nome aparece em cima da cabeça de cada um.", "Valendo! Arremessem sem esperar a vez. Cada cesta e cada erro vão para o placar de quem arremessou, mesmo se vocês trocarem de lado.", "Três cestas seguidas e o jogador pega fogo. Vence quem fizer mais cestas.")),
     )
     private fun move(id: String, name: String, about: String, g: Group, m: Mode, sec: Int, stars: List<Int>, hard: Int, vararg steps: String) = Drill(id, name, about, g, m, seconds = sec, stars = stars, hard = hard, steps = steps.toList())
     val body = listOf(
@@ -95,7 +100,7 @@ object Drills {
         move("patinador", "Patinador", "Saltos largos de um pé para o outro.", Group.HARD, Mode.SKATER, 45, listOf(60, 110, 170), 2,
             "Salte para o lado e caia num pé só.", "Leve a outra perna por trás e salte de volta.", "Saltos mais largos valem mais."),
         move("polichinelo", "Polichinelo", "Braços e pernas abrem e fecham juntos.", Group.HARD, Mode.JACKS, 60, listOf(130, 220, 310), 1,
-            "Salte abrindo as pernas e levando as mãos acima da cabeça.", "Volte com os pés juntos e as mãos embaixo.", "Só braço ou só perna não conta."),
+            "Salte abrindo as pernas e levando as mãos acima da cabeça.", "Volte com os pés juntos e as mãos embaixo.", "Só braço ou só perna não conta. A contagem vem quando você fecha de novo."),
         move("joelhos", "Joelhos altos", "Corra no lugar com o joelho na altura da cintura.", Group.HARD, Mode.KNEES, 45, listOf(150, 300, 450), 2,
             "Suba um joelho de cada vez até perto da cintura.", "Alterne sem parar.", "Quanto mais rápido, mais vale."),
         move("pes_rapidos", "Pés rápidos", "Passinhos curtos na base de defesa, o mais rápido que der.", Group.HARD, Mode.QUICK, 30, listOf(100, 220, 340), 1,
@@ -111,7 +116,7 @@ object Drills {
         move("laser", "Laser", "Salte, agache ou saia do lugar antes de o feixe disparar.", Group.MOVE, Mode.LASER, 60, listOf(50, 95, 140), 2,
             "Feixe no chão: salte. Feixe no alto: agache.", "Coluna em cima de você: saia para o lado.", "Quando o feixe fica branco, ele dispara."),
         move("arranque_drible", "Arranque com drible", "Corra de uma ponta à outra sem perder a bola.", Group.BALL, Mode.BURST, 60, listOf(80, 160, 250), 3,
-            "Deite o celular para ter mais espaço.", "Leve a bola driblando até a barra de luz.", "Chegue com o corpo todo. Sem driblar no caminho, vale só 2."),
+            "Deite o celular para ter mais espaço.", "Leve a bola driblando até a barra de luz.", "Chegue com o corpo todo. Sem driblar no caminho, não conta."),
         move("drible_niveis", "Drible em níveis", "Alto em pé, baixo agachado, trocando o tempo todo.", Group.BALL, Mode.LEVELS, 60, listOf(130, 250, 370), 2,
             "Em pé, drible na altura da cintura.", "Quando pedir, agache e drible abaixo do joelho.", "A troca vem a cada quatro dribles."),
         move("chuva", "Chuva de bolas", "As bolas caem em velocidades diferentes. Pegue com a mão antes do chão.", Group.FALL, Mode.CATCH, 60, listOf(130, 270, 430), 1,
@@ -148,10 +153,10 @@ object Drills {
             "Drible baixo e rápido, com qualquer mão.", "Cada drible vale 1 ponto.", "Mantenha as mãos e os joelhos na imagem."),
         move("reflexo", "Reação", "Alvos no alto, no chão e longe. Chegue antes que apaguem.", Group.MOVE, Mode.REACT, 45, listOf(100, 200, 310), 1,
             "Dê um passo, agache ou salte até o alvo. Vale qualquer mão.", "Quanto antes tocar, mais pontos.", "A cada 8 toques o nível sobe e os alvos encolhem."),
-        Drill("reflexo_duelo", "Duelo de reação", "Dois jogadores, tela dividida. Quem toca mais?", Group.MOVE, Mode.REACT, seconds = 45, duel = true, hard = 2,
+        Drill("reflexo_duelo", "Duelo de reação", "Dois jogadores, tela dividida. Quem toca mais?", Group.DUEL, Mode.REACT, seconds = 45, duel = true, hard = 2,
             steps = listOf("Deite o celular, para caberem dois.", "Cada jogador fica numa metade da imagem.", "Cada um toca os alvos do seu lado.")),
         move("lateral", "Deslize defensivo", "De um lado ao outro, na base de defesa.", Group.MOVE, Mode.SLIDE, 30, listOf(8, 14, 20), 1,
-            "Fique na base de defesa, no meio da imagem.", "Deslize até o cone de um lado e volte até o outro.", "Não cruze os pés."),
+            "Fique na base de defesa, no meio da imagem.", "Deslize até o cone de um lado e volte até o outro.", "Joelhos dobrados e sem cruzar os pés: em pé, a travessia não conta."),
         move("partida", "Arranque lateral", "Reaja à seta e exploda para o lado certo.", Group.MOVE, Mode.SPLIT, 45, listOf(50, 100, 150), 2,
             "Comece no meio, com um pulinho.", "Quando a seta acender, arranque para o lado dela.", "Volte ao centro para receber a próxima."),
         move("barreiras", "Barreiras", "Passe por cima das barreiras de luz sem encostar.", Group.MOVE, Mode.HURDLE, 45, listOf(50, 100, 160), 2,

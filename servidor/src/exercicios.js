@@ -27,7 +27,11 @@ export const EXERCICIOS = {
     meia: 'Meia distância',
     vinte: 'Vinte cestas',
     sem_errar: 'Sem errar',
+  },
+  'Desafios': {
     duelo: 'Duelo',
+    onfire: 'OnFire',
+    reflexo_duelo: 'Duelo de reação',
   },
   'Treino intenso': {
     circuito: 'Circuito completo',
@@ -53,7 +57,6 @@ export const EXERCICIOS = {
     quatro_direcoes: 'Quatro direções',
     laser: 'Laser',
     reflexo: 'Reação',
-    reflexo_duelo: 'Duelo de reação',
     lateral: 'Deslize defensivo',
     partida: 'Arranque lateral',
     barreiras: 'Barreiras',

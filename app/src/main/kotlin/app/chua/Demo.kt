@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -52,6 +53,7 @@ fun Mode.demo(): Demo = when (this) {
 }
 fun Drill.demo(): Demo = mode?.demo() ?: if (warm != null) Demo(warm.parts.first().clip, "", 1) else when (id) {
     "livre", "duelo" -> Demo("arremesso", "arremessos", 1)
+    "onfire" -> Demo("arremesso", "cestas", 2)
     "vinte" -> Demo("arremesso", "cestas", 1)
     "minuto" -> Demo("rapido", "arremessos", 1)
     "tres_pontos" -> Demo("rack", "arremessos", 1)
@@ -176,14 +178,13 @@ fun DrawScope.stopwatch(c: Offset, r: Float, total: Int, gone: Float, tm: TextMe
 }
 
 /** Arremesso: aro à direita e a bola voando até ele. [from] = ponto de saída na tela; [k] de 0 a 1 = voo. */
-private fun DrawScope.flight(foot: Float, from: Offset?, k: Float, turn: Float, miss: Boolean = false) {
-    val w = size.minDimension * .17f; val c = rim(foot)
-    val a = from ?: return; if (k <= 0f) return; val e = if (miss) c + Offset(w * .5f, -w * .1f) else c
+private fun DrawScope.flight(foot: Float, from: Offset?, k: Float, turn: Float, miss: Boolean = false, c: Offset = rim(foot), w: Float = size.minDimension * .17f, dir: Int = 1) {
+    val a = from ?: return; if (k <= 0f) return; val e = if (miss) c + Offset(-w * .5f * dir, -w * .1f) else c
     val peak = Offset((a.x + e.x) / 2, minOf(a.y, e.y) - size.height * .2f)
     fun at(q: Float) = Offset((1 - q) * (1 - q) * a.x + 2 * q * (1 - q) * peak.x + q * q * e.x, (1 - q) * (1 - q) * a.y + 2 * q * (1 - q) * peak.y + q * q * e.y)
     val go = k.coerceAtMost(1f); val n = 14
     for (i in 0 until n) { val q = go * i / n; drawCircle(Ball.copy(alpha = .12f + .35f * i / n), w * .07f, at(q)) }
-    if (k < 1.5f) basketball(if (k < 1f) at(go) else if (miss) e + Offset((k - 1f) * w * 1.6f, ((k - 1f) * 3f - .5f) * (k - 1f) * w * 1.4f) else c + Offset(0f, (k - 1f) * 1.6f * w), w * .27f, turn)
+    if (k < 1.5f) basketball(if (k < 1f) at(go) else if (miss) e + Offset((k - 1f) * w * -1.6f * dir, ((k - 1f) * 3f - .5f) * (k - 1f) * w * 1.4f) else c + Offset(0f, (k - 1f) * 1.6f * w), w * .27f, turn)
 }
 private fun DrawScope.rim(foot: Float) = Offset(size.width * .74f, size.height * .4f * foot / .9f)
 
@@ -210,11 +211,42 @@ private fun DrawScope.shootProps(d: Drill, done: Int, hold: Boolean, u: Float, f
     }
 }
 
+/** O adversário do boneco: uniforme, pele e cabelo bem diferentes dos dele. O 8 se lê igual espelhado. */
+private fun other(l: Look): Look { fun far(a: Int, b: Int) = abs((a shr 16 and 255) - (b shr 16 and 255)) + abs((a shr 8 and 255) - (b shr 8 and 255)) + abs((a and 255) - (b and 255))
+    fun pick(list: IntArray, mine: Int) = list.maxBy { far(it, mine) }
+    val shirt = listOf(0xF0F0EC, 0xC8202E, 0x1F4FD1).maxBy { far(it, l.shirt) }
+    return Look(pick(Look.SKINS, l.skin), pick(Look.HAIRS, l.hair), shirt, listOf(0x1F4FD1, 0xF2B518, 0xF0F0EC).maxBy { far(it, shirt) + far(it, l.trim) / 2 }, pick(Look.SHOES, l.shoe), 8) }
+
+/** OnFire: dois bonecos de uniformes diferentes arremessam ao mesmo tempo, um de cada lado da cesta, e cada um tem o seu placar. */
+@Composable private fun TwoScene(modifier: Modifier, run: Boolean, scale: Float, foot: Float, full: Boolean) {
+    val ctx = LocalContext.current; val tm = rememberTextMeasurer(); val t = rememberClock(run); val clip = "arremesso"; val m = remember { Athlete.meta(ctx, clip) }
+    val rel = m.release ?: 20; val cycle = maxOf(m.n, rel + 26); val lag = 5; val looks = Athlete.look.let { listOf(it, other(it)) }
+    val frame = (t.value * m.fps).toInt()
+    /** Quadro e volta de cada um: o da direita solta a bola um instante depois, e as duas ficam juntas no ar. */
+    fun at(i: Int): Pair<Int, Int> = if (!run) rel + (if (i == 0) 9 else 6) to 1 else (frame - i * lag + cycle * 100).let { it % cycle to it / cycle - 100 }
+    var px by remember { mutableIntStateOf(0) }; val img = remember { mutableStateListOf<ImageBitmap?>(null, null) }
+    for (i in 0..1) { val cur by rememberUpdatedState(at(i).first.coerceAtMost(m.n - 1)); LaunchedEffect(px, looks[i]) { if (px > 0) snapshotFlow { cur }.conflate().collect { q -> withContext(Dispatchers.IO) { Athlete.frame(ctx, clip, q, px, looks[i]) }?.let { img[i] = it } } } }
+    fun made(i: Int, loop: Int) = if (i == 0) loop % 4 != 2 else loop % 3 != 1
+    Canvas(modifier) { val fy = size.height * foot; backdrop(foot); val u = size.height * .60f * scale / 1.9f; val hh = u * m.ortho; val ww = hh * .8f; val top = fy - hh * m.floor
+        val want = hh.toInt().coerceIn(120, 900); if (want != px && (px == 0 || abs(want - px) > 60)) px = want
+        val rw = minOf(size.width * .15f, size.height * .13f); val hoop = Offset(size.width / 2, size.height * .40f * foot / .9f); hoopArt(hoop, rw)
+        for (i in 0..1) { val x = size.width * if (i == 0) .17f else .83f; val left = x - ww / 2; img[i]?.let { b -> val draw = { drawImage(b, dstOffset = IntOffset(left.toInt(), top.toInt()), dstSize = IntSize(ww.toInt(), hh.toInt()), filterQuality = FilterQuality.High) }
+            if (i == 0) draw() else scale(-1f, 1f, Offset(x, 0f)) { draw() } } }
+        for (i in 0..1) { val (f, loop) = at(i); val x = size.width * if (i == 0) .17f else .83f; val d = if (i == 0) 1 else -1; val k = if (f > rel) (f - rel) / 14f else 0f; val from = Offset(x + d * (m.x - .5f) * ww, top + m.y * hh)
+            flight(foot, from, k, t.value * -160 * d, !made(i, loop), hoop, rw, d)
+            // Placar de cada um, que recomeça a cada seis voltas.
+            val first = loop - Math.floorMod(loop, 6); var n = 0; for (l in first until loop + if (k >= 1f) 1 else 0) if (made(i, l)) n++; if (!run) n = if (i == 0) 5 else 4
+            val c = Offset(size.width / 2 + (if (i == 0) -1 else 1) * u * .34f, hoop.y + rw * 1.9f); words(tm, "$n", c, .34f * u / density / fontScale, if (i == 0) Lime else Cyan)
+            if (run && k in 1f..1.6f && made(i, loop)) drawCircle(if (i == 0) Lime else Cyan, u * .2f * k, c, 1.6f - k, Stroke(u * .03f)) }
+        words(tm, "×", Offset(size.width / 2, hoop.y + rw * 1.9f), .16f * u / density / fontScale, Color.White) }
+}
+
 /**
  * Cena de um treino: o boneco em blocos (quadros renderizados em assets/atleta) e o que é próprio do exercício.
  * [full] = na apresentação: põe também o cronômetro, nos que têm tempo, e o contador.
  */
 @Composable fun Scene(d: Drill, modifier: Modifier = Modifier, run: Boolean = false, cx: Float = .5f, scale: Float = 1f, foot: Float = .9f, full: Boolean = false) {
+    if (d.both) { TwoScene(modifier, run, scale, foot, full); return }
     if (d.warm != null) { WarmDemo(d, modifier, run, scale, foot); return }
     val ctx = LocalContext.current; val tm = rememberTextMeasurer(); val t = rememberClock(run); val tour = if (run) d.mode?.tour() else null; val at = (t.value / STOP).toInt(); val now = tour?.let { it[at % it.size] } ?: d.mode
     val demo = if (tour != null) now!!.demo() else d.demo(); val clip = demo.clip; val m = remember(clip) { Athlete.meta(ctx, clip) }
