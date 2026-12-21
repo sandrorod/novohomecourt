@@ -267,12 +267,27 @@ async function lerShopee(endereco) {
   return { nome: n.productName ? cortar(texto(n.productName)) : null, preco: centavos(Number(n.priceMin ?? n.priceMax)), imagem: n.imageUrl ?? null }
 }
 
+/** Vídeo da Shopee (sv.shopee.com.br): não diz qual é o produto nem o preço. Traz a legenda (sem as hashtags) e a capa. */
+export function lerVideoShopee(html) {
+  const m = String(html).match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/); let v = null
+  try { v = JSON.parse(m?.[1] ?? 'null')?.props?.pageProps?.mediaInfo?.video } catch {}
+  const legenda = texto(String(v?.caption ?? '').replace(/#[\p{L}\p{N}_]+/gu, ' ')).replace(/[\s.,;:!-]+$/, '')
+  return { nome: legenda ? cortar(legenda) : null, imagem: v?.watermarkCoverUrl ?? null, imagens: v?.watermarkCoverUrl ? [v.watermarkCoverUrl] : [], preco: null, descricao: null,
+    aviso: 'Este é um link de vídeo da Shopee: o vídeo não diz qual produto é nem o preço. Trouxe a legenda e a capa. Para o produto certo, abra o produto no app da Shopee e toque em Compartilhar, Copiar link. Ou abra o produto no navegador e use o botão Enviar ao Chuá.' }
+}
+
+/** Baixa uma foto de produto e confere: tipo de verdade, tamanho e medidas; tira os dados escondidos. */
+async function baixarFoto(u) { try {
+  const i = await buscar(u, LOJA.imagem + 1, t => IMAGENS.includes(t))
+  if (i.dados.length <= LOJA.imagem && anexoConfere(i.tipo, i.dados) && cabeNaTela(medidas(i.tipo, i.dados), LOJA.ladoImagem)) return { tipo: i.tipo, dados: semRastro(i.tipo, i.dados) }
+} catch {} return null }
+
 /** Lê o produto no link: nome, descrição, preço e a imagem já baixada. Com [todas], baixa também as outras fotos da página. */
 export async function lerLink(link, { todas = false } = {}) {
   const html = t => t === 'text/html' || t === 'application/xhtml+xml', nada = { nome: null, imagem: null, preco: null, descricao: null }
   const fechada = (url, e) => {
     const nome = /error|\/404/i.test(new URL(url).pathname) ? null : nomeDoLink(url); if (!nome) throw e
-    return { ...nada, nome, aviso: `${nomeDaLoja(url)} não deixou o servidor ler a página (${e?.message ?? 'recusou'}). O nome veio do link; coloque a foto e o preço, ou cole a mensagem inteira de compartilhar do app da loja.` }
+    return { ...nada, nome, aviso: `${nomeDaLoja(url)} não deixou o servidor ler a página (${e?.message ?? 'recusou'}). O nome veio do link. Para trazer foto e preço, abra o produto no seu navegador e use o botão Enviar ao Chuá; ou coloque a foto e o preço à mão.` }
   }
   let p, d = nada, visto = new Set(), fim = link
   try {
@@ -282,20 +297,18 @@ export async function lerLink(link, { todas = false } = {}) {
       visto.add(outro); p = await buscar(outro, LOJA.pagina, html)
     }
     fim = new URL(p.url).searchParams.get('go') ?? p.url
-    if (/account-verification|\/(captcha|punish|verify)\b/i.test(new URL(p.url).pathname)) d = fechada(new URL(p.url).searchParams.get('go') ?? p.url, new Error('a loja pediu uma verificação'))
+    if (/account-verification|\/(captcha|punish|verify)\b/i.test(new URL(p.url).pathname)) d = fechada(new URL(p.url).searchParams.get('go') ?? p.url, new Error(/mercadoli[bv]re/.test(p.url) ? 'o Mercado Livre pede verificação a qualquer leitura automática' : 'a loja pediu uma verificação'))
     else if (/^\/social\//.test(new URL(p.url).pathname)) {
       // Mercado Livre: quando o produto do link acabou, a página mostra outro a cada abertura. Só vale o que se repete.
       d = lerPagina(p.dados.toString('utf8'), p.url); const p2 = await buscar(p.url, LOJA.pagina, html), d2 = lerPagina(p2.dados.toString('utf8'), p2.url)
       if (!d.nome || d.nome !== d2.nome) d = { ...nada, aviso: 'Este link do Mercado Livre não leva mais a um produto certo: a cada abertura aparece um diferente. O anúncio deve ter acabado. Gere um link novo, na página do produto.' }
-    } else { d = lerPagina(p.dados.toString('utf8'), p.url); if (!d.nome) d = { ...fechada(p.url, new Error('a página não mostrou o produto')), imagem: d.imagem, preco: d.preco } }
+    } else if (/(^|\.)sv\.shopee\./.test(new URL(p.url).hostname)) d = lerVideoShopee(p.dados.toString('utf8'))
+    else { d = lerPagina(p.dados.toString('utf8'), p.url); if (!d.nome) d = { ...fechada(p.url, new Error('a página não mostrou o produto')), imagem: d.imagem, preco: d.preco } }
   } catch (e) { if (!e.url) throw e; fim = e.url; d = fechada(e.url, e) }
   // Mercado Livre com a chave do aplicativo: a API traz nome, preço, descrição e as fotos, mesmo quando a página bloqueia.
   try { const m = await lerMl(fim); if (m?.nome) d = { ...m, nome: m.nome, preco: m.preco ?? d.preco } } catch (e) { if (d.aviso) d = { ...d, aviso: `${d.aviso} (${e.message})` } }
   try { const sp = await lerShopee(fim); if (sp?.preco != null) d = { ...d, nome: d.nome ?? sp.nome, preco: sp.preco, imagem: d.imagem ?? sp.imagem, imagens: [...new Set([...(d.imagens ?? []), sp.imagem].filter(Boolean))] } } catch (e) { d = { ...d, aviso: d.aviso ? `${d.aviso} (${e.message})` : `Preço não lido: ${e.message}.` } }
-  const baixar = async u => { try {
-    const i = await buscar(u, LOJA.imagem + 1, t => IMAGENS.includes(t))
-    if (i.dados.length <= LOJA.imagem && anexoConfere(i.tipo, i.dados) && cabeNaTela(medidas(i.tipo, i.dados), LOJA.ladoImagem)) return { tipo: i.tipo, dados: semRastro(i.tipo, i.dados) }
-  } catch {} return null }
+  const baixar = baixarFoto
   const lista = todas ? [...new Set([d.imagem, ...(d.imagens ?? [])].filter(Boolean))].slice(0, 10) : [d.imagem].filter(Boolean)
   let soma = 0; const imagens = (await Promise.all(lista.map(baixar))).filter(i => i && (soma += i.dados.length) <= 6_000_000) // a resposta ao painel fica leve
   return { nome: d.nome, preco: d.preco, descricao: d.descricao, imagem: imagens[0] ?? null, ...(todas ? { imagens } : {}), ...(d.aviso ? { aviso: d.aviso } : {}) }
@@ -366,6 +379,13 @@ export function rotasLoja({ app, painel, q, um, master, rota, anotar, agora, Err
     const doLink = d.aviso && t.nome
     res.json({ link, nome: doLink ? t.nome : d.nome ?? t.nome, preco: d.preco ?? t.preco, descricao: d.descricao ?? null, aviso: d.aviso ?? null, imagem: d.imagem ? { tipo: d.imagem.tipo, dados: d.imagem.dados.toString('base64') } : null,
       imagens: (d.imagens ?? (d.imagem ? [d.imagem] : [])).map(i => ({ tipo: i.tipo, dados: i.dados.toString('base64') })) })
+  }))
+  // Botão Enviar ao Chuá: o navegador do master mandou os endereços das fotos; o servidor baixa e confere cada uma.
+  painel.post('/loja/fotos', master(async (req, res) => {
+    barra(`lerloja:${req.master}`, 30, 10 * 60_000)
+    const urls = [...new Set((Array.isArray(req.body?.urls) ? req.body.urls : []).map(u => linkOk(String(u), LOJA.link)?.href).filter(Boolean))].slice(0, 10)
+    let soma = 0; const fotos = (await Promise.all(urls.map(baixarFoto))).filter(i => i && (soma += i.dados.length) <= 6_000_000)
+    res.json({ imagens: fotos.map(i => ({ tipo: i.tipo, dados: i.dados.toString('base64') })) })
   }))
   const campos = async (b, antes = {}) => {
     const link = b.link === undefined ? antes.link : acharLink(b.link); if (!link) throw new Erro(400, 'link_invalido', 'Use um link completo, começando com https://')

@@ -993,3 +993,17 @@ test('vozes: lista pública, frase gerada uma vez só, voz e texto conferidos, l
     assert.equal((await S.chamar('POST', '/voz', { voz, texto: 'Vez de Ana' }, c)).status, 200) // a guardada continua saindo
   } finally { await S.fechar() }
 })
+
+test('lojinha: link de vídeo da Shopee traz legenda sem hashtags e capa, com aviso; fotos do navegador só https', async () => {
+  const { lerVideoShopee } = await import('../src/loja.js')
+  const dados = { props: { pageProps: { mediaInfo: { video: { caption: 'Joelheira anti impacto.#impacto #joelho #esporte', watermarkCoverUrl: 'https://mms.img.susercontent.com/capa' } } } } }
+  const d = lerVideoShopee(`<html><script id="__NEXT_DATA__" type="application/json">${JSON.stringify(dados)}</script></html>`)
+  assert.equal(d.nome, 'Joelheira anti impacto'); assert.equal(d.imagem, 'https://mms.img.susercontent.com/capa'); assert.equal(d.preco, null); assert.match(d.aviso, /vídeo da Shopee/)
+  assert.equal(lerVideoShopee('<html></html>').nome, null)
+  const S = await servidor()
+  try {
+    const m = (await S.chamar('POST', '/lps/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json.token
+    assert.equal((await S.chamar('POST', '/lps/loja/fotos', { urls: ['http://127.0.0.1/x.png', 'file:///etc/passwd', 'javascript:alert(1)'] }, m)).json.imagens.length, 0)
+    assert.equal((await S.chamar('POST', '/lps/loja/fotos', { urls: [] })).status, 401)
+  } finally { S.fechar() }
+})

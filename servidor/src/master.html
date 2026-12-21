@@ -112,6 +112,7 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
 .pl .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.pl .v b{display:block;font-weight:600;font-size:15px;line-height:1.3}.pl .v small{font-size:12px;color:var(--soft)}.pl .v small.off{color:#c9842b}.pl .t .aviso-lj{color:#c9842b}
 .lj-vazio{padding:14px 20px;color:var(--soft)}.lj-cats{border-top:1px solid var(--line)}
 #texto{margin:auto;width:min(420px,calc(100vw - 32px));border-radius:14px;padding:24px;box-shadow:0 24px 70px #0005}#texto h2{font-size:19px;margin-bottom:14px}#texto input{width:100%}#texto div{display:flex;gap:10px;justify-content:flex-end;margin-top:18px}
+.envia-lj{padding:0;margin:0 0 16px}.envia-lj summary{padding:12px 18px;cursor:pointer;display:grid;gap:2px}.envia-lj summary span{font-size:13px}.envia-lj ol{margin:0;padding:0 18px 14px 36px;display:grid;gap:10px;line-height:1.5}.envia-lj .bt{display:inline-flex;margin:0 4px;padding:6px 12px;min-height:0}
 .fotos-lj{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;margin-top:-4px}.fotos-lj:empty{display:none}.fotos-lj button{flex:none;width:64px;height:64px;padding:0;border-radius:10px;border:2px solid var(--line);background:#fff;cursor:pointer;overflow:hidden}.fotos-lj button[aria-pressed=true]{border-color:var(--or);box-shadow:0 0 0 2px var(--or)}.fotos-lj img{width:100%;height:100%;object-fit:contain;display:block}
 .mostra-lj{border:1px solid var(--linha,#2a2b2f);border-radius:12px;padding:6px 12px 10px;display:flex;flex-wrap:nowrap;justify-content:space-between;gap:8px;min-width:0}.mostra-lj legend{padding:0 6px;font-size:13px;opacity:.75}.mostra-lj label{display:flex;gap:7px;align-items:center;min-height:36px;margin:0;white-space:nowrap;font-size:14px}
 .mostra-lj input[type=checkbox]{display:block;appearance:none;flex:none;width:38px;height:22px;min-height:0;padding:0;margin:0;border:0;border-radius:11px;background:#5b5d63;position:relative;cursor:pointer;transition:background .15s}.mostra-lj input[type=checkbox]::after,.mostra-lj input[type=checkbox]:checked::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border:0;border-radius:50%;background:#fff;transform:none;transition:transform .15s}.mostra-lj input[type=checkbox]:checked{background:var(--or)}.mostra-lj input[type=checkbox]:checked::after{transform:translateX(16px)}
@@ -151,6 +152,10 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
       <div id="lote" hidden><span id="loteN" role="status"></span><button class="bt" id="loteFim">Cancelar</button><button class="bt apaga" id="loteApaga">Apagar</button></div></section>
     <section data-painel="loja" hidden><div class="topo"><h1>Lojinha</h1><span class="suave" id="ljN" role="status"></span><button class="bt" id="ljNovo"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Novo produto</button></div>
       <p class="suave" style="margin:0 0 16px">Produtos com o seu link de parceiro. No app eles aparecem separados por categoria; o toque abre o link. O preço é relido na página da loja a cada 6 horas.</p>
+      <details class="folha envia-lj"><summary><b>Enviar ao Chuá</b><span class="suave">Para lojas que não deixam o servidor ler a página (Mercado Livre, Shopee, Amazon…)</span></summary>
+        <ol><li><b>No computador:</b> arraste este botão para a barra de favoritos: <a class="bt leve" id="ljFav" href="#" title="Arraste para a barra de favoritos">Enviar ao Chuá</a></li>
+          <li><b>No celular (Chrome):</b> <button class="bt leve" type="button" id="ljFavCopia">Copiar o código</button> crie um favorito qualquer, edite, ponha o nome <b>Enviar ao Chuá</b> e cole o código no lugar do endereço.</li>
+          <li>Abra o produto na loja, no seu navegador. No computador, clique no favorito; no celular, digite <b>Enviar ao Chuá</b> na barra de endereço e toque no favorito. O painel abre com nome, preço, descrição e fotos; confira e salve.</li></ol></details>
       <div class="folha" style="margin-bottom:18px"><div class="ajuste"><div><h2>Categorias</h2><p>A ordem aqui é a ordem no app. Só aparecem no app as que têm produto à mostra.</p></div><button class="bt leve" id="ljCat">Nova categoria</button></div><div class="lj-cats" id="ljCats" role="list" aria-label="Categorias"></div></div>
       <div class="barra"><input class="busca" id="ljBusca" type="search" placeholder="Buscar produto" aria-label="Buscar produto"><select id="ljFiltro" aria-label="Categoria" style="flex:0 1 230px"></select></div>
       <div class="folha"><div class="lj-lista" id="ljTab" role="list" aria-label="Produtos"></div></div></section>
@@ -235,7 +240,7 @@ function mostrar() {
   if (!token && $('#msg').open) $('#msg').close()
   $('#eu').textContent = token ? sessionStorage.getItem('chuaMasterEmail') || '' : ''
   $('#etapa2').hidden = true
-  if (token) carregar()
+  if (token) { carregar(); setTimeout(importarDoNavegador) } else if (location.hash.startsWith('#importar=')) { sessionStorage.setItem('chuaImportar', location.hash.slice(10)); history.replaceState(null, '', location.pathname + location.search) }
 }
 /**
  * Seis casas, um campo só por baixo: colar, o código sugerido pelo celular e o teclado preenchem tudo de uma vez.
@@ -662,15 +667,46 @@ $('#ljCats').onclick = async e => {
     await listarLoja()
   } catch (err) { aviso(err.message) }
 }
+/** Código do favorito Enviar ao Chuá: roda na página da loja, no navegador do master, e abre o painel com os dados. */
+function codigoFavorito() {
+  const f = () => { const q = s => [...document.querySelectorAll(s)], m = n => (document.querySelector('meta[property="' + n + '"],meta[name="' + n + '"]') || {}).content || ''
+    const ld = []; q('script[type="application/ld+json"]').forEach(s => { try { const j = JSON.parse(s.textContent); (Array.isArray(j) ? j : j['@graph'] || [j]).forEach(x => ld.push(x)) } catch (e) {} })
+    const pr = ld.find(x => /Product/.test([].concat(x['@type']).join())) || {}, of = [].concat(pr.offers || [])[0] || {}
+    let preco = of.price || of.lowPrice || m('product:price:amount') || (document.querySelector('[itemprop=price]') || {}).content || ''
+    if (!preco) { let t0 = '', f0 = 0; q('body *').forEach(e => { if (e.children.length > 3) return; const t = (e.innerText || '').trim()
+      if (t.length < 24 && /^R\$\s?\d[\d.]*(,\d{2})?$/.test(t)) { const z = parseFloat(getComputedStyle(e).fontSize); if (z > f0) { f0 = z; t0 = t } } }); preco = t0 }
+    const im = [...new Set([].concat(pr.image || []).map(i => i.url || i).concat(q('meta[property="og:image"]').map(e => e.content), q('img').filter(i => i.naturalWidth >= 300 && i.naturalHeight >= 300).map(i => i.currentSrc || i.src)).filter(u => /^https:/.test(u)))].slice(0, 12)
+    const d = { link: location.href, nome: String(pr.name || m('og:title') || (document.querySelector('h1') || {}).innerText || document.title).slice(0, 160), descricao: String(pr.description || m('og:description') || m('description')).slice(0, 600), preco: String(preco), imagens: im }
+    const u = 'ORIGEM#importar=' + encodeURIComponent(JSON.stringify(d)); if (!window.open(u, '_blank')) location.href = u }
+  return 'javascript:(' + f.toString().replace(/\s*\n\s*/g, '; ').replace('ORIGEM', location.origin + location.pathname) + ')()'
+}
+$('#ljFav').href = codigoFavorito()
+$('#ljFav').onclick = e => { e.preventDefault(); aviso('Arraste o botão para a barra de favoritos') }
+$('#ljFavCopia').onclick = async () => { try { await navigator.clipboard.writeText(codigoFavorito()); aviso('Código copiado') } catch { aviso('Não deu para copiar') } }
+/** "R$ 1.299,90", "1299.90" ou "49,9" em centavos. */
+const centavosDe = t => { t = String(t ?? '').replace(/[^\d.,]/g, ''); if (!t) return null; if (/,\d{1,2}$/.test(t)) t = t.replace(/\./g, '').replace(',', '.'); else t = t.replace(/,/g, ''); const v = Math.round(parseFloat(t) * 100); return Number.isFinite(v) && v > 0 ? v : null }
+/** Dados mandados pelo favorito: ficam guardados até o login e abrem o formulário de produto novo. */
+async function importarDoNavegador() {
+  const h = location.hash; if (h.startsWith('#importar=')) { sessionStorage.setItem('chuaImportar', h.slice(10)); history.replaceState(null, '', location.pathname + location.search) }
+  const bruto = sessionStorage.getItem('chuaImportar'); if (!bruto || !token) return; sessionStorage.removeItem('chuaImportar')
+  let d; try { d = JSON.parse(decodeURIComponent(bruto)) } catch { return aviso('Os dados do produto vieram incompletos') }
+  const txt = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
+  const dados = { link: txt(d.link, 2000), nome: txt(d.nome, 80) || null, descricao: txt(d.descricao, 400) || null, preco: centavosDe(d.preco), imagens: (Array.isArray(d.imagens) ? d.imagens : []).map(u => txt(u, 2000)).filter(u => /^https:\/\//.test(u)).slice(0, 10) }
+  if (!/^https:\/\//.test(dados.link)) return
+  $('[data-aba="loja"]').click(); await listarLoja()
+  if (!LJ.categorias.length) return aviso('Crie uma categoria primeiro')
+  produtoLoja(null, dados)
+}
+window.addEventListener('hashchange', importarDoNavegador)
 $('#ljNovo').onclick = () => LJ.categorias.length ? produtoLoja(null) : aviso('Crie uma categoria primeiro')
 const base64 = f => new Promise((ok, erro) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = erro; r.readAsDataURL(f) })
 /** Popup do produto: novo ([p] nulo) ou um já cadastrado. */
-async function produtoLoja(p) {
+async function produtoLoja(p, importado) {
   let imagem // undefined: fica a de antes; false: tira; { tipo, dados }: nova
   abrirPopup(`<div class="cab"><div><h2 id="mNome">${p ? esc(p.nome) : 'Novo produto'}</h2><div class="suave mini">${p ? `${p.cliques} clique${p.cliques === 1 ? '' : 's'} no app` : 'Cole o link de parceiro e leia os dados da página.'}</div></div>${X}</div>
     <div class="corpo"><section>
       <div class="linha"><label>Link de parceiro<input id="pLink" inputmode="url" autocomplete="off" placeholder="Cole o link ou a mensagem de compartilhar" value="${esc(p?.link ?? '')}"></label><button class="bt leve" id="pLer">Ler dados do link</button></div>
-      <p class="suave mini" id="pLido" style="margin-top:-8px">Cole o link de qualquer loja: o painel lê nome, descrição, preço e todas as fotos que a página mostrar. Shopee e Mercado Livre só dão o preço com a chave da API de cada um no Easypanel; sem ela, digite o preço.</p>
+      <p class="suave mini" id="pLido" style="margin-top:-8px">Cole o link de qualquer loja: o painel lê nome, descrição, preço e todas as fotos que a página mostrar. Se a loja bloquear (Mercado Livre, Shopee e outras), abra o produto no navegador e use o botão Enviar ao Chuá.</p>
       <div class="foto-lj"><span id="pFoto"><i></i></span><div style="display:grid;gap:8px"><label class="bt leve" style="display:inline-grid;place-items:center">Escolher imagem<input id="pArq" type="file" accept="image/jpeg,image/png,image/webp" hidden></label><button class="bt leve" id="pTira" hidden>Tirar imagem</button></div></div>
       <div class="fotos-lj" id="pFotos" role="group" aria-label="Fotos lidas do link: toque para escolher"></div>
       <label>Nome<input id="pNome" maxlength="80" value="${esc(p?.nome ?? '')}"></label>
@@ -688,8 +724,7 @@ async function produtoLoja(p) {
   $('#pArq').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return
     try { const g = await encolher(f); if (g.size > 1200 * 1024) return aviso('Imagem grande demais'); imagem = { tipo: g.type, dados: await base64(g) }; const u = URL.createObjectURL(g); urls.push(u); foto(u) } catch (err) { aviso(err.message) } }
   $('#pTira').onclick = () => { imagem = false; foto('') }
-  $('#pLer').onclick = async () => { const b = $('#pLer'); b.disabled = true; b.textContent = 'Lendo…'
-    try { const d = await api('POST', '/loja/ler', { link: $('#pLink').value.trim() })
+  const preencher = (d, lidoPor) => {
       if (d.link) $('#pLink').value = d.link
       if (d.descricao && !$('#pDesc').value.trim()) $('#pDesc').value = d.descricao
       if (d.nome && !$('#pNome').value.trim()) $('#pNome').value = d.nome
@@ -701,8 +736,13 @@ async function produtoLoja(p) {
       $('#pFotos').innerHTML = todas.length > 1 ? todas.map((f, k) => `<button type="button" data-f="${k}" aria-pressed="${k === 0}" aria-label="Foto ${k + 1} de ${todas.length}"><img alt="" src="${f.u}"></button>`).join('') : ''
       $('#pFotos').onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; const f = todas[+b.dataset.f]; imagem = f.im; foto(f.u); $$('#pFotos [data-f]').forEach(x => x.setAttribute('aria-pressed', x === b)) }
       $('#pLido').textContent = d.aviso ?? [d.nome ? 'Nome' : null, d.preco != null ? 'preço' : null, d.descricao ? 'descrição' : null, d.imagens?.length > 1 ? `${d.imagens.length} fotos (toque para escolher)` : d.imagem ? 'imagem' : null].filter(Boolean).join(', ').replace(/^./, c => c.toUpperCase()) + (d.nome || d.preco != null || d.imagem ? ' lidos da página. Confira antes de salvar.' : 'A página não mostrou nome, preço nem imagem. Preencha à mão.') + ((d.nome || d.imagem) && d.preco == null ? ' Esta loja não deixa ler o preço: digite o valor (a atualização sozinha foi desligada).' : '')
-      if (d.preco == null) $('#pAuto').checked = false
-    } catch (err) { $('#pLido').textContent = err.message } finally { b.disabled = false; b.textContent = 'Ler dados do link' } }
+      if (d.preco == null || lidoPor) $('#pAuto').checked = false
+      if (lidoPor) $('#pLido').textContent = `${lidoPor} Confira antes de salvar.${d.preco == null ? ' O preço não apareceu na página: digite o valor.' : ''} A atualização sozinha do preço fica desligada, porque esta loja não deixa o servidor ler a página.` }
+  $('#pLer').onclick = async () => { const b = $('#pLer'); b.disabled = true; b.textContent = 'Lendo…'
+    try { preencher(await api('POST', '/loja/ler', { link: $('#pLink').value.trim() })) } catch (err) { $('#pLido').textContent = err.message } finally { b.disabled = false; b.textContent = 'Ler dados do link' } }
+  if (importado) { $('#pLido').textContent = 'Trazendo as fotos…'
+    let imagens = []; try { imagens = (await api('POST', '/loja/fotos', { urls: importado.imagens })).imagens } catch {}
+    preencher({ ...importado, imagens }, `Lido pelo seu navegador: ${[importado.nome ? 'nome' : null, importado.preco != null ? 'preço' : null, importado.descricao ? 'descrição' : null, imagens.length ? `${imagens.length} foto${imagens.length === 1 ? '' : 's'}` : null].filter(Boolean).join(', ') || 'nada'}.`) }
   $('#pSalva').onclick = async () => { const b = $('#pSalva')
     const corpo = { link: $('#pLink').value.trim(), nome: $('#pNome').value.trim(), descricao: $('#pDesc').value.trim(), mostra_nome: $('#pm_nome').checked, mostra_preco: $('#pm_preco').checked, mostra_descricao: $('#pm_descricao').checked, categoria_id: +$('#pCat').value, preco: $('#pPreco').value.trim() || null, auto: $('#pAuto').checked, ativo: $('#pAtivo').checked, ...(imagem === undefined ? {} : { imagem }) }
     if (!corpo.link) return aviso('Cole o link'); if (!corpo.nome) return aviso('Dê um nome ao produto')

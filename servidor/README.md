@@ -84,6 +84,10 @@ Produtos com link de parceiro, cadastrados no painel (aba Lojinha). O servidor l
 
 O painel traz todas as fotos que a página declara (até 10) para o master escolher. Em qualquer loja o preço é procurado nos dados estruturados, nas etiquetas e em ofertas em JSON dentro da página. O Mercado Livre bloqueia a leitura automática da página: com `ML_CLIENT_ID` e `ML_CLIENT_SECRET` (um aplicativo criado em developers.mercadolivre.com.br) o servidor usa a API oficial e traz nome, preço, descrição e fotos. A Shopee não mostra o preço na página: com `SHOPEE_APP_ID` e `SHOPEE_SECRET` (affiliate.shopee.com.br, Open API) o preço vem da API de afiliados. As duas integrações ainda não foram testadas com chaves de verdade.
 
+Quando a loja bloqueia a leitura pelo servidor (o Mercado Livre bloqueia qualquer leitura automática, e Shopee e Amazon costumam tratar servidores de datacenter pior que uma internet de casa), o painel tem o botão **Enviar ao Chuá** (Lojinha > Enviar ao Chuá): um favorito do navegador. Na página do produto, aberta no navegador do master, ele lê nome, preço (dados estruturados ou o maior "R$" da tela), descrição e fotos, e abre o painel com o formulário preenchido. As fotos são baixadas e conferidas pelo servidor (`POST /lps/loja/fotos`, só https, até 10). Nada é salvo sem o master conferir e tocar em Salvar.
+
+Link de vídeo da Shopee (`br.shp.ee` que abre `sv.shopee.com.br/share-video/…`): o vídeo não diz qual é o produto nem o preço. O painel traz a legenda e a capa e avisa para usar o link do produto.
+
 ## E-mail temporário
 
 Criar conta com e-mail de caixa temporária (lista em `src/descartaveis.js`, mais os domínios que o master coloca em Segurança, tabela `chua_emails_bloqueados`) é recusado e o IP de quem tentou fica bloqueado (`chua_ips_bloqueados`): o app para de responder naquele IP. Continuam abertos o painel (`/lps`), o aviso da Greenn e a exclusão de conta. O master vê IP, e-mail e data em Segurança e libera com um clique; a liberação fica registrada. Atleta cadastrado pelo técnico com e-mail temporário é recusado sem bloquear o técnico.
