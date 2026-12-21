@@ -240,6 +240,8 @@ CREATE TABLE IF NOT EXISTS chua_ips_bloqueados (
   liberado_por TEXT
 );
 CREATE INDEX IF NOT EXISTS chua_ips_bloqueados_ip ON chua_ips_bloqueados (ip);
+CREATE TABLE IF NOT EXISTS chua_vozes (chave TEXT PRIMARY KEY, voz TEXT NOT NULL, letras INTEGER NOT NULL, audio TEXT NOT NULL, em BIGINT NOT NULL);
+CREATE TABLE IF NOT EXISTS chua_vozes_uso (conta_id INTEGER NOT NULL, dia TEXT NOT NULL, letras INTEGER NOT NULL, PRIMARY KEY (conta_id, dia));
 CREATE TABLE IF NOT EXISTS chua_emails_bloqueados (
   dominio TEXT PRIMARY KEY,
   em BIGINT NOT NULL

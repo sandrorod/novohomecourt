@@ -25,7 +25,8 @@ async function servidor(mais = {}, opcoes = {}) {
   const s = app.listen(0); const base = `http://127.0.0.1:${s.address().port}`
   const chamar = async (metodo, caminho, corpo, token) => {
     const r = await fetch(base + caminho, { method: metodo, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: corpo === undefined ? undefined : JSON.stringify(corpo) })
-    return { status: r.status, json: await r.json() }
+    const txt = await r.text(); let json = null; try { json = JSON.parse(txt) } catch { json = { texto: txt } }
+    return { status: r.status, json, tipo: r.headers.get("content-type") }
   }
   const greenn = (corpo, chave = TOKEN) => chamar('POST', `/greenn/${chave}`, corpo)
   // Aviso de assinatura no formato da documentação da Greenn.
@@ -972,4 +973,23 @@ test('lojinha: todas as fotos da página, preço em JSON de qualquer loja e cód
   assert.deepEqual(codigoMl('https://produto.mercadolivre.com.br/MLB-3456789012-bola-de-basquete-_JM'), { tipo: 'items', id: 'MLB3456789012' })
   assert.deepEqual(codigoMl('https://www.mercadolivre.com.br/bola-spalding/p/MLB19212345'), { tipo: 'products', id: 'MLB19212345' })
   assert.equal(codigoMl('https://www.amazon.com.br/dp/B000000000'), null)
+})
+
+test('vozes: lista pública, frase gerada uma vez só, voz e texto conferidos, limite por dia', async () => {
+  let chamadas = 0
+  const S = await servidor({}, { falar: async (voz, texto) => { chamadas++; await new Promise(r => setTimeout(r, 20)); return Buffer.from(`mp3:${voz}:${texto}`) } })
+  try {
+    const l = await S.chamar('GET', '/vozes'); assert.equal(l.json.ativo, true); assert.ok(l.json.vozes.length >= 3)
+    const voz = l.json.vozes[0].id
+    assert.equal((await S.chamar('POST', '/voz', { voz, texto: 'Oi' })).status, 401)
+    const c = (await S.chamar('POST', '/contas', { email: 'voz@exemplo.com', senha: 'segredo1', nome: 'Voz' })).json.token
+    const [a, b] = await Promise.all([S.chamar('POST', '/voz', { voz, texto: 'Vez de  Ana' }, c), S.chamar('POST', '/voz', { voz, texto: 'Vez de Ana' }, c)])
+    assert.equal(a.status, 200); assert.equal(b.status, 200); assert.equal(chamadas, 1); assert.equal(a.tipo, 'audio/mpeg'); assert.equal(a.json.texto, `mp3:${voz}:Vez de Ana`)
+    assert.equal((await S.chamar('POST', '/voz', { voz, texto: 'Vez de Ana' }, c)).status, 200); assert.equal(chamadas, 1)
+    assert.equal((await S.chamar('POST', '/voz', { voz: 'qualquer', texto: 'Oi' }, c)).status, 400)
+    assert.equal((await S.chamar('POST', '/voz', { voz, texto: '' }, c)).status, 400)
+    for (let i = 0; i < 11; i++) await S.chamar('POST', '/voz', { voz, texto: `${i} ${'a'.repeat(3990)}` }, c)
+    assert.equal((await S.chamar('POST', '/voz', { voz, texto: 'frase nova ' + 'b'.repeat(200) }, c)).status, 429)
+    assert.equal((await S.chamar('POST', '/voz', { voz, texto: 'Vez de Ana' }, c)).status, 200) // a guardada continua saindo
+  } finally { await S.fechar() }
 })

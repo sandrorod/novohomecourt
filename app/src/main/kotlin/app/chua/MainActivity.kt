@@ -111,6 +111,7 @@ class MainActivity : ComponentActivity() {
     val ctx = LocalContext.current; val coach = remember { Coach(ctx, store) }; DisposableEffect(Unit) { onDispose { coach.close() } }
     // Conta: plano, time e treinos sobem e descem sozinhos enquanto houver internet.
     val app = ctx.applicationContext as ChuaApp; val account = app.account
+    remember(coach) { coach.cloud = { t, wait -> account.voiceFile(store.voiceId, t, wait) }; 0 }
     LaunchedEffect(account.token, account.mustAccept) { while (account.signedIn) { account.sync(); MessageJob.announce(app, account)
         account.permits(ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED, if (android.os.Build.VERSION.SDK_INT >= 33) MessageJob.allowed(app) else null); delay(30_000) } }
     // Com o app na tela, uma conexão fica esperando: a mensagem aparece assim que é enviada.

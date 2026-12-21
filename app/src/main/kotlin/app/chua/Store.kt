@@ -57,6 +57,10 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 7) {
     var recNet get() = recNetP.v; set(v) = recNetP.set(v)
     var recFire get() = recFireP.v; set(v) = recFireP.set(v)
     var recCall get() = recCallP.v; set(v) = recCallP.set(v)
+    /** Voz escolhida em Ajustes: vazio = a padrão do celular; "tts:nome" = outra voz do celular; senão, uma voz natural do servidor. */
+    var voiceId by mutableStateOf(prefs.getString("voz_id", "") ?: ""); private set
+    var voiceName by mutableStateOf(prefs.getString("voz_nome", "") ?: ""); private set
+    fun pickVoice(id: String, name: String) { voiceId = id; voiceName = name; prefs.edit().putString("voz_id", id).putString("voz_nome", name).apply() }
     private val lightP = flag("claro", false)
     /** Tema claro; o escuro é o padrão. */
     var light get() = lightP.v; set(v) = lightP.set(v)

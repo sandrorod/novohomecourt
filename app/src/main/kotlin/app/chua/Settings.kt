@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
 /** As páginas dos Ajustes. */
 enum class Page(val title: String, val icon: Ic) {
     PLAYERS("Jogadores", Ic.PEOPLE), PLANS("Treinos do time", Ic.LIST), ACCOUNT("Conta e plano", Ic.USER), PAYMENTS("Pagamentos", Ic.CARD), DATA("Privacidade e dados", Ic.SHIELD),
-    TRAINING("Durante o treino", Ic.TUNE), RECORDING("Gravação de vídeo", Ic.CAMERA), HELP("Como posicionar o celular", Ic.HELP), ABOUT("Sobre o app", Ic.INFO)
+    TRAINING("Durante o treino", Ic.TUNE), VOICE("Voz do treino", Ic.VOICE), RECORDING("Gravação de vídeo", Ic.CAMERA), HELP("Como posicionar o celular", Ic.HELP), ABOUT("Sobre o app", Ic.INFO)
 }
 
 @Composable internal fun SettingsTab(store: Store, account: Account, open: MutableState<Page?>, offers: () -> Unit, plan: (Planning) -> Unit) {
@@ -66,8 +66,9 @@ enum class Page(val title: String, val icon: Ic) {
                         Line(Ic.LIST, "Números dos treinos", last = true, note = "Cestas, pontos e arcos vão para a sua conta, para você e o seu técnico verem.", end = {}, click = null) }
                     DataSection(account) }
                 Page.TRAINING -> { Pack("Na tela") { SwitchLine(Ic.ARC, "Arco da bola", store.showArc, { store.showArc = it }, "Desenha o caminho do arremesso"); SwitchLine(Ic.ARCS, "Histórico de arcos", store.arcHistory, { store.arcHistory = it }, "Mantém na tela os últimos $ARCS arremessos"); SwitchLine(Ic.BODY, "Esqueleto do jogador", store.showSkeleton, { store.showSkeleton = it }, "Linhas sobre o corpo. Gasta mais bateria", last = true) }
-                    Pack("Som") { SwitchLine(Ic.VOICE, "Voz no treino", store.voice, { store.voice = it }, "Ordens dos exercícios e próxima posição"); SwitchLine(Ic.INFO, "Voz na explicação", store.introVoice, { store.introVoice = it }, "Conta como se faz cada exercício"); SwitchLine(Ic.NET, "Efeitos", store.sound, { store.sound = it }, "Rede, aro, fogo, apito e buzina", last = true) }
+                    Pack("Som") { Line(Ic.VOICE, "Voz", store.voiceName.ifEmpty { "Do celular" }) { page = Page.VOICE }; SwitchLine(Ic.MUTE, "Voz no treino", store.voice, { store.voice = it }, "Ordens dos exercícios e próxima posição"); SwitchLine(Ic.INFO, "Voz na explicação", store.introVoice, { store.introVoice = it }, "Conta como se faz cada exercício"); SwitchLine(Ic.NET, "Efeitos", store.sound, { store.sound = it }, "Rede, aro, fogo, apito e buzina", last = true) }
                     Pack("Câmera") { SwitchLine(Ic.SIDE, "Câmera de lado", store.sideView, { store.sideView = it }, "Para o celular na lateral da quadra. Acerta o mapa e mede os ângulos", last = true) } }
+                Page.VOICE -> VoicePage(store, account)
                 Page.RECORDING -> { Pack("Sons que entram no vídeo") { SwitchLine(Ic.VOICE, "Voz", store.recVoice, { store.recVoice = it }, "Ordens dos exercícios"); SwitchLine(Ic.NET, "Rede e aro", store.recNet, { store.recNet = it }, "Cesta, ferro e bola longe")
                         SwitchLine(Ic.FIRE, "Fogo", store.recFire, { store.recFire = it }, "Quando a sequência acende e quando apaga"); SwitchLine(Ic.WHISTLE, "Apito e buzina", store.recCall, { store.recCall = it }, "Início, fim, troca de lugar e relógio", last = true) }
                     Text("Entram no vídeo mesmo com o som do treino desligado.", Modifier.padding(start = 4.dp, top = 10.dp), color = Soft, fontSize = 13.sp) }
@@ -86,4 +87,50 @@ enum class Page(val title: String, val icon: Ic) {
             dismissButton = { TextButton({ edit = null }) { Text("Cancelar") } }, title = { Text(if (p.id == 0L) "Novo jogador" else "Editar jogador") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { OutlinedTextField(name, { name = it.take(40) }, label = { Text("Nome e sobrenome") }, singleLine = true)
                 NumberAndHeight(num, { num = it }, h) { h = it }; Text("A altura é usada para medir o salto.", color = Soft, fontSize = 13.sp) } }) }
+}
+
+/** Escolha da voz que fala no treino: as do próprio celular (grátis) ou as naturais do servidor do Chuá. */
+@Composable private fun VoicePage(store: Store, account: Account) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    var list by remember { mutableStateOf<Pair<Boolean, List<VoiceOpt>>?>(null) }; var failed by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf<String?>(null) }; var playing by remember { mutableStateOf<String?>(null) }
+    val mp = remember { arrayOfNulls<android.media.MediaPlayer>(1) }
+    // As vozes em português instaladas no celular (Google e outras). As "de rede" são as mais naturais e usam internet.
+    var phone by remember { mutableStateOf<List<android.speech.tts.Voice>>(emptyList()) }
+    val tts = remember { arrayOfNulls<android.speech.tts.TextToSpeech>(1) }
+    DisposableEffect(Unit) {
+        tts[0] = android.speech.tts.TextToSpeech(ctx.applicationContext) { ok -> if (ok == android.speech.tts.TextToSpeech.SUCCESS) phone = runCatching { tts[0]?.voices.orEmpty()
+            .filter { it.locale.language == "pt" && !it.features.contains(android.speech.tts.TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) }
+            .sortedWith(compareBy({ it.locale.country != "BR" }, { !it.isNetworkConnectionRequired }, { -it.quality }, { it.name })) }.getOrDefault(emptyList()) }
+        onDispose { mp[0]?.release(); mp[0] = null; tts[0]?.shutdown() } }
+    LaunchedEffect(Unit) { val r = account.voices(); if (r == null) failed = true else list = r }
+    val sample = "Bora treinar! Cinco arremessos de cada lugar. Valendo!"
+    fun stop() { mp[0]?.release(); mp[0] = null; tts[0]?.stop(); playing = null }
+    fun listenPhone(v: android.speech.tts.Voice?, id: String) { stop(); val t = tts[0] ?: return; if (v != null) t.voice = v else t.setLanguage(java.util.Locale("pt", "BR")); playing = id
+        t.speak(sample, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "amostra") }
+    fun listen(v: VoiceOpt) { if (loading != null) return; stop(); loading = v.id; scope.launch {
+        val f = account.voiceFile(v.id, sample, 30_000); loading = null
+        if (f == null) { android.widget.Toast.makeText(ctx, "A voz não respondeu agora. Tente de novo.", android.widget.Toast.LENGTH_SHORT).show(); return@launch }
+        playing = v.id; mp[0] = runCatching { android.media.MediaPlayer().apply { setDataSource(f.path); setOnCompletionListener { playing = null }; prepare(); start() } }.getOrNull() } }
+    @Composable fun Ends(id: String, busy: Boolean, label: String, play: () -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
+        if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Ball)
+        else IconBtn(Ic.PLAY, "Ouvir $label", box = 40, fill = androidx.compose.ui.graphics.Color.Transparent, color = if (playing == id) Ball else Soft, click = play)
+        Box(Modifier.size(28.dp), Alignment.Center) { if (store.voiceId == id) Glyph(Ic.CHECK, Ball, 20) } }
+    Pack("No celular") {
+        Line(null, "Padrão do celular", note = "Funciona sem internet", last = phone.isEmpty(), end = { Ends("", false, "a voz padrão") { listenPhone(null, "") } }) { store.pickVoice("", ""); listenPhone(null, "") }
+        phone.forEachIndexed { i, v -> val id = "tts:${v.name}"; val name = "Voz ${i + 1}"
+            val note = listOfNotNull(if (v.isNetworkConnectionRequired) "Natural, usa internet" else "Sem internet", if (v.locale.country != "BR") "português de Portugal" else null, if (v.quality >= android.speech.tts.Voice.QUALITY_HIGH) "alta qualidade" else null).joinToString(" · ")
+            Line(null, name, note = note, last = i == phone.lastIndex, end = { Ends(id, false, name) { listenPhone(v, id) } }) { store.pickVoice(id, name); listenPhone(v, id) } } }
+    Text("Grátis. As de internet soam mais naturais; as outras funcionam em qualquer lugar.", Modifier.padding(start = 4.dp, top = 8.dp), color = Soft, fontSize = 13.sp, lineHeight = 18.sp)
+    val l = list
+    Pack("Vozes naturais do Chuá") {
+        when {
+            failed -> Line(null, "Sem conexão agora", note = "Abra de novo com internet para ver estas vozes.", last = true, end = {}, click = null)
+            l == null -> Line(null, "Carregando…", last = true, end = {}, click = null)
+            !l.first -> Line(null, "Ainda não disponíveis", note = "Serão ligadas em breve.", last = true, end = {}, click = null)
+            !account.signedIn -> Line(Ic.USER, "Entre na sua conta", note = "Estas vozes funcionam com a conta do Chuá.", last = true, end = {}, click = null)
+            else -> l.second.forEachIndexed { i, v -> Line(null, v.name, note = "${v.style} · ${v.kind}", last = i == l.second.lastIndex, end = { Ends(v.id, loading == v.id, v.name) { listen(v) } }) { store.pickVoice(v.id, v.name); listen(v) } }
+        }
+    }
+    Text("Feitas no servidor do Chuá, sem custo. Cada frase precisa de internet na primeira vez; depois fica guardada no celular.", Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp), color = Soft, fontSize = 13.sp, lineHeight = 18.sp)
 }

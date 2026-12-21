@@ -8,11 +8,14 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+
+data class VoiceOpt(val id: String, val name: String, val kind: String, val style: String)
 
 /** Resposta do servidor. [body] é JSONObject, JSONArray ou null (sem internet). */
 class Reply(val code: Int, val body: Any?) {
@@ -198,6 +201,36 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
     }
     /** Projeto do Firebase que o servidor usa; nulo quando o aviso na hora não está ligado. */
     var pushConfig by mutableStateOf(store.text("firebase")); private set
+    // ---- vozes do treino (as naturais vêm do servidor, pelo Kokoro). Cada frase vira um MP3 guardado no celular: a segunda vez toca sem internet.
+    suspend fun voices(): Pair<Boolean, List<VoiceOpt>>? = call("GET", "/vozes", auth = false).obj?.let { o -> runCatching { val a = o.getJSONArray("vozes")
+        o.optBoolean("ativo") to (0 until a.length()).map { a.getJSONObject(it).let { v -> VoiceOpt(v.getString("id"), v.getString("nome"), v.optString("tipo"), v.optString("estilo")) } } }.getOrNull() }
+    private val voiceDir by lazy { java.io.File(store.files, "vozes").apply { mkdirs() } }
+    private val voiceBg = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+    private val voiceRuns = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Deferred<java.io.File?>>()
+    /** O MP3 da frase na voz [voz]. Espera até [wait] ms; se o servidor demorar, a frase continua baixando para a próxima vez. */
+    suspend fun voiceFile(voz: String, texto: String, wait: Long): java.io.File? {
+        val t = texto.replace(Regex("\\s+"), " ").trim(); if (t.isEmpty() || voz.isEmpty()) return null
+        val key = java.security.MessageDigest.getInstance("SHA-256").digest("$voz|$t".toByteArray()).joinToString("") { "%02x".format(it) }
+        val f = java.io.File(voiceDir, "$key.mp3"); if (f.length() > 0) return f
+        if (!signedIn) return null
+        val run = voiceRuns.getOrPut(key) { voiceBg.async { try { download(voz, t, f) } finally { voiceRuns.remove(key) } } }
+        return kotlinx.coroutines.withTimeoutOrNull(wait) { run.await() }
+    }
+    private fun download(voz: String, t: String, f: java.io.File): java.io.File? = runCatching {
+        val c = URL(base.trimEnd('/') + "/voz").openConnection() as HttpURLConnection
+        try { c.requestMethod = "POST"; c.connectTimeout = 8000; c.readTimeout = 40000; c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json"); token?.let { c.setRequestProperty("Authorization", "Bearer $it") }
+            c.outputStream.use { it.write(JSONObject().put("voz", voz).put("texto", t).toString().toByteArray()) }
+            if (c.responseCode != 200) return null
+            val tmp = java.io.File(voiceDir, "${f.name}.tmp"); c.inputStream.use { i -> tmp.outputStream().use { i.copyTo(it) } }
+            if (tmp.length() < 200 || !tmp.renameTo(f)) { tmp.delete(); return null }
+            trimVoices(); f } finally { c.disconnect() }
+    }.getOrNull()
+    /** Guarda no máximo 60 MB de frases: saem as mais antigas. */
+    private fun trimVoices() { val all = voiceDir.listFiles()?.filter { it.name.endsWith(".mp3") }?.sortedByDescending { it.lastModified() } ?: return
+        var sum = 0L; for (x in all) { sum += x.length(); if (sum > 60L * 1024 * 1024) x.delete() } }
+    fun clearVoices() { voiceDir.listFiles()?.forEach { it.delete() } }
+
     // ---- lojinha: produtos com link de parceiro, abertos pelo servidor (que conta o clique e manda para a loja)
     suspend fun shop(): Shop? = call("GET", "/loja", auth = false).obj?.let { o -> runCatching {
         val c = o.getJSONArray("categorias"); val p = o.getJSONArray("produtos")

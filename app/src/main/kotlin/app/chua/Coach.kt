@@ -7,6 +7,7 @@ import android.media.AudioTrack
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.speech.tts.TextToSpeech
+import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.exp
@@ -69,16 +70,59 @@ class Coach(private val ctx: Context, private val store: Store) {
         if (if (s === topS) store.recNet else store.recCall) tap?.let { t -> synthPcm[s]?.let { t(it, android.os.SystemClock.elapsedRealtime()) } } }
 
     /** O que falta explicar enquanto a voz do celular ainda está abrindo. */ private var waiting: String? = null
+    /** Busca o MP3 da frase na voz escolhida em Ajustes (null = não deu a tempo). Vem da conta. */
+    var cloud: (suspend (String, Long) -> java.io.File?)? = null
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
+    private var talk: kotlinx.coroutines.Job? = null; private var mp: android.media.MediaPlayer? = null
+    private fun cloudOn() = store.voiceId.isNotEmpty() && !store.voiceId.startsWith("tts:") && cloud != null
+    /** A voz do celular escolhida em Ajustes (ou a padrão em português). */
+    private var applied: String? = null
+    private fun phoneVoice() { val id = store.voiceId.takeIf { it.startsWith("tts:") } ?: ""; if (id == applied) return; val t = tts ?: return; applied = id
+        val v = if (id.isEmpty()) null else runCatching { t.voices?.firstOrNull { it.name == id.removePrefix("tts:") } }.getOrNull()
+        if (v != null) t.voice = v else t.setLanguage(Locale("pt", "BR")) }
+    private fun stopMp() { mp?.let { runCatching { it.stop() }; it.release() }; mp = null }
+    private fun playMp3(f: java.io.File) { stopMp(); tts?.stop()
+        mp = android.media.MediaPlayer().apply { setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            setDataSource(f.path); setOnCompletionListener { if (mp === it) mp = null; it.release() }; prepare(); start() } }
+    /** Fala na voz escolhida: espera até [wait] ms pela frase; senão, [phone] fala com a voz do celular. */
+    private fun cloudSay(text: String, wait: Long, speak: Boolean, rec: Long?, phone: () -> Unit) {
+        val c = cloud ?: return; if (speak) talk?.cancel()
+        val j = scope.launch { val f = c(text, wait)
+            if (speak) { if (f == null || runCatching { playMp3(f) }.isFailure) phone() }
+            if (rec != null) { if (f != null) { val key = f.name.hashCode(); val v = voices[key] ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { mp3Pcm(f) }.also { voices[key] = it }; if (v.isNotEmpty()) tap?.invoke(v, rec) } else recordPhone(text, rec) } }
+        if (speak) talk = j }
     /** Explica um exercício, sem pressa. Tem o próprio botão de ligar, na tela do exercício. */
-    fun explain(text: String) { if (!ready) { waiting = text; return }; tts?.setSpeechRate(1f); tts?.speak(text.take(3900), TextToSpeech.QUEUE_FLUSH, null, "explica"); tts?.setSpeechRate(1.15f) }
-    fun hush() { waiting = null; tts?.stop() }
-    fun say(text: String) { if (!ready) return; if (store.voice) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "chua")
-        // Para o vídeo: a mesma frase vira um arquivo, e o som entra na hora em que foi dita.
-        if (!store.recVoice) return; val t = tap ?: return; val at = android.os.SystemClock.elapsedRealtime(); val key = text.lowercase().hashCode()
+    fun explain(text: String) { if (cloudOn()) { cloudSay(text, 12_000, true, null) { phoneExplain(text) }; return }; phoneExplain(text) }
+    private fun phoneExplain(text: String) { if (!ready) { waiting = text; return }; phoneVoice(); tts?.setSpeechRate(1f); tts?.speak(text.take(3900), TextToSpeech.QUEUE_FLUSH, null, "explica"); tts?.setSpeechRate(1.15f) }
+    fun hush() { waiting = null; talk?.cancel(); stopMp(); tts?.stop() }
+    fun say(text: String) { val at = android.os.SystemClock.elapsedRealtime(); val rec = if (store.recVoice && tap != null) at else null
+        if (cloudOn()) { if (store.voice || rec != null) cloudSay(text, 2_500, store.voice, rec) { if (ready) phoneVoice(); if (ready) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "chua") }; return }
+        if (!ready) return; phoneVoice(); if (store.voice) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "chua")
+        if (rec != null) recordPhone(text, rec) }
+    /** Para o vídeo: a mesma frase vira um arquivo, e o som entra na hora em que foi dita. */
+    private fun recordPhone(text: String, at: Long) { if (!ready) return; phoneVoice(); val t = tap ?: return; val key = text.lowercase().hashCode()
         voices[key]?.let { t(it, at); return }
         val f = java.io.File(ctx.cacheDir, "voz_$key.wav"); pending["rec$key"] = { runCatching { wav(f.readBytes()) }.getOrNull()?.let { v -> voices[key] = v; tap?.invoke(v, at) } }
         tts?.synthesizeToFile(text, null, f, "rec$key") }
     private val voices = HashMap<Int, ShortArray>(); private val pending = java.util.concurrent.ConcurrentHashMap<String, () -> Unit>()
+
+    /** MP3 da voz escolhida em PCM 44,1 kHz mono, para entrar no vídeo. */
+    private fun mp3Pcm(f: java.io.File): ShortArray = runCatching {
+        val ex = android.media.MediaExtractor(); ex.setDataSource(f.path); ex.selectTrack(0); val fmt = ex.getTrackFormat(0)
+        val codec = android.media.MediaCodec.createDecoderByType(fmt.getString(android.media.MediaFormat.KEY_MIME)!!); codec.configure(fmt, null, null, 0); codec.start()
+        var rate = fmt.getInteger(android.media.MediaFormat.KEY_SAMPLE_RATE); var ch = fmt.getInteger(android.media.MediaFormat.KEY_CHANNEL_COUNT)
+        val out = java.io.ByteArrayOutputStream(); val info = android.media.MediaCodec.BufferInfo(); var inDone = false; var guard = 0
+        try { while (guard++ < 200_000) {
+            if (!inDone) { val i = codec.dequeueInputBuffer(5000); if (i >= 0) { val n = ex.readSampleData(codec.getInputBuffer(i)!!, 0)
+                if (n < 0) { codec.queueInputBuffer(i, 0, 0, 0, android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM); inDone = true } else { codec.queueInputBuffer(i, 0, n, ex.sampleTime, 0); ex.advance() } } }
+            val o = codec.dequeueOutputBuffer(info, 5000)
+            if (o == android.media.MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) codec.outputFormat.let { rate = it.getInteger(android.media.MediaFormat.KEY_SAMPLE_RATE); ch = it.getInteger(android.media.MediaFormat.KEY_CHANNEL_COUNT) }
+            else if (o >= 0) { val b = codec.getOutputBuffer(o)!!; val a = ByteArray(info.size); b.position(info.offset); b.get(a); out.write(a); codec.releaseOutputBuffer(o, false)
+                if (info.flags and android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break } } } finally { codec.stop(); codec.release(); ex.release() }
+        // Um cabeçalho WAV na frente, e o mesmo conversor dos outros sons faz o resto.
+        val d = out.toByteArray(); val h = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        h.put("RIFF".toByteArray()).putInt(36 + d.size).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(ch.toShort()).putInt(rate).putInt(rate * ch * 2).putShort((ch * 2).toShort()).putShort(16).put("data".toByteArray()).putInt(d.size)
+        wav(h.array() + d) }.getOrDefault(ShortArray(0))
 
     /** WAV PCM 16 bits de qualquer taxa, em 44,1 kHz mono. */
     private fun wav(b: ByteArray): ShortArray {
@@ -107,5 +151,5 @@ class Coach(private val ctx: Context, private val store: Store) {
     fun go() = play(goS)
     fun end() { play(endS); buzz(300) }
     private fun buzz(ms: Long) { runCatching { vib?.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE)) } }
-    fun close() { tts?.shutdown(); pool.release(); for (s in listOf(hitS, topS, badS, tickS, goS, levelS, endS)) s?.release() }
+    fun close() { talk?.cancel(); stopMp(); tts?.shutdown(); pool.release(); for (s in listOf(hitS, topS, badS, tickS, goS, levelS, endS)) s?.release() }
 }

@@ -38,6 +38,7 @@ Node 22 + Postgres. **Toda tabela do banco começa com `chua_`.**
      ML_CLIENT_SECRET=<opcional>
      SHOPEE_APP_ID=<opcional: preço da Shopee pela API de afiliados>
      SHOPEE_SECRET=<opcional>
+     VOZ_URL=<opcional: endereço do app de voz Kokoro, ver "Vozes">
      FIREBASE_APP=<opcional: idem>
      MASTER_SENHA=<só para criar ou recuperar a senha do primeiro master; apague depois de entrar>
      ```
@@ -142,3 +143,17 @@ DATABASE_URL=postgres://... GREENN_SEGREDO=... npm start
 | `/lps/loja/...` | painel: `categorias`, `produtos` (com imagem em base64), `ler` (lê nome, preço e imagem do link sem salvar), `produtos/:id/atualizar` |
 | `POST /greenn/:segredo` | avisos de pagamento da Greenn |
 | `POST /eu/aceite` · `GET /eu/dados` · `POST /eu/excluir` · `POST /eu/senha` · `DELETE /times/:id` | aceite dos termos, cópia dos dados, exclusão da conta, troca de senha e saída do time |
+
+## Vozes
+
+Em Ajustes > Durante o treino > Voz, o jogador escolhe entre as vozes do próprio celular (as do Google, inclusive as naturais, que usam internet) e as vozes naturais do servidor, feitas pelo Kokoro: modelo aberto, licença Apache 2.0, sem custo por frase. Em português do Brasil: Dora (feminina), Alex e Santa (masculinas).
+
+Para ligar as vozes do servidor no Easypanel:
+1. No projeto, **+ Service > App**, nome `chua-voz`. Em **Source**, escolha **Docker Image** e use `ghcr.io/remsky/kokoro-fastapi-cpu:latest`. Não precisa de domínio: só o `chua-api` fala com ele. Clique em **Deploy** e espere ficar verde (a primeira vez baixa uns 2 GB). Ele usa cerca de 1,5 GB de memória.
+2. Em `chua-api` > **Environment**: `VOZ_URL=http://chua-voz:8880` (o nome do serviço, se for outro, troque aqui). Salve e clique em **Deploy**.
+
+Sem `VOZ_URL`, a lista do app mostra as vozes do servidor como "ainda não disponíveis" e as do celular continuam funcionando.
+
+- `POST /voz` (com login) devolve o MP3 da frase. Cada frase é gerada uma vez por voz e guardada em `chua_vozes`; o mesmo texto para outro jogador sai do banco, sem gerar de novo.
+- Frases novas: até 40 mil letras por conta por dia (`chua_vozes_uso`), para ninguém ocupar o servidor de voz sozinho.
+- No celular, cada frase ouvida fica guardada (até 60 MB). Frase nova espera até 2,5 s; se o servidor demorar, fala com a voz do celular e a frase fica pronta para a próxima vez.

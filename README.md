@@ -6,6 +6,14 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.27
+
+- Ajustes > Durante o treino > Voz: escolha a voz que fala no treino, com botão para ouvir antes. Duas fontes, as duas grátis:
+  - as vozes em português do próprio celular (as do Google que usam internet são as mais naturais);
+  - as vozes naturais do Chuá (Dora, Alex e Santa), feitas no servidor pelo Kokoro, modelo aberto de licença Apache 2.0. Cada frase é gerada uma vez e guardada no servidor e no celular; sem internet, ou se o servidor demorar, fala a voz do celular.
+- A voz escolhida também entra no vídeo gravado.
+- Como ligar as vozes do servidor: veja "Vozes" em `servidor/README.md`.
+
 ## Novidades da 0.26
 - Seletor da página inicial: o técnico vê todo o time como "#1 - Nome", em linhas compactas; inativos aparecem apagados. Escolhido, mostra só o primeiro e o último nome.
 - Histórico: os círculos por região têm os acertos em verde (a mesma cor do mapa), número legível e cabem 3 por linha.

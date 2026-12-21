@@ -7,6 +7,7 @@ import { medidas, cabeNaTela, ladoDoVideo, semRastro, pdfPerigoso } from './midi
 import { criarIdentidade, DESAFIO } from './identidade.js'
 import { resumoDoTreino } from './exercicios.js'
 import { rotasLoja } from './loja.js'
+import { rotasVozes } from './vozes.js'
 import { descartavel, dominioDe } from './descartaveis.js'
 import { LIMITES, situacaoDe, ANEXOS, anexoConfere, frequencia, FORMAS, formaDe, pagaSozinho, DIA, PLANOS, vigente, resumo, excedentes, vagasLivres, proximoVencimento, vagasPeloValor, vitrine } from './regras.js'
 
@@ -271,7 +272,7 @@ export function criarApp(db, opcoes = {}) {
     }
     for (const m of await q('SELECT id FROM chua_membros WHERE conta_id=$1', [id])) await q('DELETE FROM chua_planos_treino_atletas WHERE membro_id=$1', [m.id])
     await q('DELETE FROM chua_planos_treino WHERE dono_id=$1', [id])
-    for (const tabela of ['chua_fotos', 'chua_identidades', 'chua_aparelhos', 'chua_mensagens_contas', 'chua_mudancas_plano', 'chua_membros', 'chua_treinos', 'chua_logins', 'chua_master_sessoes', 'chua_master_2fa']) await q(`DELETE FROM ${tabela} WHERE conta_id=$1`, [id])
+    for (const tabela of ['chua_fotos', 'chua_vozes_uso', 'chua_identidades', 'chua_aparelhos', 'chua_mensagens_contas', 'chua_mudancas_plano', 'chua_membros', 'chua_treinos', 'chua_logins', 'chua_master_sessoes', 'chua_master_2fa']) await q(`DELETE FROM ${tabela} WHERE conta_id=$1`, [id])
     await q('UPDATE chua_consentimentos SET conta_id=NULL, apagada_em=$2 WHERE conta_id=$1', [id, agora()])
     for (const tabela of ['chua_assinaturas', 'chua_pagamentos', 'chua_acessos']) await q(`UPDATE ${tabela} SET conta_id=NULL WHERE conta_id=$1`, [id])
     await q('DELETE FROM chua_contas WHERE id=$1', [id])
@@ -663,6 +664,7 @@ export function criarApp(db, opcoes = {}) {
     res.json({ ok: true, apagadas: n })
   }))
 
+  const vozesLogado = rotasVozes({ app, q, um, rota, agora, Erro, barra, falar: opcoes.falar })
   const relerLoja = rotasLoja({ app, painel, q, um, master, rota, anotar, agora, Erro, barra, ipDe, ler: opcoes.lerLink })
   app.relerLoja = () => relerLoja().catch(e => console.error('lojinha:', e.message))
   app.use('/master', painel); app.use('/lps', painel)
@@ -687,6 +689,7 @@ export function criarApp(db, opcoes = {}) {
     if (!l.ativo) throw new Erro(401, 'outro_celular', 'Sua conta foi aberta em outro celular')
     req.conta = l.conta_id
   })().then(() => next(), next))
+  vozesLogado()
 
   app.post('/sair', rota(async (req, res) => {
     await q('UPDATE chua_logins SET ativo=false WHERE token=$1', [sha((req.get('authorization') ?? '').replace(/^Bearer /, ''))])
