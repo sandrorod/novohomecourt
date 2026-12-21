@@ -267,6 +267,12 @@ async function lerShopee(endereco) {
   return { nome: n.productName ? cortar(texto(n.productName)) : null, preco: centavos(Number(n.priceMin ?? n.priceMax)), imagem: n.imageUrl ?? null }
 }
 
+/** Foto que o próprio link da Shopee carrega (image_ids=…): serve quando a página não abre para o servidor. */
+export function fotoDoLink(endereco) {
+  try { const u = new URL(endereco); if (!/(^|\.)shopee\.com\.br$/.test(u.hostname)) return null
+    const id = (u.searchParams.get('image_ids') ?? '').split(',')[0].trim(); return /^[\w-]{10,80}$/.test(id) ? `https://down-br.img.susercontent.com/file/${id}` : null } catch { return null }
+}
+
 /** Vídeo da Shopee (sv.shopee.com.br): não diz qual é o produto nem o preço. Traz a legenda (sem as hashtags) e a capa. */
 export function lerVideoShopee(html) {
   const m = String(html).match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/); let v = null
@@ -305,6 +311,7 @@ export async function lerLink(link, { todas = false } = {}) {
     } else if (/(^|\.)sv\.shopee\./.test(new URL(p.url).hostname)) d = lerVideoShopee(p.dados.toString('utf8'))
     else { d = lerPagina(p.dados.toString('utf8'), p.url); if (!d.nome) d = { ...fechada(p.url, new Error('a página não mostrou o produto')), imagem: d.imagem, preco: d.preco } }
   } catch (e) { if (!e.url) throw e; fim = e.url; d = fechada(e.url, e) }
+  const doLink = fotoDoLink(link); if (doLink) d = { ...d, imagem: d.imagem ?? doLink, imagens: [...new Set([...(d.imagens ?? []), doLink])] }
   // Mercado Livre com a chave do aplicativo: a API traz nome, preço, descrição e as fotos, mesmo quando a página bloqueia.
   try { const m = await lerMl(fim); if (m?.nome) d = { ...m, nome: m.nome, preco: m.preco ?? d.preco } } catch (e) { if (d.aviso) d = { ...d, aviso: `${d.aviso} (${e.message})` } }
   try { const sp = await lerShopee(fim); if (sp?.preco != null) d = { ...d, nome: d.nome ?? sp.nome, preco: sp.preco, imagem: d.imagem ?? sp.imagem, imagens: [...new Set([...(d.imagens ?? []), sp.imagem].filter(Boolean))] } } catch (e) { d = { ...d, aviso: d.aviso ? `${d.aviso} (${e.message})` : `Preço não lido: ${e.message}.` } }

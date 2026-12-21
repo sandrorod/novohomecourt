@@ -674,7 +674,7 @@ function codigoFavorito() {
     const pr = ld.find(x => /Product/.test([].concat(x['@type']).join())) || {}, of = [].concat(pr.offers || [])[0] || {}
     let preco = of.price || of.lowPrice || m('product:price:amount') || (document.querySelector('[itemprop=price]') || {}).content || ''
     if (!preco) { let t0 = '', f0 = 0; q('body *').forEach(e => { if (e.children.length > 3) return; const t = (e.innerText || '').trim()
-      if (t.length < 24 && /^R\$\s?\d[\d.]*(,\d{2})?$/.test(t)) { const z = parseFloat(getComputedStyle(e).fontSize); if (z > f0) { f0 = z; t0 = t } } }); preco = t0 }
+      if (t.length < 40 && /^R\$\s?\d[\d.]*(,\d{2})?(\s*[-–]\s*R\$\s?\d[\d.]*(,\d{2})?)?$/.test(t)) { const z = parseFloat(getComputedStyle(e).fontSize); if (z > f0) { f0 = z; t0 = t.split(/\s*[-–]\s*/)[0] } } }); preco = t0 }
     const im = [...new Set([].concat(pr.image || []).map(i => i.url || i).concat(q('meta[property="og:image"]').map(e => e.content), q('img').filter(i => i.naturalWidth >= 300 && i.naturalHeight >= 300).map(i => i.currentSrc || i.src)).filter(u => /^https:/.test(u)))].slice(0, 12)
     const d = { link: location.href, nome: String(pr.name || m('og:title') || (document.querySelector('h1') || {}).innerText || document.title).slice(0, 160), descricao: String(pr.description || m('og:description') || m('description')).slice(0, 600), preco: String(preco), imagens: im }
     const u = 'ORIGEM#importar=' + encodeURIComponent(JSON.stringify(d)); if (!window.open(u, '_blank')) location.href = u }

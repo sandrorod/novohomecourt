@@ -1007,3 +1007,11 @@ test('lojinha: link de vídeo da Shopee traz legenda sem hashtags e capa, com av
     assert.equal((await S.chamar('POST', '/lps/loja/fotos', { urls: [] })).status, 401)
   } finally { S.fechar() }
 })
+
+test('lojinha: foto que vem no link da Shopee', async () => {
+  const { fotoDoLink } = await import('../src/loja.js')
+  assert.equal(fotoDoLink('https://shopee.com.br/Lum-i.4998.2129?image_ids=br-11134207-820ln-msjuqi1s07447a'), 'https://down-br.img.susercontent.com/file/br-11134207-820ln-msjuqi1s07447a')
+  assert.equal(fotoDoLink('https://shopee.com.br/Lum-i.4998.2129'), null)
+  assert.equal(fotoDoLink('https://loja.x.com/p?image_ids=br-11134207-820ln-msjuqi1s07447a'), null)
+  assert.equal(fotoDoLink('https://shopee.com.br/x?image_ids=../../etc'), null)
+})
