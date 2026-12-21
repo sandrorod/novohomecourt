@@ -124,6 +124,8 @@ details p{color:var(--soft);margin-top:8px}
 @media(max-width:1099px){.telas{display:flex;gap:16px;width:auto;margin:20px calc(-1*max(5vw,16px)) 0;padding:4px max(5vw,16px) 18px;scroll-padding-inline:max(5vw,16px);overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none}.telas::-webkit-scrollbar{display:none}
 .telas li{flex:0 0 150px;scroll-snap-align:start}.telas img{border-radius:16px}.telas h3{font-size:18px}.telas p{font-size:14px}
 .telas.puxa{scroll-snap-type:none}
+.telas img{cursor:zoom-in}.zoom{border:0;padding:0;margin:auto;background:none;max-width:100vw;max-height:100vh;width:100vw;height:100dvh;cursor:zoom-out;display:none;place-items:center}.zoom[open]{display:grid}.zoom::backdrop{background:rgb(8 9 11/.92)}.zoom img{max-width:min(94vw,560px);max-height:92dvh;width:auto;height:auto;border-radius:22px;border:3px solid #1b1c20;box-shadow:0 20px 60px rgb(0 0 0/.5)}.zoom p{position:fixed;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom));text-align:center;color:#c9ccd2;font-size:14px}
+@media(prefers-reduced-motion:no-preference){.zoom[open] img{animation:zoomIn .18s ease-out}@keyframes zoomIn{from{transform:scale(.9);opacity:.4}}}
 .trilho{display:block;padding:11px 0;cursor:pointer;touch-action:none}.trilho i{display:block;height:6px;border-radius:3px;background:var(--line)}.trilho b{display:block;height:6px;width:30%;border-radius:3px;background:var(--ball,#ff6a16)}}
 @media(max-width:760px){.telas li{flex-basis:132px}}
 /* um treino contado em balões */
@@ -555,5 +557,13 @@ const vai=e=>{const q=i.getBoundingClientRect(),w=b.offsetWidth;t.scrollLeft=(e.
 r.addEventListener('pointerdown',e=>{r.setPointerCapture(e.pointerId);t.classList.add('puxa');vai(e)});r.addEventListener('pointermove',e=>{if(r.hasPointerCapture(e.pointerId))vai(e)})
 for(const n of['pointerup','pointercancel'])r.addEventListener(n,()=>t.classList.remove('puxa'))
 t.addEventListener('scroll',ve,{passive:true});new ResizeObserver(ve).observe(t);ve()})()
+</script>
+<dialog class="zoom" id="zoom" aria-label="Tela do app em tamanho grande"><img alt=""><p>Toque para fechar</p></dialog>
+<script>
+// Print do app: o toque abre em tela cheia; outro toque (ou Esc) fecha.
+(()=>{const d=document.getElementById('zoom'),g=d.querySelector('img')
+document.querySelectorAll('.telas img').forEach(i=>{i.tabIndex=0;i.setAttribute('role','button');i.setAttribute('aria-label','Ampliar: '+i.alt)
+const abre=()=>{g.src=i.currentSrc||i.src;g.alt=i.alt;d.showModal()};i.addEventListener('click',abre);i.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();abre()}})})
+d.addEventListener('click',()=>d.close())})()
 </script>
 </body></html>

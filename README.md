@@ -6,6 +6,15 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.26
+- Seletor da página inicial: o técnico vê todo o time como "#1 - Nome", em linhas compactas; inativos aparecem apagados. Escolhido, mostra só o primeiro e o último nome.
+- Histórico: os círculos por região têm os acertos em verde (a mesma cor do mapa), número legível e cabem 3 por linha.
+- Servidor recusa e-mail temporário e bloqueia o IP de quem tentou (`chua_ips_bloqueados`); o master libera em Segurança e pode bloquear domínios a mais (`chua_emails_bloqueados`).
+- Lojinha no painel: lista de produtos e categorias compacta, com botões de editar e apagar; renomear e criar categoria numa janela do painel (o `prompt()` do navegador era bloqueado). As opções "O que aparece no app" ficam numa linha; o aviso de link recusado diz qual loja e o motivo.
+- Leitura de links: todas as fotos da página para escolher; preço procurado também em ofertas em JSON; Mercado Livre e Shopee pela API oficial quando as chaves estão no Easypanel.
+- Lojinha do app relê os produtos a cada 20 s e ao voltar para o app.
+- Painel no celular: menu só com ícones.
+
 ## Novidades da 0.25
 - Só o técnico monta treino para os outros. Na página inicial ele aparece como "Técnico" e pode abrir a visão de um atleta; o treino do time só se cria sem atleta escolhido. O jogador cria treinos só para ele.
 - Tempo de cada exercício ajustável no treino montado (`tempos` em `chua_planos_treino`), sem mudar o exercício fora dele.

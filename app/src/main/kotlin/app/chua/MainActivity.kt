@@ -253,10 +253,30 @@ class Keep { val plans = PlanSpot(); val work = PlanSpot(); val workScroll = Scr
 
 /** Quem está treinando. Na conta de time, o toque troca entre Técnico e os atletas. */
 @Composable private fun Who(store: Store) { val pl = store.player; var open by remember { mutableStateOf(false) }; val team = store.team
+    val shown = if (pl.id == NOBODY.id) pl.name else shortName(pl.name)
     Box { Row(if (team) Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Trocar quem treina") { open = true } else Modifier, verticalAlignment = Alignment.CenterVertically) {
-            Text(pl.name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.headlineLarge.let { if (pl.name.length > 12) it.copy(fontSize = 21.sp, lineHeight = 25.sp) else it }, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(shown, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.headlineLarge.let { if (shown.length > 12) it.copy(fontSize = 21.sp, lineHeight = 25.sp) else it }, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             if (team) Glyph(Ic.DOWN, Soft, 20, Modifier.padding(start = 6.dp)) }
-        if (team) Menu(open, listOf<Pair<Long, String>>(NOBODY.id to "Técnico") + store.trainers().map { it.id to it.name }, pl.id, { open = false }) { id -> open = false; store.select(store.trainers().firstOrNull { it.id == id }) } } }
+        if (team) PlayerMenu(open, store, pl.id, { open = false }) { p -> open = false; store.select(p) } } }
+
+/** Primeiro e último nome ("Ana Clara de Souza" vira "Ana Souza"). */
+fun shortName(n: String): String { val w = n.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }; return if (w.size <= 2) w.joinToString(" ") else "${w.first()} ${w.last()}" }
+
+/** Lista do time, compacta: "Técnico" e cada atleta como "#1 - Nome". Inativo aparece apagado e não treina. */
+@Composable private fun PlayerMenu(open: Boolean, store: Store, now: Long, close: () -> Unit, pick: (Player?) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val r = remember(store.version, open) { store.remotes() }
+    val all = remember(store.version, open) { store.players().filter { r[it.id]?.startsWith("m") == true } }
+    androidx.compose.material3.DropdownMenu(open, close, Modifier.widthIn(min = 220.dp, max = 320.dp).heightIn(max = 460.dp), shape = RoundedCornerShape(14.dp), containerColor = Card, border = androidx.compose.foundation.BorderStroke(1.dp, Rule)) {
+        @Composable fun Line(text: String, on: Boolean, active: Boolean, label: String, tap: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(onClickLabel = label, onClick = tap).padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(text, Modifier.weight(1f), color = if (active) Ink else Soft, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (on) Glyph(Ic.CHECK, Ball, 18, Modifier.padding(start = 8.dp)) }
+        Line("Técnico", now == NOBODY.id, true, "Escolher Técnico") { pick(null) }
+        all.forEachIndexed { i, p -> Line("#${i + 1} - ${p.name}" + if (p.active) "" else " (inativo)", p.id == now, p.active, "Escolher ${p.name}") {
+            if (p.active) pick(p) else android.widget.Toast.makeText(ctx, "${p.name} está inativo. Ative em Ajustes, Jogadores, para ele treinar.", android.widget.Toast.LENGTH_LONG).show() } }
+        if (all.isEmpty()) Text("Nenhum atleta no time ainda.", Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = Soft, fontSize = 14.sp)
+    }
+}
 
 @Composable private fun TrainTab(store: Store, account: Account, plan: () -> Unit, keep: Keep, open: (Drill) -> Unit, work: (Drill, CoachPlan) -> Unit, messages: () -> Unit, shoot: () -> Unit, past: () -> Unit, shop: () -> Unit, allPlans: () -> Unit, edit: (Planning) -> Unit, video: () -> Unit) {
     val pl = store.player; val p = remember(store.version, pl) { Progress(store, pl) }; val free = Drills.shooting.first(); val side = wide()
@@ -401,22 +421,25 @@ fun Session.headline() = when { Drills.byId(drill).warm != null -> clock(seconds
         if (dots.isNotEmpty()) { Legend(Modifier.padding(top = 6.dp)); Zones(spots) } }
 }
 
-/** Cada região da quadra num anel que se fecha: cheio, tudo entrou. A melhor fica em verde. */
+/** Cada região da quadra num anel que se fecha: a parte verde são os acertos (a mesma cor do mapa). Três por linha. */
 @Composable private fun Zones(spots: Map<Spot, Pair<Int, Int>>) {
     val l = spots.entries.sortedByDescending { it.value.second }; if (l.isEmpty()) return
     val top = l.filter { it.value.second >= 3 && it.value.first > 0 }.maxByOrNull { it.value.first.toFloat() / it.value.second }?.key
-    BoxWithConstraints(Modifier.padding(top = 22.dp).fillMaxWidth()) { val n = (maxWidth / 104.dp).toInt().coerceIn(2, 6)
-        Column(verticalArrangement = Arrangement.spacedBy(22.dp)) { l.chunked(n).forEach { row -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { row.forEach { (p, v) -> Ring(p.label, v.first, v.second, p == top, Modifier.weight(1f)) }; repeat(n - row.size) { Spacer(Modifier.weight(1f)) } } } } }
+    BoxWithConstraints(Modifier.padding(top = 20.dp).fillMaxWidth()) { val gap = 8.dp; val ring = ((maxWidth - gap * 2) / 3 * .72f).coerceIn(56.dp, 84.dp)
+        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) { l.chunked(3).forEach { row -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(gap)) { row.forEach { (p, v) -> Ring(p.label, v.first, v.second, p == top, ring, Modifier.weight(1f)) }; repeat(3 - row.size) { Spacer(Modifier.weight(1f)) } } } } }
 }
-/** Anel de progresso com a porcentagem no meio, do tamanho de uma medalha. */
-@Composable private fun Ring(name: String, made: Int, total: Int, best: Boolean, modifier: Modifier) = Column(modifier.semantics(mergeDescendants = true) { contentDescription = "$name: $made de $total, ${pct(made, total)}%${if (best) ", a melhor" else ""}" }, horizontalAlignment = Alignment.CenterHorizontally) {
-    val part by androidx.compose.animation.core.animateFloatAsState(made.toFloat() / total.coerceAtLeast(1), androidx.compose.animation.core.tween(700)); val base = Rule; val tone = if (best) Make else Ball
-    Box(Modifier.size(76.dp), Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) { val w = 5.dp.toPx(); val st = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round); val o = Offset(w / 2, w / 2); val z = Size(size.width - w, size.height - w)
-            drawArc(base, 0f, 360f, false, o, z, style = st); if (part > 0f) drawArc(tone, -90f, 360f * part, false, o, z, style = st) }
-        Num("${pct(made, total)}%", 20) }
-    Text(name, Modifier.padding(top = 8.dp), color = Ink, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-    Text("$made de $total" + if (best) ", a melhor" else "", Modifier.padding(top = 2.dp), color = if (best) Make else Soft, fontSize = 12.sp, lineHeight = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+/** Anel de progresso: verde é o que entrou, cinza o que faltou. No meio, a porcentagem; embaixo, a região e os acertos. */
+@Composable private fun Ring(name: String, made: Int, total: Int, best: Boolean, ring: androidx.compose.ui.unit.Dp, modifier: Modifier) = Column(modifier.semantics(mergeDescendants = true) { contentDescription = "$name: $made acertos em $total arremessos, ${pct(made, total)}%${if (best) ", a melhor região" else ""}" }, horizontalAlignment = Alignment.CenterHorizontally) {
+    val part by androidx.compose.animation.core.animateFloatAsState(made.toFloat() / total.coerceAtLeast(1), androidx.compose.animation.core.tween(700)); val k = ring.value / 76f
+    Box(Modifier.size(ring), Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) { val w = 6.dp.toPx() * k; val st = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round); val o = Offset(w / 2, w / 2); val z = Size(size.width - w, size.height - w)
+            drawArc(Rule, 0f, 360f, false, o, z, style = st); if (part > 0f) drawArc(Make, -90f, 360f * part, false, o, z, style = st) }
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text("${pct(made, total)}", color = Ink, fontSize = (22 * k).sp, lineHeight = (22 * k).sp, fontWeight = FontWeight.SemiBold, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
+            Text("%", Modifier.padding(start = 1.dp, bottom = (2 * k).dp), color = Soft, fontSize = (12 * k).sp, lineHeight = (12 * k).sp, fontWeight = FontWeight.Medium) } }
+    Text(name, Modifier.padding(top = 6.dp), color = Ink, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)
+    Text("$made de $total", Modifier.padding(top = 1.dp), color = Soft, fontSize = 12.sp, lineHeight = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    if (best) Text("melhor região", Modifier.padding(top = 3.dp).background(Make.copy(alpha = .16f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 1.dp), color = Make, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold)
 }
 
 @Composable private fun ProgressTab(store: Store) {

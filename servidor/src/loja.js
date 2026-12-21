@@ -4,6 +4,7 @@ import https from 'node:https'
 import dns from 'node:dns'
 import net from 'node:net'
 import zlib from 'node:zlib'
+import crypto from 'node:crypto'
 import { medidas, cabeNaTela, semRastro } from './midia.js'
 import { anexoConfere } from './regras.js'
 
@@ -163,6 +164,8 @@ export function proximoLink(html, base) {
 export function lerPagina(html, base) {
   const h = String(html).slice(0, LOJA.pagina), achado = { nome: null, imagem: null, preco: null, descricao: null }, casa = hostDe(base)
   const url = v => { try { const u = new URL(texto(v), base); return u.protocol === 'https:' ? u.href : null } catch { return null } }
+  // Todas as fotos do produto que a página declara, na ordem em que aparecem, para o master escolher.
+  const imagens = [], foto = v => { const u = v && url(typeof v === 'object' ? v.url ?? v.contentUrl ?? '' : v); if (u && !imagens.includes(u) && imagens.length < 12) imagens.push(u) }
   const visitar = o => {
     if (!o || typeof o !== 'object') return
     if (Array.isArray(o)) return o.forEach(visitar)
@@ -170,6 +173,7 @@ export function lerPagina(html, base) {
     if (tipo.some(t => /product/i.test(t)) || o.offers) {
       achado.nome ??= o.name ? cortar(texto(o.name)) : null
       const im = [].concat(o.image ?? [])[0]; achado.imagem ??= im ? url(typeof im === 'object' ? im.url ?? im.contentUrl : im) : null
+      for (const x of [].concat(o.image ?? [])) foto(x)
       achado.descricao ??= o.description ? String(o.description) : null
       for (const of of [].concat(o.offers ?? [])) achado.preco ??= centavos(of?.price ?? of?.lowPrice ?? of?.priceSpecification?.price ?? [].concat(of?.priceSpecification ?? [])[0]?.price)
     }
@@ -196,41 +200,105 @@ export function lerPagina(html, base) {
   achado.nome ??= cortar(semSite(texto(metas['og:title'] ?? metas['twitter:title'] ?? (h.match(/<title[^>]*>([^<]*)<\/title>/i) ?? [])[1] ?? ''), metas['og:site_name'], base)) || null
   if (social && metas['og:image']) metas['og:image'] = metas['og:image'].replace(/-[A-Z](\.\w+)$/, '-O$1') // foto maior que a miniatura
   achado.imagem ??= url(metas['og:image:secure_url'] ?? metas['og:image'] ?? metas['twitter:image'] ?? '')
+  if (achado.imagem) imagens.unshift(...[achado.imagem].filter(u => !imagens.includes(u)))
+  for (const [t] of h.matchAll(/<meta\b[^>]*>/gi)) if (/\b(?:property|name|itemprop)\s*=\s*["'](?:og:image(?::secure_url|:url)?|twitter:image(?::src)?|image)["']/i.test(t)) foto((t.match(/\bcontent\s*=\s*["']([^"']+)["']/i) ?? [])[1])
+  for (const [, u] of h.matchAll(/<link\b[^>]*rel=["']image_src["'][^>]*href=["']([^"']+)["']/gi)) foto(u)
+  for (const [, u] of h.matchAll(/data-(?:zoom(?:-image)?|old-hires|a-hires|large-img)\s*=\s*["'](https:[^"']+)["']/gi)) foto(u)
+  if (/(^|\.)amazon\./.test(casa)) for (const [, u] of h.matchAll(/"hiRes":"(https:[^"]+)"/g)) foto(u)
+  if (/(^|\.)shopee\./.test(casa)) for (const [, l] of h.matchAll(/"images":\[((?:"[\w-]{20,60}",?){1,12})\]/g)) for (const [, k] of l.matchAll(/"([\w-]+)"/g)) foto(`https://down-br.img.susercontent.com/file/${k}`)
   // Shopee: o preço vem nos dados da página multiplicado por 100 000 (quando ela mostra; para visitante às vezes vem vazio).
   if (/(^|\.)shopee\./.test(hostDe(base))) achado.preco ??= (n => n ? Math.round(n / 1000) : null)(Number((h.match(/"price_min":(\d{6,})/) ?? h.match(/"price":(\d{6,})/) ?? [])[1]))
   // Página de afiliado do Mercado Livre: "Nome do produto - R$ 607,05".
   const fim = achado.nome && texto(metas['og:title']).match(/^(.*?)\s+-\s+R\$\s?([\d.,]+)$/)
   if (fim) { achado.nome = cortar(fim[1]); achado.preco ??= centavos(fim[2]) }
   achado.preco ??= centavos(metas['product:price:amount'] ?? metas['og:price:amount'] ?? metas['price'] ?? metas['twitter:data1'] ?? (h.match(/itemprop=["']price["'][^>]*content=["']([^"']+)["']/i) ?? [])[1])
+  // Qualquer loja: oferta em JSON dentro de outro script (dados da página, Next.js e parecidos).
+  achado.preco ??= centavos((h.match(/"offers"\s*:\s*\{[^{}]{0,600}?"(?:price|lowPrice)"\s*:\s*"?(\d[\d.,]*)/) ?? [])[1])
+  achado.preco ??= centavos((h.match(/<[^>]+itemprop=["']price["'][^>]*>\s*(?:R\$\s*)?(\d[\d.,]*)\s*</i) ?? [])[1])
   if (achado.nome && GENERICO.test(achado.nome)) return { nome: null, imagem: null, preco: null, descricao: null }
   achado.descricao = resumo(achado.descricao ?? metas['og:description'] ?? metas.description ?? '', achado.nome)
+  achado.imagens = social ? [...new Set(imagens.map(u => u.replace(/-[A-Z](\.\w+)$/, '-O$1')))] : imagens // Mercado Livre: a foto grande no lugar da miniatura
   return achado
 }
 
-/** Lê o produto no link: nome, descrição, preço e a imagem já baixada (se for imagem aceita e de tamanho razoável). */
-export async function lerLink(link) {
+const LOJAS = [[/shopee\.|shp\.ee/, 'A Shopee'], [/mercadoli[bv]re\.|meli\.la/, 'O Mercado Livre'], [/amazon\.|amzn\./, 'A Amazon'], [/aliexpress\./, 'O AliExpress'], [/magazinevoce|magazineluiza|magalu/, 'A Magalu'], [/netshoes/, 'A Netshoes'], [/centauro/, 'A Centauro'], [/nike\./, 'A Nike'], [/casasbahia/, 'A Casas Bahia'], [/kabum/, 'A KaBuM']]
+/** "A Shopee", "O Mercado Livre"... ou "A loja (site.com)". */
+export function nomeDaLoja(url) { const h = hostDe(url); return (LOJAS.find(([r]) => r.test(h)) ?? [])[1] ?? `A loja (${h.replace(/^www\./, '') || 'link'})` }
+
+// Mercado Livre: a página bloqueia leitura automática; a API oficial responde com a chave de um aplicativo do próprio master
+// (developers.mercadolivre.com.br). Sem ML_CLIENT_ID e ML_CLIENT_SECRET no Easypanel, fica só o que dá para ler.
+let chaveMl = null
+async function tokenMl() {
+  const id = process.env.ML_CLIENT_ID, segredo = process.env.ML_CLIENT_SECRET; if (!id || !segredo) return null
+  if (chaveMl && chaveMl.ate > Date.now()) return chaveMl.token
+  const r = await fetch('https://api.mercadolibre.com/oauth/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' }, body: new URLSearchParams({ grant_type: 'client_credentials', client_id: id, client_secret: segredo }), signal: AbortSignal.timeout(LOJA.espera) })
+  const j = await r.json().catch(() => ({})); if (!r.ok || !j.access_token) throw new Error(`o Mercado Livre recusou a chave (${r.status})`)
+  chaveMl = { token: j.access_token, ate: Date.now() + Math.max(60, (j.expires_in ?? 3600) - 300) * 1000 }; return chaveMl.token
+}
+/** Código do anúncio (MLB123…) ou do produto de catálogo (/p/MLB123…) no endereço do Mercado Livre. */
+export function codigoMl(endereco) {
+  let u; try { u = new URL(endereco) } catch { return null }
+  if (!/(^|\.)mercadoli[bv]re\.com(\.br)?$/.test(u.hostname)) return null
+  const t = decodeURIComponent(u.pathname + ' ' + [...u.searchParams.values()].join(' '))
+  const cat = t.match(/\/p\/(MLB\d{5,})/i); if (cat) return { tipo: 'products', id: cat[1].toUpperCase() }
+  const it = t.match(/\bMLB-?(\d{6,})/i); return it ? { tipo: 'items', id: `MLB${it[1]}` } : null
+}
+async function lerMl(endereco) {
+  const c = codigoMl(endereco); if (!c) return null
+  const token = await tokenMl(); if (!token) return null
+  const get = async caminho => { const r = await fetch(`https://api.mercadolibre.com/${caminho}`, { headers: { authorization: `Bearer ${token}`, accept: 'application/json' }, signal: AbortSignal.timeout(LOJA.espera) }); return r.ok ? r.json() : null }
+  const o = await get(`${c.tipo}/${c.id}`); if (!o) return null
+  const fotos = (o.pictures ?? []).map(f => f.secure_url ?? f.url).filter(u => /^https:/.test(u ?? '')).slice(0, 12)
+  const preco = c.tipo === 'items' ? o.price : o.buy_box_winner?.price
+  const desc = c.tipo === 'items' ? (await get(`items/${c.id}/description`).catch(() => null))?.plain_text : o.short_description?.content
+  return { nome: o.title ?? o.name ? cortar(texto(o.title ?? o.name)) : null, preco: centavos(preco), descricao: desc ? resumo(desc, o.title ?? o.name) : null, imagem: fotos[0] ?? null, imagens: fotos }
+}
+
+// Shopee: a página não mostra o preço para leitura automática. A API de afiliados (affiliate.shopee.com.br, menu Open API)
+// mostra, com SHOPEE_APP_ID e SHOPEE_SECRET no Easypanel.
+export function codigoShopee(endereco) { const m = String(endereco).match(/^https:\/\/shopee\.com\.br\/product\/(\d+)\/(\d+)/); return m ? { loja: m[1], item: m[2] } : null }
+async function lerShopee(endereco) {
+  const id = process.env.SHOPEE_APP_ID, segredo = process.env.SHOPEE_SECRET, c = codigoShopee(endereco); if (!id || !segredo || !c) return null
+  const corpo = JSON.stringify({ query: `{productOfferV2(itemId:${Number(c.item)},shopId:${Number(c.loja)},limit:1){nodes{productName priceMin priceMax imageUrl}}}` })
+  const t = Math.floor(Date.now() / 1000), assinatura = crypto.createHash('sha256').update(`${id}${t}${corpo}${segredo}`).digest('hex')
+  const r = await fetch('https://open-api.affiliate.shopee.com.br/graphql', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `SHA256 Credential=${id}, Timestamp=${t}, Signature=${assinatura}` }, body: corpo, signal: AbortSignal.timeout(LOJA.espera) })
+  const j = await r.json().catch(() => ({})); if (!r.ok || j.errors?.length) throw new Error(`a Shopee recusou a chave (${j.errors?.[0]?.message ?? r.status})`)
+  const n = j.data?.productOfferV2?.nodes?.[0]; if (!n) return null
+  return { nome: n.productName ? cortar(texto(n.productName)) : null, preco: centavos(Number(n.priceMin ?? n.priceMax)), imagem: n.imageUrl ?? null }
+}
+
+/** Lê o produto no link: nome, descrição, preço e a imagem já baixada. Com [todas], baixa também as outras fotos da página. */
+export async function lerLink(link, { todas = false } = {}) {
   const html = t => t === 'text/html' || t === 'application/xhtml+xml', nada = { nome: null, imagem: null, preco: null, descricao: null }
-  const fechada = (url, e) => { const nome = /error|\/404/i.test(new URL(url).pathname) ? null : nomeDoLink(url); if (!nome) throw e; return { ...nada, nome, aviso: 'Esta loja não deixa ler a página. O nome veio do link; coloque a foto e o preço.' } }
-  let p, d = nada, visto = new Set()
+  const fechada = (url, e) => {
+    const nome = /error|\/404/i.test(new URL(url).pathname) ? null : nomeDoLink(url); if (!nome) throw e
+    return { ...nada, nome, aviso: `${nomeDaLoja(url)} não deixou o servidor ler a página (${e?.message ?? 'recusou'}). O nome veio do link; coloque a foto e o preço, ou cole a mensagem inteira de compartilhar do app da loja.` }
+  }
+  let p, d = nada, visto = new Set(), fim = link
   try {
     p = await buscar(link, LOJA.pagina, html)
     for (let i = 0; i < 3; i++) { // link curto que abre a loja por script, às vezes mais de um
       const outro = proximoLink(p.dados.toString('utf8'), p.url); if (!outro || visto.has(outro)) break
       visto.add(outro); p = await buscar(outro, LOJA.pagina, html)
     }
+    fim = new URL(p.url).searchParams.get('go') ?? p.url
     if (/account-verification|\/(captcha|punish|verify)\b/i.test(new URL(p.url).pathname)) d = fechada(new URL(p.url).searchParams.get('go') ?? p.url, new Error('a loja pediu uma verificação'))
     else if (/^\/social\//.test(new URL(p.url).pathname)) {
       // Mercado Livre: quando o produto do link acabou, a página mostra outro a cada abertura. Só vale o que se repete.
       d = lerPagina(p.dados.toString('utf8'), p.url); const p2 = await buscar(p.url, LOJA.pagina, html), d2 = lerPagina(p2.dados.toString('utf8'), p2.url)
       if (!d.nome || d.nome !== d2.nome) d = { ...nada, aviso: 'Este link do Mercado Livre não leva mais a um produto certo: a cada abertura aparece um diferente. O anúncio deve ter acabado. Gere um link novo, na página do produto.' }
     } else { d = lerPagina(p.dados.toString('utf8'), p.url); if (!d.nome) d = { ...fechada(p.url, new Error('a página não mostrou o produto')), imagem: d.imagem, preco: d.preco } }
-  } catch (e) { if (!e.url) throw e; d = fechada(e.url, e) }
-  let imagem = null
-  if (d.imagem) try {
-    const i = await buscar(d.imagem, LOJA.imagem + 1, t => IMAGENS.includes(t))
-    if (i.dados.length <= LOJA.imagem && anexoConfere(i.tipo, i.dados) && cabeNaTela(medidas(i.tipo, i.dados), LOJA.ladoImagem)) imagem = { tipo: i.tipo, dados: semRastro(i.tipo, i.dados) }
-  } catch {}
-  return { nome: d.nome, preco: d.preco, descricao: d.descricao, imagem, ...(d.aviso ? { aviso: d.aviso } : {}) }
+  } catch (e) { if (!e.url) throw e; fim = e.url; d = fechada(e.url, e) }
+  // Mercado Livre com a chave do aplicativo: a API traz nome, preço, descrição e as fotos, mesmo quando a página bloqueia.
+  try { const m = await lerMl(fim); if (m?.nome) d = { ...m, nome: m.nome, preco: m.preco ?? d.preco } } catch (e) { if (d.aviso) d = { ...d, aviso: `${d.aviso} (${e.message})` } }
+  try { const sp = await lerShopee(fim); if (sp?.preco != null) d = { ...d, nome: d.nome ?? sp.nome, preco: sp.preco, imagem: d.imagem ?? sp.imagem, imagens: [...new Set([...(d.imagens ?? []), sp.imagem].filter(Boolean))] } } catch (e) { d = { ...d, aviso: d.aviso ? `${d.aviso} (${e.message})` : `Preço não lido: ${e.message}.` } }
+  const baixar = async u => { try {
+    const i = await buscar(u, LOJA.imagem + 1, t => IMAGENS.includes(t))
+    if (i.dados.length <= LOJA.imagem && anexoConfere(i.tipo, i.dados) && cabeNaTela(medidas(i.tipo, i.dados), LOJA.ladoImagem)) return { tipo: i.tipo, dados: semRastro(i.tipo, i.dados) }
+  } catch {} return null }
+  const lista = todas ? [...new Set([d.imagem, ...(d.imagens ?? [])].filter(Boolean))].slice(0, 10) : [d.imagem].filter(Boolean)
+  let soma = 0; const imagens = (await Promise.all(lista.map(baixar))).filter(i => i && (soma += i.dados.length) <= 6_000_000) // a resposta ao painel fica leve
+  return { nome: d.nome, preco: d.preco, descricao: d.descricao, imagem: imagens[0] ?? null, ...(todas ? { imagens } : {}), ...(d.aviso ? { aviso: d.aviso } : {}) }
 }
 
 /** Rotas da lojinha: /loja para o app, /lps/loja (pelo painel) para o master. */
@@ -290,13 +358,14 @@ export function rotasLoja({ app, painel, q, um, master, rota, anotar, agora, Err
     const colado = String(req.body?.link ?? ''), link = acharLink(colado)
     if (!link) throw new Erro(400, 'link_invalido', 'Não achei um link aí. Cole o link do produto ou a mensagem de compartilhar da loja.')
     const t = dadosDoTexto(colado); let d
-    try { d = await ler(link) } catch (e) {
+    try { d = await ler(link, { todas: true }) } catch (e) {
       if (!t.nome && t.preco == null) throw new Erro(422, 'link_sem_dados', `Não deu para ler esta página (${e.message}). O link vale mesmo assim: escreva o nome, o preço e escolha a foto. Se a loja tiver o botão Compartilhar, cole aqui a mensagem inteira.`)
       d = { nome: null, preco: null, imagem: null, aviso: 'A loja não deixou ler a página. Usei o que estava na mensagem colada; falta a foto.' }
     }
     // O nome da mensagem só vale quando a página não disse o nome dela; o preço também.
     const doLink = d.aviso && t.nome
-    res.json({ link, nome: doLink ? t.nome : d.nome ?? t.nome, preco: d.preco ?? t.preco, descricao: d.descricao ?? null, aviso: d.aviso ?? null, imagem: d.imagem ? { tipo: d.imagem.tipo, dados: d.imagem.dados.toString('base64') } : null })
+    res.json({ link, nome: doLink ? t.nome : d.nome ?? t.nome, preco: d.preco ?? t.preco, descricao: d.descricao ?? null, aviso: d.aviso ?? null, imagem: d.imagem ? { tipo: d.imagem.tipo, dados: d.imagem.dados.toString('base64') } : null,
+      imagens: (d.imagens ?? (d.imagem ? [d.imagem] : [])).map(i => ({ tipo: i.tipo, dados: i.dados.toString('base64') })) })
   }))
   const campos = async (b, antes = {}) => {
     const link = b.link === undefined ? antes.link : acharLink(b.link); if (!link) throw new Erro(400, 'link_invalido', 'Use um link completo, começando com https://')

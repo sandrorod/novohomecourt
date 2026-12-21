@@ -26,7 +26,7 @@ main{padding:34px clamp(16px,3.4vw,48px) 80px;max-width:1280px}
 @media(min-width:900px){body.dentro{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
  #trilho{position:sticky;top:0;height:100vh;padding:26px 14px 16px;display:flex;flex-direction:column}#trilho strong{padding:0 12px 24px}#menu{display:grid;gap:4px}#trilho .fim{margin-top:auto;display:grid;grid-template-columns:auto auto 1fr;align-items:center}#eu{grid-column:1/-1;padding:0 12px 8px}#sair{justify-self:end}}
 @media(max-width:899px){#trilho{display:flex;align-items:center;padding:4px 8px 4px 16px;position:sticky;top:0;z-index:2}#trilho .fim{margin-left:auto;display:flex;align-items:center}#eu{display:none}
- #menu{position:fixed;inset:auto 0 0;z-index:3;background:var(--trilho);display:grid;grid-template-columns:repeat(6,1fr);padding:6px 2px calc(6px + env(safe-area-inset-bottom))}#menu button{flex-direction:column;gap:3px;justify-content:center;font-size:10.5px;min-height:52px;padding:0 1px;text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis}main{padding-top:22px;padding-bottom:110px}}
+ #menu{position:fixed;inset:auto 0 0;z-index:3;background:var(--trilho);display:grid;grid-template-columns:repeat(6,1fr);padding:6px 2px calc(6px + env(safe-area-inset-bottom))}#menu svg{width:25px;height:25px}#menu button{flex-direction:column;gap:0;justify-content:center;font-size:0;line-height:0;min-height:50px;padding:0 1px;text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis}main{padding-top:22px;padding-bottom:110px}}
 body:not(.dentro) #trilho{display:flex;align-items:center;justify-content:space-between;padding:10px 20px;position:static;height:auto}body:not(.dentro) main{max-width:none}body:not(.dentro) #trilho strong{padding:0}body:not(.dentro) #trilho .fim{display:flex;margin:0}
 /* campos e botões */
 input,select,textarea{background:var(--pop);border:1px solid var(--linha);border-radius:8px;padding:0 12px;height:44px;width:100%}
@@ -102,9 +102,19 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
 #rgTab td{grid-column:1;text-align:left}#rgTab td:first-child{grid-column:2;grid-row:1;text-align:right;font-size:14px}#rgTab td:nth-child(2){grid-row:1}#rgTab td:nth-child(3){grid-row:2}#rgTab td:nth-child(4):not(:last-child){grid-row:3}#rgTab td:nth-child(n+4):last-child{grid-column:2;grid-row:2;text-align:right}
 #aviso{bottom:90px}#lote{bottom:84px}
 .gaveta{margin:auto 0 0;width:100vw;height:min(720px,92dvh);border-radius:16px 16px 0 0}@keyframes entra{from{transform:translateY(40px);opacity:0}}.cab{padding-left:18px}.corpo{padding-inline:18px}.gaveta .abas{padding:0 8px}.gaveta .abas button{font-size:14px;padding:0 9px}.pe{padding-inline:18px}}
-.mostra-lj{border:1px solid var(--linha,#2a2b2f);border-radius:12px;padding:6px 14px 10px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.mostra-lj legend{padding:0 6px;font-size:13px;opacity:.75}.mostra-lj label{display:flex;gap:10px;align-items:center;min-height:36px;margin:0}
+.bq-lista{border-bottom:1px solid var(--line)}.bq-lista:empty{display:none}.bq{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;align-items:center;padding:12px 20px;border-top:1px solid var(--line)}.bq b{font-weight:620;overflow-wrap:anywhere}.bq small{color:var(--soft);grid-column:1}.bq .bt{grid-row:1/3;grid-column:2}.bq.livre{opacity:.6}
+.bq-dom{display:flex;gap:10px;margin-top:12px;max-width:440px}.bq-dom input{flex:1;min-width:0}.bq-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.bq-chips span{display:inline-flex;align-items:center;gap:6px;background:var(--pop);border:1px solid var(--linha);border-radius:999px;padding:4px 6px 4px 12px;font-size:14px}.bq-chips button{border:0;background:none;color:inherit;cursor:pointer;font-size:18px;line-height:1;padding:2px 6px;border-radius:50%}.bq-chips button:hover{background:var(--raised)}
+.cat,.pl{display:grid;align-items:center;gap:4px 12px;border-top:1px solid var(--line)}.cat:first-child,.pl:first-child{border-top:0}
+.cat{grid-template-columns:minmax(0,1fr) auto auto;padding:4px 10px 4px 20px}.cat b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cat .n{color:var(--soft);font-size:13px;white-space:nowrap}
+.acoes{display:flex;gap:2px}.ib{width:34px;height:34px;border:0;background:none;border-radius:8px;color:var(--soft);display:grid;place-items:center;cursor:pointer;padding:0}.ib:hover{background:var(--raised);color:var(--ink,inherit)}.ib.apaga:hover{color:#e5484d}.ib:disabled{opacity:.28;cursor:default;background:none}.ib svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.pl{grid-template-columns:44px minmax(0,1fr) auto auto;padding:6px 10px 6px 16px;cursor:pointer}.pl:hover{background:var(--raised)}.pl img,.pl i{width:44px;height:44px;border-radius:8px;object-fit:contain;background:#fff;border:1px solid var(--line);display:block}.pl i{background:var(--raised)}
+.pl .t{min-width:0}.pl .t b{display:block;font-weight:600;font-size:15px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pl .t small{display:block;color:var(--soft);font-size:12.5px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.pl .v b{display:block;font-weight:600;font-size:15px;line-height:1.3}.pl .v small{font-size:12px;color:var(--soft)}.pl .v small.off{color:#c9842b}.pl .t .aviso-lj{color:#c9842b}
+.lj-vazio{padding:14px 20px;color:var(--soft)}.lj-cats{border-top:1px solid var(--line)}
+#texto{margin:auto;width:min(420px,calc(100vw - 32px));border-radius:14px;padding:24px;box-shadow:0 24px 70px #0005}#texto h2{font-size:19px;margin-bottom:14px}#texto input{width:100%}#texto div{display:flex;gap:10px;justify-content:flex-end;margin-top:18px}
+.fotos-lj{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;margin-top:-4px}.fotos-lj:empty{display:none}.fotos-lj button{flex:none;width:64px;height:64px;padding:0;border-radius:10px;border:2px solid var(--line);background:#fff;cursor:pointer;overflow:hidden}.fotos-lj button[aria-pressed=true]{border-color:var(--or);box-shadow:0 0 0 2px var(--or)}.fotos-lj img{width:100%;height:100%;object-fit:contain;display:block}
+.mostra-lj{border:1px solid var(--linha,#2a2b2f);border-radius:12px;padding:6px 12px 10px;display:flex;flex-wrap:nowrap;justify-content:space-between;gap:8px;min-width:0}.mostra-lj legend{padding:0 6px;font-size:13px;opacity:.75}.mostra-lj label{display:flex;gap:7px;align-items:center;min-height:36px;margin:0;white-space:nowrap;font-size:14px}
 .mostra-lj input[type=checkbox]{display:block;appearance:none;flex:none;width:38px;height:22px;min-height:0;padding:0;margin:0;border:0;border-radius:11px;background:#5b5d63;position:relative;cursor:pointer;transition:background .15s}.mostra-lj input[type=checkbox]::after,.mostra-lj input[type=checkbox]:checked::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border:0;border-radius:50%;background:#fff;transform:none;transition:transform .15s}.mostra-lj input[type=checkbox]:checked{background:var(--or)}.mostra-lj input[type=checkbox]:checked::after{transform:translateX(16px)}
-@media(max-width:560px){.mostra-lj{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -141,20 +151,25 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
       <div id="lote" hidden><span id="loteN" role="status"></span><button class="bt" id="loteFim">Cancelar</button><button class="bt apaga" id="loteApaga">Apagar</button></div></section>
     <section data-painel="loja" hidden><div class="topo"><h1>Lojinha</h1><span class="suave" id="ljN" role="status"></span><button class="bt" id="ljNovo"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Novo produto</button></div>
       <p class="suave" style="margin:0 0 16px">Produtos com o seu link de parceiro. No app eles aparecem separados por categoria; o toque abre o link. O preço é relido na página da loja a cada 6 horas.</p>
-      <div class="folha" style="margin-bottom:18px"><div class="ajuste"><div><h2>Categorias</h2><p>A ordem aqui é a ordem no app. Só aparecem no app as que têm produto à mostra.</p></div><button class="bt leve" id="ljCat">Nova categoria</button></div><div class="lista" id="ljCats"></div></div>
+      <div class="folha" style="margin-bottom:18px"><div class="ajuste"><div><h2>Categorias</h2><p>A ordem aqui é a ordem no app. Só aparecem no app as que têm produto à mostra.</p></div><button class="bt leve" id="ljCat">Nova categoria</button></div><div class="lj-cats" id="ljCats" role="list" aria-label="Categorias"></div></div>
       <div class="barra"><input class="busca" id="ljBusca" type="search" placeholder="Buscar produto" aria-label="Buscar produto"><select id="ljFiltro" aria-label="Categoria" style="flex:0 1 230px"></select></div>
-      <div class="folha"><table class="tab" id="ljTab"><thead><tr><th>Produto</th><th>Categoria</th><th class="num">Preço</th><th class="num">Cliques</th><th>No app</th></tr></thead><tbody></tbody></table></div></section>
+      <div class="folha"><div class="lj-lista" id="ljTab" role="list" aria-label="Produtos"></div></div></section>
     <section data-painel="registro" hidden><div class="topo"><h1>Registros</h1><span class="suave" id="rgN" role="status"></span></div>
       <div class="duplo tres" id="rgParte" role="group" aria-label="Qual registro"><button data-rp="autorizacoes">Autorizações</button><button data-rp="painel">Ações no painel</button><button data-rp="greenn">Greenn</button></div>
       <p class="suave" id="rgSobre" style="margin:12px 0 16px"></p>
       <div class="barra"><input class="busca" id="rgBusca" type="search" aria-label="Buscar nos registros"><select id="rgTipo" aria-label="Tipo" style="flex:0 1 230px"></select></div>
       <div class="folha"><table class="tab" id="rgTab"><thead></thead><tbody></tbody></table><nav class="paginas" id="rgPag" aria-label="Páginas" hidden></nav></div></section>
     <section data-painel="seguranca" hidden><div class="topo"><h1>Segurança</h1></div><div class="folha">
-      <div class="ajuste" id="etapas"></div><div class="ajuste" id="naHora"></div><div class="ajuste"><div><h2>Senhas erradas</h2><p>Nas últimas 24 horas, em todas as contas. Depois de 8 erros, a pessoa espera 15 minutos.</p></div><span class="estado" id="erradas"></span></div></div></section>
+      <div class="ajuste" id="etapas"></div><div class="ajuste" id="naHora"></div><div class="ajuste"><div><h2>Senhas erradas</h2><p>Nas últimas 24 horas, em todas as contas. Depois de 8 erros, a pessoa espera 15 minutos.</p></div><span class="estado" id="erradas"></span></div></div>
+      <div class="folha" style="margin-top:18px"><div class="ajuste"><div><h2>IPs bloqueados</h2><p>Quem tenta criar conta com e-mail temporário tem o IP bloqueado na hora: o app para de funcionar naquele acesso. Confira e libere se foi engano. Às vezes muita gente divide o mesmo IP (internet do celular, Wi-Fi público).</p></div><span class="estado" id="bqN"></span></div>
+        <div class="bq-lista" id="bqIps"></div>
+        <div class="ajuste"><div><h2>Domínios bloqueados a mais</h2><p>O servidor já conhece os e-mails temporários mais usados. Apareceu outro? Coloque o domínio aqui, como exemplo.com.</p>
+          <form class="bq-dom" id="bqForm"><input id="bqDom" placeholder="dominio.com" aria-label="Domínio de e-mail temporário" autocomplete="off" spellcheck="false"><button class="bt">Bloquear</button></form><div class="bq-chips" id="bqDoms"></div></div></div></div></section>
   </div>
 </main>
 <dialog class="gaveta" id="detalhe" aria-labelledby="dNome"></dialog>
 <dialog class="gaveta" id="msg" aria-labelledby="mNome"></dialog>
+<dialog id="texto" aria-labelledby="txT"><form method="dialog" id="txF"><h2 id="txT"></h2><input id="txI" maxlength="40" autocomplete="off"><div><button type="button" class="bt leve" id="txN">Cancelar</button><button class="bt" id="txS">Salvar</button></div></form></dialog>
 <dialog id="conf" aria-labelledby="cfT"><h2 id="cfT"></h2><p id="cfP"></p><div><button class="bt leve" id="cfN">Cancelar</button><button class="bt perigo cheio" id="cfS"></button></div></dialog>
 <dialog id="ver" aria-label="Anexo"></dialog>
 <dialog id="confApaga" aria-labelledby="caT"><h2 id="caT"></h2><p>Quem recebeu pode continuar com ela no app, ou ela some do app de todo mundo.</p><div class="pilha"><button class="bt leve" data-de="painel">Apagar só do painel</button><button class="bt perigo cheio" data-de="todos">Apagar de todo mundo</button><button class="bt leve" data-de="">Cancelar</button></div></dialog>
@@ -200,7 +215,7 @@ function ligarAbas(nav, mudou) {
   return ir
 }
 let pagina = ''
-const irPagina = ligarAbas($('#menu'), n => { pagina = n; if (n === 'mensagens' && token) listarMsgs().catch(() => {}); if (n === 'registro' && token) abrirParte(rg.parte); if (n === 'loja' && token) listarLoja().catch(err => aviso(err.message)); $$('[data-painel]').forEach(s => s.hidden = s.dataset.painel !== n) })
+const irPagina = ligarAbas($('#menu'), n => { pagina = n; if (n === 'mensagens' && token) listarMsgs().catch(() => {}); if (n === 'registro' && token) abrirParte(rg.parte); if (n === 'loja' && token) listarLoja().catch(err => aviso(err.message)); if (n === 'seguranca' && token) listarBloqueios().catch(err => aviso(err.message)); $$('[data-painel]').forEach(s => s.hidden = s.dataset.painel !== n) })
 
 // O olho mostra ou esconde a senha digitada, em qualquer campo de senha.
 document.addEventListener('click', e => { const b = e.target.closest('.olho'); if (!b) return
@@ -249,8 +264,22 @@ $('#entrar').onsubmit = async e => {
 $('#voltar2').onclick = () => { $('#etapa2').hidden = true; $('#entrar').hidden = false; $('#senha').focus() }
 $('#sair').onclick = async () => { try { await api('POST', '/sair') } catch {} token = ''; sessionStorage.removeItem('chuaMaster'); fechar(); mostrar() }
 
-const ACOES = { apagou_mensagem_do_painel: 'Apagou mensagem do painel', incluiu_pagamento: 'Incluiu pagamento', editou_pagamento: 'Alterou pagamento', apagou_pagamento: 'Apagou pagamento', editou_conta: 'Alterou os dados', definiu_plano: 'Mudou o plano', tirou_foto: 'Tirou a foto', deu_plano: 'Deu plano', tirou_plano: 'Tirou o plano', enviou_mensagem: 'Enviou a mensagem', reenviou_mensagem: 'Reenviou a mensagem', apagou_mensagem: 'Apagou a mensagem', trocou_senha: 'Trocou a senha', entrou: 'Entrou no painel' }
+const ACOES = { apagou_mensagem_do_painel: 'Apagou mensagem do painel', incluiu_pagamento: 'Incluiu pagamento', editou_pagamento: 'Alterou pagamento', apagou_pagamento: 'Apagou pagamento', editou_conta: 'Alterou os dados', definiu_plano: 'Mudou o plano', tirou_foto: 'Tirou a foto', deu_plano: 'Deu plano', tirou_plano: 'Tirou o plano', enviou_mensagem: 'Enviou a mensagem', reenviou_mensagem: 'Reenviou a mensagem', apagou_mensagem: 'Apagou a mensagem', trocou_senha: 'Trocou a senha', entrou: 'Entrou no painel', liberou_ip: 'Liberou o IP', bloqueou_dominio: 'Bloqueou o domínio', desbloqueou_dominio: 'Desbloqueou o domínio' }
 const acao = t => { const [k, ...r] = String(t).replace(/^(\w*mensagem\w*) (\d+)/, '$1 nº $2').split(' '); return esc((ACOES[k] || (k[0] || '').toUpperCase() + k.slice(1).replace(/_/g, ' ')) + (r.length ? ': ' + r.join(' ').replace(/(pro|time)_(mensal|anual)/g, m => PLANOS[m]) : '')).replace(': nº', ' nº') }
+async function listarBloqueios() {
+  const r = await api('GET', '/bloqueios'), ativos = r.ips.filter(b => !b.liberado_em)
+  $('#bqN').textContent = ativos.length ? `${ativos.length} bloqueado${ativos.length === 1 ? '' : 's'}` : 'Nenhum'
+  $('#bqIps').innerHTML = r.ips.map(b => `<div class="bq${b.liberado_em ? ' livre' : ''}"><b>${esc(b.ip)}</b><small>${esc(b.email || '—')} · ${b.motivo === 'email_temporario' ? 'e-mail temporário' : esc(b.motivo)} · ${quando(b.em)}${b.liberado_em ? ` · liberado ${quando(b.liberado_em)}${b.liberado_por ? ' por ' + esc(b.liberado_por) : ''}` : ''}</small>${b.liberado_em ? '' : `<button class="bt leve" data-liberar="${b.id}">Liberar</button>`}</div>`).join('')
+  $('#bqDoms').innerHTML = r.dominios.map(d => `<span>${esc(d.dominio)}<button type="button" data-dom="${esc(d.dominio)}" aria-label="Desbloquear ${esc(d.dominio)}">×</button></span>`).join('')
+}
+$('#bqIps').onclick = async e => { const b = e.target.closest('[data-liberar]'); if (!b) return
+  const ip = b.closest('.bq').querySelector('b').textContent
+  if (!(await confirmar('Liberar este IP?', `O app volta a funcionar para quem usa ${ip}.`, 'Liberar'))) return
+  try { await api('POST', `/bloqueios/${b.dataset.liberar}/liberar`); aviso('IP liberado'); await listarBloqueios() } catch (err) { aviso(err.message) } }
+$('#bqDoms').onclick = async e => { const b = e.target.closest('[data-dom]'); if (!b) return
+  try { await api('DELETE', `/bloqueios/dominios/${encodeURIComponent(b.dataset.dom)}`); await listarBloqueios() } catch (err) { aviso(err.message) } }
+$('#bqForm').onsubmit = async e => { e.preventDefault(); const i = $('#bqDom')
+  try { await api('POST', '/bloqueios/dominios', { dominio: i.value }); i.value = ''; aviso('Domínio bloqueado'); await listarBloqueios() } catch (err) { aviso(err.message) } }
 async function carregar() {
   try {
     const r = await api('GET', '/resumo')
@@ -590,32 +619,43 @@ async function fotoLoja(p) {
   const r = await fetch(`${BASE}/loja/produtos/${p.id}/imagem`, { headers: { authorization: 'Bearer ' + token } }); if (!r.ok) return ''
   const u = URL.createObjectURL(await r.blob()); LJ.fotos.set(k, u); return u
 }
+const IC = { sobe: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>', desce: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>', edita: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>', apaga: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>' }
+/** Pede um texto numa janela do próprio painel. Devolve o texto ou null. */
+function pedirTexto(titulo, valor = '', botao = 'Salvar') { const d = $('#texto'), i = $('#txI'); $('#txT').textContent = titulo; $('#txS').textContent = botao; i.value = valor; d.showModal(); i.focus(); i.select()
+  return new Promise(ok => { const fim = v => { d.onclose = null; $('#txF').onsubmit = null; if (d.open) d.close(); ok(v) }
+    $('#txF').onsubmit = e => { e.preventDefault(); fim(i.value.trim() || null) }; $('#txN').onclick = () => fim(null); d.onclose = () => fim(null) }) }
 async function listarLoja() {
   const j = await api('GET', '/loja'); LJ.categorias = j.categorias; LJ.produtos = j.produtos
   const conta = id => LJ.produtos.filter(p => p.categoria_id === id).length
   $('#ljN').textContent = `${LJ.produtos.length} produto${LJ.produtos.length === 1 ? '' : 's'}`
-  $('#ljCats').innerHTML = LJ.categorias.map((c, i) => `<div class="cat"><b>${esc(c.nome)}</b><span class="suave mini">${conta(c.id)} produto${conta(c.id) === 1 ? '' : 's'}</span>
-    <button class="bt leve" data-sobe="${i}" aria-label="Subir ${esc(c.nome)}" ${i ? '' : 'disabled'}>↑</button><button class="bt leve" data-desce="${i}" aria-label="Descer ${esc(c.nome)}" ${i < LJ.categorias.length - 1 ? '' : 'disabled'}>↓</button>
-    <button class="bt leve" data-renomeia="${c.id}">Renomear</button><button class="bt leve" data-apaga-cat="${c.id}">Apagar</button></div>`).join('') || '<div class="cat suave">Nenhuma categoria ainda. Crie a primeira para cadastrar produtos.</div>'
+  $('#ljCats').innerHTML = LJ.categorias.map((c, i) => `<div class="cat" role="listitem"><b>${esc(c.nome)}</b><span class="n">${conta(c.id)} produto${conta(c.id) === 1 ? '' : 's'}</span><span class="acoes">
+    <button class="ib" data-sobe="${i}" aria-label="Subir ${esc(c.nome)}" title="Subir" ${i ? '' : 'disabled'}>${IC.sobe}</button><button class="ib" data-desce="${i}" aria-label="Descer ${esc(c.nome)}" title="Descer" ${i < LJ.categorias.length - 1 ? '' : 'disabled'}>${IC.desce}</button>
+    <button class="ib" data-renomeia="${c.id}" aria-label="Renomear ${esc(c.nome)}" title="Renomear">${IC.edita}</button><button class="ib apaga" data-apaga-cat="${c.id}" aria-label="Apagar ${esc(c.nome)}" title="Apagar">${IC.apaga}</button></span></div>`).join('') || '<div class="lj-vazio">Nenhuma categoria ainda. Crie a primeira para cadastrar produtos.</div>'
   const f = $('#ljFiltro'), antes = f.value; f.innerHTML = '<option value="">Todas as categorias</option>' + LJ.categorias.map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join(''); f.value = antes
   desenharLoja()
 }
 function desenharLoja() {
   const b = $('#ljBusca').value.trim().toLowerCase(), cat = +$('#ljFiltro').value || 0, nomeCat = id => LJ.categorias.find(c => c.id === id)?.nome ?? '—'
   const ps = LJ.produtos.filter(p => (!cat || p.categoria_id === cat) && (!b || (p.nome + ' ' + p.loja).toLowerCase().includes(b)))
-  $('#ljTab tbody').innerHTML = ps.map(p => `<tr data-lj="${p.id}" tabindex="0"><td><div class="lj">${p.imagem_em ? `<img alt="" data-foto="${p.id}">` : '<i></i>'}<span><b>${esc(p.nome)}</b><span class="suave mini">${esc(p.loja)}</span></span></div></td><td>${esc(nomeCat(p.categoria_id))}</td>
-    <td class="num">${reais(p.preco)}<div class="suave mini">${p.auto ? (p.leitura && p.leitura !== 'ok' ? `<span class="aviso-lj">${esc(p.leitura)}</span>` : p.preco_em ? 'lido ' + quando(p.preco_em) : 'ainda não lido') : 'preço à mão'}</div></td><td class="num">${p.cliques}</td><td>${p.ativo ? 'À mostra' : '<span class="suave">Escondido</span>'}</td></tr>`).join('')
-    || `<tr><td colspan="5" class="suave">${LJ.produtos.length ? 'Nada encontrado' : 'Nenhum produto ainda'}</td></tr>`
+  $('#ljTab').innerHTML = ps.map(p => `<div class="pl" role="listitem" data-lj="${p.id}" tabindex="0">${p.imagem_em ? `<img alt="" data-foto="${p.id}">` : '<i></i>'}
+    <div class="t"><b>${esc(p.nome)}</b><small>${esc(nomeCat(p.categoria_id))} · ${esc(p.loja)} · ${p.cliques} clique${p.cliques === 1 ? '' : 's'}${p.auto && p.leitura && p.leitura !== 'ok' ? ` · <span class="aviso-lj">preço não lido</span>` : ''}</small></div>
+    <div class="v"><b>${p.preco != null ? reais(p.preco) : '—'}</b><small class="${p.ativo ? '' : 'off'}">${p.ativo ? 'À mostra' : 'Escondido'}</small></div>
+    <span class="acoes"><button class="ib" data-edita="${p.id}" aria-label="Editar ${esc(p.nome)}" title="Editar">${IC.edita}</button><button class="ib apaga" data-apaga="${p.id}" aria-label="Apagar ${esc(p.nome)}" title="Apagar">${IC.apaga}</button></span></div>`).join('')
+    || `<div class="lj-vazio">${LJ.produtos.length ? 'Nada encontrado' : 'Nenhum produto ainda'}</div>`
   ps.forEach(async p => { if (!p.imagem_em) return; const u = await fotoLoja(p), i = $(`[data-foto="${p.id}"]`); if (i && u) i.src = u })
 }
 $('#ljBusca').oninput = desenharLoja; $('#ljFiltro').onchange = desenharLoja
-$('#ljTab').onclick = e => { const id = +e.target.closest('tr[data-lj]')?.dataset.lj; if (id) produtoLoja(LJ.produtos.find(p => p.id === id)) }
-$('#ljTab').onkeydown = e => { if (e.key === 'Enter' && e.target.matches('tr')) e.target.click() }
-$('#ljCat').onclick = async () => { const n = prompt('Nome da nova categoria'); if (!n?.trim()) return; try { await api('POST', '/loja/categorias', { nome: n }); await listarLoja(); aviso('Categoria criada') } catch (err) { aviso(err.message) } }
+$('#ljTab').onclick = async e => {
+  const del = e.target.closest('[data-apaga]')
+  if (del) { const p = LJ.produtos.find(x => x.id === +del.dataset.apaga); if (!await confirmar(`Apagar ${p.nome}?`, 'O produto sai do painel e da lojinha do app.', 'Apagar')) return
+    try { await api('DELETE', `/loja/produtos/${p.id}`); aviso('Produto apagado'); await listarLoja() } catch (err) { aviso(err.message) } return }
+  const id = +e.target.closest('[data-lj]')?.dataset.lj; if (id) produtoLoja(LJ.produtos.find(p => p.id === id)) }
+$('#ljTab').onkeydown = e => { if (e.key === 'Enter' && e.target.matches('.pl')) e.target.click() }
+$('#ljCat').onclick = async () => { const n = await pedirTexto('Nova categoria', '', 'Criar'); if (!n?.trim()) return; try { await api('POST', '/loja/categorias', { nome: n }); await listarLoja(); aviso('Categoria criada') } catch (err) { aviso(err.message) } }
 $('#ljCats').onclick = async e => {
   const t = e.target.closest('button'); if (!t) return
   try {
-    if (t.dataset.renomeia) { const c = LJ.categorias.find(x => x.id === +t.dataset.renomeia), n = prompt('Novo nome da categoria', c.nome); if (!n?.trim() || n.trim() === c.nome) return; await api('PATCH', `/loja/categorias/${c.id}`, { nome: n }) }
+    if (t.dataset.renomeia) { const c = LJ.categorias.find(x => x.id === +t.dataset.renomeia), n = await pedirTexto('Renomear categoria', c.nome); if (!n?.trim() || n.trim() === c.nome) return; await api('PATCH', `/loja/categorias/${c.id}`, { nome: n }) }
     else if (t.dataset.apagaCat) { const c = LJ.categorias.find(x => x.id === +t.dataset.apagaCat); if (!await confirmar(`Apagar ${c.nome}?`, 'A categoria sai do painel e do app.', 'Apagar')) return; await api('DELETE', `/loja/categorias/${c.id}`) }
     else { const i = +(t.dataset.sobe ?? t.dataset.desce), j = t.dataset.sobe != null ? i - 1 : i + 1, l = [...LJ.categorias]; [l[i], l[j]] = [l[j], l[i]]
       for (const [k, c] of l.entries()) if (c.ordem !== k + 1) await api('PATCH', `/loja/categorias/${c.id}`, { ordem: k + 1 }) }
@@ -630,8 +670,9 @@ async function produtoLoja(p) {
   abrirPopup(`<div class="cab"><div><h2 id="mNome">${p ? esc(p.nome) : 'Novo produto'}</h2><div class="suave mini">${p ? `${p.cliques} clique${p.cliques === 1 ? '' : 's'} no app` : 'Cole o link de parceiro e leia os dados da página.'}</div></div>${X}</div>
     <div class="corpo"><section>
       <div class="linha"><label>Link de parceiro<input id="pLink" inputmode="url" autocomplete="off" placeholder="Cole o link ou a mensagem de compartilhar" value="${esc(p?.link ?? '')}"></label><button class="bt leve" id="pLer">Ler dados do link</button></div>
-      <p class="suave mini" id="pLido" style="margin-top:-8px">Lê links de afiliado da Shopee, do Mercado Livre, da Amazon e de redes como a Awin. A Shopee não mostra o preço: digite. AliExpress, Magalu, Netshoes e outras bloqueiam a leitura: cole a mensagem inteira de compartilhar e complete o que faltar.</p>
+      <p class="suave mini" id="pLido" style="margin-top:-8px">Cole o link de qualquer loja: o painel lê nome, descrição, preço e todas as fotos que a página mostrar. Shopee e Mercado Livre só dão o preço com a chave da API de cada um no Easypanel; sem ela, digite o preço.</p>
       <div class="foto-lj"><span id="pFoto"><i></i></span><div style="display:grid;gap:8px"><label class="bt leve" style="display:inline-grid;place-items:center">Escolher imagem<input id="pArq" type="file" accept="image/jpeg,image/png,image/webp" hidden></label><button class="bt leve" id="pTira" hidden>Tirar imagem</button></div></div>
+      <div class="fotos-lj" id="pFotos" role="group" aria-label="Fotos lidas do link: toque para escolher"></div>
       <label>Nome<input id="pNome" maxlength="80" value="${esc(p?.nome ?? '')}"></label>
       <label>Descrição<textarea id="pDesc" rows="3" maxlength="400">${esc(p?.descricao ?? '')}</textarea></label>
       <div class="campos"><label>Categoria<select id="pCat">${LJ.categorias.map(c => `<option value="${c.id}"${c.id === p?.categoria_id ? ' selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></label>
@@ -653,8 +694,13 @@ async function produtoLoja(p) {
       if (d.descricao && !$('#pDesc').value.trim()) $('#pDesc').value = d.descricao
       if (d.nome && !$('#pNome').value.trim()) $('#pNome').value = d.nome
       if (d.preco != null) $('#pPreco').value = (d.preco / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 })
-      if (d.imagem) { imagem = d.imagem; const u = URL.createObjectURL(new Blob([Uint8Array.from(atob(d.imagem.dados), c => c.charCodeAt(0))], { type: d.imagem.tipo })); urls.push(u); foto(u) }
-      $('#pLido').textContent = d.aviso ?? [d.nome ? 'Nome' : null, d.preco != null ? 'preço' : null, d.descricao ? 'descrição' : null, d.imagem ? 'imagem' : null].filter(Boolean).join(', ').replace(/^./, c => c.toUpperCase()) + (d.nome || d.preco != null || d.imagem ? ' lidos da página. Confira antes de salvar.' : 'A página não mostrou nome, preço nem imagem. Preencha à mão.') + ((d.nome || d.imagem) && d.preco == null ? ' Esta loja não deixa ler o preço: digite o valor (a atualização sozinha foi desligada).' : '')
+      const blob = im => { const u = URL.createObjectURL(new Blob([Uint8Array.from(atob(im.dados), c => c.charCodeAt(0))], { type: im.tipo })); urls.push(u); return u }
+      const todas = (d.imagens?.length ? d.imagens : d.imagem ? [d.imagem] : []).map(im => ({ im, u: blob(im) }))
+      if (todas.length) { imagem = todas[0].im; foto(todas[0].u) }
+      // Mais de uma foto: o master toca na que vai para a lojinha.
+      $('#pFotos').innerHTML = todas.length > 1 ? todas.map((f, k) => `<button type="button" data-f="${k}" aria-pressed="${k === 0}" aria-label="Foto ${k + 1} de ${todas.length}"><img alt="" src="${f.u}"></button>`).join('') : ''
+      $('#pFotos').onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; const f = todas[+b.dataset.f]; imagem = f.im; foto(f.u); $$('#pFotos [data-f]').forEach(x => x.setAttribute('aria-pressed', x === b)) }
+      $('#pLido').textContent = d.aviso ?? [d.nome ? 'Nome' : null, d.preco != null ? 'preço' : null, d.descricao ? 'descrição' : null, d.imagens?.length > 1 ? `${d.imagens.length} fotos (toque para escolher)` : d.imagem ? 'imagem' : null].filter(Boolean).join(', ').replace(/^./, c => c.toUpperCase()) + (d.nome || d.preco != null || d.imagem ? ' lidos da página. Confira antes de salvar.' : 'A página não mostrou nome, preço nem imagem. Preencha à mão.') + ((d.nome || d.imagem) && d.preco == null ? ' Esta loja não deixa ler o preço: digite o valor (a atualização sozinha foi desligada).' : '')
       if (d.preco == null) $('#pAuto').checked = false
     } catch (err) { $('#pLido').textContent = err.message } finally { b.disabled = false; b.textContent = 'Ler dados do link' } }
   $('#pSalva').onclick = async () => { const b = $('#pSalva')

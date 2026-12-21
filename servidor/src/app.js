@@ -7,6 +7,7 @@ import { medidas, cabeNaTela, ladoDoVideo, semRastro, pdfPerigoso } from './midi
 import { criarIdentidade, DESAFIO } from './identidade.js'
 import { resumoDoTreino } from './exercicios.js'
 import { rotasLoja } from './loja.js'
+import { descartavel, dominioDe } from './descartaveis.js'
 import { LIMITES, situacaoDe, ANEXOS, anexoConfere, frequencia, FORMAS, formaDe, pagaSozinho, DIA, PLANOS, vigente, resumo, excedentes, vagasLivres, proximoVencimento, vagasPeloValor, vitrine } from './regras.js'
 
 const scrypt = promisify(crypto.scrypt)
@@ -58,6 +59,29 @@ export function criarApp(db, opcoes = {}) {
   const limite = limitador(agora)
   const barra = (chave, max, janela) => { if (!limite(chave, max, janela)) throw new Erro(429, 'muitas_tentativas', 'Muitas tentativas. Espere alguns minutos e tente de novo.') }
   app.use((req, _res, next) => { try { barra(`geral:${ipDe(req)}`, 600, 60_000); next() } catch (e) { next(e) } })
+  // IPs que tentaram criar conta com e-mail temporário. Ficam bloqueados até o master liberar.
+  // Continuam abertos o painel, o aviso de pagamento da Greenn e a exclusão da conta.
+  let ipsBloqueados = null, dominiosExtras = new Set()
+  const carregarBloqueios = async () => {
+    ipsBloqueados = new Set((await q('SELECT ip FROM chua_ips_bloqueados WHERE liberado_em IS NULL')).map(r => r.ip))
+    dominiosExtras = new Set((await q('SELECT dominio FROM chua_emails_bloqueados')).map(r => r.dominio))
+  }
+  app.use((req, _res, next) => (async () => {
+    if (req.path === '/' || /^\/(lps|master|greenn|excluir-conta|eu\/excluir)(\/|$)/.test(req.path)) return
+    if (!ipsBloqueados) await carregarBloqueios()
+    if (ipsBloqueados.has(ipDe(req))) throw new Erro(403, 'ip_bloqueado', 'Este acesso foi bloqueado. Se foi engano, escreva para o suporte do Chuá.')
+  })().then(() => next(), next))
+  /** E-mail temporário: recusa e, se [bloquear], bloqueia o IP de quem tentou. */
+  async function semTemporario(req, email, bloquear = true) {
+    if (!ipsBloqueados) await carregarBloqueios()
+    email = String(email ?? '').trim().toLowerCase(); if (!descartavel(email, dominiosExtras)) return
+    const ip = ipDe(req)
+    if (bloquear && ip && !ipsBloqueados.has(ip)) {
+      await q('INSERT INTO chua_ips_bloqueados(ip, email, motivo, em) VALUES($1,$2,$3,$4)', [ip, email.slice(0, 200), 'email_temporario', agora()]); ipsBloqueados.add(ip)
+    }
+    await q('INSERT INTO chua_acessos(conta_id, acao, ip, aparelho, em) VALUES(NULL,$1,$2,NULL,$3)', ['email_temporario', ip, agora()])
+    throw new Erro(bloquear ? 403 : 400, 'email_temporario', 'Não aceitamos e-mail temporário. Use o seu e-mail de sempre.')
+  }
   app.use('/treinos', express.json({ limit: '3mb' }))
   app.use(['/lps/loja/produtos', '/master/loja/produtos'], express.json({ limit: '2mb' })) // a imagem do produto vem junto
   app.use(express.json({ limit: '60kb' }))
@@ -151,7 +175,7 @@ export function criarApp(db, opcoes = {}) {
   const alturaOk = a => Math.min(250, Math.max(80, parseInt(a) || 170))
 
   app.post('/contas', rota(async (req, res) => {
-    barra(`contas:${ipDe(req)}`, 30, 3600_000); responsavelDe(req.body)
+    barra(`contas:${ipDe(req)}`, 30, 3600_000); await semTemporario(req, req.body?.email); responsavelDe(req.body)
     const id = await criarConta(req.body ?? {}).catch(e => { if (e.codigo === 'email_em_uso') barra(`existe:${ipDe(req)}`, 10, 3600_000); throw e })
     if (req.body.aceite === true) await aceitar(req, id)
     await registrar(req, 'conta_criada', id, String(req.body.aparelho ?? '').slice(0, 80))
@@ -205,7 +229,7 @@ export function criarApp(db, opcoes = {}) {
       } else {
         if (b.aceite !== true) return res.json({ conta_nova: true, email, nome })
         if (masters.has(email)) throw new Erro(400, 'conta_master', 'A conta master é criada no painel')
-        barra(`contas:${ipDe(req)}`, 30, 3600_000); responsavelDe(b)
+        barra(`contas:${ipDe(req)}`, 30, 3600_000); await semTemporario(req, email); responsavelDe(b)
         id = await criarConta({ email, nome: b.nome || nome, altura: b.altura }, true); await aceitar(req, id); novo = true
       }
       await q('INSERT INTO chua_identidades(chave, conta_id, em) VALUES($1,$2,$3)', [chave, id, agora()])
@@ -449,6 +473,30 @@ export function criarApp(db, opcoes = {}) {
   }))
   // A página Registros: 20 por página, com busca e tipo. parte = autorizacoes, painel (o que o master fez) ou greenn.
   const GRUPOS = { conta: ['editou_conta', 'trocou_senha', 'desconectou', 'apagou_conta', 'tirou_foto', 'criou_conta'], plano: ['definiu_plano', 'deu_plano', 'tirou_plano'], pagamento: ['incluiu_pagamento', 'editou_pagamento', 'apagou_pagamento'], mensagem: ['enviou_mensagem', 'reenviou_mensagem', 'apagou_mensagem'], acesso: ['entrou', 'ligou_2fa'] }
+  // ---------- bloqueios: IPs que tentaram e-mail temporário e domínios a mais que o master bloqueou
+  const bloqueio = r => ({ id: r.id, ip: r.ip, email: r.email, motivo: r.motivo, em: Number(r.em), liberado_em: r.liberado_em == null ? null : Number(r.liberado_em), liberado_por: r.liberado_por })
+  painel.get('/bloqueios', master(async (_req, res) => {
+    res.json({ ips: (await q('SELECT * FROM chua_ips_bloqueados ORDER BY (liberado_em IS NULL) DESC, em DESC LIMIT 300')).map(bloqueio),
+      dominios: (await q('SELECT dominio, em FROM chua_emails_bloqueados ORDER BY dominio')).map(r => ({ dominio: r.dominio, em: Number(r.em) })) })
+  }))
+  painel.post('/bloqueios/:id/liberar', master(async (req, res) => {
+    const b = await um('SELECT * FROM chua_ips_bloqueados WHERE id=$1 AND liberado_em IS NULL', [parseInt(req.params.id) || 0])
+    if (!b) throw new Erro(404, 'sem_bloqueio', 'Esse bloqueio já foi liberado')
+    const por = (await um('SELECT email FROM chua_contas WHERE id=$1', [req.master]))?.email ?? null
+    await q('UPDATE chua_ips_bloqueados SET liberado_em=$2, liberado_por=$3 WHERE ip=$1 AND liberado_em IS NULL', [b.ip, agora(), por])
+    ipsBloqueados?.delete(b.ip); await anotar(req, `liberou_ip ${b.ip}`); res.json({ ok: true })
+  }))
+  painel.post('/bloqueios/dominios', master(async (req, res) => {
+    const d = dominioDe(String(req.body?.dominio ?? '').replace(/^https?:\/\//i, '').split('/')[0])
+    if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) || d.length > 100) throw new Erro(400, 'dominio_invalido', 'Escreva só o domínio, como exemplo.com')
+    if (['gmail.com', 'hotmail.com', 'outlook.com', 'yahoo.com', 'yahoo.com.br', 'icloud.com', 'live.com', 'bol.com.br', 'uol.com.br', 'terra.com.br', 'privaterelay.appleid.com'].includes(d)) throw new Erro(400, 'dominio_comum', 'Esse é um e-mail comum, usado por muita gente')
+    await q('INSERT INTO chua_emails_bloqueados(dominio, em) VALUES($1,$2) ON CONFLICT (dominio) DO NOTHING', [d, agora()]); dominiosExtras.add(d)
+    await anotar(req, `bloqueou_dominio ${d}`); res.status(201).json({ ok: true })
+  }))
+  painel.delete('/bloqueios/dominios/:dominio', master(async (req, res) => {
+    const d = dominioDe(req.params.dominio); await q('DELETE FROM chua_emails_bloqueados WHERE dominio=$1', [d]); dominiosExtras.delete(d)
+    await anotar(req, `desbloqueou_dominio ${d}`); res.json({ ok: true })
+  }))
   painel.get('/registro', master(async (req, res) => {
     const parte = String(req.query.parte ?? 'autorizacoes'), tipo = String(req.query.tipo ?? ''), b = limpa(req.query.busca).slice(0, 80), p = [], onde = [], POR = 20
     const v = x => `$${p.push(x)}`, busca = (...l) => { if (b) { const k = v(`%${b}%`); onde.push(`(${l.map(c => `lower(COALESCE(${c},'')) LIKE ${k}`).join(' OR ')})`) } }
@@ -869,6 +917,7 @@ export function criarApp(db, opcoes = {}) {
     const responsavel = responsavelDe(b); barra(`atleta:${req.conta}`, 120, 3600_000); await cabeMais(t)
     let contaId = null
     if (b.email) {
+      await semTemporario(req, b.email, false) // o técnico já tem conta: recusa o e-mail sem bloquear
       contaId = await criarConta({ email: b.email, senha: b.senha, nome: b.nome, altura: b.altura })
     }
     const nome = String(b.nome ?? '').trim().slice(0, 40); if (!nome) throw new Erro(400, 'sem_nome', 'Dê um nome ao atleta')

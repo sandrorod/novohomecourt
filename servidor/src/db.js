@@ -230,6 +230,20 @@ CREATE TABLE IF NOT EXISTS chua_loja_produtos (
   criado_em BIGINT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS chua_loja_produtos_categoria ON chua_loja_produtos (categoria_id);
+CREATE TABLE IF NOT EXISTS chua_ips_bloqueados (
+  id SERIAL PRIMARY KEY,
+  ip TEXT NOT NULL,
+  email TEXT,
+  motivo TEXT NOT NULL,
+  em BIGINT NOT NULL,
+  liberado_em BIGINT,
+  liberado_por TEXT
+);
+CREATE INDEX IF NOT EXISTS chua_ips_bloqueados_ip ON chua_ips_bloqueados (ip);
+CREATE TABLE IF NOT EXISTS chua_emails_bloqueados (
+  dominio TEXT PRIMARY KEY,
+  em BIGINT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS chua_master_sessoes (
   token TEXT PRIMARY KEY,
   conta_id INTEGER NOT NULL,

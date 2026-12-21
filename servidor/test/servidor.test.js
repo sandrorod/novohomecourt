@@ -13,6 +13,7 @@ import { EXERCICIOS, resumoDoTreino } from '../src/exercicios.js'
 import { enderecoInterno, linkOk, centavos, lerPagina, buscar, semSite, proximoLink, acharLink, dadosDoTexto, direto, nomeDoLink, resumo } from '../src/loja.js'
 import { readFileSync } from 'node:fs'
 
+const semFotos = ({ imagens, ...r }) => r
 const TOKEN = 'chave-secreta-de-teste'
 const PLANOS = { 'plano-pro-m': { plano: 'pro_mensal' }, 'plano-time-10': { plano: 'time_mensal', vagas: 10 }, 'plano-time-2': { plano: 'time_mensal', vagas: 2 }, 'plano-time-1': { plano: 'time_mensal', vagas: 1 } }
 
@@ -849,9 +850,9 @@ test('lojinha: link aceito, endereço interno, preço e leitura da página', asy
   assert.equal(proximoLink('<script>var CONFIG={httpUrl:"http://10.0.0.1/x"}</script>', 'https://br.shp.ee/x'), null)
   assert.equal(lerPagina('<html>"price_min":4990000000</html>', 'https://shopee.com.br/product/1/2').preco, 4990000)
   const ld = lerPagina(`<html><head><title>Loja X</title><meta property="og:image" content="/i/b.jpg"><script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Product","name":"Bola de basquete &amp; bomba","image":["https://cdn.loja.com/b.jpg"],"offers":{"@type":"Offer","price":"189.90","priceCurrency":"BRL"}}]}</script></head></html>`, 'https://loja.com/p')
-  assert.deepEqual(ld, { nome: 'Bola de basquete & bomba', imagem: 'https://cdn.loja.com/b.jpg', preco: 18990, descricao: null })
+  assert.deepEqual(semFotos(ld), { nome: 'Bola de basquete & bomba', imagem: 'https://cdn.loja.com/b.jpg', preco: 18990, descricao: null })
   const meta = lerPagina(`<meta content="Tênis de quadra" property="og:title"><meta property="og:image" content="//cdn.loja.com/t.webp"><meta property="product:price:amount" content="349,00">`, 'https://loja.com/p')
-  assert.deepEqual(meta, { nome: 'Tênis de quadra', imagem: 'https://cdn.loja.com/t.webp', preco: 34900, descricao: null })
+  assert.deepEqual(semFotos(meta), { nome: 'Tênis de quadra', imagem: 'https://cdn.loja.com/t.webp', preco: 34900, descricao: null })
   assert.equal(lerPagina('<meta property="og:image" content="http://cdn.loja.com/x.jpg">', 'https://loja.com').imagem, null) // sem https, a imagem não vem
 })
 
@@ -870,9 +871,9 @@ test('lojinha: links de afiliado de cada loja', async () => {
   assert.equal(vai('https://www.awin1.com/cread.php?ued=http%3A%2F%2F127.0.0.1%2F'), 'https://www.awin1.com/cread.php?ued=http%3A%2F%2F127.0.0.1%2F') // endereço interno escondido: não segue
   assert.equal(nomeDoLink('https://produto.mercadolivre.com.br/MLB-3357283262-bola-de-basquete-_JM'), 'Bola de basquete'); assert.equal(nomeDoLink('https://www.magazineluiza.com.br/bola-de-basquete-wilson/p/237155300/es/esbb/'), 'Bola de basquete wilson'); assert.equal(nomeDoLink('https://loja.com.br/x/123'), null)
   const ml = lerPagina('<meta property="og:title" content="Bola Penalty 7.8 - R$ 1.607,05"><meta property="og:image" content="https://http2.mlstatic.com/D_1-P.webp"><script type="application/ld+json">{"@type":"Product","name":"Outro","offers":{"price":5}}</script>', 'https://www.mercadolivre.com.br/social/fulano?ref=a')
-  assert.deepEqual(ml, { nome: 'Bola Penalty 7.8', imagem: 'https://http2.mlstatic.com/D_1-O.webp', preco: 160705, descricao: null })
+  assert.deepEqual(semFotos(ml), { nome: 'Bola Penalty 7.8', imagem: 'https://http2.mlstatic.com/D_1-O.webp', preco: 160705, descricao: null })
   const am = lerPagina('<title>Bola Wilson DRV 7 | Amazon.com.br</title><img data-a-hires="https://m.media-amazon.com/i/b.jpg"><div id="feature-bullets"><ul><li><span class="a-list-item">Oficial NBA</span></li><li><span class="a-list-item">Boa aderência.</span></li></ul></div><div class="twister-plus-buying-options-price-data">{"a":[{"displayPrice":"R$ 169,99","priceAmount":169.99}]}</div>', 'https://www.amazon.com.br/dp/B091MJMKVK')
-  assert.deepEqual(am, { nome: 'Bola Wilson DRV 7', imagem: 'https://m.media-amazon.com/i/b.jpg', preco: 16999, descricao: 'Oficial NBA. Boa aderência' })
+  assert.deepEqual(semFotos(am), { nome: 'Bola Wilson DRV 7', imagem: 'https://m.media-amazon.com/i/b.jpg', preco: 16999, descricao: 'Oficial NBA. Boa aderência' })
   assert.equal(lerPagina('<title>luan on Shopee Video</title><meta property="og:title" content="luan on Shopee Video"><meta property="og:description" content="Joelheira anti impacto.#joelho | 5 likes , watch">', 'https://sv.shopee.com.br/share-video/a').nome, 'Joelheira anti impacto')
   assert.deepEqual(lerPagina('<title>Shopee Brasil | Ofertas incríveis</title><meta property="og:image" content="https://x.com/logo.png">', 'https://shopee.com.br/'), { nome: null, imagem: null, preco: null, descricao: null })
   assert.ok(resumo('<p>' + 'palavra '.repeat(200)).length <= 400)
@@ -921,4 +922,54 @@ test('lojinha: categorias e produtos no painel, lista no app e clique contado', 
     assert.equal((await S.chamar('DELETE', `/lps/loja/produtos/${p.json.id}`, undefined, m)).status, 200)
     assert.equal((await S.chamar('DELETE', `/lps/loja/categorias/${bolas.id}`, undefined, m)).status, 200)
   } finally { S.fechar() }
+})
+
+test('e-mail temporário: lista, domínio-pai, nome típico; e-mail comum passa', async () => {
+  const { descartavel } = await import('../src/descartaveis.js')
+  for (const e of ['a@mailinator.com', 'b@YOPMAIL.com', 'c@x.guerrillamail.com', 'd@10minutemail.net', 'e@meu-tempmail-novo.io', 'f@sharklasers.com']) assert.equal(descartavel(e), true, e)
+  for (const e of ['ana@gmail.com', 'b@hotmail.com', 'c@uol.com.br', 'x@privaterelay.appleid.com', 'tecnico@clube.com.br', 'semarroba']) assert.equal(descartavel(e), false, e)
+  assert.equal(descartavel('z@novo.com', new Set(['novo.com'])), true)
+})
+
+test('e-mail temporário bloqueia o IP até o master liberar; domínio a mais no painel', async () => {
+  const S = await servidor()
+  try {
+    const m = (await S.chamar('POST', '/lps/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json.token
+    const tec = await conta(S, 'tec@exemplo.com')
+    // O técnico cadastrando atleta com e-mail temporário: recusa, sem bloquear quem já tem conta.
+    const at = await S.chamar('POST', '/time/membros', { nome: 'Leo', email: 'leo@yopmail.com', senha: 'segredo1' }, tec.token)
+    assert.ok([400, 403].includes(at.status)); if (at.status === 400) assert.equal(at.json.erro, 'email_temporario')
+    assert.equal((await S.chamar('GET', '/planos')).status, 200)
+    const r = await S.chamar('POST', '/contas', { email: 'rob@mailinator.com', senha: 'segredo1', nome: 'Rob' })
+    assert.equal(r.status, 403); assert.equal(r.json.erro, 'email_temporario')
+    const p = await S.chamar('GET', '/planos'); assert.equal(p.status, 403); assert.equal(p.json.erro, 'ip_bloqueado')
+    assert.equal((await S.chamar('POST', '/entrar', { email: 'tec@exemplo.com', senha: 'segredo1' })).status, 403)
+    // O painel continua aberto e mostra o bloqueio com e-mail e IP.
+    const l = (await S.chamar('GET', '/lps/bloqueios', undefined, m)).json
+    assert.equal(l.ips.length, 1); assert.equal(l.ips[0].email, 'rob@mailinator.com'); assert.ok(l.ips[0].ip); assert.equal(l.ips[0].liberado_em, null)
+    assert.equal((await S.chamar('POST', `/lps/bloqueios/${l.ips[0].id}/liberar`, {}, m)).status, 200)
+    assert.equal((await S.chamar('GET', '/planos')).status, 200)
+    assert.equal((await S.chamar('POST', `/lps/bloqueios/${l.ips[0].id}/liberar`, {}, m)).status, 404)
+    const l2 = (await S.chamar('GET', '/lps/bloqueios', undefined, m)).json; assert.ok(l2.ips[0].liberado_em); assert.equal(l2.ips[0].liberado_por, 'chefe@exemplo.com')
+    // Domínio a mais: e-mail comum não pode; depois de bloquear, quem usa é recusado.
+    assert.equal((await S.chamar('POST', '/lps/bloqueios/dominios', { dominio: 'gmail.com' }, m)).status, 400)
+    assert.equal((await S.chamar('POST', '/lps/bloqueios/dominios', { dominio: 'https://Caixa-Nova.net/' }, m)).status, 201)
+    assert.deepEqual((await S.chamar('GET', '/lps/bloqueios', undefined, m)).json.dominios.map(d => d.dominio), ['caixa-nova.net'])
+    assert.equal((await S.chamar('POST', '/contas', { email: 'x@caixa-nova.net', senha: 'segredo1', nome: 'X' })).status, 403)
+    assert.equal((await S.chamar('GET', '/lps/bloqueios', undefined, m)).json.ips.filter(b => !b.liberado_em).length, 1)
+    assert.equal((await S.chamar('GET', '/lps/bloqueios')).status, 401)
+  } finally { S.fechar() }
+})
+
+test('lojinha: todas as fotos da página, preço em JSON de qualquer loja e código do Mercado Livre', async () => {
+  const { codigoMl } = await import('../src/loja.js')
+  const html = `<html><head><meta property="og:title" content="Bola de basquete oficial | Loja X"><meta property="og:image" content="https://cdn.x.com/1.jpg"><meta property="og:image" content="https://cdn.x.com/2.jpg">
+    <script type="application/ld+json">{"@type":"Product","name":"Bola de basquete oficial","image":["https://cdn.x.com/1.jpg","https://cdn.x.com/3.jpg"]}</script>
+    <script>window.__DATA__={"produto":{"offers":{"priceCurrency":"BRL","price":"249.90"}}}</script></head></html>`
+  const d = lerPagina(html, 'https://loja.x.com/bola')
+  assert.equal(d.nome, 'Bola de basquete oficial'); assert.equal(d.preco, 24990)
+  assert.deepEqual(d.imagens, ['https://cdn.x.com/1.jpg', 'https://cdn.x.com/3.jpg', 'https://cdn.x.com/2.jpg'])
+  assert.deepEqual(codigoMl('https://produto.mercadolivre.com.br/MLB-3456789012-bola-de-basquete-_JM'), { tipo: 'items', id: 'MLB3456789012' })
+  assert.deepEqual(codigoMl('https://www.mercadolivre.com.br/bola-spalding/p/MLB19212345'), { tipo: 'products', id: 'MLB19212345' })
+  assert.equal(codigoMl('https://www.amazon.com.br/dp/B000000000'), null)
 })

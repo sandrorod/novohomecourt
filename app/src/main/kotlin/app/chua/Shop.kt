@@ -43,6 +43,11 @@ private fun plain(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD).repl
     var shop by remember { mutableStateOf<Shop?>(null) }; var failed by remember { mutableStateOf(false) }; var tries by remember { mutableIntStateOf(0) }
     var find by rememberSaveable { mutableStateOf("") }; var only by rememberSaveable { mutableStateOf<Long?>(null) }
     LaunchedEffect(tries) { failed = false; val s = account.shop(); if (s == null) failed = shop == null else shop = s }
+    // Produto lançado no painel aparece sem precisar sair da tela: relê a cada 20 s e ao voltar para o app.
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(20_000); account.shop()?.let { shop = it } } }
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(owner) { val o = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) tries++ }
+        owner.lifecycle.addObserver(o); onDispose { owner.lifecycle.removeObserver(o) } }
     val s = shop
     if (s == null) { if (failed) { Text("Sem conexão com a lojinha agora.", Modifier.padding(top = 12.dp), fontSize = 17.sp); TextButton({ tries++ }, Modifier.padding(top = 4.dp)) { Text("Tentar de novo") } }
         else Text("Carregando…", Modifier.padding(top = 12.dp), color = Soft); return }

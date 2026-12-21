@@ -34,6 +34,10 @@ Node 22 + Postgres. **Toda tabela do banco começa com `chua_`.**
      GOOGLE_CLIENT_ID=<opcional: botão Entrar com Google>
      APPLE_SERVICE_ID=<opcional: botão Entrar com Apple>
      FIREBASE_CONTA=<opcional: aviso na hora com o app fechado, ver "Aviso na hora">
+     ML_CLIENT_ID=<opcional: preço e fotos do Mercado Livre, ver "Lojinha">
+     ML_CLIENT_SECRET=<opcional>
+     SHOPEE_APP_ID=<opcional: preço da Shopee pela API de afiliados>
+     SHOPEE_SECRET=<opcional>
      FIREBASE_APP=<opcional: idem>
      MASTER_SENHA=<só para criar ou recuperar a senha do primeiro master; apague depois de entrar>
      ```
@@ -76,6 +80,12 @@ Os botões só aparecem no app depois de configurados aqui. Nenhum deles pede ch
 
 ## Lojinha
 Produtos com link de parceiro, cadastrados no painel (aba Lojinha). O servidor lê nome, imagem e preço na página do produto (dados estruturados e etiquetas `og:`/`product:`) e relê os preços a cada 6 horas. Só busca páginas `https://` de endereço público: nada da rede interna, até 8 redirecionamentos, 10 s e 3 MB por página. Lojas grandes às vezes bloqueiam a leitura automática; aí o preço é preenchido à mão (e "Atualizar o preço sozinho" fica desligado). Links curtos da Shopee (`br.shp.ee`) são seguidos até o produto e trazem nome e foto; o preço não vem na página dela e é sempre digitado. No campo do link cabe também a mensagem inteira que a loja gera ao compartilhar. Redes de afiliados (Awin, Rakuten, CJ, Lomadee, Admitad e outras) são abertas até a loja. AliExpress, Netshoes, Centauro, Nike, Casas Bahia, Magalu e a página direta do produto no Mercado Livre bloqueiam a leitura: complete à mão. `mostra_nome`, `mostra_preco` e `mostra_descricao` dizem o que sai no app; o que está desligado não sai do servidor. Tabelas: `chua_loja_categorias` e `chua_loja_produtos`.
+
+O painel traz todas as fotos que a página declara (até 10) para o master escolher. Em qualquer loja o preço é procurado nos dados estruturados, nas etiquetas e em ofertas em JSON dentro da página. O Mercado Livre bloqueia a leitura automática da página: com `ML_CLIENT_ID` e `ML_CLIENT_SECRET` (um aplicativo criado em developers.mercadolivre.com.br) o servidor usa a API oficial e traz nome, preço, descrição e fotos. A Shopee não mostra o preço na página: com `SHOPEE_APP_ID` e `SHOPEE_SECRET` (affiliate.shopee.com.br, Open API) o preço vem da API de afiliados. As duas integrações ainda não foram testadas com chaves de verdade.
+
+## E-mail temporário
+
+Criar conta com e-mail de caixa temporária (lista em `src/descartaveis.js`, mais os domínios que o master coloca em Segurança, tabela `chua_emails_bloqueados`) é recusado e o IP de quem tentou fica bloqueado (`chua_ips_bloqueados`): o app para de responder naquele IP. Continuam abertos o painel (`/lps`), o aviso da Greenn e a exclusão de conta. O master vê IP, e-mail e data em Segurança e libera com um clique; a liberação fica registrada. Atleta cadastrado pelo técnico com e-mail temporário é recusado sem bloquear o técnico.
 
 ## Greenn
 
