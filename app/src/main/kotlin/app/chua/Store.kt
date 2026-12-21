@@ -16,7 +16,7 @@ import java.time.ZoneId
 
 data class Player(val id: Long, val name: String, val heightCm: Int, val look: Look = Look(), /** Inativo: aparece, mas não treina (time sem vaga). */ val active: Boolean = true)
 /** Conta de time sem ninguém escolhido. */
-val NOBODY = Player(-1L, "Escolha um atleta", 170)
+val NOBODY = Player(-1L, "Técnico", 170)
 data class SavedShot(
     val id: Long, val tMs: Long, val made: Boolean, val spot: Spot?, val release: Float?, val entry: Float?,
     val peak: Float?, /** Pontos x,y em larguras de aro, com o aro na origem. */ val arc: List<Pair<Float, Float>>,
@@ -240,8 +240,8 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 7) {
         if (!p.active) return Block("${p.name} está inativo no time. Ative o atleta nos Ajustes para treinar.", null)
         // Sem servidor ligado nesta versão, não há como assinar: nada é limitado.
         if (BuildConfig.API_URL.isBlank() || plan.tierAt() != Tier.FREE) return null
-        val shoot = d in Drills.shooting
-        fun same(id: String) = Drills.byIdOrNull(id)?.let { if (shoot) it in Drills.shooting else it !in Drills.shooting && it.group == d.group } == true
+        val shoot = Drills.shoots(d.id)
+        fun same(id: String) = Drills.byIdOrNull(id)?.let { if (shoot) Drills.shoots(id) else !Drills.shoots(id) && it.group == d.group } == true
         val done = sessions(p.id).map { it.drill to it.start } + usedUp().filter { it.first == p.id }.map { it.second to it.third }
         // Relógio do celular adiantado na hora do treino não pode segurar mais de uma semana.
         val mine = done.filter { it.second >= since && same(it.first) }.maxOfOrNull { minOf(it.second, now) }; val here = freeUses().filter { same(it.first) }.maxOfOrNull { minOf(it.second, now) }
@@ -274,7 +274,7 @@ class Progress(store: Store, player: Player) {
         best
     }
     /** Melhor marca de cada treino: pontos, ou cestas no arremesso. */
-    private val bests: Map<String, Float> = sessions.groupBy { it.drill }.mapValues { e -> e.value.maxOf { it.score ?: it.made.toFloat() } }
+    private val bests: Map<String, Float> = sessions.filter { s -> Drills.byIdOrNull(s.drill)?.let(s::fair) != false }.groupBy { it.drill }.mapValues { e -> e.value.maxOf { it.score ?: it.made.toFloat() } }
     fun best(d: Drill): Float? = bests[d.id]
     fun stars(d: Drill) = best(d)?.let { d.starsFor(it) } ?: 0
     val bestJump = bests["salto"]

@@ -161,7 +161,7 @@ val LocalScroll = compositionLocalOf<androidx.compose.foundation.ScrollState?> {
     val free = plan.tierAt() == Tier.FREE; val cancel = !free && account.payments.isNotEmpty() // só quem compra cancela: atleta de time não vê
     Pack("Plano") {
         Line(Ic.CARD, if (free) "Grátis" else plan.name, if (plan.tierAt() == Tier.TEAM) "${plan.seats} vagas" else null, note = when { free -> "Um treino de arremesso e um exercício de cada categoria a cada 7 dias."
-            plan.late() -> "Venceu em ${day(plan.until)}. Ainda vale até ${day(plan.graceUntil)}."; plan.until > 0 -> "Renova ou vence em ${day(plan.until)}."; else -> null }, end = {}, click = null)
+            plan.late() -> "Venceu em ${day(plan.until)}. Ainda vale até ${day(plan.graceUntil)}."; plan.until > 0 -> day(plan.until); else -> null }, end = {}, click = null)
         Line(Ic.TUNE, if (free) "Assinar um plano" else "Trocar de plano", last = !cancel, color = if (free) Ball else Ink, click = offers)
         if (cancel) Line(Ic.OUT, "Cancelar a assinatura", last = true, note = "Abre a Greenn. Entre com o e-mail da compra, em Minhas Compras. O plano vale até o fim do período pago.") { runCatching { uri.openUri("https://adm.greenn.com.br") } } }
     Pack("Acesso") {
@@ -181,7 +181,11 @@ val LocalScroll = compositionLocalOf<androidx.compose.foundation.ScrollState?> {
 /** Quem está nesta conta, com a foto. Na conta de time, é a foto do time. */
 @Composable private fun PhotoCard(store: Store, account: Account) { val scope = rememberCoroutineScope(); val ctx = androidx.compose.ui.platform.LocalContext.current; val team = account.admin
     var menu by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }; var err by remember { mutableStateOf<String?>(null) }
-    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) { busy = true; scope.launch { err = account.savePhoto(ctx, u); busy = false } } }
+    // A foto escolhida abre no recorte: quem escolhe diz que parte aparece.
+    var crop by remember { mutableStateOf<android.graphics.Bitmap?>(null) }; var rename by remember { mutableStateOf(false) }
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) scope.launch { err = null; crop = upright(ctx, u); if (crop == null) err = "Não deu para abrir essa imagem." } }
+    crop?.let { b -> CropDialog(b, { crop = null }) { jpg -> crop = null; busy = true; scope.launch { err = account.savePhoto(jpg); busy = false } } }
+    if (rename) RenameTeam(account) { rename = false }
     fun choose() = pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Card).padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(96.dp).clickable(onClickLabel = if (team) "Trocar a foto do time" else "Trocar a foto") { if (busy) return@clickable; if (account.photo != null) menu = true else choose() }) {
@@ -189,9 +193,15 @@ val LocalScroll = compositionLocalOf<androidx.compose.foundation.ScrollState?> {
             else Box(Modifier.fillMaxSize().background(Raised, androidx.compose.foundation.shape.CircleShape), Alignment.Center) { Glyph(if (team) Ic.PEOPLE else Ic.USER, Soft, 44) }
             Box(Modifier.align(Alignment.BottomEnd).size(34.dp).background(Card, androidx.compose.foundation.shape.CircleShape).padding(3.dp).background(Ball, androidx.compose.foundation.shape.CircleShape), Alignment.Center) { Glyph(Ic.PHOTO, androidx.compose.ui.graphics.Color.White, 17) }
             DropdownMenu(menu, { menu = false }) { DropdownMenuItem({ Text("Escolher outra foto") }, { menu = false; choose() }); DropdownMenuItem({ Text("Tirar a foto", color = Miss) }, { menu = false; busy = true; scope.launch { err = account.removePhoto(); busy = false } }) } }
-        Text(if (team) account.teamName?.takeIf { it.isNotBlank() } ?: "Meu time" else store.player.name, Modifier.padding(top = 12.dp), fontWeight = FontWeight.SemiBold, fontSize = 19.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Row(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(10.dp)).then(if (team) Modifier.clickable(onClickLabel = "Trocar o nome do time") { rename = true } else Modifier).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (team) account.teamName?.takeIf { it.isNotBlank() } ?: "Meu time" else store.player.name, Modifier.weight(1f, fill = false), fontWeight = FontWeight.SemiBold, fontSize = 19.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            if (team) Glyph(Ic.EDIT, Soft, 17, Modifier.padding(start = 8.dp)) }
         Text(account.email.orEmpty(), color = Soft, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         if (busy) Text("Guardando a foto…", Modifier.padding(top = 6.dp), color = Soft, fontSize = 13.sp); err?.let { Text(it, Modifier.padding(top = 6.dp), color = Miss, fontSize = 13.sp) } } }
+
+@Composable private fun RenameTeam(account: Account, close: () -> Unit) { val scope = rememberCoroutineScope(); var name by remember { mutableStateOf(account.teamName.orEmpty()) }; var busy by remember { mutableStateOf(false) }; var err by remember { mutableStateOf<String?>(null) }
+    AlertDialog(close, { TextButton({ busy = true; scope.launch { val r = account.renameTeam(name.trim()); busy = false; if (r.ok) close() else err = r.message } }, enabled = name.isNotBlank() && !busy) { Text("Salvar") } }, dismissButton = { TextButton(close) { Text("Cancelar") } }, title = { Text("Nome do time") },
+        text = { Column { OutlinedTextField(name, { name = it.take(40) }, Modifier.fillMaxWidth(), singleLine = true); Text("Os atletas veem esse nome nos treinos e nos convites.", Modifier.padding(top = 8.dp), color = Soft, fontSize = 13.sp); err?.let { Text(it, Modifier.padding(top = 6.dp), color = Miss, fontSize = 13.sp) } } }) }
 
 /** Convite de um time, para aceitar ou recusar. Aparece no início e em Conta até ser respondido. */
 @Composable fun InviteCards(account: Account, modifier: Modifier = Modifier) { val scope = rememberCoroutineScope(); var err by remember { mutableStateOf<String?>(null) }

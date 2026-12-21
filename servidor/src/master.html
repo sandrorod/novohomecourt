@@ -70,7 +70,7 @@ tr[data-id],tr[data-pg]{cursor:pointer}tr[data-id]:hover,tr[data-pg]:hover{backg
 /* mensagens */
 #paginas,.paginas{display:flex;align-items:center;justify-content:center;gap:14px;padding:12px;border-top:1px solid var(--line)}#paginas[hidden],.paginas[hidden]{display:none}#paginas .bt,.paginas .bt{padding:0;width:44px;display:grid;place-items:center}#paginas .bt:disabled,.paginas .bt:disabled{opacity:.35}#confApaga .pilha{display:grid;gap:8px}
 .quando{white-space:nowrap}@media(min-width:761px){#mensagens .passo b{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}.passo b{font-weight:inherit}
-.lj{display:flex;align-items:center;gap:12px}.lj img,.lj i{width:48px;height:48px;border-radius:10px;object-fit:contain;background:#fff;flex:none;border:1px solid var(--line)}.lj i{background:var(--raised)}.lj span{display:grid}.foto-lj{display:flex;gap:14px;align-items:center}.foto-lj img,.foto-lj i{width:120px;height:120px;border-radius:12px;object-fit:contain;background:#fff;border:1px solid var(--line);flex:none}.foto-lj i{background:var(--raised)}.cat{display:flex;align-items:center;gap:8px;padding:8px 14px;border-top:1px solid var(--line)}.cat b{flex:1;font-weight:550}.cat .bt{min-height:36px;padding:0 10px}.aviso-lj{color:var(--miss,#c0392b)}
+.lj{display:flex;align-items:center;gap:12px}.lj img,.lj i{width:48px;height:48px;border-radius:10px;object-fit:contain;background:#fff;flex:none;border:1px solid var(--line)}.lj i{background:var(--raised)}.lj span{display:grid}.foto-lj{display:flex;gap:14px;align-items:center}.foto-lj img,.foto-lj i{width:120px;height:120px;border-radius:12px;object-fit:contain;background:#fff;border:1px solid var(--line);flex:none}.foto-lj i{display:block;background:var(--raised)}.cat{display:flex;align-items:center;gap:8px;padding:8px 14px;border-top:1px solid var(--line)}.cat b{flex:1;font-weight:550}.cat .bt{min-height:36px;padding:0 10px}.aviso-lj{color:var(--miss,#c0392b)}
 .marca{width:52px;padding-right:0}.marca label{display:grid;place-items:center;width:44px;height:44px;margin:-10px -12px;cursor:pointer}
 .trecho{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;max-width:52ch}
 .passo{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;color:var(--soft)}.passo i{width:20px;height:20px;border-radius:50%;border:1.5px solid var(--linha);display:grid;place-items:center;flex:none}.passo i svg{display:none}
@@ -102,6 +102,9 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
 #rgTab td{grid-column:1;text-align:left}#rgTab td:first-child{grid-column:2;grid-row:1;text-align:right;font-size:14px}#rgTab td:nth-child(2){grid-row:1}#rgTab td:nth-child(3){grid-row:2}#rgTab td:nth-child(4):not(:last-child){grid-row:3}#rgTab td:nth-child(n+4):last-child{grid-column:2;grid-row:2;text-align:right}
 #aviso{bottom:90px}#lote{bottom:84px}
 .gaveta{margin:auto 0 0;width:100vw;height:min(720px,92dvh);border-radius:16px 16px 0 0}@keyframes entra{from{transform:translateY(40px);opacity:0}}.cab{padding-left:18px}.corpo{padding-inline:18px}.gaveta .abas{padding:0 8px}.gaveta .abas button{font-size:14px;padding:0 9px}.pe{padding-inline:18px}}
+.mostra-lj{border:1px solid var(--linha,#2a2b2f);border-radius:12px;padding:6px 14px 10px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.mostra-lj legend{padding:0 6px;font-size:13px;opacity:.75}.mostra-lj label{display:flex;gap:10px;align-items:center;min-height:36px;margin:0}
+.mostra-lj input[type=checkbox]{display:block;appearance:none;flex:none;width:38px;height:22px;min-height:0;padding:0;margin:0;border:0;border-radius:11px;background:#5b5d63;position:relative;cursor:pointer;transition:background .15s}.mostra-lj input[type=checkbox]::after,.mostra-lj input[type=checkbox]:checked::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border:0;border-radius:50%;background:#fff;transform:none;transition:transform .15s}.mostra-lj input[type=checkbox]:checked{background:var(--or)}.mostra-lj input[type=checkbox]:checked::after{transform:translateX(16px)}
+@media(max-width:560px){.mostra-lj{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -626,32 +629,36 @@ async function produtoLoja(p) {
   let imagem // undefined: fica a de antes; false: tira; { tipo, dados }: nova
   abrirPopup(`<div class="cab"><div><h2 id="mNome">${p ? esc(p.nome) : 'Novo produto'}</h2><div class="suave mini">${p ? `${p.cliques} clique${p.cliques === 1 ? '' : 's'} no app` : 'Cole o link de parceiro e leia os dados da página.'}</div></div>${X}</div>
     <div class="corpo"><section>
-      <div class="linha"><label>Link de parceiro<input id="pLink" type="url" inputmode="url" placeholder="https://" value="${esc(p?.link ?? '')}"></label><button class="bt leve" id="pLer">Ler dados do link</button></div>
-      <p class="suave mini" id="pLido" style="margin-top:-8px">Algumas lojas não mostram o preço para leitura automática. Aí é só preencher à mão.</p>
-      <div class="foto-lj"><span id="pFoto"><i></i></span><div style="display:grid;gap:8px"><label class="bt leve" style="display:inline-grid;place-items:center">Escolher imagem<input id="pArq" type="file" accept="image/jpeg,image/png,image/webp" hidden></label><button class="bt leve" id="pTira">Tirar imagem</button></div></div>
+      <div class="linha"><label>Link de parceiro<input id="pLink" inputmode="url" autocomplete="off" placeholder="Cole o link ou a mensagem de compartilhar" value="${esc(p?.link ?? '')}"></label><button class="bt leve" id="pLer">Ler dados do link</button></div>
+      <p class="suave mini" id="pLido" style="margin-top:-8px">Lê links de afiliado da Shopee, do Mercado Livre, da Amazon e de redes como a Awin. A Shopee não mostra o preço: digite. AliExpress, Magalu, Netshoes e outras bloqueiam a leitura: cole a mensagem inteira de compartilhar e complete o que faltar.</p>
+      <div class="foto-lj"><span id="pFoto"><i></i></span><div style="display:grid;gap:8px"><label class="bt leve" style="display:inline-grid;place-items:center">Escolher imagem<input id="pArq" type="file" accept="image/jpeg,image/png,image/webp" hidden></label><button class="bt leve" id="pTira" hidden>Tirar imagem</button></div></div>
       <label>Nome<input id="pNome" maxlength="80" value="${esc(p?.nome ?? '')}"></label>
+      <label>Descrição<textarea id="pDesc" rows="3" maxlength="400">${esc(p?.descricao ?? '')}</textarea></label>
       <div class="campos"><label>Categoria<select id="pCat">${LJ.categorias.map(c => `<option value="${c.id}"${c.id === p?.categoria_id ? ' selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></label>
         <label>Preço<input id="pPreco" inputmode="decimal" placeholder="R$ 0,00" value="${p?.preco != null ? (p.preco / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : ''}"></label></div>
+      <fieldset class="mostra-lj"><legend>O que aparece no app</legend>${[['nome', 'Nome'], ['preco', 'Preço'], ['descricao', 'Descrição']].map(([k, t]) => `<label><input type="checkbox" role="switch" id="pm_${k}" ${p?.['mostra_' + k] === false ? '' : 'checked'}>${t}</label>`).join('')}</fieldset>
       <label style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="pAuto" ${p?.auto === false ? '' : 'checked'}>Atualizar o preço sozinho, lendo a página da loja</label>
-      <label style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="pAtivo" ${p?.ativo === false ? '' : 'checked'}>Mostrar no app</label>
+      <label style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="pAtivo" ${p?.ativo === false ? '' : 'checked'}>Produto à mostra na lojinha</label>
       ${p?.leitura && p.leitura !== 'ok' ? `<p class="mini aviso-lj">Última leitura: ${esc(p.leitura)}</p>` : p?.preco_em ? `<p class="suave mini">Preço de ${quando(p.preco_em)}</p>` : ''}
     </section></div>
     <div class="pe">${p ? '<button class="bt leve" id="pApaga" style="margin-right:auto">Apagar</button><button class="bt leve" id="pAtualiza">Ler preço agora</button>' : ''}<button class="bt leve" data-cancela>Cancelar</button><button class="bt" id="pSalva">Salvar</button></div>`)
-  const foto = u => { $('#pFoto').innerHTML = u ? `<img alt="Imagem do produto" src="${u}">` : '<i></i>' }
+  const foto = u => { $('#pFoto').innerHTML = u ? `<img alt="Imagem do produto" src="${u}">` : '<i></i>'; $('#pTira').hidden = !u }
   if (p?.imagem_em) foto(await fotoLoja(p))
   $('#pArq').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return
     try { const g = await encolher(f); if (g.size > 1200 * 1024) return aviso('Imagem grande demais'); imagem = { tipo: g.type, dados: await base64(g) }; const u = URL.createObjectURL(g); urls.push(u); foto(u) } catch (err) { aviso(err.message) } }
   $('#pTira').onclick = () => { imagem = false; foto('') }
   $('#pLer').onclick = async () => { const b = $('#pLer'); b.disabled = true; b.textContent = 'Lendo…'
     try { const d = await api('POST', '/loja/ler', { link: $('#pLink').value.trim() })
+      if (d.link) $('#pLink').value = d.link
+      if (d.descricao && !$('#pDesc').value.trim()) $('#pDesc').value = d.descricao
       if (d.nome && !$('#pNome').value.trim()) $('#pNome').value = d.nome
       if (d.preco != null) $('#pPreco').value = (d.preco / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 })
       if (d.imagem) { imagem = d.imagem; const u = URL.createObjectURL(new Blob([Uint8Array.from(atob(d.imagem.dados), c => c.charCodeAt(0))], { type: d.imagem.tipo })); urls.push(u); foto(u) }
-      $('#pLido').textContent = [d.nome ? 'Nome' : null, d.preco != null ? 'preço' : null, d.imagem ? 'imagem' : null].filter(Boolean).join(', ').replace(/^./, c => c.toUpperCase()) + (d.nome || d.preco != null || d.imagem ? ' lidos da página. Confira antes de salvar.' : 'A página não mostrou nome, preço nem imagem. Preencha à mão.') + ((d.nome || d.imagem) && d.preco == null ? ' Esta loja não deixa ler o preço: digite o valor (a atualização sozinha foi desligada).' : '')
+      $('#pLido').textContent = d.aviso ?? [d.nome ? 'Nome' : null, d.preco != null ? 'preço' : null, d.descricao ? 'descrição' : null, d.imagem ? 'imagem' : null].filter(Boolean).join(', ').replace(/^./, c => c.toUpperCase()) + (d.nome || d.preco != null || d.imagem ? ' lidos da página. Confira antes de salvar.' : 'A página não mostrou nome, preço nem imagem. Preencha à mão.') + ((d.nome || d.imagem) && d.preco == null ? ' Esta loja não deixa ler o preço: digite o valor (a atualização sozinha foi desligada).' : '')
       if (d.preco == null) $('#pAuto').checked = false
     } catch (err) { $('#pLido').textContent = err.message } finally { b.disabled = false; b.textContent = 'Ler dados do link' } }
   $('#pSalva').onclick = async () => { const b = $('#pSalva')
-    const corpo = { link: $('#pLink').value.trim(), nome: $('#pNome').value.trim(), categoria_id: +$('#pCat').value, preco: $('#pPreco').value.trim() || null, auto: $('#pAuto').checked, ativo: $('#pAtivo').checked, ...(imagem === undefined ? {} : { imagem }) }
+    const corpo = { link: $('#pLink').value.trim(), nome: $('#pNome').value.trim(), descricao: $('#pDesc').value.trim(), mostra_nome: $('#pm_nome').checked, mostra_preco: $('#pm_preco').checked, mostra_descricao: $('#pm_descricao').checked, categoria_id: +$('#pCat').value, preco: $('#pPreco').value.trim() || null, auto: $('#pAuto').checked, ativo: $('#pAtivo').checked, ...(imagem === undefined ? {} : { imagem }) }
     if (!corpo.link) return aviso('Cole o link'); if (!corpo.nome) return aviso('Dê um nome ao produto')
     b.disabled = true; try { await api(p ? 'PATCH' : 'POST', p ? `/loja/produtos/${p.id}` : '/loja/produtos', corpo); M.close(); aviso(p ? 'Produto salvo' : 'Produto cadastrado'); await listarLoja() } catch (err) { aviso(err.message); b.disabled = false } }
   $('#pApaga')?.addEventListener('click', async () => { if (!await confirmar(`Apagar ${p.nome}?`, 'O produto sai do painel e do app.', 'Apagar')) return; try { await api('DELETE', `/loja/produtos/${p.id}`); M.close(); aviso('Produto apagado'); await listarLoja() } catch (err) { aviso(err.message) } })

@@ -39,11 +39,10 @@ private val BRL = NumberFormat.getCurrencyInstance(Locale.forLanguageTag("pt-BR"
 private fun plain(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").lowercase()
 
 /** Lojinha: produtos de parceiros por categoria, com pesquisa. O toque abre a loja. */
-@Composable fun ColumnScope.ShopScreen(account: Account, back: () -> Unit) {
+@Composable fun ColumnScope.ShopScreen(account: Account) {
     var shop by remember { mutableStateOf<Shop?>(null) }; var failed by remember { mutableStateOf(false) }; var tries by remember { mutableIntStateOf(0) }
     var find by rememberSaveable { mutableStateOf("") }; var only by rememberSaveable { mutableStateOf<Long?>(null) }
     LaunchedEffect(tries) { failed = false; val s = account.shop(); if (s == null) failed = shop == null else shop = s }
-    Head("Lojinha", back)
     val s = shop
     if (s == null) { if (failed) { Text("Sem conexão com a lojinha agora.", Modifier.padding(top = 12.dp), fontSize = 17.sp); TextButton({ tries++ }, Modifier.padding(top = 4.dp)) { Text("Tentar de novo") } }
         else Text("Carregando…", Modifier.padding(top = 12.dp), color = Soft); return }
@@ -60,7 +59,7 @@ private fun plain(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD).repl
     val q = plain(find.trim()); val cols = if (wide()) 4 else 2 // grade, como nas lojas de aplicativo
     var any = false
     for (c in s.categories) { if (only != null && only != c.id) continue
-        val l = s.items.filter { it.category == c.id && (q.isEmpty() || plain(it.name).contains(q) || plain(it.store).contains(q)) }; if (l.isEmpty()) continue; any = true
+        val l = s.items.filter { it.category == c.id && (q.isEmpty() || plain(it.name).contains(q) || plain(it.text).contains(q)) }; if (l.isEmpty()) continue; any = true
         if (only == null) Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(c.name, Modifier.weight(1f), fontSize = 19.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.3).sp)
             Text("${l.size} ${if (l.size == 1) "item" else "itens"}", color = Soft, fontSize = 13.sp) }
@@ -76,7 +75,7 @@ private fun plain(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD).repl
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeFile(f.path, o); var k = 1; while (maxOf(o.outWidth, o.outHeight) / (k * 2) >= 480) k *= 2
         BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = k })?.asImageBitmap() }.getOrNull() } } }
     Column(modifier.clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Abrir na loja") { runCatching { uri.openUri(account.shopLink(i)) } }
-        .semantics(mergeDescendants = true) { contentDescription = listOfNotNull(i.name, i.price?.let { BRL.format(it / 100.0) }, "na ${i.store}").joinToString(", ") }) {
+        .semantics(mergeDescendants = true) { contentDescription = listOfNotNull(i.name.ifBlank { "Produto" }, i.price?.let { BRL.format(it / 100.0) }, i.text.ifBlank { null }).joinToString(", ") }) {
         Box(Modifier.fillMaxWidth().aspectRatio(.92f).clip(RoundedCornerShape(16.dp)).background(Color.White), Alignment.Center) {
             pic?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } ?: Glyph(Ic.BAG, Color(0xFFB8BCC4), 34) }
         Column(Modifier.weight(1f).padding(horizontal = 4.dp).padding(top = 9.dp, bottom = 4.dp)) {
@@ -85,9 +84,8 @@ private fun plain(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD).repl
                 Text("R$", Modifier.padding(bottom = 3.dp, end = 3.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Ink)
                 Text(NumberFormat.getIntegerInstance(Locale.forLanguageTag("pt-BR")).format(i.price / 100), fontSize = 21.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold, color = Ink, letterSpacing = (-.4).sp)
                 Text(",%02d".format(i.price % 100), Modifier.padding(bottom = 3.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Ink) }
-            else Text("Ver preço na loja", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Ball)
-            Text(i.name, Modifier.padding(top = 4.dp), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = Ink.copy(alpha = .86f))
-            Text(i.store.removeSuffix(".com.br").removeSuffix(".com").replaceFirstChar { it.uppercase() }, Modifier.padding(top = 3.dp), color = Soft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (i.name.isNotBlank()) Text(i.name, Modifier.padding(top = 4.dp), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = Ink.copy(alpha = .92f))
+            if (i.text.isNotBlank()) Text(i.text, Modifier.padding(top = 4.dp), color = Soft, fontSize = 12.5.sp, lineHeight = 16.5.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
     }
 }

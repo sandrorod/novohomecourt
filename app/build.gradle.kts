@@ -14,8 +14,8 @@ android {
         applicationId = "app.chua.basquete"
         minSdk = 26
         targetSdk = 36
-        versionCode = 24
-        versionName = "0.24"
+        versionCode = 25
+        versionName = "0.25"
     }
     buildTypes {
         // "prova": rápida como a final, mas abre um treino direto com um vídeo no lugar da câmera.

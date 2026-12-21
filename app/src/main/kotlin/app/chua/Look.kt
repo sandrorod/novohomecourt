@@ -55,18 +55,20 @@ data class Look(val skin: Int = SKINS[1], val hair: Int = HAIRS[1], val shirt: I
                 o[1] = lin(look.skin); o[2] = hair; o[3] = FloatArray(3) { (hair[it] * 1.45f + .012f).coerceAtMost(1f) }; o[4] = lin(look.shirt); o[5] = lin(look.trim)
                 o[7] = lin(look.shoe); o[8] = lin(look.trim); o[12] = o[4] }
             val (num, ns) = sticker(look.number, look.trim)
+            // Contas que não mudam de um ponto para outro, feitas uma vez só: o laço passa por todos os pontos de cada quadro.
+            val was = FloatArray(16) { i -> OLD.getOrNull(i)?.let { lum(it[0], it[1], it[2]) } ?: 1f }; val keep = FloatArray(16) { i -> now[i]?.let { (lum(it[0], it[1], it[2]) / was[i]).coerceAtMost(1f) } ?: 1f }; val end = mk.size
             for (y in 0 until h) for (x in 0 until w) {
                 val m = mk[y * k * mask.width + x * k]; val mat = m shr 16 and 255; val old = OLD.getOrNull(mat) ?: continue; val new = now[mat]!!
                 val i = y * w + x; val c = px[i]; if (c ushr 24 == 0) continue
                 var r = LIN[c shr 16 and 255]; var g = LIN[c shr 8 and 255]; var b = LIN[c and 255]
                 // Luz: nas cores escuras vem da máscara; nas claras, sai da própria imagem.
-                val shade = if (mat == 4 || mat == 7 || mat == 12) (m shr 8 and 255) / 255f * 2f else (lum(r, g, b) / lum(old[0], old[1], old[2])).coerceIn(0f, 2.2f)
+                val shade = if (mat == 4 || mat == 7 || mat == 12) (m shr 8 and 255) / 255f * 2f else (lum(r, g, b) / was[mat]).coerceIn(0f, 2.2f)
                 // Encostado no lugar do número é camisa inteira: sem isto fica um risco em volta dele nas camisas claras.
                 val at = y * k * mask.width + x * k; val row = k * mask.width
-                val seam = mat == 4 && (m and 255) < 255 && intArrayOf(at - k, at + k, at - row, at + row).any { it in mk.indices && (mk[it] shr 16 and 255) == 12 }
+                val seam = mat == 4 && (m and 255) < 255 && (at >= k && mk[at - k] shr 16 and 255 == 12 || at + k < end && mk[at + k] shr 16 and 255 == 12 || at >= row && mk[at - row] shr 16 and 255 == 12 || at + row < end && mk[at + row] shr 16 and 255 == 12)
                 val wt = if (mat == 12 || seam) 1f else (m and 255) / 255f
                 // O que sobra da cor de fábrica encolhe junto quando a cor nova é mais escura: senão o ruído da imagem vira mancha.
-                val q = if (mat == 4 || mat == 7 || mat == 12) 1f else 1f - wt * (1f - (lum(new[0], new[1], new[2]) / lum(old[0], old[1], old[2])).coerceAtMost(1f))
+                val q = if (mat == 4 || mat == 7 || mat == 12) 1f else 1f - wt * (1f - keep[mat])
                 r = new[0] * shade * wt + (r - old[0] * shade * wt) * q; g = new[1] * shade * wt + (g - old[1] * shade * wt) * q; b = new[2] * shade * wt + (b - old[2] * shade * wt) * q
                 if (mat == 12) {
                     val u = (m and 255) / 255f; val v = (m ushr 24) / 255f; val s = num[(v * (ns - 1)).toInt() * ns + (u * (ns - 1)).toInt()]; val a = (s ushr 24) / 255f

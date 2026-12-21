@@ -116,6 +116,39 @@ details[open] summary::after{content:"–"}
 details p{color:var(--soft);margin-top:8px}
 .qs{margin-top:28px}
 .qs p{max-width:none}
+/* telas do app */
+.telas{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:clamp(12px,1.1vw,20px);width:min(1560px,92vw);margin:26px 0 0 calc(50% - min(1560px,92vw)/2);padding:0;list-style:none}
+.telas img{width:100%;height:auto;border-radius:14px;border:3px solid #1b1c20;box-shadow:0 8px 16px rgb(0 0 0/.15);background:#0d0e10}
+.telas h3{font-size:16px;line-height:1.2;margin-top:12px}.telas p{color:var(--soft);font-size:13px;line-height:1.4;margin-top:4px}
+.trilho{display:none}
+@media(max-width:1099px){.telas{display:flex;gap:16px;width:auto;margin:20px calc(-1*max(5vw,16px)) 0;padding:4px max(5vw,16px) 18px;scroll-padding-inline:max(5vw,16px);overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none}.telas::-webkit-scrollbar{display:none}
+.telas li{flex:0 0 150px;scroll-snap-align:start}.telas img{border-radius:16px}.telas h3{font-size:18px}.telas p{font-size:14px}
+.telas.puxa{scroll-snap-type:none}
+.trilho{display:block;padding:11px 0;cursor:pointer;touch-action:none}.trilho i{display:block;height:6px;border-radius:3px;background:var(--line)}.trilho b{display:block;height:6px;width:30%;border-radius:3px;background:var(--ball,#ff6a16)}}
+@media(max-width:760px){.telas li{flex-basis:132px}}
+/* um treino contado em balões */
+.gibi{background:#e3ab6c;color:#141414;position:relative;overflow:hidden;padding-bottom:0}
+.gibi::before{content:"";position:absolute;inset:auto 0 0;height:92px;background:#c98a4b;border-top:4px solid #fff}
+.gibi ol{list-style:none;margin:34px 0 0;padding:0 0 30px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(16px,2.2vw,32px);align-items:end;position:relative}
+.gibi li{display:flex;flex-direction:column;align-items:center}
+.gibi .fala{position:relative;width:100%;background:#fff;border:3px solid #141414;border-radius:34px 28px 38px 30px/30px 36px 28px 34px;padding:26px 20px 20px;margin-bottom:34px;filter:drop-shadow(5px 6px 0 rgb(20 20 20/.16))}
+.gibi li:nth-child(2) .fala{margin-bottom:64px;border-radius:28px 38px 30px 36px/36px 28px 34px 28px}
+.gibi li:nth-child(4) .fala{margin-bottom:58px;border-radius:38px 30px 30px 40px/28px 36px 30px 34px}
+.gibi .fala svg{position:absolute;left:46%;top:calc(100% - 3px);width:38px;height:34px;overflow:visible}
+.gibi .fala path{fill:#fff;stroke:#141414;stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+.gibi li:nth-child(even) .fala svg{transform:scaleX(-1)}
+.gibi time{position:absolute;left:18px;top:-17px;background:#141414;color:#fff;font:800 20px/1 "Barlow Condensed",sans-serif;padding:7px 11px 6px;border-radius:8px;transform:rotate(-3deg)}
+.gibi li:nth-child(even) time{left:auto;right:20px;transform:rotate(2deg);background:#c2410c}
+.gibi h3{font-size:25px}.gibi p{margin-top:6px;font-size:15.5px;line-height:1.42}
+.gibi img{height:220px;width:auto}
+@media(max-width:1000px){.gibi ol{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:40px}.gibi img{height:180px}}
+@media(max-width:640px){.gibi::before{display:none}.gibi ol{grid-template-columns:1fr;row-gap:34px;padding-bottom:44px}
+.gibi li{flex-direction:row-reverse;align-items:center;gap:26px}.gibi li:nth-child(even){flex-direction:row}
+.gibi li .fala,.gibi li:nth-child(n) .fala{margin:0;flex:1;padding:22px 16px 16px}
+.gibi img{height:138px;width:92px;object-fit:contain;flex:none}
+.gibi .fala svg,.gibi li:nth-child(even) .fala svg{top:46%;left:-29px;width:34px;height:30px;transform:rotate(90deg)}
+.gibi li:nth-child(even) .fala svg{left:auto;right:-29px;transform:rotate(-90deg) scaleX(-1)}
+.gibi h3{font-size:23px}.gibi p{font-size:15px}}
 /* baixar */
 .baixar{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:40px;align-items:center}
 .baixar .acoes{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
@@ -290,6 +323,28 @@ header{--or:#ff7c33;--orD:#ec651f}
 <div><h3>Arremesse</h3><p>O placar sobe a cada bola, a bola pega fogo em três seguidas e o treino fica salvo no aparelho.</p></div>
 </div></div></section>
 
+<section class="band" id="app" data-menu="O app"><div class="in">
+<h2>Veja como é por dentro</h2>
+<ul class="telas" tabindex="0" aria-label="Telas do app">
+<li><img src="img/app/app-inicio.webp" width="540" height="1146" alt="Tela inicial do app" loading="lazy"><h3>Tela inicial</h3><p>Arremesso livre, treinos do dia e avisos.</p></li>
+<li><img src="img/app/app-exercicio.webp" width="540" height="1146" alt="Apresentação do Duelo de reação, com os dois jogadores" loading="lazy"><h3>Cada exercício</h3><p>O boneco mostra o movimento antes de começar.</p></li>
+<li><img src="img/app/app-onfire.webp" width="540" height="1146" alt="Apresentação do desafio OnFire" loading="lazy"><h3>Duelo ao vivo</h3><p>Dois jogadores, duas bolas, a mesma cesta.</p></li>
+<li><img src="img/app/app-aquecimento.webp" width="540" height="1146" alt="Aquecimento guiado pelo boneco" loading="lazy"><h3>Aquecimento</h3><p>A voz conta junto com o movimento.</p></li>
+<li><img src="img/app/app-resultado.webp" width="540" height="1146" alt="Resultado de um treino, com o mapa de arremessos" loading="lazy"><h3>Resultado</h3><p>Acertos, erros e o lugar de cada bola.</p></li>
+<li><img src="img/app/app-historico.webp" width="540" height="1146" alt="Histórico de treinos" loading="lazy"><h3>Histórico</h3><p>Tudo o que já foi treinado, por data.</p></li>
+<li><img src="img/app/app-evolucao.webp" width="540" height="1146" alt="Tela de evolução" loading="lazy"><h3>Evolução</h3><p>Nível, notas e medalhas.</p></li>
+<li><img src="img/app/app-story.webp" width="540" height="1146" alt="Criação de story com o resultado do treino" loading="lazy"><h3>Story</h3><p>Um cartaz do treino, pronto para postar.</p></li>
+<li><img src="img/app/app-tecnico.webp" width="540" height="1146" alt="Montagem de um treino pelo técnico" loading="lazy"><h3>Treino do técnico</h3><p>Exercícios, frequência e tempo de cada um.</p></li>
+<li><img src="img/app/app-personagem.webp" width="540" height="1146" alt="Escolha do visual do personagem" loading="lazy"><h3>Seu personagem</h3><p>Pele, cabelo, uniforme e número.</p></li>
+</ul><div class="trilho" aria-hidden="true"><i><b></b></i></div></div></section>
+<section class="band gibi" id="treino"><div class="in">
+<h2>Meia hora de quadra, do começo ao fim</h2>
+<ol>
+<li><div class="fala"><time>17:40</time><h3>Celular na mochila e pronto</h3><p>Encosta ele firme, de frente para a cesta. O aro eu acho sozinho, e a bola pode ser a sua mesma.</p><svg viewBox="0 0 38 34" aria-hidden="true"><path d="M3 1.5C5 14 3 24 0 32C14 27 25 16 30 1.5"/></svg></div><img src="img/p_drible.webp" width="239" height="400" alt="Boneco do app quicando a bola" loading="lazy"></li>
+<li><div class="fala"><time>17:42</time><h3>Aquece comigo!</h3><p>Eu faço o movimento, a voz conta e você vai junto. São 15 aquecimentos, do pescoço ao drible.</p><svg viewBox="0 0 38 34" aria-hidden="true"><path d="M3 1.5C5 14 3 24 0 32C14 27 25 16 30 1.5"/></svg></div><img src="img/p_polichinelo.webp" width="272" height="400" alt="Boneco do app fazendo polichinelo" loading="lazy"></li>
+<li><div class="fala"><time>17:50</time><h3>Agora, quarenta arremessos</h3><p>O placar sobe a cada cesta e o arco fica na tela. Acertou três seguidas? A bola pega fogo.</p><svg viewBox="0 0 38 34" aria-hidden="true"><path d="M3 1.5C5 14 3 24 0 32C14 27 25 16 30 1.5"/></svg></div><img src="img/p_arremesso.webp" width="138" height="400" alt="Boneco do app arremessando" loading="lazy"></li>
+<li><div class="fala"><time>18:10</time><h3>Vinte e cinco de quarenta!</h3><p>Está tudo no histórico: quanto caiu, a melhor sequência e de que lugar da quadra saiu cada bola.</p><svg viewBox="0 0 38 34" aria-hidden="true"><path d="M3 1.5C5 14 3 24 0 32C14 27 25 16 30 1.5"/></svg></div><img src="img/p_festa.webp" width="226" height="400" alt="Boneco do app comemorando" loading="lazy"></li>
+</ol></div></section>
 <section class="band" id="como" data-menu="Como conta"><div class="in duas">
 <figure class="foto alta"><img src="fotos/arco.webp" srcset="fotos/arco-480.webp 480w, fotos/arco-960.webp 960w, fotos/arco.webp 1512w" sizes="(max-width:860px) 100vw, 45vw" alt="Bola de basquete chegando ao aro com rede de corrente, contra o céu azul" width="1512" height="2688" loading="lazy" style="object-position:50% 35%"></figure>
 <div><h2>Ele segue a bola da sua mão até a rede</h2>
@@ -433,7 +488,7 @@ header{--or:#ff7c33;--orD:#ec651f}
 <div><h2>Seu próximo treino já começa contando.</h2>
 <p style="margin-top:14px;font-size:19px">Baixe agora, apoie o celular e faça o primeiro arremesso em um minuto. Depois de entrar na conta, dá para treinar sem internet.</p>
 <div class="acoes"><a class="b grande" href="https://github.com/sandrorod/novohomecourt/raw/main/apk/Chua-arm64.apk">Baixar para Android</a></div>
-<p style="margin-top:16px">Versão 0.24, 95 MB, Android 8 ou mais novo.</p></div>
+<p style="margin-top:16px">Versão 0.25, 95 MB, Android 8 ou mais novo.</p></div>
 <figure class="foto"><img src="fotos/final.webp" srcset="fotos/final-480.webp 480w, fotos/final-960.webp 960w, fotos/final-1440.webp 1440w, fotos/final.webp 2496w" sizes="(max-width:860px) 160vw, 45vw" alt="Jogador driblando num ginásio de tijolos com luz de fim de tarde, de fone de ouvido" width="2496" height="1664" loading="lazy" style="object-position:52% 40%"></figure>
 </div></section>
 </main>
@@ -493,5 +548,12 @@ c.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{n=Math.min(60,Math.ma
 <script>
 (()=>{const ps=document.querySelectorAll('#planos .plano'),vis=new Set();if(!('IntersectionObserver'in window))return;
 const io=new IntersectionObserver(es=>{es.forEach(e=>e.isIntersecting?vis.add(e.target):vis.delete(e.target));document.body.classList.toggle('semfixa',vis.size>0)},{threshold:.25});ps.forEach(p=>io.observe(p))})();
+(()=>{const t=document.querySelector('.telas'),r=document.querySelector('.trilho'),i=r.firstElementChild,b=i.firstElementChild
+// Barra própria: a do celular some sozinha, e aqui ela precisa ficar à vista.
+const ve=()=>{const f=t.clientWidth/t.scrollWidth,m=t.scrollWidth-t.clientWidth;b.style.width=f*100+'%';b.style.transform=`translateX(${m>0?t.scrollLeft/m*(i.clientWidth*(1-f)):0}px)`}
+const vai=e=>{const q=i.getBoundingClientRect(),w=b.offsetWidth;t.scrollLeft=(e.clientX-q.left-w/2)/(q.width-w)*(t.scrollWidth-t.clientWidth)}
+r.addEventListener('pointerdown',e=>{r.setPointerCapture(e.pointerId);t.classList.add('puxa');vai(e)});r.addEventListener('pointermove',e=>{if(r.hasPointerCapture(e.pointerId))vai(e)})
+for(const n of['pointerup','pointercancel'])r.addEventListener(n,()=>t.classList.remove('puxa'))
+t.addEventListener('scroll',ve,{passive:true});new ResizeObserver(ve).observe(t);ve()})()
 </script>
 </body></html>

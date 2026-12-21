@@ -33,7 +33,9 @@ enum class Page(val title: String, val icon: Ic) {
     var page by open; val coach = account.signedIn && account.admin
     if (page == Page.PLANS && !coach) page = null
     BackHandler(page != null) { page = null }
-    key(page) { TabPage { val at = page
+    key(page) { TabPage(page?.let { at -> { TopBar(if (at == Page.PLAYERS && coach) "Atletas" else at.title, { page = null }) { when (at) {
+            Page.PLAYERS -> if (coach) AddIcon("Adicionar atleta") { adding = true } else if (store.seatsLeft() > 0) AddIcon("Adicionar jogador") { edit = Player(0, "", 170) }
+            Page.PLANS -> AddIcon("Criar treino") { plan(Planning()) }; else -> Unit } } } }) { val at = page
         if (at == null) {
             Head("Ajustes")
             val me = if (coach) null else store.player
@@ -53,9 +55,6 @@ enum class Page(val title: String, val icon: Ic) {
                 if (account.signedIn) Line(Ic.BELL, "Avisos de mensagens", if (MessageJob.allowed(ctx)) "Ligados" else "Desligados") { ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)) }
                 Line(Ic.HELP, Page.HELP.title) { page = Page.HELP }; Line(Ic.INFO, Page.ABOUT.title, BuildConfig.VERSION_NAME, last = true) { page = Page.ABOUT } }
         } else {
-            Head(if (at == Page.PLAYERS && coach) "Atletas" else at.title, { page = null }) { when (at) {
-                Page.PLAYERS -> if (coach) AddIcon("Adicionar atleta") { adding = true } else if (store.seatsLeft() > 0) AddIcon("Adicionar jogador") { edit = Player(0, "", 170) }
-                Page.PLANS -> AddIcon("Criar treino") { plan(Planning()) }; else -> Unit } }
             when (at) {
                 Page.PLAYERS -> PlayersSection(store, account, adding, { adding = false }, { dress = it }) { edit = it }
                 Page.PLANS -> PlansSection(account, store, plan)

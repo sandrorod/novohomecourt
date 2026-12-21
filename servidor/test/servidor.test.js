@@ -10,7 +10,7 @@ import { criarPush } from '../src/push.js'
 import { medidas, semRastro, pdfPerigoso, ladoDoVideo } from '../src/midia.js'
 import { criarIdentidade } from '../src/identidade.js'
 import { EXERCICIOS, resumoDoTreino } from '../src/exercicios.js'
-import { enderecoInterno, linkOk, centavos, lerPagina, buscar, semSite, proximoLink } from '../src/loja.js'
+import { enderecoInterno, linkOk, centavos, lerPagina, buscar, semSite, proximoLink, acharLink, dadosDoTexto, direto, nomeDoLink, resumo } from '../src/loja.js'
 import { readFileSync } from 'node:fs'
 
 const TOKEN = 'chave-secreta-de-teste'
@@ -205,6 +205,20 @@ test('técnico cria treino para atletas e o atleta recebe', async () => {
     assert.equal((await S.chamar('PATCH', `/eu/planos/${meu.json.id}`, { titulo: 'x' , exercicios: ['teste'] }, tec.token)).status, 404)
     assert.equal((await S.chamar('PATCH', `/eu/planos/${meu.json.id}`, { titulo: 'Só meu 2', exercicios: ['teste'] }, bia.token)).json.meus_treinos[0].titulo, 'Só meu 2')
     assert.equal((await S.chamar('DELETE', `/eu/planos/${meu.json.id}`, undefined, bia.token)).json.meus_treinos.length, 0)
+    // com o atleta escolhido no aparelho do técnico, o treino é só dele: não entra nos do time e aparece no celular da dona
+    const so = await S.chamar('POST', `/time/membros/${a.id}/planos`, { titulo: 'Da Bia', exercicios: ['ritmo', 'livre'], membros: [b.id], tempos: { ritmo: 90, livre: 5, burpee: 40 } }, tec.token)
+    assert.equal(so.status, 201); assert.equal(so.json.time.planos.length, 1); const dela = so.json.time.treinos_dos_atletas
+    assert.equal(dela.length, 1); assert.equal(dela[0].dono, a.id); assert.equal(dela[0].membros, undefined); assert.deepEqual(dela[0].tempos, { ritmo: 90 })
+    assert.equal((await S.chamar('GET', '/eu', undefined, bia.token)).json.meus_treinos[0].titulo, 'Da Bia')
+    assert.equal((await S.chamar('PATCH', `/time/membros/${b.id}/planos/${so.json.id}`, { exercicios: ['teste'] }, tec.token)).status, 404)
+    assert.equal((await S.chamar('POST', `/time/membros/${a.id}/planos`, { exercicios: ['teste'] }, bia.token)).status, 403)
+    assert.equal((await S.chamar('PATCH', `/time/membros/${a.id}/planos/${so.json.id}`, { titulo: 'Da Bia 2', exercicios: ['ritmo'], tempos: {} }, tec.token)).json.time.treinos_dos_atletas[0].titulo, 'Da Bia 2')
+    // sem conta própria, o treino fica só no aparelho do técnico e some com o atleta
+    const deB = await S.chamar('POST', `/time/membros/${b.id}/planos`, { exercicios: ['teste'] }, tec.token); assert.equal(deB.json.time.treinos_dos_atletas.length, 2)
+    await S.chamar('DELETE', `/time/membros/${a.id}`, undefined, tec.token); const resto = (await S.chamar('DELETE', `/time/membros/${b.id}`, undefined, tec.token)).json
+    assert.equal(resto.time.treinos_dos_atletas.length, 0); assert.equal((await S.chamar('GET', '/eu', undefined, bia.token)).json.meus_treinos.length, 1)
+    // nome do time
+    assert.equal((await S.chamar('PATCH', '/time', { nome: '  Águias   da Quadra ' }, tec.token)).json.time.nome, 'Águias da Quadra'); assert.equal((await S.chamar('PATCH', '/time', { nome: ' ' }, tec.token)).status, 400)
   } finally { S.fechar() }
 })
 
@@ -835,10 +849,33 @@ test('lojinha: link aceito, endereço interno, preço e leitura da página', asy
   assert.equal(proximoLink('<script>var CONFIG={httpUrl:"http://10.0.0.1/x"}</script>', 'https://br.shp.ee/x'), null)
   assert.equal(lerPagina('<html>"price_min":4990000000</html>', 'https://shopee.com.br/product/1/2').preco, 4990000)
   const ld = lerPagina(`<html><head><title>Loja X</title><meta property="og:image" content="/i/b.jpg"><script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Product","name":"Bola de basquete &amp; bomba","image":["https://cdn.loja.com/b.jpg"],"offers":{"@type":"Offer","price":"189.90","priceCurrency":"BRL"}}]}</script></head></html>`, 'https://loja.com/p')
-  assert.deepEqual(ld, { nome: 'Bola de basquete & bomba', imagem: 'https://cdn.loja.com/b.jpg', preco: 18990 })
+  assert.deepEqual(ld, { nome: 'Bola de basquete & bomba', imagem: 'https://cdn.loja.com/b.jpg', preco: 18990, descricao: null })
   const meta = lerPagina(`<meta content="Tênis de quadra" property="og:title"><meta property="og:image" content="//cdn.loja.com/t.webp"><meta property="product:price:amount" content="349,00">`, 'https://loja.com/p')
-  assert.deepEqual(meta, { nome: 'Tênis de quadra', imagem: 'https://cdn.loja.com/t.webp', preco: 34900 })
+  assert.deepEqual(meta, { nome: 'Tênis de quadra', imagem: 'https://cdn.loja.com/t.webp', preco: 34900, descricao: null })
   assert.equal(lerPagina('<meta property="og:image" content="http://cdn.loja.com/x.jpg">', 'https://loja.com').imagem, null) // sem https, a imagem não vem
+})
+
+test('lojinha: links de afiliado de cada loja', async () => {
+  const vai = l => direto(new URL(l)).href
+  assert.equal(acharLink('mercadolivre.com/sec/2AEzBfj'), 'https://mercadolivre.com/sec/2AEzBfj'); assert.equal(acharLink('Olha isso (https://s.shopee.com.br/4fxNtVmiLc).'), 'https://s.shopee.com.br/4fxNtVmiLc')
+  for (const l of ['javascript:alert(1)', 'http://loja.com.br/x', 'só um texto', 'https://10.0.0.1/x', '']) assert.equal(acharLink(l), null, l)
+  assert.deepEqual(dadosDoTexto('Dê uma olhada em Bola Wilson NBA 7 por R$ 169,99. Compre na Shopee agora! https://s.shopee.com.br/x'), { nome: 'Bola Wilson NBA 7', preco: 16999 })
+  assert.deepEqual(dadosDoTexto('https://s.shopee.com.br/x'), { nome: null, preco: null })
+  const sp = 'https://shopee.com.br/product/1930141978/58269985912'
+  for (const l of ['https://shopee.com.br/opaanlp/1930141978/58269985912?__mobile__=1&gads=' + 'a'.repeat(900), 'https://shopee.com.br/universal-link/product/1930141978/58269985912?x=1', 'https://shopee.com.br/Bola-Tamanho-7-i.1930141978.58269985912?sp_atk=1', 'https://s.shopee.com.br/an_redir?origin_link=' + encodeURIComponent(sp) + '&affiliate_id=1']) assert.equal(vai(l), sp, l)
+  assert.equal(vai('https://www.amazon.com.br/Bola-Wilson/dp/B091MJMKVK/ref=sr_1_1?tag=x-20'), 'https://www.amazon.com.br/dp/B091MJMKVK')
+  assert.equal(vai('https://m.aliexpress.com/p/coin-index/index.html?productIds=1005012639987986&x=1'), 'https://pt.aliexpress.com/item/1005012639987986.html')
+  assert.equal(vai('https://www.awin1.com/cread.php?awinmid=1&ued=https%3A%2F%2Fwww.kabum.com.br%2Fproduto%2F95804'), 'https://www.kabum.com.br/produto/95804')
+  assert.equal(vai('https://click.linksynergy.com/deeplink?id=a&murl=https%3A%2F%2Floja.com.br%2Fbola'), 'https://loja.com.br/bola')
+  assert.equal(vai('https://www.awin1.com/cread.php?ued=http%3A%2F%2F127.0.0.1%2F'), 'https://www.awin1.com/cread.php?ued=http%3A%2F%2F127.0.0.1%2F') // endereço interno escondido: não segue
+  assert.equal(nomeDoLink('https://produto.mercadolivre.com.br/MLB-3357283262-bola-de-basquete-_JM'), 'Bola de basquete'); assert.equal(nomeDoLink('https://www.magazineluiza.com.br/bola-de-basquete-wilson/p/237155300/es/esbb/'), 'Bola de basquete wilson'); assert.equal(nomeDoLink('https://loja.com.br/x/123'), null)
+  const ml = lerPagina('<meta property="og:title" content="Bola Penalty 7.8 - R$ 1.607,05"><meta property="og:image" content="https://http2.mlstatic.com/D_1-P.webp"><script type="application/ld+json">{"@type":"Product","name":"Outro","offers":{"price":5}}</script>', 'https://www.mercadolivre.com.br/social/fulano?ref=a')
+  assert.deepEqual(ml, { nome: 'Bola Penalty 7.8', imagem: 'https://http2.mlstatic.com/D_1-O.webp', preco: 160705, descricao: null })
+  const am = lerPagina('<title>Bola Wilson DRV 7 | Amazon.com.br</title><img data-a-hires="https://m.media-amazon.com/i/b.jpg"><div id="feature-bullets"><ul><li><span class="a-list-item">Oficial NBA</span></li><li><span class="a-list-item">Boa aderência.</span></li></ul></div><div class="twister-plus-buying-options-price-data">{"a":[{"displayPrice":"R$ 169,99","priceAmount":169.99}]}</div>', 'https://www.amazon.com.br/dp/B091MJMKVK')
+  assert.deepEqual(am, { nome: 'Bola Wilson DRV 7', imagem: 'https://m.media-amazon.com/i/b.jpg', preco: 16999, descricao: 'Oficial NBA. Boa aderência' })
+  assert.equal(lerPagina('<title>luan on Shopee Video</title><meta property="og:title" content="luan on Shopee Video"><meta property="og:description" content="Joelheira anti impacto.#joelho | 5 likes , watch">', 'https://sv.shopee.com.br/share-video/a').nome, 'Joelheira anti impacto')
+  assert.deepEqual(lerPagina('<title>Shopee Brasil | Ofertas incríveis</title><meta property="og:image" content="https://x.com/logo.png">', 'https://shopee.com.br/'), { nome: null, imagem: null, preco: null, descricao: null })
+  assert.ok(resumo('<p>' + 'palavra '.repeat(200)).length <= 400)
 })
 
 test('lojinha: categorias e produtos no painel, lista no app e clique contado', async () => {
@@ -863,6 +900,12 @@ test('lojinha: categorias e produtos no painel, lista no app e clique contado', 
     const app = (await S.chamar('GET', '/loja')).json
     assert.deepEqual(app.categorias.map(c => c.nome), ['Bolas']); assert.equal(app.produtos.length, 1)
     assert.equal(app.produtos[0].loja, 'loja.com.br'); assert.equal(app.produtos[0].link, undefined); assert.equal(app.produtos[0].auto, undefined)
+    // Botões do que aparece no app: o escondido nem sai do servidor.
+    const mudar = c => S.chamar('PATCH', `/lps/loja/produtos/${p.json.id}`, c, m), noApp = async () => (await S.chamar('GET', '/loja')).json.produtos[0]
+    assert.equal((await noApp()).descricao, null); await mudar({ descricao: 'Couro sintético' }); assert.equal((await noApp()).descricao, 'Couro sintético')
+    const semTudo = await mudar({ mostra_nome: false, mostra_preco: false, mostra_descricao: false }); assert.equal(semTudo.json.nome, 'Bola oficial'); assert.equal(semTudo.json.mostra_nome, false)
+    const oculto = await noApp(); assert.equal(oculto.nome, ''); assert.equal(oculto.preco, null); assert.equal(oculto.descricao, null); assert.equal(oculto.mostra_nome, undefined)
+    await mudar({ mostra_nome: true, mostra_preco: true, mostra_descricao: true }); assert.equal((await noApp()).preco, 19990)
     const img = await fetch(`${S.base}/loja/imagens/${p.json.id}`); assert.equal(img.status, 200); assert.equal(img.headers.get('content-type'), 'image/png')
     const ir = await fetch(`${S.base}/loja/ir/${p.json.id}`, { redirect: 'manual' }); assert.equal(ir.status, 302); assert.equal(ir.headers.get('location'), 'https://loja.com.br/bola?afiliado=9')
     await fetch(`${S.base}/loja/ir/${p.json.id}`, { redirect: 'manual' }) // mesmo lugar no mesmo minuto: não conta de novo

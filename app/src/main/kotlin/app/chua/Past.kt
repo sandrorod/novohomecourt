@@ -52,16 +52,16 @@ fun List<Session>.of(d: Drill) = filter { it.drill == d.id && (d.makes == null |
     if (every.isEmpty()) { Text("Você ainda não fez este exercício. O resultado aparece aqui assim que terminar o primeiro.", Modifier.padding(top = 24.dp), fontSize = 17.sp, lineHeight = 24.sp); return }
     Dates(from, to, Modifier.padding(top = 12.dp)) { a, b -> from = a; to = b; more = 10 }
     if (list.isEmpty()) { Text("Nenhuma vez nesse período.", Modifier.padding(top = 18.dp), Soft, fontSize = 16.sp); return }
-    val v = list.map(m.of); val week = list.count { it.day > java.time.LocalDate.now().minusDays(7) }
+    val fair = list.filter { it.fair(d) }.ifEmpty { list }; val v = fair.map(m.of); val week = list.count { it.day > java.time.LocalDate.now().minusDays(7) }
     Row(Modifier.fillMaxWidth().padding(top = 20.dp)) { Stat(m.text(m.best(v)), "recorde", Modifier.weight(1f), Gold); Stat(m.text(v.average().toFloat()), "média", Modifier.weight(1f)); Stat("${list.size}", if (list.size == 1) "vez" else "vezes", Modifier.weight(1f)); Stat("$week", "em 7 dias", Modifier.weight(1f)) }
-    if (list.size >= 2) { Text("Evolução", Modifier.padding(top = 28.dp, bottom = 4.dp), style = MaterialTheme.typography.titleLarge); Trend(d, list.take(20).reversed(), m) }
+    if (fair.size >= 2) { Text("Evolução", Modifier.padding(top = 28.dp, bottom = 4.dp), style = MaterialTheme.typography.titleLarge); Trend(d, fair.take(20).reversed(), m) }
     Text("Todas as vezes", Modifier.padding(top = 28.dp, bottom = 4.dp), style = MaterialTheme.typography.titleLarge)
-    val top = m.best(v); val record = list.filter { m.of(it) == top }.maxByOrNull { it.made }
+    val top = m.best(v); val record = fair.filter { m.of(it) == top }.maxByOrNull { it.made }
     list.take(more).forEach { s -> val x = m.of(s); Row(Modifier.fillMaxWidth().clickable(s.total > 0 || s.detail.isNotEmpty()) { open(s.id) }.padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { Text(s.moment, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
             Text(if (s.total > 0) "${s.made} de ${s.total} em ${s.seconds / 60}:%02d".format(s.seconds % 60) else s.detail.split(";").mapNotNull { f -> f.split("|").takeIf { it.size == 2 }?.let { "${it[1]} ${it[0]}" } }.take(2).joinToString(", "), color = Soft, fontSize = 14.sp, maxLines = 1) }
         if (s === record) Text("Recorde", Modifier.padding(end = 10.dp).background(Gold, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp), Dark, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        Column(horizontalAlignment = Alignment.End) { Num(m.text(x), 26); if (d.stars.isNotEmpty() && (d.mode != null || d.contest)) Stars(d.starsFor(x), 11, Modifier.padding(top = 4.dp)) } }; HorizontalDivider(color = Rule) }
+        Column(horizontalAlignment = Alignment.End) { Num(m.text(x), 26); if (d.stars.isNotEmpty() && (d.mode != null || d.contest)) Stars(s.played().starsFor(x), 11, Modifier.padding(top = 4.dp)) } }; HorizontalDivider(color = Rule) }
 }
 
 /** Uma barra por vez, da mais antiga à mais nova; a linha tracejada é a próxima estrela. Toque numa barra para ler. */
@@ -94,7 +94,7 @@ fun List<Session>.of(d: Drill) = filter { it.drill == d.id && (d.makes == null |
 /** Só os treinos entre duas datas; sem datas, todos. */
 fun List<Session>.within(from: java.time.LocalDate?, to: java.time.LocalDate?) = if (from == null) this else filter { it.day >= from && (to == null || it.day <= to) }
 
-private val SHORT = java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale("pt", "BR"))
+private val SHORT = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")
 
 /** Período do histórico: atalhos e um calendário para escolher o começo e o fim. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -102,14 +102,15 @@ private val SHORT = java.time.format.DateTimeFormatter.ofPattern("d MMM", java.u
     var pick by remember { mutableStateOf(false) }; val today = java.time.LocalDate.now()
     Row(modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(vertical = 4.dp), Arrangement.spacedBy(8.dp)) {
         for ((n, back) in listOf("Tudo" to null, "7 dias" to 6L, "30 dias" to 29L)) Chip(n, to == null && from == back?.let { today.minusDays(it) }) { set(back?.let { today.minusDays(it) }, null) }
-        Chip(if (to != null && from != null) (if (from == to) from.format(SHORT) else "${from.format(SHORT)} a ${to.format(SHORT)}") else "Escolher datas", to != null) { pick = true }
+        Chip(if (to != null && from != null) "${from.format(SHORT)} a ${to.format(SHORT)}" else "Escolher datas", to != null) { pick = true }
     }
     if (pick) { val utc = java.time.ZoneOffset.UTC; val st = androidx.compose.material3.rememberDateRangePickerState(from?.atStartOfDay(utc)?.toInstant()?.toEpochMilli(), to?.atStartOfDay(utc)?.toInstant()?.toEpochMilli(),
             selectableDates = object : androidx.compose.material3.SelectableDates { override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= today.atStartOfDay(utc).toInstant().toEpochMilli() })
         fun day(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(utc).toLocalDate()
         androidx.compose.material3.DatePickerDialog({ pick = false }, { androidx.compose.material3.TextButton({ st.selectedStartDateMillis?.let { a -> set(day(a), day(st.selectedEndDateMillis ?: a)) }; pick = false }, enabled = st.selectedStartDateMillis != null) { Text("Aplicar") } },
             dismissButton = { androidx.compose.material3.TextButton({ pick = false }) { Text("Cancelar") } }) {
-            androidx.compose.material3.DateRangePicker(st, Modifier.weight(1f), title = { Text("Escolha o período", Modifier.padding(start = 24.dp, top = 16.dp), fontSize = 16.sp) }, showModeToggle = false) } }
+            androidx.compose.material3.DateRangePicker(st, Modifier.weight(1f), title = { Text("Escolha o período", Modifier.padding(start = 24.dp, top = 16.dp), fontSize = 16.sp) }, showModeToggle = false,
+                headline = { Text("${st.selectedStartDateMillis?.let { day(it).format(SHORT) } ?: "Início"} a ${st.selectedEndDateMillis?.let { day(it).format(SHORT) } ?: "fim"}", Modifier.padding(start = 24.dp, end = 12.dp, bottom = 12.dp), fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }) } }
 }
 
 @Composable fun Chip(text: String, on: Boolean, click: () -> Unit) = androidx.compose.material3.Surface(click, shape = RoundedCornerShape(10.dp), color = if (on) Ink else Color.Transparent, contentColor = if (on) Ground else Ink,

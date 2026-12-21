@@ -241,7 +241,7 @@ export function criarApp(db, opcoes = {}) {
       for (const p of await q('SELECT id FROM chua_planos_treino WHERE time_id=$1', [t.id])) await q('DELETE FROM chua_planos_treino_atletas WHERE plano_id=$1', [p.id])
       await q('DELETE FROM chua_planos_treino WHERE time_id=$1', [t.id])
       // Atleta sem conta própria só existe neste time: os treinos dele saem junto.
-      for (const m of await q('SELECT id FROM chua_membros WHERE time_id=$1', [t.id])) await q('DELETE FROM chua_treinos WHERE membro_id=$1 AND conta_id IS NULL', [m.id])
+      for (const m of await q('SELECT id FROM chua_membros WHERE time_id=$1', [t.id])) await q('DELETE FROM chua_treinos WHERE membro_id=$1 AND conta_id IS NULL', [m.id]).then(() => soltarTreinos(m.id))
       await q('DELETE FROM chua_membros WHERE time_id=$1', [t.id])
       await q('DELETE FROM chua_times WHERE id=$1', [t.id])
     }
@@ -730,7 +730,7 @@ export function criarApp(db, opcoes = {}) {
   app.delete('/times/:id', rota(async (req, res) => {
     for (const m of await q('SELECT id, time_id, convite FROM chua_membros WHERE time_id=$1 AND conta_id=$2', [req.params.id, req.conta])) {
       const t = await um('SELECT nome FROM chua_times WHERE id=$1', [m.time_id]); if (m.convite === 'aceito') await autorizar(req, req.conta, 'time', `Mostrar nome, altura, e-mail e treinos ao técnico do time ${t?.nome ?? ''}.`, { permitiu: false })
-      await q('DELETE FROM chua_planos_treino_atletas WHERE membro_id=$1', [m.id])
+      await q('DELETE FROM chua_planos_treino_atletas WHERE membro_id=$1', [m.id]); await soltarTreinos(m.id)
       await q('UPDATE chua_treinos SET membro_id=NULL WHERE membro_id=$1 AND conta_id=$2', [m.id, req.conta])
       await q('DELETE FROM chua_membros WHERE id=$1', [m.id])
     }
@@ -817,6 +817,8 @@ export function criarApp(db, opcoes = {}) {
     const convites = await q("SELECT m.id, t.nome AS time FROM chua_membros m JOIN chua_times t ON t.id=m.time_id WHERE m.conta_id=$1 AND m.convite='pendente'", [id])
     const times = await q("SELECT t.id, t.nome, m.ativo FROM chua_membros m JOIN chua_times t ON t.id=m.time_id WHERE m.conta_id=$1 AND m.convite='aceito'", [id])
     if (time) time.planos = await planosDoTime(time.id)
+    // Treinos que um atleta montou para si no aparelho do técnico. Os que ele monta no próprio celular continuam só dele.
+    if (time) time.treinos_dos_atletas = (await q('SELECT p.* FROM chua_planos_treino p JOIN chua_membros m ON m.id=p.dono_membro WHERE m.time_id=$1 ORDER BY p.criado_em DESC', [time.id])).map(p => ({ ...planoPublico(p), autor: 'eu', dono: p.dono_membro }))
     // Treinos que o técnico mandou para esta conta (como atleta).
     const recebidos = (await q(`SELECT p.*, t.nome AS time_nome, c.nome AS autor_nome FROM chua_planos_treino p JOIN chua_planos_treino_atletas a ON a.plano_id=p.id
       JOIN chua_membros m ON m.id=a.membro_id JOIN chua_times t ON t.id=p.time_id LEFT JOIN chua_contas c ON c.id=t.admin_id WHERE m.conta_id=$1 AND m.convite='aceito' AND p.ativo=true AND p.dono_id IS NULL ORDER BY p.criado_em DESC`, [id])).map(p => ({ ...planoPublico(p), autor: 'tecnico', autor_nome: p.autor_nome || null }))
@@ -830,7 +832,7 @@ export function criarApp(db, opcoes = {}) {
     return { push: opcoes.push?.publico ?? null, conta: c, plano, time, convites, times, treinos_do_tecnico: recebidos, meus_treinos: meus, pagamentos, pagamentos_do_time,
       termos_pendentes: !(await um('SELECT id FROM chua_consentimentos WHERE conta_id=$1 AND versao=$2 AND tipo=$3 LIMIT 1', [id, VERSAO_TERMOS, 'termos'])) }
   }
-  const planoPublico = p => ({ id: p.id, titulo: p.titulo, exercicios: JSON.parse(p.exercicios || '[]'), criado_em: Number(p.criado_em), vezes: p.vezes, dias: p.dias, ativo: p.ativo, ...(p.time_nome ? { time: p.time_nome } : {}), ...(p.membros ? { membros: p.membros } : {}) })
+  const planoPublico = p => ({ id: p.id, titulo: p.titulo, exercicios: JSON.parse(p.exercicios || '[]'), tempos: JSON.parse(p.tempos || '{}'), criado_em: Number(p.criado_em), vezes: p.vezes, dias: p.dias, ativo: p.ativo, ...(p.time_nome ? { time: p.time_nome } : {}), ...(p.membros ? { membros: p.membros } : {}) })
   async function planosDoTime(timeId) {
     const ps = await q('SELECT * FROM chua_planos_treino WHERE time_id=$1 AND dono_id IS NULL ORDER BY criado_em DESC', [timeId])
     for (const p of ps) p.membros = (await q('SELECT membro_id FROM chua_planos_treino_atletas WHERE plano_id=$1 ORDER BY membro_id', [p.id])).map(r => r.membro_id)
@@ -855,8 +857,8 @@ export function criarApp(db, opcoes = {}) {
   }
 
   app.patch('/time', rota(async (req, res) => {
-    const { t } = await admin(req)
-    await q('UPDATE chua_times SET nome=$2 WHERE id=$1', [t.id, String(req.body?.nome ?? 'Meu time').slice(0, 40)])
+    const { t } = await admin(req); const nome = String(req.body?.nome ?? '').replace(/\s+/g, ' ').trim().slice(0, 40); if (!nome) throw new Erro(400, 'sem_nome', 'Dê um nome ao time')
+    await q('UPDATE chua_times SET nome=$2 WHERE id=$1', [t.id, nome])
     res.json(await eu(req.conta))
   }))
   // Novo atleta. Com e-mail e senha, ganha uma conta para treinar no próprio celular.
@@ -900,9 +902,11 @@ export function criarApp(db, opcoes = {}) {
       [m.id, b.nome == null ? null : String(b.nome).slice(0, 40), b.altura == null ? null : alturaOk(b.altura), visualOk(b.visual), typeof b.ativo === 'boolean' ? b.ativo : null])
     res.json(await eu(req.conta))
   }))
+  /** Atleta fora do time: os treinos que ele montou continuam na conta dele. Sem conta, somem. */
+  const soltarTreinos = async membro => { await q('DELETE FROM chua_planos_treino WHERE dono_membro=$1 AND dono_id IS NULL', [membro]); await q('UPDATE chua_planos_treino SET dono_membro=NULL WHERE dono_membro=$1', [membro]) }
   app.delete('/time/membros/:id', rota(async (req, res) => {
     const { t } = await admin(req)
-    if (await um('SELECT id FROM chua_membros WHERE id=$1 AND time_id=$2', [req.params.id, t.id])) await q('DELETE FROM chua_planos_treino_atletas WHERE membro_id=$1', [req.params.id])
+    if (await um('SELECT id FROM chua_membros WHERE id=$1 AND time_id=$2', [req.params.id, t.id])) { await q('DELETE FROM chua_planos_treino_atletas WHERE membro_id=$1', [req.params.id]); await soltarTreinos(req.params.id) }
     await q('DELETE FROM chua_membros WHERE id=$1 AND time_id=$2', [req.params.id, t.id]) // a conta do atleta e os treinos dele continuam
     res.json(await eu(req.conta))
   }))
@@ -919,6 +923,8 @@ export function criarApp(db, opcoes = {}) {
   }))
 
   // ---------- treinos criados pelo técnico: escolhe os exercícios e os atletas que recebem
+  /** Tempo de cada exercício só neste treino, em segundos: {codigo: segundos}. O que não vem fica com o tempo do exercício. */
+  const temposOk = (v, exercicios) => { const r = {}; if (v && typeof v === 'object') for (const id of exercicios) { const n = Math.round(Number(Object.hasOwn(v, id) ? v[id] : NaN)); if (n >= 10 && n <= 3600) r[id] = n } return JSON.stringify(r) }
   async function planoOk(t, b) {
     const titulo = String(b.titulo ?? '').trim().slice(0, 60) || 'Treino do técnico'
     const exercicios = [...new Set((Array.isArray(b.exercicios) ? b.exercicios : []).map(x => String(x).slice(0, 40)))].slice(0, LIMITES.exercicios)
@@ -926,7 +932,7 @@ export function criarApp(db, opcoes = {}) {
     const doTime = new Set((await q('SELECT id FROM chua_membros WHERE time_id=$1', [t.id])).map(r => r.id))
     const membros = [...new Set((Array.isArray(b.membros) ? b.membros : []).map(Number))].filter(id => doTime.has(id))
     if (!membros.length) throw new Erro(400, 'sem_atletas', 'Escolha pelo menos um atleta')
-    return { titulo, exercicios: JSON.stringify(exercicios), membros, ...frequencia(b.vezes, b.dias) }
+    return { titulo, exercicios: JSON.stringify(exercicios), tempos: temposOk(b.tempos, exercicios), membros, ...frequencia(b.vezes, b.dias) }
   }
   /** Conta de cada atleta que treina com a própria conta. Quem não tem conta não recebe aviso. */
   const contasDos = async membros => { const tem = new Set(membros); return (await q("SELECT id, conta_id FROM chua_membros WHERE conta_id IS NOT NULL AND convite='aceito' AND ativo=true")).filter(m => tem.has(m.id)).map(m => m.conta_id) }
@@ -939,9 +945,9 @@ export function criarApp(db, opcoes = {}) {
   app.post('/time/planos', rota(async (req, res) => {
     const { t } = await admin(req); barra(`plano:${req.conta}`, 60, 3600_000); const n = await planoOk(t, req.body ?? {})
     if ((await um('SELECT COUNT(*)::int AS n FROM chua_planos_treino WHERE time_id=$1', [t.id])).n >= LIMITES.planos) throw new Erro(409, 'muitos_treinos', `O time já tem ${LIMITES.planos} treinos. Apague os que não usa mais.`)
-    const p = await um('INSERT INTO chua_planos_treino(time_id, titulo, exercicios, criado_em, vezes, dias, autor_id) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id', [t.id, n.titulo, n.exercicios, agora(), n.vezes, n.dias, req.conta])
+    const p = await um('INSERT INTO chua_planos_treino(time_id, titulo, exercicios, criado_em, vezes, dias, autor_id, tempos) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id', [t.id, n.titulo, n.exercicios, agora(), n.vezes, n.dias, req.conta, n.tempos])
     for (const m of n.membros) await q('INSERT INTO chua_planos_treino_atletas(plano_id, membro_id) VALUES($1,$2)', [p.id, m])
-    await avisarTreino(t, { ...n, exercicios: JSON.parse(n.exercicios) }, n.membros, 'Treino novo', 'Seu técnico criou um treino para você.')
+    await avisarTreino(t, { ...n, exercicios: JSON.parse(n.exercicios), tempos: JSON.parse(n.tempos) }, n.membros, 'Treino novo', 'Seu técnico criou um treino para você.')
     res.status(201).json({ id: p.id, ...(await eu(req.conta)) })
   }))
   // Corrigir um treino (tudo de uma vez) ou só ligar e desligar com {ativo}. O que os atletas já fizeram não muda.
@@ -949,13 +955,13 @@ export function criarApp(db, opcoes = {}) {
     const { t } = await admin(req); barra(`plano:${req.conta}`, 60, 3600_000); const b = req.body ?? {}
     const p = await um('SELECT * FROM chua_planos_treino WHERE id=$1 AND time_id=$2 AND dono_id IS NULL', [parseInt(req.params.id) || 0, t.id]); if (!p) throw new Erro(404, 'sem_treino', 'Treino não encontrado')
     if (b.exercicios !== undefined || b.membros !== undefined) {
-      const n = await planoOk(t, { titulo: p.titulo, vezes: p.vezes, dias: p.dias, ...b }), antes = new Set((await q('SELECT membro_id FROM chua_planos_treino_atletas WHERE plano_id=$1', [p.id])).map(r => r.membro_id))
-      await q('UPDATE chua_planos_treino SET titulo=$2, exercicios=$3, vezes=$4, dias=$5 WHERE id=$1', [p.id, n.titulo, n.exercicios, n.vezes, n.dias])
+      const n = await planoOk(t, { titulo: p.titulo, vezes: p.vezes, dias: p.dias, tempos: JSON.parse(p.tempos || '{}'), ...b }), antes = new Set((await q('SELECT membro_id FROM chua_planos_treino_atletas WHERE plano_id=$1', [p.id])).map(r => r.membro_id))
+      await q('UPDATE chua_planos_treino SET titulo=$2, exercicios=$3, vezes=$4, dias=$5, tempos=$6 WHERE id=$1', [p.id, n.titulo, n.exercicios, n.vezes, n.dias, n.tempos])
       await q('DELETE FROM chua_planos_treino_atletas WHERE plano_id=$1', [p.id])
       for (const m of n.membros) await q('INSERT INTO chua_planos_treino_atletas(plano_id, membro_id) VALUES($1,$2)', [p.id, m])
       // Quem já tinha o treino só é avisado se o treino mudou; quem entrou agora recebe como novo. Treino desligado não avisa.
       if (p.ativo && b.ativo !== false) {
-        const plano = { ...n, exercicios: JSON.parse(n.exercicios) }, mudou = p.titulo !== n.titulo || p.exercicios !== n.exercicios || p.vezes !== n.vezes || p.dias !== n.dias
+        const plano = { ...n, exercicios: JSON.parse(n.exercicios), tempos: JSON.parse(n.tempos) }, mudou = (p.tempos || '{}') !== n.tempos || p.titulo !== n.titulo || p.exercicios !== n.exercicios || p.vezes !== n.vezes || p.dias !== n.dias
         await avisarTreino(t, plano, n.membros.filter(m => !antes.has(m)), 'Treino novo', 'Seu técnico criou um treino para você.')
         if (mudou) await avisarTreino(t, plano, n.membros.filter(m => antes.has(m)), 'Treino alterado', 'Seu técnico mudou este treino. Agora ele está assim:')
       }
@@ -980,18 +986,37 @@ export function criarApp(db, opcoes = {}) {
     const titulo = String(b.titulo ?? '').trim().slice(0, 60) || 'Meu treino'
     const exercicios = [...new Set((Array.isArray(b.exercicios) ? b.exercicios : []).map(x => String(x).slice(0, 40)))].slice(0, LIMITES.exercicios)
     if (!exercicios.length) throw new Erro(400, 'sem_exercicios', 'Escolha pelo menos um exercício')
-    return { titulo, exercicios: JSON.stringify(exercicios), ...frequencia(b.vezes, b.dias) }
+    return { titulo, exercicios: JSON.stringify(exercicios), tempos: temposOk(b.tempos, exercicios), ...frequencia(b.vezes, b.dias) }
   }
+  async function gravarProprio(p, b) { const n = treinoProprio({ titulo: p.titulo, vezes: p.vezes, dias: p.dias, tempos: JSON.parse(p.tempos || '{}'), ...b }); await q('UPDATE chua_planos_treino SET titulo=$2, exercicios=$3, vezes=$4, dias=$5, tempos=$6 WHERE id=$1', [p.id, n.titulo, n.exercicios, n.vezes, n.dias, n.tempos]) }
+  // O mesmo no aparelho do técnico, com um atleta escolhido: o treino é só daquele atleta. Se ele tem conta, aparece também no celular dele.
+  async function doAtleta(req) { const { t } = await admin(req); const m = await um("SELECT * FROM chua_membros WHERE id=$1 AND time_id=$2 AND convite='aceito'", [parseInt(req.params.membro) || 0, t.id]); if (!m) throw new Erro(404, 'sem_membro', 'Atleta não encontrado'); return m }
+  app.post('/time/membros/:membro/planos', rota(async (req, res) => {
+    const m = await doAtleta(req); barra(`plano:${req.conta}`, 60, 3600_000); const n = treinoProprio(req.body ?? {})
+    if ((await um('SELECT COUNT(*)::int AS n FROM chua_planos_treino WHERE dono_membro=$1', [m.id])).n >= LIMITES.planos) throw new Erro(409, 'muitos_treinos', `${m.nome} já tem ${LIMITES.planos} treinos. Apague os que não usa mais.`)
+    const p = await um('INSERT INTO chua_planos_treino(time_id, titulo, exercicios, criado_em, vezes, dias, autor_id, dono_id, dono_membro, tempos) VALUES(0,$1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id', [n.titulo, n.exercicios, agora(), n.vezes, n.dias, req.conta, m.conta_id, m.id, n.tempos])
+    res.status(201).json({ id: p.id, ...(await eu(req.conta)) })
+  }))
+  app.patch('/time/membros/:membro/planos/:id', rota(async (req, res) => {
+    const m = await doAtleta(req); barra(`plano:${req.conta}`, 60, 3600_000)
+    const p = await um('SELECT * FROM chua_planos_treino WHERE id=$1 AND dono_membro=$2', [parseInt(req.params.id) || 0, m.id]); if (!p) throw new Erro(404, 'sem_treino', 'Treino não encontrado')
+    if (req.body?.exercicios !== undefined) await gravarProprio(p, req.body)
+    res.json(await eu(req.conta))
+  }))
+  app.delete('/time/membros/:membro/planos/:id', rota(async (req, res) => {
+    const m = await doAtleta(req); await q('DELETE FROM chua_planos_treino WHERE id=$1 AND dono_membro=$2', [parseInt(req.params.id) || 0, m.id])
+    res.json(await eu(req.conta))
+  }))
   app.post('/eu/planos', rota(async (req, res) => {
     barra(`plano:${req.conta}`, 60, 3600_000); const n = treinoProprio(req.body ?? {})
     if ((await um('SELECT COUNT(*)::int AS n FROM chua_planos_treino WHERE dono_id=$1', [req.conta])).n >= LIMITES.planos) throw new Erro(409, 'muitos_treinos', `Você já tem ${LIMITES.planos} treinos. Apague os que não usa mais.`)
-    const p = await um('INSERT INTO chua_planos_treino(time_id, titulo, exercicios, criado_em, vezes, dias, autor_id, dono_id) VALUES(0,$1,$2,$3,$4,$5,$6,$6) RETURNING id', [n.titulo, n.exercicios, agora(), n.vezes, n.dias, req.conta])
+    const p = await um('INSERT INTO chua_planos_treino(time_id, titulo, exercicios, criado_em, vezes, dias, autor_id, dono_id, tempos) VALUES(0,$1,$2,$3,$4,$5,$6,$6,$7) RETURNING id', [n.titulo, n.exercicios, agora(), n.vezes, n.dias, req.conta, n.tempos])
     res.status(201).json({ id: p.id, ...(await eu(req.conta)) })
   }))
   app.patch('/eu/planos/:id', rota(async (req, res) => {
     barra(`plano:${req.conta}`, 60, 3600_000); const b = req.body ?? {}
     const p = await um('SELECT * FROM chua_planos_treino WHERE id=$1 AND dono_id=$2', [parseInt(req.params.id) || 0, req.conta]); if (!p) throw new Erro(404, 'sem_treino', 'Treino não encontrado')
-    if (b.exercicios !== undefined) { const n = treinoProprio({ titulo: p.titulo, vezes: p.vezes, dias: p.dias, ...b }); await q('UPDATE chua_planos_treino SET titulo=$2, exercicios=$3, vezes=$4, dias=$5 WHERE id=$1', [p.id, n.titulo, n.exercicios, n.vezes, n.dias]) }
+    if (b.exercicios !== undefined) { await gravarProprio(p, b) }
     if (typeof b.ativo === 'boolean') await q('UPDATE chua_planos_treino SET ativo=$2 WHERE id=$1', [p.id, b.ativo])
     res.json(await eu(req.conta))
   }))

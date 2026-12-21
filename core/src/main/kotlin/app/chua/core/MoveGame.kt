@@ -44,7 +44,8 @@ sealed interface Ev {
  * mais rápido vale mais; sem drible os alvos ainda vêm, devagar e valendo pouco.
  */
 class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular girar. */ ratio: Float, private val heightCm: Int = 170, seed: Int = Random.nextInt()) {
-    var ratio = ratio; set(v) { if (kotlin.math.abs(v - field) > .05f) { field = v; targets.clear(); hurdles = listOf(); floor = 0f; arms.values.forEach { it.clear() }; lastAt = null; legs.reset(); ground.reset(); beam = null } }
+    var ratio = ratio; set(v) { if (kotlin.math.abs(v - field) > .05f) { field = v; targets.clear(); hurdles = listOf(); floor = 0f; arms.values.forEach { it.clear() }; lastAt = null; legs.reset(); ground.reset(); beam = null; zone = -1; passed = null
+        spots = emptyList(); order = emptyList(); flash = null; held = null; if (current == Mode.MEMORY) prompt = "" } }
     val legs: Legs = Legs(); val ground = Floor(); var beam: Beam? = null; private set
     /** Ordem do momento nos treinos de corpo inteiro. */ var cue: Cue? = null; private set
     /** Lugar da sombra que se persegue, em x, e se o corpo está sobre ela. */ var guide: Float? = null; private set

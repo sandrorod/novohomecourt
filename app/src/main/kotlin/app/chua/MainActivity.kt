@@ -67,7 +67,7 @@ class ChuaApp : Application() { val store by lazy { Store(this) }
 private sealed interface Screen {
     data object Tabs : Screen
     data class Shoot(val drill: Drill, val players: List<Player>, val video: Uri? = null) : Screen
-    data class Intro(val drill: Drill, /** O treino do técnico de que ele faz parte. */ val plan: CoachPlan? = null) : Screen
+    data class Intro(val drill: Drill, /** O treino do técnico de que ele faz parte. */ val plan: CoachPlan? = null, val from: Screen = Tabs) : Screen
     data class Guide(val drill: Drill) : Screen
     data object Messages : Screen
     data object Shop : Screen
@@ -134,6 +134,8 @@ class MainActivity : ComponentActivity() {
     val keep = remember { Keep() }
     // O boneco dos exercícios usa o visual do jogador escolhido.
     val look = store.player.look; SideEffect { Athlete.look = look }
+    // De onde se abriu o exercício: ao sair dele, volta-se para lá, no mesmo ponto da lista.
+    var origin by remember { mutableStateOf<Screen>(Screen.Tabs) }
     var pending by remember { mutableStateOf<Screen?>(null) }; var denied by remember { mutableStateOf(false) }; var rival by remember { mutableStateOf<Drill?>(null) }
     var asked by remember { mutableStateOf(false) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> asked = false; if (ok) pending?.let { screen = it } else denied = true; pending = null }
@@ -141,11 +143,11 @@ class MainActivity : ComponentActivity() {
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) screen = Screen.Shoot(Drills.shooting.first(), listOf(store.player), u) }
     /** O que fazer depois de escolher o atleta no aviso. */
     var after by remember { mutableStateOf<(() -> Unit)?>(null) }
-    fun start(d: Drill, plan: CoachPlan? = null) { store.blocked(d)?.let { block = it; after = { start(d, plan) }; return }; store.next = null
+    fun start(asked: Drill, plan: CoachPlan? = null) { var d = asked; origin = (screen as? Screen.Intro)?.from ?: Screen.Tabs; store.blocked(d)?.let { block = it; after = { start(d, plan) }; return }; store.next = null
         // O treino pode ter mudado enquanto a apresentação estava aberta: vale o de agora.
-        plan?.let { p -> val now = account.plansFor(store.player).firstOrNull { it.id == p.id }; if (now != null && d.id in now.drills) { val (w, no) = account.work(now, d, store.player); if (no != null) { block = no; return }; store.next = w?.let { d.id to it } } }
+        plan?.let { p -> val now = account.plansFor(store.player).firstOrNull { it.id == p.id }; if (now != null && d.id in now.drills) { val (w, no) = account.work(now, d, store.player); if (no != null) { block = no; return }; store.next = w?.let { d.id to it }; d = now.drill(d.id) } }
         if (d.warm != null) screen = Screen.Guide(d) else if (d.mode != null) withCamera(Screen.Moves(d)) else if (d.duel) rival = d else withCamera(Screen.Shoot(d, listOf(store.player))) }
-    fun video() { store.blocked(Drills.shooting.first())?.let { block = it; after = { video() }; return }; pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
+    fun video() { store.blocked(Drills.shooting.first())?.let { block = it; after = { video() }; return }; origin = Screen.Tabs; pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
     fun open(d: Drill) { screen = Screen.Intro(d) }
     LaunchedEffect(tapped, account.messages, account.signedIn) { val id = tapped ?: return@LaunchedEffect; if (!account.signedIn) { tappedDone(); return@LaunchedEffect }
         val m = account.messages.firstOrNull { it.id == id } ?: run { account.loadMessages(); account.messages.firstOrNull { it.id == id } }; message = m ?: message; tappedDone() }
@@ -159,14 +161,14 @@ class MainActivity : ComponentActivity() {
     val gate = account.enabled && !account.signedIn && screen == Screen.Tabs
     LaunchedEffect(gate) { if (gate) { tab = 0; aba.value = null } } // quem entra começa pelo início
     if (gate) WelcomeScreen(store, account) else if (account.signedIn && account.mustAccept && screen == Screen.Tabs) TermsScreen(account) else when (val s = screen) {
-        is Screen.Shoot -> key(s) { ShootScreen(s.drill, s.players, s.video, store, coach) { id -> screen = if (id == null) Screen.Tabs else Screen.Detail(id) } }
-        is Screen.Intro -> { BackHandler { screen = Screen.Tabs }; IntroScreen(store, coach, s.drill, { screen = Screen.Tabs }, { screen = Screen.Past(s.drill, s) }) { start(s.drill, s.plan) } }
-        is Screen.Guide -> key(s) { WarmScreen(s.drill, store.player, store, coach) { screen = Screen.Tabs } }
-        is Screen.Messages -> { LaunchedEffect(account.signedIn) { if (!account.signedIn) screen = Screen.Tabs }; BackHandler { screen = Screen.Tabs }; Page { MessagesScreen(account, { screen = Screen.Tabs }) { message = it } } }
-        is Screen.Moves -> key(s) { BodyScreen(s.drill, store.player, s.video, store, coach, { screen = s.copy(round = s.round + 1) }, { screen = Screen.Past(s.drill) }, { screen = Screen.Story(it, Screen.Tabs) }) { screen = Screen.Tabs } }
+        is Screen.Shoot -> key(s) { ShootScreen(s.drill, s.players, s.video, store, coach) { id -> screen = if (id == null) origin else Screen.Detail(id, origin) } }
+        is Screen.Intro -> { BackHandler { screen = s.from }; IntroScreen(store, coach, s.drill, { screen = s.from }, { screen = Screen.Past(s.drill, s) }) { start(s.drill, s.plan) } }
+        is Screen.Guide -> key(s) { WarmScreen(s.drill, store.player, store, coach) { screen = origin } }
+        is Screen.Messages -> { LaunchedEffect(account.signedIn) { if (!account.signedIn) screen = Screen.Tabs }; BackHandler { screen = Screen.Tabs }; Box(Modifier.fillMaxSize().background(Ground).safeDrawingPadding()) { TabPage({ TopBar("Mensagens", { screen = Screen.Tabs }) }) { MessagesScreen(account) { message = it } } } }
+        is Screen.Moves -> key(s) { BodyScreen(s.drill, store.player, s.video, store, coach, { screen = s.copy(round = s.round + 1) }, { screen = Screen.Past(s.drill, origin) }, { screen = Screen.Story(it, origin) }) { screen = origin } }
         is Screen.Detail -> { BackHandler { screen = s.from }; val tip = remember { mutableStateOf(false) }; Page(foot = { Tip(tip.value, "Toque num arco para ver só ele") }) { DetailScreen(store, s.id, { tip.value = it }, { screen = Screen.Story(s.id, s) }) { screen = s.from } } }
-        is Screen.Shop -> { BackHandler { screen = Screen.Tabs }; Page { ShopScreen(account) { screen = Screen.Tabs } } }
-        is Screen.Workouts -> { BackHandler { screen = Screen.Tabs }; Page { Head("Treinos", { screen = Screen.Tabs }); CoachPlansCard(account, store, store.player, { d, p -> screen = Screen.Intro(d, p) }, null, full = true, edit = { planning = it }) } }
+        is Screen.Shop -> { BackHandler { screen = Screen.Tabs }; Box(Modifier.fillMaxSize().background(Ground).safeDrawingPadding()) { TabPage({ TopBar("Lojinha", { screen = Screen.Tabs }) }) { ShopScreen(account) } } }
+        is Screen.Workouts -> { BackHandler { screen = Screen.Tabs }; Page(keep.workScroll) { Head("Treinos", { screen = Screen.Tabs }); CoachPlansCard(account, store, store.player, { d, p -> screen = Screen.Intro(d, p, Screen.Workouts) }, null, full = true, edit = { planning = it }, spot = keep.work) } }
         is Screen.Plans -> { BackHandler { screen = s.from }; Page { PlansScreen(store, account) { screen = s.from } } }
         is Screen.Story -> { BackHandler { screen = s.from }; StoryScreen(store, s.id) { screen = s.from } }
         is Screen.Past -> { BackHandler { screen = s.from }; val sc = rememberScrollState(); Page(sc) { PastScreen(store, s.drill, sc, { screen = s.from }) { screen = Screen.Detail(it, s) } } }
@@ -177,11 +179,14 @@ class MainActivity : ComponentActivity() {
             if (side) NavigationRail(containerColor = Card) { Spacer(Modifier.weight(1f)); listOf("Treinar", "Histórico", "Evolução", "Ajustes").forEachIndexed { i, t ->
                 NavigationRailItem(tab == i, { if (tab == i) aba.value = null; tab = i }, { TabIcon(i, tab == i) }, label = { Text(t) }, colors = NavigationRailItemDefaults.colors(indicatorColor = Raised, selectedTextColor = Ink, unselectedTextColor = Soft)) }; Spacer(Modifier.weight(1f)) }
             when (tab) {
-            0 -> TrainTab(store, account, { planning = if (account.admin) Planning() else Planning(own = true) }, keep, ::open, { d, p -> screen = Screen.Intro(d, p) }, { screen = Screen.Messages }, { start(Drills.shooting.first()) }, { screen = Screen.Past(Drills.shooting.first()) }, { screen = Screen.Shop }, { if (account.signedIn && account.admin) { tab = 3; aba.value = Page.PLANS } else screen = Screen.Workouts }, { planning = it }) { video() }
+            0 -> TrainTab(store, account, { planning = if (!account.admin) Planning(own = true) else if (store.player == NOBODY) Planning() else account.memberOf(store.player)?.let { m -> Planning(own = true, owner = m.id) } }, keep, ::open, { d, p -> screen = Screen.Intro(d, p) }, { screen = Screen.Messages }, { start(Drills.shooting.first()) }, { screen = Screen.Past(Drills.shooting.first()) }, { screen = Screen.Shop }, { if (account.signedIn && account.admin && store.player == NOBODY) { tab = 3; aba.value = Page.PLANS } else screen = Screen.Workouts }, { planning = it }) { video() }
             1 -> HistoryTab(store, keep) { screen = Screen.Detail(it) }
             2 -> ProgressTab(store); else -> SettingsTab(store, account, aba, { screen = Screen.Plans() }) { planning = it } } } } }
     }
-    if (!gate) planning?.let { PlanEditor(account, it) { planning = null } }
+    // Treino do time é só do técnico: com um atleta escolhido, primeiro se volta para Técnico.
+    if (!gate) planning?.let { p -> if (!p.own && account.admin && store.player != NOBODY) AlertDialog({ planning = null }, { TextButton({ store.select(null) }) { Text("Continuar como Técnico") } }, dismissButton = { TextButton({ planning = null }) { Text("Cancelar") } },
+        title = { Text("Só o técnico monta treinos do time") }, text = { Text("${store.player.name} está escolhido para treinar. Volte para Técnico para montar ou mudar um treino do time.") })
+        else PlanEditor(account, p) { planning = null } }
     if (!gate && !account.mustAccept && screen !is Screen.Shoot && screen !is Screen.Moves && screen !is Screen.Guide) message?.let { MessageSheet(account, it) { message = null } }
     block?.let { b -> if (b.choose) ChooseDialog(b, store, { block = null }, { block = null; tab = 3; aba.value = Page.PLAYERS; screen = Screen.Tabs }) { p -> store.select(p); block = null; after?.invoke() } else BlockDialog(b, { block = null }) { block = null; screen = Screen.Plans(screen) } }
     if (account.kicked) AlertDialog({ account.kicked = false }, { TextButton({ account.kicked = false }) { Text("Entendi") } }, title = { Text("Conta aberta em outro celular") },
@@ -213,7 +218,8 @@ class MainActivity : ComponentActivity() {
         } } }
 
 /** Onde cada lista parou e o período escolhido no histórico. */
-class Keep { val train = ScrollState(0); val trainSide = ScrollState(0); val rows = Group.entries.associateWith { androidx.compose.foundation.lazy.LazyListState() }
+class Keep { val plans = PlanSpot(); val work = PlanSpot(); val workScroll = ScrollState(0)
+    val train = ScrollState(0); val trainSide = ScrollState(0); val rows = Group.entries.associateWith { androidx.compose.foundation.lazy.LazyListState() }
     val history = androidx.compose.foundation.lazy.LazyListState(); var from by mutableStateOf<LocalDate?>(null); var to by mutableStateOf<LocalDate?>(null); var more by mutableIntStateOf(10)
     /** No time: de quem é o histórico mostrado. Nulo segue quem está escolhido para treinar. */ var who by mutableStateOf<Long?>(null) }
 
@@ -221,7 +227,10 @@ class Keep { val train = ScrollState(0); val trainSide = ScrollState(0); val row
 @Composable private fun BoxScope.Tip(on: Boolean, text: String) = androidx.compose.animation.AnimatedVisibility(on, Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp), enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
     Text(text, Modifier.background(Ink, RoundedCornerShape(22.dp)).padding(horizontal = 18.dp, vertical = 11.dp), color = Ground, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
 @Composable private fun Page(scroll: ScrollState = rememberScrollState(), foot: @Composable BoxScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize().background(Ground).safeDrawingPadding(), Alignment.TopCenter) { Column(Modifier.widthIn(max = 720.dp).fillMaxSize().verticalScroll(scroll).padding(horizontal = 18.dp).padding(bottom = 24.dp), content = content); foot() }
-@Composable internal fun TabPage(content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize(), Alignment.TopCenter) { val sc = rememberScrollState(); CompositionLocalProvider(LocalScroll provides sc) { Column(Modifier.widthIn(max = 720.dp).fillMaxSize().verticalScroll(sc).padding(horizontal = 18.dp).padding(bottom = 24.dp), content = content) } }
+/** [top]: fica parado no alto; só o resto rola. */
+@Composable internal fun TabPage(top: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize(), Alignment.TopCenter) { val sc = rememberScrollState(); CompositionLocalProvider(LocalScroll provides sc) { Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
+    if (top != null) { Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) { top() }; HorizontalDivider(color = if (sc.value > 0) Rule else Color.Transparent) }
+    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(sc).padding(horizontal = 18.dp).padding(top = if (top != null) 10.dp else 0.dp, bottom = 24.dp), content = content) } } }
 /** Moldura de uma seção dos Ajustes: título, ações à direita na mesma linha e o conteúdo. */
 @Composable fun Section(title: String, actions: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.fillMaxWidth()) {
@@ -236,16 +245,23 @@ class Keep { val train = ScrollState(0); val trainSide = ScrollState(0); val row
         Row(Modifier.align(Alignment.TopStart).padding(8.dp).background(Glass, RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
             if (d.seconds != null) Canvas(Modifier.padding(end = 5.dp).size(12.dp, 14.dp)) { val c = Offset(size.width / 2, size.height * .58f); val r = size.width * .42f; val w = 1.4.dp.toPx(); drawCircle(Lime, r, c, style = androidx.compose.ui.graphics.drawscope.Stroke(w)); drawLine(Lime, c, c + Offset(r * .45f, -r * .45f), w); drawLine(Lime, Offset(c.x, 0f), Offset(c.x, c.y - r), w) }
             Text(if (d.contest) "${d.seconds} s" else d.length, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium) }
-        Text(d.level, Modifier.align(Alignment.BottomEnd).padding(end = 9.dp, bottom = 2.dp), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text(d.level, Modifier.align(Alignment.BottomEnd).padding(end = 9.dp, bottom = 4.3.dp), color = Ink, fontSize = 10.4.sp, lineHeight = 14.sp)
     }
     Text(d.name, Modifier.padding(top = 8.dp), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 19.sp)
     if (d.stars.isNotEmpty() && stars > 0) Stars(stars, 10, Modifier.padding(top = 4.dp))
 }
 
+/** Quem está treinando. Na conta de time, o toque troca entre Técnico e os atletas. */
+@Composable private fun Who(store: Store) { val pl = store.player; var open by remember { mutableStateOf(false) }; val team = store.team
+    Box { Row(if (team) Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Trocar quem treina") { open = true } else Modifier, verticalAlignment = Alignment.CenterVertically) {
+            Text(pl.name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.headlineLarge.let { if (pl.name.length > 12) it.copy(fontSize = 21.sp, lineHeight = 25.sp) else it }, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (team) Glyph(Ic.DOWN, Soft, 20, Modifier.padding(start = 6.dp)) }
+        if (team) Menu(open, listOf<Pair<Long, String>>(NOBODY.id to "Técnico") + store.trainers().map { it.id to it.name }, pl.id, { open = false }) { id -> open = false; store.select(store.trainers().firstOrNull { it.id == id }) } } }
+
 @Composable private fun TrainTab(store: Store, account: Account, plan: () -> Unit, keep: Keep, open: (Drill) -> Unit, work: (Drill, CoachPlan) -> Unit, messages: () -> Unit, shoot: () -> Unit, past: () -> Unit, shop: () -> Unit, allPlans: () -> Unit, edit: (Planning) -> Unit, video: () -> Unit) {
     val pl = store.player; val p = remember(store.version, pl) { Progress(store, pl) }; val free = Drills.shooting.first(); val side = wide()
     val greet = @Composable { m: Modifier -> Row(m, verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) { Text(LocalDate.now().format(if (side) DAY else TODAY).replaceFirstChar { it.uppercase() }, color = Soft, fontSize = 14.sp, maxLines = 1); Text(pl.name, style = MaterialTheme.typography.headlineLarge.let { if (pl.name.length > 12) it.copy(fontSize = 21.sp, lineHeight = 25.sp) else it }, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+        Column(Modifier.weight(1f)) { Text(LocalDate.now().format(if (side) DAY else TODAY).replaceFirstChar { it.uppercase() }, color = Soft, fontSize = 14.sp, maxLines = 1); Who(store) }
         Row(Modifier.padding(start = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { IconBtn(Ic.BAG, "Lojinha", box = 44, click = shop); if (account.signedIn) Bell(account.unread, messages) } } }
     // A cena em cima e o texto embaixo: nada passa por cima do boneco, em nenhum tamanho de letra.
     val hero = @Composable { m: Modifier -> Column(m.clip(RoundedCornerShape(20.dp)).background(Card)) {
@@ -258,7 +274,7 @@ class Keep { val train = ScrollState(0); val trainSide = ScrollState(0); val row
             Row(Modifier.fillMaxWidth().padding(top = if (side) 8.dp else 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { BigButton("Arremessar", Modifier.weight(1.15f), click = shoot); BigButton(if (side) "Vídeo" else "Usar vídeo", Modifier.weight(1f), strong = false, click = video)
                 Surface(past, Modifier.size(56.dp), shape = RoundedCornerShape(14.dp), color = Raised) { Box(Modifier.semantics { contentDescription = "Histórico do arremesso livre" }, Alignment.Center) { Glyph(Ic.HISTORY) } } }
         } } }
-    val coach = @Composable { m: Modifier -> CoachPlansCard(account, store, pl, work, if (account.signedIn && (account.admin || pl != NOBODY)) plan else null, m, all = allPlans, edit = edit) }
+    val coach = @Composable { m: Modifier -> CoachPlansCard(account, store, pl, work, if (account.signedIn && (account.admin || pl != NOBODY)) plan else null, m, all = allPlans, edit = edit, spot = keep.plans) }
     val lists = @Composable { pad: androidx.compose.ui.unit.Dp -> for ((i, g) in Group.entries.withIndex()) {
         Column(Modifier.padding(start = pad, end = pad, top = if (side && i == 0) 4.dp else 28.dp, bottom = 12.dp)) { Text(g.title, style = MaterialTheme.typography.titleLarge); Text(g.about, color = Soft, fontSize = 14.sp) }
         LazyRow(state = keep.rows.getValue(g), contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(Drills.all.filter { it.group == g && it.id != free.id }, { it.id }) { d -> Poster(d, p.stars(d)) { open(d) } } } } }
@@ -283,6 +299,7 @@ class Keep { val train = ScrollState(0); val trainSide = ScrollState(0); val row
     val facts = @Composable { m: Modifier -> Column(m) {
         Text(d.about, Modifier.padding(top = 4.dp), fontSize = if (side) 15.sp else 17.sp, lineHeight = if (side) 20.sp else 24.sp)
         Row(Modifier.fillMaxWidth().padding(top = if (side) 10.dp else 18.dp)) { Stat(if (d.contest) "${d.seconds} s" else d.length, "duração", Modifier.weight(1f).padding(end = 8.dp)); if (d.warm != null) Stat(d.warm.amount, if (d.warm.stage == 0) "em 4 etapas" else "Etapa ${d.warm.stage}", Modifier.weight(1.6f)) else { Stat(best?.let { "%.0f".format(it) } ?: "–", "seu recorde", Modifier.weight(1f)) } }
+        if (d.chosen != null) Text("Tempo definido para este treino. O normal é ${Drills.byId(d.id).let { x -> if (x.span == null) "sem tempo" else x.length }}." + if (d.warm != null) " As repetições acompanham." else "", Modifier.padding(top = 8.dp), color = Soft, fontSize = 13.sp, lineHeight = 18.sp)
         if (d.stars.isNotEmpty()) Row(Modifier.padding(top = if (side) 10.dp else 18.dp).fillMaxWidth().background(Card, Round).padding(16.dp, if (side) 10.dp else 16.dp), Arrangement.SpaceBetween) { d.stars.forEachIndexed { i, v -> Column(horizontalAlignment = Alignment.CenterHorizontally) { Stars(i + 1, 16); Num("$v", Big.ROW, if ((best ?: -1f) >= v) Gold else Ink, Modifier.padding(top = if (side) 2.dp else 8.dp)) } } }
         PastCard(store, d, Modifier.padding(top = 12.dp), past)
         if (d.warm != null) { WarmFacts(d.warm, d.steps); return@Column }
@@ -291,7 +308,7 @@ class Keep { val train = ScrollState(0); val trainSide = ScrollState(0); val row
         how.forEachIndexed { i, t -> Row(Modifier.padding(vertical = 8.dp)) { Box(Modifier.size(26.dp).border(1.5.dp, Rule, RoundedCornerShape(13.dp)), Alignment.Center) { Text("${i + 1}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }; Text(t, Modifier.padding(start = 12.dp), fontSize = 16.sp, lineHeight = 22.sp) } } } }
     val out = @Composable { Box(Modifier.safeDrawingPadding().padding(14.dp)) { RoundIcon("Voltar", back, color = Glass) { val w = 2.5.dp.toPx(); drawLine(Color.White, Offset(size.width * .57f, size.height * .33f), Offset(size.width * .41f, size.height * .5f), w); drawLine(Color.White, Offset(size.width * .41f, size.height * .5f), Offset(size.width * .57f, size.height * .67f), w) } } }
     if (side) Row(Modifier.fillMaxSize().background(Ground)) {
-        Box(Modifier.weight(1f).fillMaxHeight()) { Scene(d, Modifier.fillMaxSize(), run = true, scale = .86f, foot = .88f, full = true); Text(d.level, Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 16.dp), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold); out() }
+        Box(Modifier.weight(1f).fillMaxHeight()) { Scene(d, Modifier.fillMaxSize(), run = true, scale = .86f, foot = .88f, full = true); Text(d.level, Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 14.4.dp), color = Ink, fontSize = 12.8.sp, lineHeight = 16.sp); out() }
         Column(Modifier.weight(1.08f).fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.End)).padding(horizontal = 22.dp)) {
             Box(Modifier.weight(1f)) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 6.dp, bottom = 24.dp)) { title(Modifier); facts(Modifier) }
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(20.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Ground)))) }
@@ -300,7 +317,7 @@ class Keep { val train = ScrollState(0); val trainSide = ScrollState(0); val row
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 120.dp)) {
             Box(Modifier.fillMaxWidth().height(400.dp)) { Scene(d, Modifier.fillMaxSize(), run = true, scale = .74f, foot = .84f, full = true)
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.8f to Color.Transparent, 1f to Ground)))
-                Text(d.level, Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 26.dp), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                Text(d.level, Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 22.4.dp), color = Ink, fontSize = 12.8.sp, lineHeight = 16.sp) }
             title(Modifier.padding(horizontal = 20.dp)); facts(Modifier.padding(horizontal = 20.dp).widthIn(max = 640.dp))
         }
         out()
@@ -332,12 +349,12 @@ fun Session.headline() = when { Drills.byId(drill).warm != null -> clock(seconds
         ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t), null)) }
     Head(Drills.byId(s.drill).name, back) { Box { TextButton({ share = true }) { Text("Compartilhar") }
         DropdownMenu(share, { share = false }) { DropdownMenuItem({ Text("Story com o resultado") }, { share = false; story() }); DropdownMenuItem({ Text("Só o texto") }, { share = false; text() }) } } }
-    Text(s.moment, color = Soft); s.work?.let { Text("Treino do técnico: ${it.title}", Modifier.padding(top = 2.dp), color = Soft, fontSize = 14.sp) }
+    Text(s.moment, color = Soft); s.work?.let { Text("Treino: ${it.title}", Modifier.padding(top = 2.dp), color = Soft, fontSize = 14.sp) }
     Spacer(Modifier.height(16.dp))
     if (shots.isEmpty()) { val d = Drills.byId(s.drill); val v = s.score ?: 0f
         Column(Modifier.fillMaxWidth().clip(Round).background(Card).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Num(if (d.warm != null) clock(v.toInt()) else "%.0f".format(v), Big.RESULT); Text(if (d.warm != null) "de aquecimento" else if (d.mode == app.chua.core.Mode.JUMP) "centímetros" else "pontos", color = Soft)
-            if (d.stars.isNotEmpty()) Stars(d.starsFor(v), 22, Modifier.padding(top = 14.dp)) }
+            if (d.stars.isNotEmpty()) Stars(s.played().starsFor(v), 22, Modifier.padding(top = 14.dp)) }
         val f = s.detail.split(";").mapNotNull { x -> x.split("|").takeIf { it.size == 2 }?.let { it[0] to it[1] } }
         if (f.isNotEmpty()) Pack("Números") { f.forEachIndexed { i, (k, x) -> Line(null, k.replaceFirstChar { it.uppercase() }, x, last = i == f.lastIndex, end = {}, click = null) } } }
     else {
@@ -351,7 +368,7 @@ fun Session.headline() = when { Drills.byId(drill).warm != null -> clock(seconds
         // Bolinhas juntas: 5 dp entre uma e outra, nas duas direções.
         BoxWithConstraints(Modifier.fillMaxWidth()) { val n = ((maxWidth + 5.dp) / 21.dp).toInt().coerceAtLeast(6)
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) { shots.chunked(n).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { row.forEach { x -> Canvas(Modifier.size(16.dp).clickable(onClickLabel = "Trocar") { store.setMade(x.id, !x.made); if (d.contest) store.rescore(id); tick++ }.semantics { contentDescription = if (x.made) "Acerto" else "Erro" }) { mark(x.made, center, 7.dp.toPx()) } } } } } }
-        Column(Modifier.padding(top = 12.dp)) { Legend(); Text("Contou errado? Toque na marca.", Modifier.padding(top = 4.dp), color = Soft, fontSize = 13.sp) } }
+        Legend(Modifier.padding(top = 8.dp)) }
     PlaceMap(shots)
     if (shots.any { it.arc.size >= 4 }) Pack("Arcos", pad = true) { ArcBoard(shots, hint) }
     val ang = shots.mapNotNull { it.release }; val ent = shots.mapNotNull { it.entry }
@@ -381,26 +398,25 @@ fun Session.headline() = when { Drills.byId(drill).warm != null -> clock(seconds
     val spots = shots.filter { it.spot != null }.groupBy { it.spot!! }.mapValues { e -> e.value.count { it.made } to e.value.size }
     val dots = shots.filter { it.x != null && it.y != null }
     if (spots.isNotEmpty() || dots.isNotEmpty()) Pack("Mapa de arremessos", pad = true) { CourtMap(if (dots.isEmpty()) spots else emptyMap(), null, dots = dots)
-        if (dots.isNotEmpty()) { Legend(); Text("Posição aproximada, calculada pela câmera.", Modifier.padding(top = 4.dp), color = Soft, fontSize = 13.sp); Zones(spots) } }
+        if (dots.isNotEmpty()) { Legend(Modifier.padding(top = 6.dp)); Zones(spots) } }
 }
 
-/** Cada região da quadra: quantas entraram, numa barra curta, e a porcentagem. A melhor fica em destaque. */
+/** Cada região da quadra num anel que se fecha: cheio, tudo entrou. A melhor fica em verde. */
 @Composable private fun Zones(spots: Map<Spot, Pair<Int, Int>>) {
     val l = spots.entries.sortedByDescending { it.value.second }; if (l.isEmpty()) return
-    val top = l.filter { it.value.second >= 3 }.maxByOrNull { it.value.first.toFloat() / it.value.second }?.key
-    Column(Modifier.padding(top = 14.dp).fillMaxWidth().widthIn(max = 480.dp)) {
-        l.forEachIndexed { i, e -> val spot = e.key; val (m, t) = e.value
-            if (i > 0) HorizontalDivider(color = Rule)
-            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) { Text(spot.label, fontSize = 15.sp, fontWeight = FontWeight.Medium); if (spot == top) Text("melhor", Modifier.padding(start = 8.dp).background(Make.copy(alpha = .16f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 1.dp), color = Make, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
-                    Text("$m de $t", color = Soft, fontSize = 13.sp)
-                }
-                Box(Modifier.width(72.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(Rule)) { if (m > 0) Box(Modifier.fillMaxWidth(m.toFloat() / t).fillMaxHeight().background(Make, RoundedCornerShape(3.dp))) }
-                Box(Modifier.width(52.dp), Alignment.CenterEnd) { Num("${pct(m, t)}%", Big.ROW) }
-            }
-        }
-    }
+    val top = l.filter { it.value.second >= 3 && it.value.first > 0 }.maxByOrNull { it.value.first.toFloat() / it.value.second }?.key
+    BoxWithConstraints(Modifier.padding(top = 22.dp).fillMaxWidth()) { val n = (maxWidth / 104.dp).toInt().coerceIn(2, 6)
+        Column(verticalArrangement = Arrangement.spacedBy(22.dp)) { l.chunked(n).forEach { row -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { row.forEach { (p, v) -> Ring(p.label, v.first, v.second, p == top, Modifier.weight(1f)) }; repeat(n - row.size) { Spacer(Modifier.weight(1f)) } } } } }
+}
+/** Anel de progresso com a porcentagem no meio, do tamanho de uma medalha. */
+@Composable private fun Ring(name: String, made: Int, total: Int, best: Boolean, modifier: Modifier) = Column(modifier.semantics(mergeDescendants = true) { contentDescription = "$name: $made de $total, ${pct(made, total)}%${if (best) ", a melhor" else ""}" }, horizontalAlignment = Alignment.CenterHorizontally) {
+    val part by androidx.compose.animation.core.animateFloatAsState(made.toFloat() / total.coerceAtLeast(1), androidx.compose.animation.core.tween(700)); val base = Rule; val tone = if (best) Make else Ball
+    Box(Modifier.size(76.dp), Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) { val w = 5.dp.toPx(); val st = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round); val o = Offset(w / 2, w / 2); val z = Size(size.width - w, size.height - w)
+            drawArc(base, 0f, 360f, false, o, z, style = st); if (part > 0f) drawArc(tone, -90f, 360f * part, false, o, z, style = st) }
+        Num("${pct(made, total)}%", 20) }
+    Text(name, Modifier.padding(top = 8.dp), color = Ink, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    Text("$made de $total" + if (best) ", a melhor" else "", Modifier.padding(top = 2.dp), color = if (best) Make else Soft, fontSize = 12.sp, lineHeight = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
 }
 
 @Composable private fun ProgressTab(store: Store) {
@@ -411,11 +427,12 @@ fun Session.headline() = when { Drills.byId(drill).warm != null -> clock(seconds
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Stat(thousands(p.total), "arremessos", Modifier.weight(1f), center = true); Bar(); Stat(if (p.total == 0) "–" else "${pct(p.made, p.total)}%", "acerto geral", Modifier.weight(1f), center = true); Bar(); Stat("${p.bestRun}", "melhor sequência", Modifier.weight(1f), center = true) }
             if (p.total > 0) Split(p.made, p.total, Modifier.padding(top = 18.dp)) }
         Pack("Últimos 14 dias", pad = true) { DaysChart(p) }
-        Pack("Notas", "de 0 a 99", pad = true) { p.ratings.forEachIndexed { i, (n, v) -> Row(Modifier.fillMaxWidth().padding(top = if (i == 0) 0.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(n, Modifier.width(132.dp), fontSize = 15.sp, lineHeight = 18.sp, color = if (v == null) Soft else Ink)
-            Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(Rule)) { if (v != null) Box(Modifier.fillMaxWidth(v / 100f).fillMaxHeight().background(Ball, RoundedCornerShape(3.dp))) }
-            Box(Modifier.width(44.dp), Alignment.CenterEnd) { Num(v?.toString() ?: "–", Big.ROW, if (v == null) Soft else Ink) } } }
-            if (p.ratings.any { it.second == null }) Text("O traço some quando você treina aquele tipo de exercício.", Modifier.padding(top = 14.dp), color = Soft, fontSize = 13.sp) }
+        Pack("Notas", "de 0 a 99") { p.ratings.forEachIndexed { i, (n, v) -> if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = Rule)
+            Row(Modifier.fillMaxWidth().height(42.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Fit(n, 15f, Modifier.width(136.dp), if (v == null) Soft else Ink, min = 11f)
+                Box(Modifier.weight(1f).height(4.2.dp).clip(RoundedCornerShape(3.dp)).background(Rule)) { if (v != null) Box(Modifier.fillMaxWidth(v / 100f).fillMaxHeight().background(Ball, RoundedCornerShape(3.dp))) }
+                Box(Modifier.width(40.dp), Alignment.CenterEnd) { Num(v?.toString() ?: "–", 18, if (v == null) Soft else Ink) } } } }
+        if (p.ratings.any { it.second == null }) Text("Sem nota ainda: falta treinar esse tipo de exercício.", Modifier.padding(start = 4.dp, top = 8.dp), color = Soft, fontSize = 13.sp)
         val spots = p.recent.filter { it.spot != null }.groupBy { it.spot!! }.mapValues { e -> e.value.count { it.made } to e.value.size }
         if (spots.isNotEmpty()) Pack("De onde você acerta", "últimos 200", pad = true) { CourtMap(spots, null) }
         val won = p.medals.count { it.won }

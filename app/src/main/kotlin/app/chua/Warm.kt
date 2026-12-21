@@ -50,10 +50,15 @@ class Part(val clip: String, val name: String, val say: String, val reps: Int = 
     val zoom: Float = 1f, val at: Offset = Offset(0f, .9f), val after: Float = .8f, val rest: Boolean = false, /** Anda para a frente: o chão corre, em metros por segundo. */ val pace: Float = 0f, /** Nome do exercício, no aquecimento completo. */ val of: String? = null, val stage: Int = 0) {
     val lap get() = LAP[clip] ?: 1f
     val length: Float get() = if (seconds > 0) seconds.toFloat() else reps * lap
+    fun times(k: Float) = Part(clip, name, say, if (reps > 0) Math.round(reps * k).coerceAtLeast(1) else 0, if (seconds > 0) Math.round(seconds * k).coerceAtLeast(3) else 0, back, show, zoom, at, after, rest, pace, of, stage)
     fun inside(d: Drill) = Part(clip, name, say, reps, seconds, back, show, zoom, at, after, rest, pace, d.name, d.warm!!.stage)
 }
 /** O que um aquecimento tem a mais que um treino: a posição inicial, os cuidados e os trechos que o boneco conduz. */
-class Warm(val stage: Int, val start: String, val amount: String, val care: List<String>, val parts: List<Part>) { val seconds get() = parts.sumOf { it.length.toDouble() }.toInt() }
+class Warm(val stage: Int, val start: String, val amount: String, val care: List<String>, val parts: List<Part>) { val seconds get() = parts.sumOf { it.length.toDouble() }.toInt()
+    /** O mesmo aquecimento em cerca de [s] segundos: repetições e tempos crescem ou diminuem juntos; o descanso não muda. */
+    fun at(s: Int): Warm { val rest = parts.filter { it.rest }.sumOf { it.seconds }; val k = (s - rest).coerceAtLeast(5) / (seconds - rest).coerceAtLeast(1).toFloat()
+        val l = parts.map { p -> if (p.rest) p else p.times(k) }; val work = l.filter { !it.rest }
+        return Warm(stage, start, if (stage == 0) amount else if (work.size > 4) clock(s) else work.joinToString(" + ") { if (it.reps > 0) "${it.reps}" else "${it.seconds} s" }, care, l) } }
 val STAGES = listOf("Mobilidade superior", "Mobilidade inferior", "Preparação física", "Preparação com bola")
 
 object Warms {

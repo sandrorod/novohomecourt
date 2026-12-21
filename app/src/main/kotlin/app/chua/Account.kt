@@ -30,9 +30,11 @@ data class Payment(val at: Long, val plan: String, val seats: Int, val status: S
 /** Treino montado pelo técnico (exercícios e, para o técnico, os atletas que recebem) ou pelo próprio jogador ([mine]: só ele usa e só ele muda). */
 data class CoachPlan(val id: Long, val title: String, val drills: List<String>, val created: Long, val members: List<Long>, val team: String?,
     /** [times] vezes a cada [days] dias; 0 = sem limite. Desativado, os atletas não veem. */ val times: Int = 0, val days: Int = 0, val active: Boolean = true,
-    val mine: Boolean = false, /** Nome de quem criou, quando é o técnico. */ val author: String? = null) {
+    val mine: Boolean = false, /** Nome de quem criou, quando é o técnico. */ val author: String? = null,
+    /** Tempo próprio de cada exercício neste treino, em segundos. */ val clock: Map<String, Int> = emptyMap(), /** No aparelho do técnico: o atleta dono deste treino, que é só dele. */ val owner: Long? = null) {
+    /** O exercício como ele é neste treino. */ fun drill(id: String) = Drills.byId(id).at(clock[id])
     /** "Criado por você" ou "Criado pelo técnico Fulano". */
-    val by get() = if (mine) "Criado por você" else "Criado pelo técnico" + (author?.let { " $it" } ?: "")
+    val by get() = if (owner != null) "Só deste atleta" else if (mine) "Criado por você" else "Criado pelo técnico" + (author?.let { " $it" } ?: "")
 }
 /** Anexo de uma mensagem. [show]: imagem, video ou arquivo. */
 data class Media(val id: Long, val type: String, val name: String, val size: Long, val show: String)
@@ -142,11 +144,12 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
         if (store.text("foto_de") == "$at" && photo != null) return
         val (k, b) = raw("GET", null); if (k == 200 && b.isNotEmpty()) { withContext(Dispatchers.IO) { photoFile.writeBytes(b) }; store.putText("foto_de", "$at"); readPhoto() } }
     private var photoAt = 0L
-    /** Guarda a foto escolhida: recortada no quadrado do meio e pequena. Devolve o erro, ou null. */
-    suspend fun savePhoto(ctx: android.content.Context, u: android.net.Uri): String? { val b = withContext(Dispatchers.IO) { squareJpeg(ctx, u) } ?: return "Não deu para abrir essa imagem."
+    /** Guarda a foto já recortada por quem escolheu. Devolve o erro, ou null. */
+    suspend fun savePhoto(b: ByteArray): String? {
         val (k, r) = raw("PUT", b); if (k == 0) return "Sem internet. Tente de novo."
         val o = runCatching { JSONObject(String(r)) }.getOrNull(); if (k !in 200..299 || o == null) return o?.optString("mensagem")?.takeIf { it.isNotEmpty() } ?: "Não deu para guardar a foto."
         apply(o); syncPhoto(photoAt); return null }
+    suspend fun renameTeam(name: String): Reply = call("PATCH", "/time", JSONObject().put("nome", name)).also { if (it.ok) it.obj?.let(::apply) }
     suspend fun removePhoto(): String? { val r = call("DELETE", "/eu/foto"); if (!r.ok) return r.message; r.obj?.takeIf { it.has("conta") }?.let(::apply); syncPhoto(0L); return null }
 
     /** Permissões do celular que valem como autorização ficam registradas na conta, só quando mudam. [notices] nulo: este Android não pergunta. */
@@ -200,7 +203,7 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
         val c = o.getJSONArray("categorias"); val p = o.getJSONArray("produtos")
         fun JSONObject.long(k: String) = if (isNull(k)) null else getLong(k)
         Shop((0 until c.length()).map { c.getJSONObject(it).let { x -> ShopCategory(x.getLong("id"), x.getString("nome")) } },
-            (0 until p.length()).map { p.getJSONObject(it).let { x -> ShopItem(x.getLong("id"), x.getLong("categoria_id"), x.getString("nome"), x.long("preco"), x.long("preco_em"), x.long("imagem_em"), x.optString("loja")) } })
+            (0 until p.length()).map { p.getJSONObject(it).let { x -> ShopItem(x.getLong("id"), x.getLong("categoria_id"), if (x.isNull("nome")) "" else x.optString("nome"), x.long("preco"), if (x.isNull("descricao")) "" else x.optString("descricao"), x.long("imagem_em")) } })
     }.getOrNull() }
     fun shopLink(i: ShopItem) = base.trimEnd('/') + "/loja/ir/${i.id}"
     /** Imagem do produto, guardada no aparelho até o master trocar. */
@@ -229,10 +232,10 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
             for (m in members.filter { it.invite == "aceito" }) store.upsertRemote("m${m.id}", m.name, m.height, m.look, m.active)
             val keep = members.filter { it.invite == "aceito" }.map { "m${it.id}" }.toSet()
             for ((id, r) in store.remotes()) if (r.startsWith("m") && r !in keep) store.hidePlayer(id, r)
-            setPlans(time.optJSONArray("planos") ?: JSONArray())
+            setPlans(time.optJSONArray("planos") ?: JSONArray()); setOwn(time.optJSONArray("treinos_dos_atletas"))
         } else {
             setPlans(eu.optJSONArray("treinos_do_tecnico") ?: JSONArray())
-            (eu.optJSONArray("meus_treinos") ?: JSONArray()).toString().let { store.putText("treinos_meus", it); own = readPlans(it) }
+            setOwn(eu.optJSONArray("meus_treinos"))
             // Conta pessoal ou de atleta: o jogador do aparelho é a própria conta.
             val mine = store.playerByRemote("eu") ?: store.ownPlayer().also { store.setRemote(it.id, "eu") }
             store.upsertRemote("eu", conta.optString("nome").ifBlank { mine.name }, conta.optInt("altura", mine.heightCm), conta.optString("visual").takeIf { it.isNotEmpty() && it != "null" } ?: mine.look.code(), true)
@@ -288,14 +291,16 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
             o.optString("arc").split(";").mapNotNull { p -> p.split(",").takeIf { it.size == 2 }?.let { it[0].toFloatOrNull()?.let { a -> it[1].toFloatOrNull()?.let { b -> a to b } } } }, f("x"), f("y")) }
 
     // ---- treinos do técnico (guardados no aparelho para aparecer mesmo sem internet)
+    private fun setOwn(a: JSONArray?) { (a ?: JSONArray()).toString().let { store.putText("treinos_meus", it); own = readPlans(it) } }
     private fun setPlans(a: JSONArray) { store.putText("treinos_tecnico", a.toString()); plans = readPlans(a.toString()) }
     private fun readPlans(t: String?): List<CoachPlan> = try { val a = JSONArray(t ?: "[]"); (0 until a.length()).map { a.getJSONObject(it).let { o ->
         fun list(k: String) = o.optJSONArray(k)?.let { l -> (0 until l.length()).map { i -> l.get(i).toString() } }.orEmpty()
         CoachPlan(o.getLong("id"), o.optString("titulo"), list("exercicios"), o.optLong("criado_em"), list("membros").mapNotNull { it.toLongOrNull() }, o.optString("time").takeIf { it.isNotEmpty() }, o.optInt("vezes"), o.optInt("dias"), o.optBoolean("ativo", true),
-            o.optString("autor") == "eu", o.optString("autor_nome").takeIf { it.isNotEmpty() && it != "null" }) } } } catch (e: Exception) { emptyList() }
+            o.optString("autor") == "eu", o.optString("autor_nome").takeIf { it.isNotEmpty() && it != "null" },
+            o.optJSONObject("tempos")?.let { t -> t.keys().asSequence().associateWith { k -> t.optInt(k) }.filterValues { it > 0 } }.orEmpty(), o.optLong("dono").takeIf { it > 0 }) } } } catch (e: Exception) { emptyList() }
     /** Treinos do técnico para este jogador do aparelho. */
     fun plansFor(p: Player): List<CoachPlan> { val r = store.remoteOf(p) ?: return emptyList()
-        return if (r == "eu" && !admin) (own + plans).filter { it.active } else if (r.startsWith("m")) r.drop(1).toLongOrNull()?.let { id -> plans.filter { it.active && id in it.members } }.orEmpty() else emptyList() }
+        return if (r == "eu" && !admin) (own + plans).filter { it.active } else if (r.startsWith("m")) r.drop(1).toLongOrNull()?.let { id -> own.filter { it.owner == id && it.active } + plans.filter { it.active && id in it.members } }.orEmpty() else emptyList() }
     /** Em que pé está o treino para este jogador: o que falta, e quando libera de novo. */
     fun turn(plan: CoachPlan, p: Player): Turn = turn(plan.drills.filter { Drills.byIdOrNull(it) != null }, plan.times, plan.days, store.rounds(p.id, plan.id))
     /** Começar um exercício do treino: a passada em que ele entra, ou por que ainda não pode. */
@@ -303,16 +308,17 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
         if (ok) return Work(plan.id, plan.title, plan.drills.size, t.round?.takeIf { d.id !in t.done } ?: java.util.UUID.randomUUID().toString()) to null
         val day = t.next ?: java.time.LocalDate.now().plusDays(1); val rule = paceText(plan.times, plan.days)
         val why = if (t.round != null) "Você já fez este exercício desta vez. Faltam os outros do treino." else "Você já fez este treino."
-        return null to Block("$why ${if (plan.mine) "Você definiu" else "O técnico definiu"} “${plan.title}” para $rule. Libera ${day.near()}.", day.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(), coach = true) }
+        return null to Block("$why ${if (plan.owner != null) "Foi definido" else if (plan.mine) "Você definiu" else "O técnico definiu"} “${plan.title}” para $rule. Libera ${day.near()}.", day.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(), coach = true) }
     fun playerOf(memberId: Long): Player? = store.playerByRemote("m$memberId")
     /** Cria ([id] nulo) ou corrige um treino do time. */
-    suspend fun savePlan(id: Long?, title: String, drills: List<String>, memberIds: List<Long>, times: Int, days: Int): Reply =
-        call(if (id == null) "POST" else "PATCH", "/time/planos" + (id?.let { "/$it" } ?: ""), JSONObject().put("titulo", title).put("exercicios", JSONArray(drills)).put("membros", JSONArray(memberIds)).put("vezes", times).put("dias", days)).also { if (it.ok) it.obj?.let(::apply) }
-    suspend fun setPlanActive(plan: CoachPlan, on: Boolean): Reply = call("PATCH", (if (plan.mine) "/eu/planos/" else "/time/planos/") + plan.id, JSONObject().put("ativo", on)).also { if (it.ok) it.obj?.let(::apply) }
-    suspend fun deletePlan(plan: CoachPlan): Reply = call("DELETE", (if (plan.mine) "/eu/planos/" else "/time/planos/") + plan.id).also { if (it.ok) it.obj?.let(::apply) }
-    /** Cria ([id] nulo) ou corrige um treino do próprio jogador: não vai para mais ninguém. */
-    suspend fun saveOwnPlan(id: Long?, title: String, drills: List<String>, times: Int, days: Int): Reply =
-        call(if (id == null) "POST" else "PATCH", "/eu/planos" + (id?.let { "/$it" } ?: ""), JSONObject().put("titulo", title).put("exercicios", JSONArray(drills)).put("vezes", times).put("dias", days)).also { if (it.ok) it.obj?.let(::apply) }
+    suspend fun savePlan(id: Long?, title: String, drills: List<String>, memberIds: List<Long>, times: Int, days: Int, clock: Map<String, Int> = emptyMap()): Reply =
+        call(if (id == null) "POST" else "PATCH", "/time/planos" + (id?.let { "/$it" } ?: ""), JSONObject().put("titulo", title).put("exercicios", JSONArray(drills)).put("membros", JSONArray(memberIds)).put("vezes", times).put("dias", days).put("tempos", JSONObject(clock))).also { if (it.ok) it.obj?.let(::apply) }
+    private fun path(p: CoachPlan) = if (p.owner != null) "/time/membros/${p.owner}/planos/" else if (p.mine) "/eu/planos/" else "/time/planos/"
+    suspend fun setPlanActive(plan: CoachPlan, on: Boolean): Reply = call("PATCH", path(plan) + plan.id, JSONObject().put("ativo", on)).also { if (it.ok) it.obj?.let(::apply) }
+    suspend fun deletePlan(plan: CoachPlan): Reply = call("DELETE", path(plan) + plan.id).also { if (it.ok) it.obj?.let(::apply) }
+    /** Cria ([id] nulo) ou corrige um treino do próprio jogador: não vai para mais ninguém. [owner]: no aparelho do técnico, o atleta escolhido. */
+    suspend fun saveOwnPlan(id: Long?, title: String, drills: List<String>, times: Int, days: Int, clock: Map<String, Int> = emptyMap(), owner: Long? = null): Reply =
+        call(if (id == null) "POST" else "PATCH", (if (owner != null) "/time/membros/$owner/planos" else "/eu/planos") + (id?.let { "/$it" } ?: ""), JSONObject().put("titulo", title).put("exercicios", JSONArray(drills)).put("vezes", times).put("dias", days).put("tempos", JSONObject(clock))).also { if (it.ok) it.obj?.let(::apply) }
 
     // ---- mensagens
     var messages by mutableStateOf(readMessages(store.text("mensagens"))); private set
@@ -363,19 +369,8 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
     init { readPhoto(); if (token != null) runCatching { store.text("eu_guardado")?.let { show(JSONObject(it)) } } }
 }
 
-/** A imagem escolhida, de pé, recortada no quadrado do meio e com no máximo 400 px: o suficiente para um rosto na tela. */
-private fun squareJpeg(ctx: android.content.Context, u: android.net.Uri): ByteArray? = runCatching {
-    val cr = ctx.contentResolver; val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }; cr.openInputStream(u)!!.use { android.graphics.BitmapFactory.decodeStream(it, null, o) }
-    var k = 1; while (minOf(o.outWidth, o.outHeight) / (k * 2) >= 400) k *= 2
-    val b = cr.openInputStream(u)!!.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = k }) } ?: return null
-    val turn = runCatching { cr.openInputStream(u)!!.use { android.media.ExifInterface(it) }.getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1) }.getOrDefault(1).let { if (it == 6) 90f else if (it == 3) 180f else if (it == 8) 270f else 0f }
-    val n = minOf(b.width, b.height); val side = minOf(n, 400); val out = android.graphics.Bitmap.createBitmap(side, side, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(out); c.drawColor(-1)
-    // Foto em pé: o rosto costuma estar acima do meio.
-    val x = (b.width - n) / 2; val y = if (turn == 0f) (b.height - n) / 3 else (b.height - n) / 2
-    c.rotate(turn, side / 2f, side / 2f); c.drawBitmap(b, android.graphics.Rect(x, y, x + n, y + n), android.graphics.Rect(0, 0, side, side), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
-    java.io.ByteArrayOutputStream().also { out.compress(android.graphics.Bitmap.CompressFormat.JPEG, 84, it) }.toByteArray() }.getOrNull()
-
 data class ShopCategory(val id: Long, val name: String)
 /** [price] em centavos; [store]: o site da loja. */
-data class ShopItem(val id: Long, val category: Long, val name: String, val price: Long?, val priceAt: Long?, val imageAt: Long?, val store: String)
+/** Nome, preço e descrição vêm vazios quando o master escolheu não mostrar. */
+data class ShopItem(val id: Long, val category: Long, val name: String, val price: Long?, val text: String, val imageAt: Long?)
 data class Shop(val categories: List<ShopCategory>, val items: List<ShopItem>)

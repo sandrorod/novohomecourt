@@ -75,26 +75,26 @@ private fun long(ms: Long, today: LocalDate = LocalDate.now()): String { val t =
 }
 
 /** Todas as mensagens, das mais novas para as mais antigas. Em negrito, só o título das que ainda não foram abertas. */
-@Composable fun MessagesScreen(account: Account, back: () -> Unit, open: (Message) -> Unit) {
+@Composable fun MessagesScreen(account: Account, open: (Message) -> Unit) {
     LaunchedEffect(Unit) { account.loadMessages() }
     val l = account.messages; val today = LocalDate.now()
-    Head("Mensagens", back)
     if (l.isEmpty()) { Text("Nada por aqui ainda.", Modifier.padding(top = 28.dp), fontWeight = FontWeight.SemiBold, fontSize = 18.sp); Text("Novidades do app e avisos da sua conta aparecem nesta tela.", Modifier.padding(top = 4.dp), color = Soft, lineHeight = 21.sp) }
     l.groupBy { val d = at(it.at).toLocalDate(); when { d >= today -> "Hoje"; d > today.minusDays(7) -> "Últimos 7 dias"; else -> "Antes" } }.forEach { (day, list) ->
-        Text(day, Modifier.padding(top = 10.dp, bottom = 2.dp), color = Soft, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-        list.forEachIndexed { i, m -> if (i > 0) HorizontalDivider(color = Rule); Entry(account, m) { open(m) } } }
+        Pack(day) { list.forEachIndexed { i, m -> if (i > 0) HorizontalDivider(Modifier.padding(start = 14.dp), color = Rule); Entry(account, m) { open(m) } } } }
 }
 
-@Composable private fun Entry(account: Account, m: Message, open: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Abrir", onClick = open).padding(vertical = 16.dp)) {
+/** Uma mensagem na lista: título e hora numa linha, o começo do texto na outra. A que ainda não foi aberta leva o ponto laranja. */
+@Composable private fun Entry(account: Account, m: Message, open: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Abrir", onClick = open).padding(horizontal = 14.dp, vertical = 2.4.dp).heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f)) {
-        Row { Text(m.title, Modifier.weight(1f), fontSize = 17.sp, lineHeight = 22.sp, fontWeight = if (m.opened) FontWeight.Normal else FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(short(m.at), Modifier.padding(start = 12.dp, top = 2.dp), color = if (m.opened) Soft else Ball, fontSize = 13.sp, fontWeight = if (m.opened) FontWeight.Normal else FontWeight.SemiBold) }
-        val line = m.text.lineSequence().filter { it.isNotBlank() }.joinToString(" "); if (line.isNotEmpty()) Text(line, Modifier.padding(top = 3.dp), color = Soft, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically) { if (!m.opened) Box(Modifier.padding(end = 7.dp).size(7.dp).background(Ball, RoundedCornerShape(4.dp)))
+            Text(m.title, Modifier.weight(1f), fontSize = 15.sp, lineHeight = 20.sp, fontWeight = if (m.opened) FontWeight.Normal else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(short(m.at), Modifier.padding(start = 10.dp), color = Soft, fontSize = 12.sp, lineHeight = 20.sp) }
         fun many(k: String, one: String, more: String) = m.media.count { it.show == k }.let { if (it == 0) null else if (it == 1) one else "$it $more" }
-        listOfNotNull(many("imagem", "1 imagem", "imagens"), many("video", "1 vídeo", "vídeos"), many("arquivo", "1 PDF", "PDFs")).takeIf { it.isNotEmpty() }?.let { Row(Modifier.padding(top = 7.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(Ic.FILE, Soft, 16); Text(it.joinToString(", "), Modifier.padding(start = 5.dp), color = Soft, fontSize = 13.sp) } }
+        val line = m.text.lineSequence().filter { it.isNotBlank() }.joinToString(" ").ifEmpty { listOfNotNull(many("imagem", "1 imagem", "imagens"), many("video", "1 vídeo", "vídeos"), many("arquivo", "1 PDF", "PDFs")).joinToString(", ") }
+        if (line.isNotEmpty()) Text(line, color = Soft, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     // A primeira imagem, pequena. As muito pesadas só baixam quando a mensagem é aberta.
-    m.media.firstOrNull { it.show == "imagem" && it.size < 3_000_000 }?.let { x -> val p = picture(account, x, 300); Box(Modifier.padding(start = 14.dp).size(68.dp).clip(RoundedCornerShape(10.dp)).background(Raised)) { p.value?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } } }
+    m.media.firstOrNull { it.show == "imagem" && it.size < 3_000_000 }?.let { x -> val p = picture(account, x, 200); Box(Modifier.padding(start = 12.dp).size(38.dp).clip(RoundedCornerShape(8.dp)).background(Raised)) { p.value?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } } } ?: if (m.media.isNotEmpty()) Glyph(Ic.FILE, Soft, 18, Modifier.padding(start = 12.dp)) else Unit
 }
 @Composable private fun picture(account: Account, x: Media, side: Int): State<ImageBitmap?> { val ctx = LocalContext.current; return produceState<ImageBitmap?>(null, x.id) { value = account.file(ctx.cacheDir, x)?.let { bitmap(it, side) } } }
 private suspend fun bitmap(f: File, side: Int): ImageBitmap? = withContext(Dispatchers.IO) { runCatching { val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeFile(f.path, o); BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = maxOf(1, maxOf(o.outWidth, o.outHeight) / side) })?.asImageBitmap() }.getOrNull() }
@@ -114,13 +114,15 @@ private fun linked(t: String) = androidx.compose.ui.text.buildAnnotatedString { 
     LaunchedEffect(m.key) { MessageJob.done(ctx, m); App.scope.launch { account.mark(m, "aberta") }; delay(1500); snapshotFlow { scroll.maxValue - scroll.value }.collect { if (it < 40) { App.scope.launch { account.mark(m, "lida") }; throw kotlinx.coroutines.CancellationException() } } }
     val full = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     androidx.compose.ui.window.Dialog(close, full) { BoxWithConstraints(Modifier.fillMaxSize().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClickLabel = "Fechar", onClick = close), Alignment.TopCenter) {
-        // O topo da mensagem fica a 5% da altura da tela.
-        Column(Modifier.padding(top = maxHeight * .05f, start = 14.dp, end = 14.dp).widthIn(max = 620.dp).fillMaxWidth().heightIn(max = maxHeight * .88f).clip(RoundedCornerShape(22.dp)).background(Card).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { }) {
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) { Text(long(m.at), Modifier.weight(1f), color = Soft, fontSize = 14.sp); IconBtn(Ic.CLOSE, "Fechar", box = 42, click = close) }
-            Column(Modifier.weight(1f, fill = false).verticalScroll(scroll).padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 24.dp)) {
-                Text(m.title, color = Ink, fontWeight = FontWeight.Bold, fontSize = 23.sp, lineHeight = 28.sp, letterSpacing = (-.3).sp)
-                if (m.text.isNotBlank()) SelectionContainer { Text(remember(m.text) { linked(m.text) }, Modifier.padding(top = 12.dp), color = Ink, fontSize = 17.sp, lineHeight = 25.sp) }
-                if (seen.isNotEmpty()) BoxWithConstraints(Modifier.padding(top = 18.dp).fillMaxWidth()) { val cell = (maxWidth - 16.dp) / 3
+        // O topo da mensagem fica a 6% da altura da tela.
+        Column(Modifier.padding(top = maxHeight * .12f, start = 14.dp, end = 14.dp).widthIn(max = 620.dp).fillMaxWidth().heightIn(max = maxHeight * .8f).clip(RoundedCornerShape(16.dp)).background(Card).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { }) {
+            Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 10.dp, top = 12.dp, bottom = 12.dp)) {
+                Column(Modifier.weight(1f).padding(end = 8.dp)) { Text(m.title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, lineHeight = 23.sp); Text(long(m.at), Modifier.padding(top = 2.dp), color = Soft, fontSize = 13.sp, lineHeight = 17.sp) }
+                IconBtn(Ic.CLOSE, "Fechar", box = 38, color = Soft, fill = Color.Transparent, click = close) }
+            HorizontalDivider(color = Rule)
+            Column(Modifier.weight(1f, fill = false).verticalScroll(scroll).padding(horizontal = 18.dp).padding(top = 14.dp, bottom = 20.dp)) {
+                if (m.text.isNotBlank()) SelectionContainer { Text(remember(m.text) { linked(m.text) }, color = Ink, fontSize = 16.sp, lineHeight = 24.sp) }
+                if (seen.isNotEmpty()) BoxWithConstraints(Modifier.padding(top = if (m.text.isBlank()) 0.dp else 16.dp).fillMaxWidth()) { val cell = (maxWidth - 16.dp) / 3
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { seen.forEachIndexed { i, x -> Thumb(account, x, Modifier.size(cell)) { show = i } } } }
                 for (x in files) Paper(account, x)
             } } } }

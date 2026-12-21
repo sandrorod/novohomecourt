@@ -101,7 +101,8 @@ private val WIDE = setOf(Mode.SHUTTLE, Mode.SHADOW, Mode.FOUR, Mode.LASER, Mode.
     if (video != null) LaunchedEffect(video) { withContext(Dispatchers.Default) { VideoFrames(ctx, video).read(true) { f -> onFrame(f); picture = f.toBitmap(null); isActive && !over } } }
 
     val floor = drill.mode in MoveGame.FLOOR
-    val seen = seats.all { s -> s.body.let { it != null && it.trunk && (!needs(drill) || it.feet) } }
+    fun ready(s: Seat) = s.body.let { it != null && it.trunk && (!needs(drill) || it.feet) }
+    val seen = seats.all(::ready)
     // Começa sozinho: o jogador está longe do celular e não consegue tocar na tela.
     LaunchedEffect(seen, live, over) {
         if (live || over) return@LaunchedEffect
@@ -114,11 +115,11 @@ private val WIDE = setOf(Mode.SHUTTLE, Mode.SHADOW, Mode.FOUR, Mode.LASER, Mode.
     LaunchedEffect(live) {
         if (!live) return@LaunchedEffect
         val t0 = SystemClock.elapsedRealtime(); val end = t0 + (drill.seconds ?: if (drill.mode == Mode.SURVIVE) 900 else 120) * 1000L; val g = seats[0].game!!
-        while (SystemClock.elapsedRealtime() < end && !g.done && (drill.shots == null || g.jumps.size < drill.shots)) { delay(100); left = ((end - SystemClock.elapsedRealtime() + 999) / 1000).toInt()
-            if (drill.seconds != null && left in 1..3 && (end - SystemClock.elapsedRealtime()) % 1000 > 900) coach.tick() }
+        while (SystemClock.elapsedRealtime() < end && !g.done && (drill.shots == null || g.jumps.size < drill.shots)) { delay(100); val was = left; left = ((end - SystemClock.elapsedRealtime() + 999) / 1000).toInt().coerceAtLeast(0)
+            if (drill.seconds != null && left != was && left in 1..3) coach.tick() }
         val best = Progress(store, player).best(drill); live = false; over = true; coach.end()
         val score = g.score; val jump = drill.mode == Mode.JUMP
-        record = !two && score > 0 && best != null && score > best
+        record = !two && (drill.chosen == null || drill.chosen <= (Drills.byId(drill.id).seconds ?: Int.MAX_VALUE)) && score > 0 && best != null && score > best
         coach.say(if (two) verdict(seats) else if (jump) "Melhor salto, %.0f centímetros".format(score) else "Fim. ${score.toInt()} pontos${if (record) ". Novo recorde!" else ""}")
         if (score > 0) { val id = store.startSession(player.id, drill.id); store.endSession(id, ((SystemClock.elapsedRealtime() - t0) / 1000).toInt(), score, facts(drill, g).joinToString(";") { "${it.first}|${it.second}" }); if (!two) saved = id }
     }
@@ -148,14 +149,14 @@ private val WIDE = setOf(Mode.SHUTTLE, Mode.SHADOW, Mode.FOUR, Mode.LASER, Mode.
                         if (g.usesBall) ScoreBox("${g.pace}", size = Big.STAT, color = if (g.pace >= 120) Lime else Color.White, under = "dribles/min")
                         if (g.streak >= 3) ScoreBox("${g.streak}×", size = Big.STAT, color = Ball, under = "seguidos") }
                 }
-                val lost = seats.any { it.lostAt > 0 && SystemClock.elapsedRealtime() - it.lostAt > 1200 }
-                if (lost) Note("Não estou vendo você", "Volte para o meio da imagem.", Modifier.align(Alignment.Center))
-                else if (g.usesBall && g.mode != Mode.RHYTHM && g.dribbles == 0 && drill.seconds!! - left > 6) Note("Drible!", "Sem driblar, os alvos demoram e valem só 2.", Modifier.align(Alignment.BottomCenter).padding(bottom = 76.dp))
+                val lost = seats.firstOrNull { it.lostAt > 0 && SystemClock.elapsedRealtime() - it.lostAt > 1200 }
+                if (lost != null) Note(if (!two) "Não estou vendo você" else if (lost === seats[0]) "Não estou vendo ${player.name}" else "Não estou vendo $RIVAL", if (two) "Volte para o meio da sua metade." else "Volte para o meio da imagem.", Modifier.align(Alignment.Center))
+                else if (g.usesBall && g.mode != Mode.RHYTHM && g.dribbles == 0 && (drill.seconds ?: 0) - left > 6) Note("Drible!", "Sem driblar, os alvos demoram e valem só 2.", Modifier.align(Alignment.BottomCenter).padding(bottom = 76.dp))
             }
             if (!live && !over && error == null) {
                 if (count > 0) Num("$count", Big.COUNT, Lime, Modifier.align(Alignment.Center))
                 else Note(if (two) "Um de cada lado" else if (floor) "Fique de lado" else if (needs(drill)) "Apareça de corpo inteiro" else "Apareça da cabeça aos joelhos",
-                    if (two) "Cada jogador fica numa metade da imagem. Começa sozinho." else if (floor) "Deite o celular e apareça da cabeça aos pés, de lado para ele. Depois há 8 segundos para se posicionar." else if (needs(drill)) "${if (drill.mode in WIDE && !wide) "Deite o celular para ter mais espaço. " else ""}Afaste-se até os pés entrarem na imagem. Começa sozinho." else if (drill.mode in WIDE && !wide) "Deite o celular para ter mais espaço e afaste-se uns 2 metros. Começa sozinho." else "Apoie o celular em pé ou deitado e afaste-se uns 2 metros. Começa sozinho.", Modifier.align(Alignment.Center))
+                    if (two) (if (ready(seats[0]) && !ready(seats[1])) "Falta quem fica à direita. " else if (!ready(seats[0]) && ready(seats[1])) "Falta ${player.name}, à esquerda. " else "${player.name} fica à esquerda e o adversário, à direita. ") + (if (!wide) "Deite o celular para caberem os dois. " else "") + "Começa sozinho." else if (floor) "Deite o celular e apareça da cabeça aos pés, de lado para ele. Depois há 8 segundos para se posicionar." else if (needs(drill)) "${if (drill.mode in WIDE && !wide) "Deite o celular para ter mais espaço. " else ""}Afaste-se até os pés entrarem na imagem. Começa sozinho." else if (drill.mode in WIDE && !wide) "Deite o celular para ter mais espaço e afaste-se uns 2 metros. Começa sozinho." else "Apoie o celular em pé ou deitado e afaste-se uns 2 metros. Começa sozinho.", Modifier.align(Alignment.Center))
             }
             if (!over) GlassButton("Sair", Modifier.align(Alignment.BottomStart)) { done() }
             error?.let { Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) { Note("Câmera indisponível", it); BigButton("Voltar", Modifier.padding(top = 14.dp)) { done() } } }
@@ -168,7 +169,9 @@ private val WIDE = setOf(Mode.SHUTTLE, Mode.SHADOW, Mode.FOUR, Mode.LASER, Mode.
 private fun Frame.part(x: Int, n: Int): Frame { fun cut(a: ByteArray) = ByteArray(n * h).also { for (j in 0 until h) System.arraycopy(a, j * w + x, it, j * n, n) }
     return Frame(n, h, cut(y), cut(u), cut(v), tMs) }
 
-private fun verdict(s: List<Seat>): String { val a = s[0].game!!.score.toInt(); val b = s[1].game!!.score.toInt(); return if (a == b) "Empate" else "Vitória da ${if (a > b) "esquerda" else "direita"}" }
+private fun verdict(s: List<Seat>): String { val a = s[0].game!!.score.toInt(); val b = s[1].game!!.score.toInt(); return if (a == b) "Empate" else "Vitória de ${if (a > b) s[0].player.name else RIVAL}" }
+/** No duelo de reação, quem está treinando fica à esquerda: é dele o placar guardado. */
+private const val RIVAL = "quem está à direita"
 
 private val FALLING = setOf(Mode.CATCH, Mode.SURVIVE, Mode.RAIN, Mode.COLORS, Mode.SLICE, Mode.DODGE, Mode.BOUNCE, Mode.SUMS)
 

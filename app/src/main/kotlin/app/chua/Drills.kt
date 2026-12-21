@@ -47,11 +47,20 @@ data class Drill(
     /** Os dois jogadores arremessam ao mesmo tempo, cada um com a sua bola. */ val both: Boolean = false,
     /** Desafio de 3 pontos: vale a soma dos carrinhos, com a bola de ouro valendo 2. */ val contest: Boolean = false,
     /** Aquecimento guiado: sem câmera e sem pontos. */ val warm: Warm? = null,
+    /** Tempo que um treino montado definiu para este exercício, em segundos. Nulo: o tempo normal. */ val chosen: Int? = null,
 ) {
     /** A dificuldade ou, no aquecimento, a etapa. */
     val level get() = warm?.let { if (it.stage == 0) "As 4 etapas" else "Etapa ${it.stage}" } ?: listOf("Fácil", "Médio", "Difícil")[hard - 1]
-    val length get() = when { warm != null -> clock(warm.seconds); contest -> "$shots bolas, $seconds s"; seconds != null -> "$seconds s"; makes != null -> "$makes cestas"; mode == Mode.JUMP -> "$shots saltos"; mode == Mode.SURVIVE -> "3 vidas"; shots != null -> if (duel) "10 + 10" else "$shots bolas"; endOnMiss -> "Até errar"; else -> "Livre" }
+    val length get() = when { warm != null -> clock(chosen ?: warm.seconds); contest -> "$shots bolas, $seconds s"; seconds != null -> "$seconds s"; makes != null -> "$makes cestas"; mode == Mode.JUMP -> "$shots saltos"; mode == Mode.SURVIVE -> "3 vidas"; shots != null -> if (duel) "10 + 10" else "$shots bolas"; endOnMiss -> "Até errar"; else -> "Livre" }
     fun starsFor(v: Float) = stars.count { v >= it }
+    /** Dá para mudar o tempo num treino montado. Salto, Sobrevivência e o Duelo por vez acabam por conta própria. */
+    val timed get() = seconds != null || warm != null || mode == null && !duel
+    /** O tempo normal, em segundos; nulo em quem não tem relógio. */ val span get() = seconds ?: warm?.seconds
+    /** O mesmo exercício com outro tempo, só para um treino. As metas acompanham o tempo; nos arremessos com bolas contadas, não. */
+    fun at(s: Int?): Drill { if (s == null || !timed || s == span) return this
+        if (warm != null) return copy(warm = warm.at(s), chosen = s)
+        val old = seconds ?: return copy(seconds = s, chosen = s); fun say(t: String) = t.replace("$old segundos", "$s segundos")
+        return copy(seconds = s, chosen = s, about = say(about), steps = steps.map(::say), stars = if (contest) stars else stars.map { Math.round(it * s / old.toFloat()).coerceAtLeast(1) }) }
 }
 
 object Drills {
@@ -154,7 +163,7 @@ object Drills {
         move("reflexo", "Reação", "Alvos no alto, no chão e longe. Chegue antes que apaguem.", Group.MOVE, Mode.REACT, 45, listOf(100, 200, 310), 1,
             "Dê um passo, agache ou salte até o alvo. Vale qualquer mão.", "Quanto antes tocar, mais pontos.", "A cada 8 toques o nível sobe e os alvos encolhem."),
         Drill("reflexo_duelo", "Duelo de reação", "Dois jogadores, tela dividida. Quem toca mais?", Group.DUEL, Mode.REACT, seconds = 45, duel = true, hard = 2,
-            steps = listOf("Deite o celular, para caberem dois.", "Cada jogador fica numa metade da imagem.", "Cada um toca os alvos do seu lado.")),
+            steps = listOf("Deite o celular, para caberem dois.", "Cada jogador fica numa metade da imagem. Quem está com o app aberto fica à esquerda.", "Cada um toca os alvos do seu lado.")),
         move("lateral", "Deslize defensivo", "De um lado ao outro, na base de defesa.", Group.MOVE, Mode.SLIDE, 30, listOf(8, 14, 20), 1,
             "Fique na base de defesa, no meio da imagem.", "Deslize até o cone de um lado e volte até o outro.", "Joelhos dobrados e sem cruzar os pés: em pé, a travessia não conta."),
         move("partida", "Arranque lateral", "Reaja à seta e exploda para o lado certo.", Group.MOVE, Mode.SPLIT, 45, listOf(50, 100, 150), 2,
@@ -181,9 +190,15 @@ object Drills {
             "A palavra é falada em voz alta.", "Corra até a próxima letra: nas pontas ou embaixo.", "Completar a palavra dá 10 pontos de bônus."),
     )
     val all = shooting + body + Warms.all
+    fun shoots(id: String) = shooting.any { it.id == id }
     fun byId(id: String) = all.firstOrNull { it.id == id } ?: shooting.first()
     fun byIdOrNull(id: String) = all.firstOrNull { it.id == id }
 }
+
+/** Feito num treino com mais tempo que o normal: não disputa recorde com as outras vezes. */
+fun Session.fair(d: Drill) = d.seconds == null || seconds <= d.seconds + 5
+/** O exercício como foi feito nesta vez: num treino com outro tempo, as metas são as daquele tempo. */
+fun Session.played(): Drill { val d = Drills.byId(drill); val std = d.seconds; return if (work == null || d.mode == null || std == null || kotlin.math.abs(seconds - std) <= 5) d else d.at(seconds) }
 
 /** O que a voz conta na tela do exercício: para que serve e, passo a passo, o que o boneco está fazendo. */
 fun Drill.spoken(): String { fun dot(t: String) = t.trim().let { if (it.endsWith(".") || it.endsWith("!") || it.endsWith("?")) it else "$it." }

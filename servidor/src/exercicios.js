@@ -100,8 +100,8 @@ export const exercicio = id => Object.hasOwn(ACHA, id) ? ACHA[id] : null
 
 const lista = l => l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} e ${l.at(-1)}`
 /** O que o jogador lê quando o técnico cria ou muda um treino. */
-export function resumoDoTreino({ titulo, exercicios, vezes, dias }, time) {
-  const achados = exercicios.map(exercicio).filter(Boolean), tipos = lista([...new Set(achados.map(e => e.tipo.toLowerCase()))])
+export function resumoDoTreino({ titulo, exercicios, vezes, dias, tempos = {} }, time) {
+  const achados = exercicios.map(id => { const e = exercicio(id), s = tempos[id]; return e && { ...e, tempo: s ? `, ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '' } }).filter(Boolean), tipos = lista([...new Set(achados.map(e => e.tipo.toLowerCase()))])
   const ritmo = vezes > 0 ? `${vezes} ${vezes === 1 ? 'vez' : 'vezes'} a cada ${dias} ${dias === 1 ? 'dia' : 'dias'}` : 'quantas vezes quiser'
-  return `Treino: ${titulo}\nTime: ${time}\nTipo: ${tipos || 'variado'}\nFrequência: ${ritmo}\n\nExercícios\n${achados.map((e, i) => `${i + 1}. ${e.nome}`).join('\n')}\n\nEle está na aba Treinar.`
+  return `Treino: ${titulo}\nTime: ${time}\nTipo: ${tipos || 'variado'}\nFrequência: ${ritmo}\n\nExercícios\n${achados.map((e, i) => `${i + 1}. ${e.nome}${e.tempo}`).join('\n')}\n\nEle está na aba Treinar.`
 }

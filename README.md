@@ -6,6 +6,17 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.25
+- Só o técnico monta treino para os outros. Na página inicial ele aparece como "Técnico" e pode abrir a visão de um atleta; o treino do time só se cria sem atleta escolhido. O jogador cria treinos só para ele.
+- Tempo de cada exercício ajustável no treino montado (`tempos` em `chua_planos_treino`), sem mudar o exercício fora dele.
+- Voltar de um exercício devolve à mesma tela, no mesmo ponto, com o treino ainda aberto.
+- Nome do time editável e recorte da foto de perfil (`Crop.kt`).
+- Histórico compacto, com "Time todo" ou um atleta, seleção com toque longo e datas em dd/mm/aaaa. No resultado, cada região da quadra tem um anel de aproveitamento.
+- Topo fixo (voltar, título e botão) nos Ajustes, em Mensagens e na Lojinha; mensagens com lista e popup novos.
+- Lojinha: mostra só nome, preço e descrição, cada um ligado ou desligado no painel. O leitor entende links de afiliado de várias lojas e redes, e também a mensagem inteira copiada da loja.
+- Duelo de reação com os dois jogadores na demonstração. `StressTest` e `DrillsTest` passam todos os exercícios por situações difíceis; o Memória não perde mais as luzes quando o celular gira.
+- Página: telas do app em linha e o treino contado em balões.
+
 ## Novidades da 0.24
 - Desafios: seção nova com Duelo, Duelo de reação e **OnFire**, em que dois jogadores arremessam ao mesmo tempo na mesma cesta. `Duo` roda dois `ShotEngine` no mesmo quadro (um por lado do aro) e `Players` decora as cores da camisa e do calção de cada um, só na memória e só durante o jogo. Dá para jogar contra um convidado, que não fica guardado.
 - Exercícios: só conta o movimento completo, feito pela mesma pessoa. Saltos contam na aterrissagem, e agachar pela metade, recuar da câmera ou outra pessoa passar na frente não contam.

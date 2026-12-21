@@ -11,6 +11,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalContext
@@ -241,12 +242,35 @@ private fun other(l: Look): Look { fun far(a: Int, b: Int) = abs((a shr 16 and 2
         words(tm, "×", Offset(size.width / 2, hoop.y + rw * 1.9f), .16f * u / density / fontScale, Color.White) }
 }
 
+/** Duelo com a tela dividida: um jogador em cada metade, cada um com os seus alvos e o seu placar. O da direita é um pouco mais lento. */
+@Composable private fun SplitScene(mode: Mode, modifier: Modifier, run: Boolean, scale: Float, foot: Float) {
+    val ctx = LocalContext.current; val tm = rememberTextMeasurer(); val t = rememberClock(run); val demo = mode.demo(); val m = remember(mode) { Athlete.meta(ctx, demo.clip) }; val looks = Athlete.look.let { listOf(it, other(it)) }
+    val lap = m.n / m.fps.toFloat()
+    /** Instante do movimento e volta de cada um. */
+    fun at(i: Int): Pair<Float, Int> = if (!run) (m.still / m.fps.toFloat() + i * lap / demo.per) % lap to 0 else (t.value * (if (i == 0) 1f else .86f) + i * .4f).let { it % lap to (it / lap).toInt() }
+    var px by remember { mutableIntStateOf(0) }; val img = remember { mutableStateListOf<ImageBitmap?>(null, null) }
+    for (i in 0..1) { val cur by rememberUpdatedState((at(i).first * m.fps).toInt().coerceIn(0, m.n - 1)); LaunchedEffect(px, looks[i], mode) { if (px > 0) snapshotFlow { cur }.conflate().collect { q -> withContext(Dispatchers.IO) { Athlete.frame(ctx, demo.clip, q, px, looks[i]) }?.let { img[i] = it } } } }
+    Canvas(modifier) { val fy = size.height * foot; backdrop(foot)
+        // Os alvos vão até 1 m para cada lado: o boneco diminui até tudo caber na metade dele.
+        val k = minOf(scale, size.width / 4.3f * 1.9f / (size.height * .72f)); val u = size.height * .72f * k / 1.9f; val hh = u * m.ortho; val ww = hh * .8f; val top = fy - hh * m.floor
+        val want = hh.toInt().coerceIn(120, 900); if (want != px && (px == 0 || abs(want - px) > 60)) px = want
+        for (i in 0..1) { val cx = if (i == 0) .26f else .76f; val (s, loop) = at(i); val clock = if (run) t.value else 0f
+            clipRect(if (i == 0) 0f else size.width / 2, 0f, if (i == 0) size.width / 2 else size.width, size.height) {
+                scene(mode, s, cx, k, foot, clock, loop, tm, true)
+                img[i]?.let { drawImage(it, dstOffset = IntOffset((size.width * cx - ww / 2).toInt(), top.toInt()), dstSize = IntSize(ww.toInt(), hh.toInt()), filterQuality = FilterQuality.High) }
+                scene(mode, s, cx, k, foot, clock, loop, tm, false, !run) }
+            val n = if (!run) 5 - i else loop % 6 * demo.per + (s / lap * demo.per + .5f).toInt()
+            words(tm, "$n", Offset(size.width * (if (i == 0) .25f else .75f), size.height * foot - u * 2.5f), .34f * u / density / fontScale, if (i == 0) Lime else Cyan) }
+        drawLine(Color.White.copy(alpha = .75f), Offset(size.width / 2, size.height * .06f), Offset(size.width / 2, size.height), 2.dp.toPx()) }
+}
+
 /**
  * Cena de um treino: o boneco em blocos (quadros renderizados em assets/atleta) e o que é próprio do exercício.
  * [full] = na apresentação: põe também o cronômetro, nos que têm tempo, e o contador.
  */
 @Composable fun Scene(d: Drill, modifier: Modifier = Modifier, run: Boolean = false, cx: Float = .5f, scale: Float = 1f, foot: Float = .9f, full: Boolean = false) {
     if (d.both) { TwoScene(modifier, run, scale, foot, full); return }
+    if (d.duel && d.mode != null) { SplitScene(d.mode, modifier, run, scale, foot); return }
     if (d.warm != null) { WarmDemo(d, modifier, run, scale, foot); return }
     val ctx = LocalContext.current; val tm = rememberTextMeasurer(); val t = rememberClock(run); val tour = if (run) d.mode?.tour() else null; val at = (t.value / STOP).toInt(); val now = tour?.let { it[at % it.size] } ?: d.mode
     val demo = if (tour != null) now!!.demo() else d.demo(); val clip = demo.clip; val m = remember(clip) { Athlete.meta(ctx, clip) }

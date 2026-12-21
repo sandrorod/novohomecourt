@@ -3,6 +3,7 @@ package app.chua
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -110,6 +111,21 @@ object Big { const val COUNT = 132; const val RESULT = 68; const val LIVE = 48; 
     if (back != null) Row(verticalAlignment = Alignment.CenterVertically) { RoundIcon("Voltar", back) { drawLine(Ink, Offset(size.width * .6f, size.height * .32f), Offset(size.width * .42f, size.height * .5f), 2.5.dp.toPx(), StrokeCap.Round); drawLine(Ink, Offset(size.width * .42f, size.height * .5f), Offset(size.width * .6f, size.height * .68f), 2.5.dp.toPx(), StrokeCap.Round) }; Spacer(Modifier.weight(1f)); action() }
     Row(Modifier.padding(top = if (back != null) 14.dp else 6.dp), verticalAlignment = Alignment.CenterVertically) { Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineLarge); if (back == null) action() }
 }
+/** Barra parada no topo de uma página: voltar, título e o botão da página, na mesma linha. */
+@Composable fun TopBar(title: String, back: () -> Unit, action: @Composable () -> Unit = {}) = Row(Modifier.fillMaxWidth().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
+    IconBtn(Ic.BACK, "Voltar", box = 42, click = back)
+    Text(title, Modifier.weight(1f).padding(horizontal = 12.dp), fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.2).sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis); action() }
+
+/** Lista que se abre embaixo de um campo; a opção em uso leva a marca. */
+@Composable fun <T> Menu(open: Boolean, options: List<Pair<T, String>>, now: T?, close: () -> Unit, pick: (T) -> Unit) = DropdownMenu(open, close, Modifier.widthIn(min = 200.dp).heightIn(max = 380.dp), shape = RoundedCornerShape(14.dp), containerColor = Card, border = androidx.compose.foundation.BorderStroke(1.dp, Rule)) {
+    for ((v, t) in options) DropdownMenuItem({ Text(t, fontSize = 16.sp, fontWeight = if (v == now) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }, { pick(v) }, trailingIcon = if (v == now) ({ Glyph(Ic.CHECK, Ball, 18) }) else null) }
+
+/** Campo de escolher um de uma lista, no mesmo desenho dos botões de filtro. */
+@Composable fun <T> Select(hint: String, options: List<Pair<T, String>>, now: T?, modifier: Modifier = Modifier, pick: (T) -> Unit) { var open by remember { mutableStateOf(false) }; val t = options.firstOrNull { it.first == now }?.second
+    Box(modifier) { Row(Modifier.clip(RoundedCornerShape(10.dp)).background(if (t != null) Ink else Color.Transparent).then(if (t == null) Modifier.border(1.dp, Rule, RoundedCornerShape(10.dp)) else Modifier).clickable(onClickLabel = hint) { open = true }.padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(t ?: hint, Modifier.weight(1f, fill = false), color = if (t != null) Ground else Ink, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis); Glyph(Ic.DOWN, if (t != null) Ground else Soft, 18, Modifier.padding(start = 6.dp)) }
+        Menu(open, options, now, { open = false }) { open = false; pick(it) } } }
+
 @Composable fun RoundIcon(label: String, click: () -> Unit, modifier: Modifier = Modifier, color: Color = Raised, draw: DrawScope.() -> Unit) =
     Canvas(modifier.size(48.dp).clip(RoundedCornerShape(24.dp)).background(color).clickable(onClickLabel = label, onClick = click).semantics { contentDescription = label }, draw)
 
@@ -273,7 +289,7 @@ fun DrawScope.line(p: List<Offset>, color: Color, width: Float, dashed: Boolean 
 }
 
 /** Acertos e erros lado a lado, marca e palavra na mesma linha. */
-@Composable fun Legend() = Row(Modifier.padding(top = 6.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
+@Composable fun Legend(modifier: Modifier = Modifier) = Row(modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.spacedBy(44.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
     for ((m, t) in listOf(true to "Acertos", false to "Erros")) Row(Modifier.height(18.dp), verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.size(12.dp)) { mark(m, center, 5.dp.toPx()) }; Text(t, Modifier.padding(start = 6.dp), fontSize = 13.sp, lineHeight = 13.sp, color = Soft)
     }
