@@ -96,7 +96,15 @@ object Athlete {
     /** Quadro [i] com cerca de [px] de altura (decodificado menor para as miniaturas). */
     /** Visual do jogador escolhido; as telas que mostram o boneco releem quando muda. */
     var look by mutableStateOf(Look())
-    fun frame(ctx: android.content.Context, clip: String, i: Int, px: Int, look: Look = this.look): ImageBitmap? {
+    /** Técnico escolhido: onde houver a versão de terno do clipe (pasta "<clipe>_tecnico"), ela entra no lugar. */
+    var coach by mutableStateOf(false)
+    private var suits: Set<String>? = null
+    private fun suit(ctx: android.content.Context, clip: String): String {
+        if (!coach) return clip
+        val all = suits ?: (runCatching { ctx.assets.list("atleta")?.filter { it.endsWith("_tecnico") }?.toSet() }.getOrNull() ?: emptySet()).also { suits = it }
+        return if ("${clip}_tecnico" in all) "${clip}_tecnico" else clip }
+    fun frame(ctx: android.content.Context, clip0: String, i: Int, px: Int, look: Look = this.look): ImageBitmap? {
+        val clip = suit(ctx, clip0)
         val o = android.graphics.BitmapFactory.Options(); o.inSampleSize = if (px < 130) 2 else 1; o.inMutable = true
         val key = "$clip/$i/${o.inSampleSize}/${look.code()}"; cache.get(key)?.let { return it }
         return runCatching {

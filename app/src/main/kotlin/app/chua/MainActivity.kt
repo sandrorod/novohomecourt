@@ -134,7 +134,7 @@ class MainActivity : ComponentActivity() {
     // Guardados aqui, fora das telas: ao voltar de um treino, a lista está no mesmo ponto em que ficou.
     val keep = remember { Keep() }
     // O boneco dos exercícios usa o visual do jogador escolhido.
-    val look = store.player.look; SideEffect { Athlete.look = look }
+    val look = store.player.look; val coachOn = store.player.id == NOBODY.id; SideEffect { Athlete.look = look; Athlete.coach = coachOn }
     // De onde se abriu o exercício: ao sair dele, volta-se para lá, no mesmo ponto da lista.
     var origin by remember { mutableStateOf<Screen>(Screen.Tabs) }
     var pending by remember { mutableStateOf<Screen?>(null) }; var denied by remember { mutableStateOf(false) }; var rival by remember { mutableStateOf<Drill?>(null) }
@@ -460,25 +460,26 @@ fun Session.headline() = when { Drills.byId(drill).warm != null -> clock(seconds
         val spots = p.recent.filter { it.spot != null }.groupBy { it.spot!! }.mapValues { e -> e.value.count { it.made } to e.value.size }
         if (spots.isNotEmpty()) Pack("De onde você acerta", "últimos 200", pad = true) { CourtMap(spots, null) }
         val won = p.medals.count { it.won }
-        Pack("Medalhas", "$won de ${p.medals.size}", pad = true) { BoxWithConstraints(Modifier.fillMaxWidth()) { val n = (maxWidth / 104.dp).toInt().coerceIn(2, 6)
+        Pack("Medalhas", "$won de ${p.medals.size}", pad = true) { BoxWithConstraints(Modifier.fillMaxWidth()) { val n = if (maxWidth < 560.dp) 3 else (maxWidth / 130.dp).toInt().coerceIn(4, 6) // celular: sempre 3 por linha
+            val side = ((maxWidth - 8.dp * (n - 1)) / n * .8f).coerceIn(56.dp, 76.dp)
             // As ganhas primeiro; depois, as que estão mais perto.
-            Column(verticalArrangement = Arrangement.spacedBy(22.dp)) { p.medals.sortedWith(compareByDescending<Medal> { it.won }.thenByDescending { it.part }).chunked(n).forEach { row -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { row.forEach { m -> MedalCell(m, Modifier.weight(1f)) }; repeat(n - row.size) { Spacer(Modifier.weight(1f)) } } } } } }
+            Column(verticalArrangement = Arrangement.spacedBy(22.dp)) { p.medals.sortedWith(compareByDescending<Medal> { it.won }.thenByDescending { it.part }).chunked(n).forEach { row -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { row.forEach { m -> MedalCell(m, Modifier.weight(1f), side) }; repeat(n - row.size) { Spacer(Modifier.weight(1f)) } } } } } }
     }
 }
 private fun thousands(n: Int) = java.text.NumberFormat.getIntegerInstance(Locale("pt", "BR")).format(n)
 
 /** Uma medalha: o metal diz a dificuldade e o número, a meta. A que falta fica só no contorno, com o quanto já foi. */
-@Composable private fun MedalCell(m: Medal, modifier: Modifier) = Column(modifier.semantics(mergeDescendants = true) { contentDescription = "${m.name}. ${m.how}. ${if (m.won) "Conquistada" else "Faltam ${thousands(m.goal - m.now)}"}" }, horizontalAlignment = Alignment.CenterHorizontally) {
+@Composable private fun MedalCell(m: Medal, modifier: Modifier, side: androidx.compose.ui.unit.Dp = 76.dp) = Column(modifier.semantics(mergeDescendants = true) { contentDescription = "${m.name}. ${m.how}. ${if (m.won) "Conquistada" else "Faltam ${thousands(m.goal - m.now)}"}" }, horizontalAlignment = Alignment.CenterHorizontally) {
     val metal = listOf(Color(0xFFD08B5B) to Color(0xFF8A4F2A), Color(0xFFD9DEE5) to Color(0xFF8B95A3), Color(0xFFF6CF62) to Color(0xFFB57A10))[m.tier]; val rule = Rule; val soft = Soft
-    Box(Modifier.size(76.dp), Alignment.Center) {
+    Box(Modifier.size(side), Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) { val c = center; val r = size.minDimension / 2
             fun hex(k: Float) = androidx.compose.ui.graphics.Path().apply { for (i in 0 until 6) { val a = Math.toRadians(60.0 * i - 90); val x = c.x + (k * Math.cos(a)).toFloat(); val y = c.y + (k * Math.sin(a)).toFloat(); if (i == 0) moveTo(x, y) else lineTo(x, y) }; close() }
             fun soft(w: Float) = androidx.compose.ui.graphics.drawscope.Stroke(w, join = androidx.compose.ui.graphics.StrokeJoin.Round, cap = androidx.compose.ui.graphics.StrokeCap.Round)
             if (m.won) { val b = Brush.linearGradient(listOf(metal.first, metal.second), Offset(0f, 0f), Offset(size.width, size.height)); drawPath(hex(r * .9f), b); drawPath(hex(r * .9f), b, style = soft(r * .14f)); drawPath(hex(r * .72f), Color.White.copy(alpha = .5f), style = soft(1.4.dp.toPx())) }
             else { drawPath(hex(r * .9f), rule, style = soft(2.5.dp.toPx())); if (m.part > 0f) { val q = android.graphics.PathMeasure(hex(r * .9f).let { p -> android.graphics.Path(p.asAndroidPath()) }, false); val cut = android.graphics.Path(); q.getSegment(0f, q.length * m.part, cut, true); drawPath(cut.asComposePath(), Ball, style = soft(2.5.dp.toPx())) } } }
-        Fit(m.badge, 25f, Modifier.width(48.dp), if (!m.won) soft else if (m.tier == 0) Color.White else Color(0xFF1B1D21), FontWeight.Bold, 11f, Board, androidx.compose.ui.text.style.TextAlign.Center) }
-    Text(m.name, Modifier.padding(top = 8.dp), color = if (m.won) Ink else Soft, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-    Text(if (m.won || m.now == 0) m.how else "${thousands(m.now)} de ${thousands(m.goal)}", Modifier.padding(top = 2.dp), color = Soft, fontSize = 12.sp, lineHeight = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Fit(m.badge, 25f * side.value / 76f, Modifier.width(side * .63f), if (!m.won) soft else if (m.tier == 0) Color.White else Color(0xFF1B1D21), FontWeight.Bold, 11f, Board, androidx.compose.ui.text.style.TextAlign.Center) }
+    Text(m.name, Modifier.padding(top = 6.dp), color = if (m.won) Ink else Soft, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    Text(if (m.won || m.now == 0) m.how else "${thousands(m.now)} de ${thousands(m.goal)}", Modifier.padding(top = 2.dp), color = Soft, fontSize = 11.sp, lineHeight = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
 }
 
 /** Acertos e erros por dia, empilhados. Toque num dia para ver os números. */

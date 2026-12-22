@@ -6,6 +6,12 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.28
+
+- Evolução > Medalhas: no celular cabem 3 por linha, sempre.
+- Com "Técnico" escolhido na conta de time, o boneco da tela inicial aparece de terno e calça cinza, camisa branca, gravata cinza e sapato preto. A animação de terno sai do mesmo gerador (`ferramentas/boneco/boneco.py`, clipe `arremesso_tecnico`), sem máscara de cores.
+- Personagem: além das cores prontas, o botão + abre uma cor feita à mão (cor, intensidade, brilho ou código). Ela pode ficar guardada nas cores do time e aparece para todos os jogadores daquele celular; segure numa cor do time para tirar.
+
 ## Novidades da 0.27
 
 - Ajustes > Durante o treino > Voz: escolha a voz que fala no treino, com botão para ouvir antes. Duas fontes, as duas grátis:

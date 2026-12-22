@@ -281,8 +281,8 @@ private fun other(l: Look): Look { fun far(a: Int, b: Int) = abs((a shr 16 and 2
     var px by remember { mutableIntStateOf(0) }; var img by remember(clip) { mutableStateOf<ImageBitmap?>(null) }; val idx = fi.coerceAtMost(m.n - 1)
     // Um quadro por vez e sempre até o fim: num celular lento o boneco pula quadros, mas não some.
     val cur by rememberUpdatedState(idx)
-    val look = Athlete.look
-    LaunchedEffect(clip, px, look) { if (px > 0) snapshotFlow { cur }.conflate().collect { i -> withContext(Dispatchers.IO) { Athlete.frame(ctx, clip, i, px, look) }?.let { img = it } } }
+    val look = Athlete.look; val suit = Athlete.coach
+    LaunchedEffect(clip, px, look, suit) { if (px > 0) snapshotFlow { cur }.conflate().collect { i -> withContext(Dispatchers.IO) { Athlete.frame(ctx, clip, i, px, look) }?.let { img = it } } }
     Box(modifier) {
         Canvas(Modifier.fillMaxSize()) {
             val fy = size.height * foot; backdrop(foot); val u = size.height * .72f * scale / 1.9f

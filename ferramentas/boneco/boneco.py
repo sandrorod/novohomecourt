@@ -9,6 +9,8 @@ from multiprocessing import Pool
 W = int(os.environ.get("CHUA_W", "360")); H = W * 5 // 4; SS = 2; ORTHO = 2.75; SHIFT = .045; FPS = 24; R_BALL = .135
 # ------------------------------------------------------------------ cores e desenhos colados
 def lin(c): c = np.array(c, float) / 255; return np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
+# Técnico (clipes *_tecnico): terno e calça cinza, camisa branca, gravata cinza mais escura e sapato preto. Sem máscara: as cores ficam fixas.
+SUIT = False; GRAY = lin((122, 125, 132)); GRAY2 = lin((92, 95, 102)); TIE = lin((74, 76, 82)); SHIRT = lin((246, 246, 244)); SHOE = lin((22, 22, 26)); SOLE = lin((10, 10, 12))
 SKIN = lin((242, 190, 150)); BLACK = lin((30, 31, 38)); ORANGE = lin((255, 106, 22)); WHITE = lin((240, 240, 236)); HAIR = lin((74, 38, 24)); HAIR2 = lin((98, 54, 34))
 def decal(fn, n=256):
     im = Image.new("RGBA", (n, n), (0, 0, 0, 0)); fn(ImageDraw.Draw(im), n / 100); a = np.asarray(im).astype(float) / 255; return lin(a[..., :3] * 255), a[..., 3]
@@ -149,9 +151,22 @@ def body(P):
     bx = []; yaw = Ry(P["yaw"]); root = np.array([P["x"], P["hip"], P["z"]])
     Rp = yaw @ Rz(P["sway"] * .5) @ Rx(P["lean"] * .35) @ Ry(P["twist"] * .3); Rt = yaw @ Rz(P["sway"]) @ Rx(P["lean"]) @ Ry(P["twist"])
     chest = root + Rp[:, 1] * .07 + Rt[:, 1] * (TORSO / 2 + .03)
-    def shorts(p, n): c = np.broadcast_to(BLACK, p.shape).copy(); c[p[:, 1] > .075] = ORANGE; return c
+    def shorts(p, n):
+        if SUIT: c = np.broadcast_to(GRAY, p.shape).copy(); c[p[:, 1] > .085] = GRAY2; return c  # cinto
+        c = np.broadcast_to(BLACK, p.shape).copy(); c[p[:, 1] > .075] = ORANGE; return c
     bx.append(Box(root + Rp[:, 1] * .03, Rp, (.245, .115, .165), shorts, .06)); hy = TORSO / 2
     def jersey(p, n):
+        if SUIT:
+            c = np.broadcast_to(GRAY, p.shape).copy(); x, y, z = p.T; edge = hy - y; f = z > 0; ax = np.abs(x)
+            vw = .125 - edge * .30                                      # decote do paletó: fecha mais embaixo
+            c[f & (ax < vw) & (ax >= vw - .022)] = GRAY2                 # lapela
+            c[f & (ax < vw - .022)] = SHIRT                              # camisa branca
+            c[f & (edge < .03) & (ax < .11)] = SHIRT                     # colarinho
+            tw = .021 + .014 * np.clip((edge - .05) / .25, 0, 1)
+            c[f & (ax < tw) & (edge > .035) & (edge < .40)] = TIE        # gravata
+            c[f & (ax < .028) & (edge > .022) & (edge <= .055)] = TIE    # nó
+            c[f & (np.abs(x + .012) < .012) & (np.abs(edge - .43) < .012)] = GRAY2; c[f & (np.abs(x + .012) < .012) & (np.abs(edge - .30) < .012) & (ax > tw)] = GRAY2  # botões
+            return c
         c = np.broadcast_to(BLACK, p.shape).copy(); x, y, z = p.T; edge = hy - y
         v = (z > 0) & (np.abs(x) < .115 - edge * .95); c[(z > 0) & (np.abs(x) < .145 - edge * .95)] = ORANGE; c[v] = SKIN
         side = (np.abs(n[:, 0]) > .6) & (np.abs(z) < .05) & (edge > .2); c[side] = ORANGE
@@ -170,9 +185,11 @@ def body(P):
         # braço de brinquedo: estica um pouco quando vai bem para o alto, senão a mão para na altura do rosto
         g = min(1.42, max(1., np.linalg.norm(tg - sh) / ((UARM + FARM) * .97))) if tg[1] > sh[1] else 1.
         el, wr = ik(sh, tg, UARM * g, FARM * g, pole); ax = unit(wr - el)
-        bx.append(limb(sh, el, lat, .15, .155, SKIN, .055, .062))
+        bx.append(limb(sh, el, lat, .155 if SUIT else .15, .16 if SUIT else .155, GRAY if SUIT else SKIN, .055, .062))
         ln = np.linalg.norm(wr - el)
-        def fore(p, n, ln=ln, s=s): c = np.broadcast_to(SKIN, p.shape).copy(); m = np.abs(p[:, 1] - (ln / 2 - .055)) < .035; c[m] = ORANGE if s > 0 else BLACK; return c
+        def fore(p, n, ln=ln, s=s):
+            if SUIT: c = np.broadcast_to(GRAY, p.shape).copy(); c[p[:, 1] > ln / 2 + .005] = SHIRT; return c  # punho da camisa
+            c = np.broadcast_to(SKIN, p.shape).copy(); m = np.abs(p[:, 1] - (ln / 2 - .055)) < .035; c[m] = ORANGE if s > 0 else BLACK; return c
         bx.append(limb(el, wr, lat, .135, .14, fore, .045, .058))
         # mão com polegar; dobra do punho em relação ao antebraço
         Ra = axes(ax, lat); Rm = Ra @ Rz(P.get("bend", 0.)) @ Rx(P["wrist_" + k]); m = wr + Rm[:, 1] * .085
@@ -187,11 +204,18 @@ def body(P):
         base = np.array([P["x"] * 0, 0, 0]) + yaw @ np.array([ft[0], 0, ft[2]]) + np.array([0, ft[1], 0])
         an = base + np.array([0, ANK, 0]); hp = root + Rp @ np.array([s * HIPX, -.03, 0]); kn, an = ik(hp, an, THIGH, SHIN, yaw @ (np.array([s * .28, .1, 1.]) if "kpole" not in P else np.array(P["kpole"], float) * np.array([s, 1, 1])))
         tl = np.linalg.norm(kn - hp)
-        def thigh(p, n, s=s, tl=tl): c = np.broadcast_to(BLACK, p.shape).copy(); e = tl / 2 + .035 - p[:, 1]; c[(e > .0) & (e < .035)] = ORANGE; c[(n[:, 0] * s > .6) & (np.abs(p[:, 2]) < .028) & (e > .035)] = WHITE; return c
+        def thigh(p, n, s=s, tl=tl):
+            if SUIT: return np.broadcast_to(GRAY, p.shape).copy()
+            c = np.broadcast_to(BLACK, p.shape).copy(); e = tl / 2 + .035 - p[:, 1]; c[(e > .0) & (e < .035)] = ORANGE; c[(n[:, 0] * s > .6) & (np.abs(p[:, 2]) < .028) & (e > .035)] = WHITE; return c
         bx.append(limb(hp, kn, Rp[:, 0], .205, .215, thigh, .035, .07)); sl = np.linalg.norm(an - kn)
-        def shin(p, n, sl=sl): c = np.broadcast_to(SKIN, p.shape).copy(); c[p[:, 1] > sl / 2 - .135] = WHITE; c[np.abs(p[:, 1] - sl / 2 + .115) < .012] = ORANGE; return c
+        def shin(p, n, sl=sl):
+            if SUIT: return np.broadcast_to(GRAY, p.shape).copy()
+            c = np.broadcast_to(SKIN, p.shape).copy(); c[p[:, 1] > sl / 2 - .135] = WHITE; c[np.abs(p[:, 1] - sl / 2 + .115) < .012] = ORANGE; return c
         bx.append(limb(kn, an, Rp[:, 0], .155, .16, shin, .04, .065))
-        def shoe(p, n): x, y, z = p.T; c = np.broadcast_to(BLACK, p.shape).copy(); c[y < -.035] = WHITE; c[y < -.062] = ORANGE; c[(y > -.035) & (z > .1) & (y < .03)] = ORANGE; c[(n[:, 1] > .6) & (np.abs(x) < .045) & (z > -.01) & (z < .1)] = WHITE; return c
+        def shoe(p, n):
+            x, y, z = p.T
+            if SUIT: c = np.broadcast_to(SHOE, p.shape).copy(); c[y < -.06] = SOLE; return c
+            c = np.broadcast_to(BLACK, p.shape).copy(); c[y < -.035] = WHITE; c[y < -.062] = ORANGE; c[(y > -.035) & (z > .1) & (y < .03)] = ORANGE; c[(n[:, 1] > .6) & (np.abs(x) < .045) & (z > -.01) & (z < .1)] = WHITE; return c
         bx.append(Box(an + Rf @ np.array([0, -ANK + .085, .05]), Rf, (.093, .085, .175), shoe, .05)); bx[-1].kind = "shoe"; J.update({"joelho_" + k: kn, "tornozelo_" + k: an, "ponta_" + k: an + Rf @ np.array([0, -ANK, .2]), "calcanhar_" + k: an + Rf @ np.array([0, -ANK + .03, -.11])})
     return bx, out, root
 
@@ -522,8 +546,8 @@ def anda_drible_e(t): P, b = anda_drible(t); return mirror(P), (b[0], -b[1], b[2
 WARM = dict(anda_drible_e=(anda_drible_e, 1.2, 0.), pescoco_inclina=(pescoco_inclina, 3.2, .8), pescoco_gira=(pescoco_gira, 3.2, .8), ombros=(ombros, 1.6, .0), bracos_pequeno=(bracos_pequeno, 1., .25), bracos_grande=(bracos_grande, 1.8, .3), cotovelos=(cotovelos, 1.5, .1),
     punhos=(punhos, 1., .2), maos=(maos, 1.2, .1), quadril_frente=(quadril_frente, 2., .5), quadril_lado=(quadril_lado, 2., 0.), agachamento_lado=(agachamento_lado, 2.2, 1.), agachamento_frente=(agachamento_frente, 2.2, 1.), joelhos_frente=(joelhos_frente, 1.8, .9), joelhos_lado=(joelhos_lado, 1.8, .9),
     tornozelo_d=(tornozelo_d, 1.4, .35), tornozelo_e=(tornozelo_e, 1.4, .35), panturrilha=(panturrilha, 1.8, .8), caminhada=(caminhada, 1.1, .0), trote=(trote, .75, .1), lateral=(lateral, 2., .25), eleva_joelho=(eleva_joelho, 1., .25), defensiva=(defensiva, .5, .12), drible_e=(drible_e, 1.4, 0.), anda_drible=(anda_drible, 1.2, 0.))
-SHOTS = {"arremesso", "lance_livre", "festa", "rack", "passo", "finta", "rapido"}
-CLIPS = dict(drible=(drible, 1.4, 0.), crossover=(crossover, 1.4, .35), arremesso=(arremesso, 2.25, .7), salto=(salto, 1.6, .65), defesa=(defesa, 1.6, .8), avanco=(avanco, 2., .5),
+SHOTS = {"arremesso", "arremesso_tecnico", "lance_livre", "festa", "rack", "passo", "finta", "rapido"}
+CLIPS = dict(drible=(drible, 1.4, 0.), crossover=(crossover, 1.4, .35), arremesso=(arremesso, 2.25, .7), arremesso_tecnico=(arremesso, 2.25, .7), salto=(salto, 1.6, .65), defesa=(defesa, 1.6, .8), avanco=(avanco, 2., .5),
     polichinelo=(polichinelo, 1., .42), joelhos=(joelhos, .7, .175), pes_rapidos=(pes_rapidos, .42, .1), agacha_salta=(agacha_salta, 1.75, .95), burpee=(burpee, 2.4, .9), vai_volta=(vai_volta, 2.4, .08), patinador=(patinador, 1.9, .1), rebote=(rebote, 1.9, .72), cantos=(cantos, 3.2, .74),
     quatro=(quatro, 3.6, 1.3), laser=(laser, 2.4, .5), conduz=(conduz, 2.4, .5), niveis=(niveis, 2.8, 2.), toque=(toque, 2.8, .5), corte=(corte, 1.5, .0), pegar=(pegar, 2.4, .62), desvio=(desvio, 2.2, .5), barreiras=(barreiras, 2.4, .24), resposta=(resposta, 2.6, .6),
     abdominal=(abdominal, 2., .62), bicicleta=(bicicleta, 1.5, .05), canivete=(canivete, 2., .85), escalador=(escalador, .9, .05), prancha=(prancha, 2., .2),
@@ -539,7 +563,7 @@ def joints(name):
         for k, q in body(CLIPS[name][0](i / FPS)[0])[1]["j"].items(): u, v = project(M @ q); o.setdefault(k, []).append([round(float(u), 3), round(float(v - v0), 3)])
     return o
 def frame(job):
-    name, i, out = job; fn = CLIPS[name][0]; t = i / FPS; P, ball = fn(t); bx, hands, root = body(P); c = None
+    global SUIT; name, i, out = job; SUIT = name.endswith("_tecnico"); fn = CLIPS[name][0]; t = i / FPS; P, ball = fn(t); bx, hands, root = body(P); c = None
     if ball[0] == "solto": c = np.array([P["x"], 0, 0]) * np.array([1, 0, 1]) + Ry(P["yaw"]) @ np.array([ball[1], 0, ball[3]]) + np.array([0, ball[2], 0])
     elif ball[0] == "maos":
         l, r = hands["l"], hands["r"]; u = (t - ball[1]) * (ball[2] if len(ball) > 2 else 1.); a = min(1, max(0, (u - .42) / .2)); low = (l[0] + r[0]) / 2 + Ry(P["yaw"]) @ np.array([0, .05, .10]); high = r[0] + np.array([0, .165, 0]) + Ry(P["yaw"]) @ np.array([.05, 0, .03]); a = a * a * (3 - 2 * a); c = low * (1 - a) + high * a
@@ -551,7 +575,7 @@ def frame(job):
     sh = [(a + g[0], b, r_, k) for a, b, r_, k in sh]; wb = None
     if c is not None: wb = (M @ c, Rx(t * 7) @ Ry(.5)); sh.append((c[0], -c[2], .12, .6 * math.exp(-max(0, c[1] - R_BALL) * 2)))
     mk = []; render(bx, wb, sh, mk).save("%s/%s/%02d.webp" % (out, name, i), "WEBP", quality=80, method=4)
-    mk[0].save("%s/%s/m%02d.webp" % (out, name, i), "WEBP", lossless=True, exact=True, method=6)
+    if not SUIT: mk[0].save("%s/%s/m%02d.webp" % (out, name, i), "WEBP", lossless=True, exact=True, method=6)  # terno: cores fixas, sem máscara
     return name, i, None if wb is None else [float(q) for q in project(wb[0])]
 
 if __name__ == "__main__":
