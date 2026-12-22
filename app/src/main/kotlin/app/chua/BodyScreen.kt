@@ -78,7 +78,7 @@ private fun needs(d: Drill) = d.mode in MoveGame.FEET
 private val WIDE = setOf(Mode.SHUTTLE, Mode.SHADOW, Mode.FOUR, Mode.LASER, Mode.SKATER, Mode.CORNERS, Mode.CIRCUIT, Mode.BURST, Mode.REACT, Mode.MATH, Mode.SPELL, Mode.SUMS, Mode.CATCH, Mode.SURVIVE, Mode.COLORS, Mode.SLIDE, Mode.SPLIT, Mode.HURDLE, Mode.PARITY, Mode.SEQUENCE, Mode.STROOP, Mode.MEMORY, Mode.BRAIN) + MoveGame.FLOOR
 
 /** Treinos com a câmera da frente. [video] só existe na versão de teste, no lugar da câmera. */
-@Composable fun BodyScreen(drill: Drill, player: Player, video: Uri?, store: Store, coach: Coach, again: () -> Unit, past: () -> Unit, story: (Long) -> Unit, done: () -> Unit) {
+@Composable fun BodyScreen(drill: Drill, player: Player, video: Uri?, store: Store, coach: Coach, autoRec: Boolean = false, again: () -> Unit, past: () -> Unit, story: (Long) -> Unit, done: () -> Unit) {
     val ctx = LocalContext.current; val two = drill.duel; val measure = rememberTextMeasurer()
     var count by remember { mutableIntStateOf(-1) }; var live by remember { mutableStateOf(false) }; var over by remember { mutableStateOf(false) }
     var left by remember { mutableIntStateOf(drill.seconds ?: 0) }; var error by remember { mutableStateOf<String?>(null) }; var record by remember { mutableStateOf(false) }; var saved by remember { mutableStateOf<Long?>(null) }
@@ -92,8 +92,20 @@ private val WIDE = setOf(Mode.SHUTTLE, Mode.SHADOW, Mode.FOUR, Mode.LASER, Mode.
     val trackers = remember { seats.map { s -> BodyTracker(watchBall = true) { b ->
         s.body = b; if (live) { s.feed(b, b?.tMs ?: now(), SystemClock.elapsedRealtime(), store.voice); tick++ } } } }
     DisposableEffect(Unit) { onDispose { trackers.forEach { it.close() } } }
+    // Gravação: a imagem da câmera com o placar, inteira (sem cortes). Liga e desliga pelo botão; num treino com gravação, já começa ligada.
+    var recording by remember { mutableStateOf(autoRec && video == null) }; var recSec by remember { mutableIntStateOf(0) }
+    val rec = remember { object { @Volatile var want = autoRec && video == null; @Volatile var r: Recorder? = null } }
+    val main = remember { androidx.core.content.ContextCompat.getMainExecutor(ctx) }
+    fun stopRec() { val r = synchronized(rec) { rec.r.also { rec.r = null } } ?: return
+        Thread { val ok = r.finish(); main.execute { android.widget.Toast.makeText(ctx, if (ok) "Vídeo salvo: ${r.place}" else "Não deu para gravar o vídeo neste celular.", android.widget.Toast.LENGTH_LONG).show() } }.start() }
+    fun toggleRec() { recording = !recording; rec.want = recording; if (!recording) stopRec() }
+    DisposableEffect(Unit) { coach.tap = { p, at -> rec.r?.sound(p, at) }; onDispose { coach.tap = null; rec.want = false; stopRec() } }
+    fun film(f: Frame) { if (!rec.want) return
+        val r = synchronized(rec) { rec.r ?: runCatching { Recorder(ctx, f.w, f.h) }.getOrNull().also { rec.r = it } } ?: run { rec.want = false; main.execute { recording = false; android.widget.Toast.makeText(ctx, "Não deu para gravar o vídeo neste celular.", android.widget.Toast.LENGTH_LONG).show() }; return }
+        val g = seats[0].game; r.board = if (g == null) null else (if (drill.mode == Mode.JUMP) "%.0f".format(g.score) else "${g.score.toInt()}") to (if (drill.mode == Mode.JUMP) "cm, o melhor" else drill.name)
+        r.frame(f, null); if (r.failed) { rec.want = false; stopRec(); main.execute { recording = false } } else if (r.seconds != recSec) main.execute { recSec = r.seconds } }
     fun onFrame(f: Frame) {
-        time[0] = f.tMs; time[1] = SystemClock.elapsedRealtime()
+        time[0] = f.tMs; time[1] = SystemClock.elapsedRealtime(); film(f)
         // Espelhado: quem está à esquerda na tela está na metade direita da imagem.
         if (two) { val h = f.w / 2; seats[0].ratio = h / f.h.toFloat(); seats[1].ratio = seats[0].ratio; trackers[0].offer(f.part(f.w - h, h)); trackers[1].offer(f.part(0, h)) }
         else { seats[0].ratio = f.w.toFloat() / f.h; trackers[0].offer(f) }
@@ -117,7 +129,7 @@ private val WIDE = setOf(Mode.SHUTTLE, Mode.SHADOW, Mode.FOUR, Mode.LASER, Mode.
         val t0 = SystemClock.elapsedRealtime(); val end = t0 + (drill.seconds ?: if (drill.mode == Mode.SURVIVE) 900 else 120) * 1000L; val g = seats[0].game!!
         while (SystemClock.elapsedRealtime() < end && !g.done && (drill.shots == null || g.jumps.size < drill.shots)) { delay(100); val was = left; left = ((end - SystemClock.elapsedRealtime() + 999) / 1000).toInt().coerceAtLeast(0)
             if (drill.seconds != null && left != was && left in 1..3) coach.tick() }
-        val best = Progress(store, player).best(drill); live = false; over = true; coach.end()
+        val best = Progress(store, player).best(drill); live = false; over = true; coach.end(); if (recording) { recording = false; rec.want = false; stopRec() }
         val score = g.score; val jump = drill.mode == Mode.JUMP
         record = !two && (drill.chosen == null || drill.chosen <= (Drills.byId(drill.id).seconds ?: Int.MAX_VALUE)) && score > 0 && best != null && score > best
         coach.say(if (two) verdict(seats) else if (jump) "Melhor salto, %.0f centímetros".format(score) else "Fim. ${score.toInt()} pontos${if (record) ". Novo recorde!" else ""}")
@@ -159,6 +171,7 @@ private val WIDE = setOf(Mode.SHUTTLE, Mode.SHADOW, Mode.FOUR, Mode.LASER, Mode.
                     if (two) (if (ready(seats[0]) && !ready(seats[1])) "Falta quem fica à direita. " else if (!ready(seats[0]) && ready(seats[1])) "Falta ${player.name}, à esquerda. " else "${player.name} fica à esquerda e o adversário, à direita. ") + (if (!wide) "Deite o celular para caberem os dois. " else "") + "Começa sozinho." else if (floor) "Deite o celular e apareça da cabeça aos pés, de lado para ele. Depois há 8 segundos para se posicionar." else if (needs(drill)) "${if (drill.mode in WIDE && !wide) "Deite o celular para ter mais espaço. " else ""}Afaste-se até os pés entrarem na imagem. Começa sozinho." else if (drill.mode in WIDE && !wide) "Deite o celular para ter mais espaço e afaste-se uns 2 metros. Começa sozinho." else "Apoie o celular em pé ou deitado e afaste-se uns 2 metros. Começa sozinho.", Modifier.align(Alignment.Center))
             }
             if (!over) GlassButton("Sair", Modifier.align(Alignment.BottomStart)) { done() }
+            if (!over && video == null && error == null) RecButton(recording, if (recording) recSec else null, Modifier.align(Alignment.BottomEnd).padding(bottom = 96.dp), ::toggleRec)
             error?.let { Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) { Note("Câmera indisponível", it); BigButton("Voltar", Modifier.padding(top = 14.dp)) { done() } } }
         }
         if (over) Result(drill, seats, record, again, past, saved?.let { id -> { story(id) } }, done)

@@ -1,6 +1,7 @@
 """Boneco de brinquedo em blocos, animado à mão para o corpo dele (sem captura de gente, que entorta um boneco cabeçudo).
 Mãos e pés têm alvo; cotovelos e joelhos saem de cinemática inversa, então a bola está sempre na mão e o pé sempre no chão.
-Uso: python -I boneco.py <pasta_assets_atleta> [movimento ...]   (CHUA_W = largura, CHUA_QUADROS = 0,5,9 para prévia)"""
+Uso: python -I boneco.py <pasta_assets_atleta> [movimento ...]   (CHUA_W = largura, CHUA_QUADROS = 0,5,9 para prévia)
+Os closes do aquecimento (maos, punhos, tornozelo_d, tornozelo_e) saem com CHUA_W=600; os outros, com a largura padrão."""
 import sys, os, json, math
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -56,15 +57,20 @@ def classify(b, p, n, c):
     m = np.full(len(c), 15, np.uint8); w = np.ones(len(c)); u = np.zeros(len(c)); v = np.zeros(len(c))
     for C, k in MATS: m[np.all(np.abs(c - C) < 1e-6, axis=1)] = k
     kind = getattr(b, "kind", None)
+    # Materiais a mais só para o app vestir o técnico de terno (no jogador valem pele e camisa, como antes):
+    # 13 pele do braço, 14 pele da canela, 16 pele do decote, 17 decote onde fica a gravata, 18 número das costas.
     if kind == "shoe": m[m == 4] = 7; m[m == 5] = 8; m[m == 6] = 9
+    elif kind == "arm": m[m == 1] = 13
+    elif kind == "shin": m[m == 1] = 14
     elif kind == "head":
         f = n[:, 2] > .5; uu = (p[:, 0] + HS) / (2 * HS); vv = (HS - p[:, 1]) / (2 * HS); t, a = FACES[getattr(b, "blink", 0)]; N = a.shape[0]
         ok = f & (uu > 0) & (uu < 1) & (vv > 0) & (vv < 1); al = np.zeros(len(c)); al[ok] = a[(vv[ok] * N).astype(int), (uu[ok] * N).astype(int)]
         face = (m == 15) | ((m == 1) & ok); m[face] = 1; w[face] = 1 - al[face]
     elif kind == "jersey":
         hy = b.hy; x, y = p[:, 0], p[:, 1]
-        for side, uu, vv in ((n[:, 2] > .6, (x + .14) / .28, (hy - .15 - y) / .28), (n[:, 2] < -.6, (-x + .17) / .34, (hy - .08 - y) / .34)):
-            k = side & (m == 4) & (uu > 0) & (uu < 1) & (vv > 0) & (vv < 1); m[k] = 12; u[k] = uu[k]; v[k] = vv[k]
+        for back, (side, uu, vv) in enumerate(((n[:, 2] > .6, (x + .14) / .28, (hy - .15 - y) / .28), (n[:, 2] < -.6, (-x + .17) / .34, (hy - .08 - y) / .34))):
+            k = side & (m == 4) & (uu > 0) & (uu < 1) & (vv > 0) & (vv < 1); m[k] = 18 if back else 12; u[k] = uu[k]; v[k] = vv[k]
+        edge = hy - y; tw = .021 + .014 * np.clip((edge - .05) / .25, 0, 1); dec = m == 1; m[dec] = 16; m[dec & (n[:, 2] > .5) & (np.abs(x) < tw) & (edge > .035)] = 17
     w[m == 15] = 0; return m, w, u, v
 
 def render(boxes, ball, shadows, mask=None):
@@ -116,11 +122,11 @@ def render(boxes, ball, shadows, mask=None):
         # Por pixel final: o material que mais aparece nos 2x2, quanto dele há (peso), a luz que ele recebe (só nas cores escuras,
         # onde o app não consegue tirar a luz da própria imagem; 32 níveis para a máscara ficar leve) e, no número, onde cai no adesivo.
         shade = (light.mean(-1) * (1 - ao)) * on; R = lambda z: z.reshape(ch // SS, SS, cw // SS, SS).transpose(0, 2, 1, 3).reshape(ch // SS, cw // SS, SS * SS)
-        M = R(np.where(on, mat, 0)); cnt = np.stack([(M == k).sum(-1) for k in range(16)], -1); top = cnt.argmax(-1); same = M == top[..., None]; k = np.maximum(same.sum(-1), 1)
+        M = R(np.where(on, mat, 0)); cnt = np.stack([(M == k).sum(-1) for k in range(20)], -1); top = cnt.argmax(-1); same = M == top[..., None]; k = np.maximum(same.sum(-1), 1)
         L = (R(shade) * same).sum(-1) / k; Wt = (R(wgt) * same).sum(-1) / (SS * SS); Uu = (R(uu) * same).sum(-1) / k; Vv = (R(vv) * same).sum(-1) / k
-        top = np.where(cnt[..., 0] == SS * SS, 0, top); num = top == 12
+        top = np.where(cnt[..., 0] == SS * SS, 0, top); num = np.isin(top, (12, 18))
         out = np.zeros((H, W, 4), np.uint8); out[..., 3] = 255
-        out[i0 // SS:i1 // SS, j0 // SS:j1 // SS] = np.dstack([top, np.where(np.isin(top, (4, 7, 12)), np.round(np.clip(L / 2, 0, 1) * 31) * (255 / 31), 0), np.where(num, Uu, Wt) * 255 + .5, np.where(num, Vv * 255 + .5, 255)]).clip(0, 255)
+        out[i0 // SS:i1 // SS, j0 // SS:j1 // SS] = np.dstack([top, np.where(np.isin(top, (4, 7, 12, 18)), np.round(np.clip(L / 2, 0, 1) * 31) * (255 / 31), 0), np.where(num, Uu, Wt) * 255 + .5, np.where(num, Vv * 255 + .5, 255)]).clip(0, 255)
         mask.append(Image.fromarray(out, "RGBA"))
     return Image.fromarray(im, "RGBA")
 
@@ -185,12 +191,12 @@ def body(P):
         # braço de brinquedo: estica um pouco quando vai bem para o alto, senão a mão para na altura do rosto
         g = min(1.42, max(1., np.linalg.norm(tg - sh) / ((UARM + FARM) * .97))) if tg[1] > sh[1] else 1.
         el, wr = ik(sh, tg, UARM * g, FARM * g, pole); ax = unit(wr - el)
-        bx.append(limb(sh, el, lat, .155 if SUIT else .15, .16 if SUIT else .155, GRAY if SUIT else SKIN, .055, .062))
+        bx.append(limb(sh, el, lat, .155 if SUIT else .15, .16 if SUIT else .155, GRAY if SUIT else SKIN, .055, .062)); bx[-1].kind = "arm"
         ln = np.linalg.norm(wr - el)
         def fore(p, n, ln=ln, s=s):
             if SUIT: c = np.broadcast_to(GRAY, p.shape).copy(); c[p[:, 1] > ln / 2 + .005] = SHIRT; return c  # punho da camisa
             c = np.broadcast_to(SKIN, p.shape).copy(); m = np.abs(p[:, 1] - (ln / 2 - .055)) < .035; c[m] = ORANGE if s > 0 else BLACK; return c
-        bx.append(limb(el, wr, lat, .135, .14, fore, .045, .058))
+        bx.append(limb(el, wr, lat, .135, .14, fore, .045, .058)); bx[-1].kind = "arm"
         # mão com polegar; dobra do punho em relação ao antebraço
         Ra = axes(ax, lat); Rm = Ra @ Rz(P.get("bend", 0.)) @ Rx(P["wrist_" + k]); m = wr + Rm[:, 1] * .085
         if "grip" in P:                                              # mão com dedos: 0 aberta, 1 fechada
@@ -211,7 +217,7 @@ def body(P):
         def shin(p, n, sl=sl):
             if SUIT: return np.broadcast_to(GRAY, p.shape).copy()
             c = np.broadcast_to(SKIN, p.shape).copy(); c[p[:, 1] > sl / 2 - .135] = WHITE; c[np.abs(p[:, 1] - sl / 2 + .115) < .012] = ORANGE; return c
-        bx.append(limb(kn, an, Rp[:, 0], .155, .16, shin, .04, .065))
+        bx.append(limb(kn, an, Rp[:, 0], .155, .16, shin, .04, .065)); bx[-1].kind = "shin"
         def shoe(p, n):
             x, y, z = p.T
             if SUIT: c = np.broadcast_to(SHOE, p.shape).copy(); c[y < -.06] = SOLE; return c
@@ -408,6 +414,12 @@ def prancha(t):
     """Parado na posição: só a respiração e um leve tremor de esforço."""
     T = 2.; w = math.sin(2 * math.pi * t / T); P = dict(BASE); P.update(yaw=SIDE, hip=.30 + .012 * w, lean=1.40 + .012 * w, nod=-.78 - .05 * w, x=-.08, z=-.08, sway=.008 * math.sin(6 * math.pi * t / T), epole=(0, -1, 0), hand_l=(.20, .085, .66), hand_r=(-.20, .085, .66), wrist_l=0., wrist_r=0., foot_l=(.12, 0, -.74), foot_r=(-.12, 0, -.74), toe_l=1.0, toe_r=1.0, turn_l=0., turn_r=0.)
     return lids(P, t, T, .6), (None,)
+def flexao(t):
+    """Mãos no chão um pouco além dos ombros, corpo reto: desce o peito até perto do chão e empurra de volta."""
+    T = 2.0; UP = dict(hip=.40, lean=1.36, nod=-.72); DOWN = dict(hip=.17, lean=1.50, nod=-.50)
+    P = animate(T, [(0., UP), (.22, UP), (.92, DOWN), (1.08, DOWN), (1.72, UP)], dict(yaw=SIDE, x=-.10, z=-.10, flare_l=.6, flare_r=.6, hand_l=(.30, .16, .52), hand_r=(-.30, .16, .52),
+        wrist_l=-1.2, wrist_r=-1.2, epole=(0, .6, -1), foot_l=(.10, 0, -.76), foot_r=(-.10, 0, -.76), toe_l=1.0, toe_r=1.0, turn_l=0., turn_r=0.), t)
+    return lids(P, t, T, .6), (None,)
 # ------------------------------------------------------------------ um gesto próprio para os exercícios que dividiam o mesmo boneco
 def hesita(t):
     """Dois dribles, para a bola na mão e os ombros sobem, toca com a outra."""
@@ -550,7 +562,7 @@ SHOTS = {"arremesso", "arremesso_tecnico", "lance_livre", "festa", "rack", "pass
 CLIPS = dict(drible=(drible, 1.4, 0.), crossover=(crossover, 1.4, .35), arremesso=(arremesso, 2.25, .7), arremesso_tecnico=(arremesso, 2.25, .7), salto=(salto, 1.6, .65), defesa=(defesa, 1.6, .8), avanco=(avanco, 2., .5),
     polichinelo=(polichinelo, 1., .42), joelhos=(joelhos, .7, .175), pes_rapidos=(pes_rapidos, .42, .1), agacha_salta=(agacha_salta, 1.75, .95), burpee=(burpee, 2.4, .9), vai_volta=(vai_volta, 2.4, .08), patinador=(patinador, 1.9, .1), rebote=(rebote, 1.9, .72), cantos=(cantos, 3.2, .74),
     quatro=(quatro, 3.6, 1.3), laser=(laser, 2.4, .5), conduz=(conduz, 2.4, .5), niveis=(niveis, 2.8, 2.), toque=(toque, 2.8, .5), corte=(corte, 1.5, .0), pegar=(pegar, 2.4, .62), desvio=(desvio, 2.2, .5), barreiras=(barreiras, 2.4, .24), resposta=(resposta, 2.6, .6),
-    abdominal=(abdominal, 2., .62), bicicleta=(bicicleta, 1.5, .05), canivete=(canivete, 2., .85), escalador=(escalador, .9, .05), prancha=(prancha, 2., .2),
+    abdominal=(abdominal, 2., .62), flexao=(flexao, 2., .95), bicicleta=(bicicleta, 1.5, .05), canivete=(canivete, 2., .85), escalador=(escalador, .9, .05), prancha=(prancha, 2., .2),
     hesita=(hesita, 2.4, 1.9), pega_drible=(pega_drible, 2.8, .42), duplo=(duplo, 2.8, .32), turbo=(turbo, .84, .2), sombra=(sombra, 1.6, .8), reacao=(reacao, 3., .45), soletra=(soletra, 3., .5), conta=(conta, 2.8, .25), soma=(soma, 2.4, 1.2), salva=(salva, 2.2, .45), cores=(alcance, 2., .5), maluca=(maluca, 2.4, 1.3),
     lance_livre=(lance_livre, 2.25, .7), festa=(festa, 2.85, 2.2), rack=(rack, 3.1, .5), passo=(passo, 2.8, 1.2), finta=(finta, 3., 1.4), rapido=(rapido, 1.7, .5), **WARM)
 

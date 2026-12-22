@@ -99,18 +99,19 @@ object Athlete {
     /** Técnico escolhido: onde houver a versão de terno do clipe (pasta "<clipe>_tecnico"), ela entra no lugar. */
     var coach by mutableStateOf(false)
     private var suits: Set<String>? = null
-    private fun suit(ctx: android.content.Context, clip: String): String {
-        if (!coach) return clip
+    private fun suit(ctx: android.content.Context, clip: String, on: Boolean): String {
+        if (!on) return clip
         val all = suits ?: (runCatching { ctx.assets.list("atleta")?.filter { it.endsWith("_tecnico") }?.toSet() }.getOrNull() ?: emptySet()).also { suits = it }
         return if ("${clip}_tecnico" in all) "${clip}_tecnico" else clip }
-    fun frame(ctx: android.content.Context, clip0: String, i: Int, px: Int, look: Look = this.look): ImageBitmap? {
-        val clip = suit(ctx, clip0)
+    /** [coach]: de terno, quando o escolhido é o técnico; quem passa o visual de um jogador (editor, dupla) não passa isto. */
+    fun frame(ctx: android.content.Context, clip0: String, i: Int, px: Int, look: Look = this.look, coach: Boolean = false): ImageBitmap? {
+        val clip = suit(ctx, clip0, coach)
         val o = android.graphics.BitmapFactory.Options(); o.inSampleSize = if (px < 130) 2 else 1; o.inMutable = true
-        val key = "$clip/$i/${o.inSampleSize}/${look.code()}"; cache.get(key)?.let { return it }
+        val dressed = coach && clip == clip0; val key = "$clip/$i/${o.inSampleSize}/${look.code()}/$dressed"; cache.get(key)?.let { return it }
         return runCatching {
             val b = ctx.assets.open("atleta/$clip/%02d.webp".format(i)).use { android.graphics.BitmapFactory.decodeStream(it, null, o) }!!
             runCatching { ctx.assets.open("atleta/$clip/m%02d.webp".format(i)).use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inPremultiplied = false }) } }.getOrNull()
-                ?.let { m -> Look.dress(b, m, look); m.recycle() }
+                ?.let { m -> Look.dress(b, m, look, dressed); m.recycle() }
             b.asImageBitmap() }.getOrNull()?.also { cache.put(key, it) }
     }
 }

@@ -95,6 +95,12 @@ class PlanSpot { var shown by mutableStateOf<Long?>(null); var unfolded by mutab
                     // Só quem criou muda ou apaga: o jogador, os treinos dele; os do técnico, não.
                     if (plan.mine && edit != null) { IconBtn(Ic.EDIT, "Editar ${plan.title}", box = 36) { edit(Planning(plan, own = true)) }; Spacer(Modifier.width(6.dp)); IconBtn(Ic.TRASH, "Apagar ${plan.title}", box = 36, color = Miss) { apagar = plan } }
                 }
+                // Gravar: cada exercício deste treino começa gravando (vale neste celular).
+                if (player != NOBODY) { val rec = plan.id in store.recPlans
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(12.dp)).background(Raised).clickable(onClickLabel = if (rec) "Desligar a gravação de ${plan.title}" else "Gravar ${plan.title}") { store.recPlan(plan.id, !rec) }.padding(start = 10.dp, end = 6.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Glyph(Ic.CAMERA, if (rec) Ball else Soft, 20)
+                        Column(Modifier.weight(1f).padding(start = 10.dp)) { Text("Gravar os exercícios", fontSize = 15.sp, fontWeight = FontWeight.Medium); Text(if (rec) "Cada exercício começa gravando; dá para parar na tela." else "Os vídeos vão para a galeria.", color = Soft, fontSize = 12.sp, lineHeight = 15.sp) }
+                        Switch(rec, { store.recPlan(plan.id, it) }, colors = SwitchDefaults.colors(checkedTrackColor = Ball, checkedThumbColor = Color.White)) } }
                 for (id in all) { val d = plan.drill(id); val free = t.free(id)
                     Row(Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(Raised).clickable(onClickLabel = "Abrir ${d.name}") { open(d, plan) }.padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                         Check(id in t.done)
@@ -188,7 +194,7 @@ data class Planning(val plan: CoachPlan? = null, val preselect: Long? = null, /*
     val athletes = remember { mutableStateListOf<Long>().apply { old?.let { p -> addAll(p.members.filter { id -> team.any { it.id == id } }) } ?: what.preselect?.let { add(it) } } }
     var group by remember { mutableStateOf<Group?>(null) }
     var busy by remember { mutableStateOf(false) }; var erro by remember { mutableStateOf<String?>(null) }
-    val at = rememberLazyListState(what.at); val clock = remember { mutableStateMapOf<String, Int>().apply { old?.let { putAll(it.clock) } } }; var timing by remember { mutableStateOf<Drill?>(null) }
+    val at = rememberLazyListState(what.at); val clock = remember { mutableStateMapOf<String, Int>().apply { old?.let { putAll(it.clock) } } }; var timing by remember { mutableStateOf<Drill?>(null) }; var counting by remember { mutableStateOf<Drill?>(null) }
     val whose = what.owner?.let { id -> account.members.firstOrNull { it.id == id }?.name }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
@@ -196,7 +202,7 @@ data class Planning(val plan: CoachPlan? = null, val preselect: Long? = null, /*
                 TextButton(close) { Text("Cancelar") }; Spacer(Modifier.weight(1f))
                 Text(if (old == null) (if (whose != null) "Criar treino" else if (own) "Criar meu treino" else "Criar treino do time") else "Editar treino", fontWeight = FontWeight.SemiBold, fontSize = 17.sp); Spacer(Modifier.weight(1f))
                 TextButton({ busy = true; erro = null; scope.launch { val d = if (times == 0) 0 else days
-                        val r = if (own) account.saveOwnPlan(old?.id, title.trim().ifBlank { "Meu treino" }, drills.toList(), times, d, clock.filterKeys { it in drills }, what.owner) else account.savePlan(old?.id, title.trim().ifBlank { "Treino do técnico" }, drills.toList(), athletes.toList(), times, d, clock.filterKeys { it in drills })
+                        val r = if (own) account.saveOwnPlan(old?.id, title.trim().ifBlank { "Meu treino" }, drills.toList(), times, d, clock.filterKeys { it.removeSuffix(":rep") in drills }, what.owner) else account.savePlan(old?.id, title.trim().ifBlank { "Treino do técnico" }, drills.toList(), athletes.toList(), times, d, clock.filterKeys { it.removeSuffix(":rep") in drills })
                         busy = false; if (r.ok) close() else { erro = r.message; at.scrollToItem(0) } } },
                     enabled = !busy && drills.isNotEmpty() && (own || athletes.isNotEmpty())) { Text(if (busy) "Salvando" else "Salvar") }
             }
@@ -228,22 +234,24 @@ data class Planning(val plan: CoachPlan? = null, val preselect: Long? = null, /*
                         Text("Exercícios", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(if (drills.isEmpty()) "nenhum escolhido" else n(drills.size, "escolhido", "escolhidos"), color = if (drills.isEmpty()) Soft else Ball, fontSize = 13.sp)
                     }
-                    if (drills.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(14.dp)).background(Card).padding(horizontal = 12.dp, vertical = 2.dp)) { drills.forEachIndexed { i, id -> val d = Drills.byId(id).at(clock[id])
+                    if (drills.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(14.dp)).background(Card).padding(horizontal = 12.dp, vertical = 2.dp)) { drills.forEachIndexed { i, id -> val d = Drills.byId(id).at(clock[id]).reps(clock["$id:rep"])
                         if (i > 0) HorizontalDivider(color = Rule)
                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("${i + 1}", Modifier.width(24.dp), color = Soft, fontSize = 14.sp)
                             Text(d.name, Modifier.weight(1f).padding(end = 8.dp), fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             if (d.timed) Row(Modifier.clip(RoundedCornerShape(10.dp)).background(Raised).clickable(onClickLabel = "Mudar o tempo de ${d.name}") { timing = Drills.byId(id) }.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Glyph(Ic.CLOCK, if (d.chosen != null) Ball else Soft, 18); Text(d.span?.let { timeText(d.chosen ?: it) } ?: "Sem tempo", Modifier.padding(start = 6.dp), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (d.chosen != null) Ball else Ink, maxLines = 1) }
-                            else Text(d.length, color = Soft, fontSize = 13.sp)
-                            IconBtn(Ic.CLOSE, "Tirar ${d.name}", box = 34, color = Soft, fill = Color.Transparent) { drills.remove(id); clock.remove(id) } } } }
+                            else if (!d.counted) Text(d.length, color = Soft, fontSize = 13.sp)
+                            if (d.counted) Row(Modifier.padding(start = 6.dp).clip(RoundedCornerShape(10.dp)).background(Raised).clickable(onClickLabel = "Mudar as repetições de ${d.name}") { counting = Drills.byId(id) }.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("${d.baseReps}×", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (d.chosenReps != null) Ball else Ink, maxLines = 1) }
+                            IconBtn(Ic.CLOSE, "Tirar ${d.name}", box = 34, color = Soft, fill = Color.Transparent) { drills.remove(id); clock.remove(id); clock.remove("$id:rep") } } } }
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), Arrangement.spacedBy(8.dp)) {
                         Chip("Todos", group == null) { group = null }; for (g in Group.entries) Chip(g.title, group == g) { group = g }
                     }
                 }
                 items(Drills.all.filter { group == null || it.group == group }, { it.id }) { d -> val on = d.id in drills
                     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(12.dp)).background(Card).border(if (on) 2.dp else 1.dp, if (on) Ball else Rule, RoundedCornerShape(12.dp))
-                        .clickable { if (on) { drills.remove(d.id); clock.remove(d.id) } else if (drills.size < 30) drills.add(d.id) }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        .clickable { if (on) { drills.remove(d.id); clock.remove(d.id); clock.remove("${d.id}:rep") } else if (drills.size < 30) drills.add(d.id) }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(24.dp).clip(CircleShape).background(if (on) Ball else Color.Transparent).border(1.5.dp, if (on) Ball else Soft, CircleShape), Alignment.Center) {
                             if (on) Text("${drills.indexOf(d.id) + 1}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
@@ -256,7 +264,24 @@ data class Planning(val plan: CoachPlan? = null, val preselect: Long? = null, /*
         }
     }
     timing?.let { d -> TimeDialog(d, clock[d.id], { timing = null }) { v -> if (v == null) clock.remove(d.id) else clock[d.id] = v; timing = null } }
+    counting?.let { d -> RepsDialog(d, clock["${d.id}:rep"], { counting = null }) { v -> if (v == null) clock.remove("${d.id}:rep") else clock["${d.id}:rep"] = v; counting = null } }
 }
+
+/** Quantas repetições o atleta faz neste exercício, só neste treino. [now] nulo: as normais. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable private fun RepsDialog(d: Drill, now: Int?, close: () -> Unit, set: (Int?) -> Unit) { val base = d.baseReps ?: 10; var v by remember { mutableIntStateOf(now ?: base) }; val top = if (d.warm != null) 100 else 200
+    @Composable fun turn(t: String, label: String, on: Boolean, go: () -> Unit) = Surface(go, Modifier.size(48.dp), enabled = on, shape = RoundedCornerShape(12.dp), color = Raised) { Box(Modifier.semantics { contentDescription = label }, Alignment.Center) { Text(t, fontSize = 22.sp, color = if (on) Ink else Soft) } }
+    AlertDialog(close, { TextButton({ set(v.takeIf { it != base }) }) { Text("Salvar") } }, dismissButton = { TextButton(close) { Text("Cancelar") } },
+        title = { Text(d.name, fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold) },
+        text = { Column {
+            Text("Quantas ${d.repWord} o atleta faz. Vale só neste treino; o normal é $base.", color = Soft, fontSize = 14.sp, lineHeight = 19.sp)
+            Row(Modifier.fillMaxWidth().padding(vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                turn("−", "Menos repetições", v > 1) { v = (v - if (v > 20) 5 else 1).coerceAtLeast(1) }
+                Box(Modifier.weight(1f), Alignment.Center) { Num("$v", Big.SCORE) }
+                turn("+", "Mais repetições", v < top) { v = (v + if (v >= 20) 5 else 1).coerceAtMost(top) } }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("Normal", v == base) { v = base }
+                for (n in listOf(5, 10, 15, 20, 30, 50)) if (n != base && n <= top) Chip("$n", v == n) { v = n } } } }) }
 
 /** "45 s", "1:30". */
 private fun timeText(s: Int) = if (s < 60) "$s s" else clock(s)

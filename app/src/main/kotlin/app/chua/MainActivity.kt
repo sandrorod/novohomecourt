@@ -66,13 +66,13 @@ class ChuaApp : Application() { val store by lazy { Store(this) }
 
 private sealed interface Screen {
     data object Tabs : Screen
-    data class Shoot(val drill: Drill, val players: List<Player>, val video: Uri? = null) : Screen
+    data class Shoot(val drill: Drill, val players: List<Player>, val video: Uri? = null, /** Treino com gravação ligada. */ val rec: Boolean = false) : Screen
     data class Intro(val drill: Drill, /** O treino do técnico de que ele faz parte. */ val plan: CoachPlan? = null, val from: Screen = Tabs) : Screen
     data class Guide(val drill: Drill) : Screen
     data object Messages : Screen
     data object Shop : Screen
     data object Workouts : Screen
-    data class Moves(val drill: Drill, val video: Uri? = null, val round: Int = 0) : Screen
+    data class Moves(val drill: Drill, val video: Uri? = null, val round: Int = 0, val rec: Boolean = false) : Screen
     data class Detail(val id: Long, /** De onde se veio, para voltar ao mesmo lugar. */ val from: Screen = Tabs) : Screen
     data class Story(val id: Long, val from: Screen) : Screen
     data class Past(val drill: Drill, val from: Screen = Tabs) : Screen
@@ -147,7 +147,8 @@ class MainActivity : ComponentActivity() {
     fun start(asked: Drill, plan: CoachPlan? = null) { var d = asked; origin = (screen as? Screen.Intro)?.from ?: Screen.Tabs; store.blocked(d)?.let { block = it; after = { start(d, plan) }; return }; store.next = null
         // O treino pode ter mudado enquanto a apresentação estava aberta: vale o de agora.
         plan?.let { p -> val now = account.plansFor(store.player).firstOrNull { it.id == p.id }; if (now != null && d.id in now.drills) { val (w, no) = account.work(now, d, store.player); if (no != null) { block = no; return }; store.next = w?.let { d.id to it }; d = now.drill(d.id) } }
-        if (d.warm != null) screen = Screen.Guide(d) else if (d.mode != null) withCamera(Screen.Moves(d)) else if (d.duel) rival = d else withCamera(Screen.Shoot(d, listOf(store.player))) }
+        val rec = plan != null && plan.id in store.recPlans
+        if (d.warm != null) screen = Screen.Guide(d) else if (d.mode != null) withCamera(Screen.Moves(d, rec = rec)) else if (d.duel) rival = d else withCamera(Screen.Shoot(d, listOf(store.player), rec = rec)) }
     fun video() { store.blocked(Drills.shooting.first())?.let { block = it; after = { video() }; return }; origin = Screen.Tabs; pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
     fun open(d: Drill) { screen = Screen.Intro(d) }
     LaunchedEffect(tapped, account.messages, account.signedIn) { val id = tapped ?: return@LaunchedEffect; if (!account.signedIn) { tappedDone(); return@LaunchedEffect }
@@ -162,11 +163,11 @@ class MainActivity : ComponentActivity() {
     val gate = account.enabled && !account.signedIn && screen == Screen.Tabs
     LaunchedEffect(gate) { if (gate) { tab = 0; aba.value = null } } // quem entra começa pelo início
     if (gate) WelcomeScreen(store, account) else if (account.signedIn && account.mustAccept && screen == Screen.Tabs) TermsScreen(account) else when (val s = screen) {
-        is Screen.Shoot -> key(s) { ShootScreen(s.drill, s.players, s.video, store, coach) { id -> screen = if (id == null) origin else Screen.Detail(id, origin) } }
+        is Screen.Shoot -> key(s) { ShootScreen(s.drill, s.players, s.video, store, coach, s.rec) { id -> screen = if (id == null) origin else Screen.Detail(id, origin) } }
         is Screen.Intro -> { BackHandler { screen = s.from }; IntroScreen(store, coach, s.drill, { screen = s.from }, { screen = Screen.Past(s.drill, s) }) { start(s.drill, s.plan) } }
         is Screen.Guide -> key(s) { WarmScreen(s.drill, store.player, store, coach) { screen = origin } }
         is Screen.Messages -> { LaunchedEffect(account.signedIn) { if (!account.signedIn) screen = Screen.Tabs }; BackHandler { screen = Screen.Tabs }; Box(Modifier.fillMaxSize().background(Ground).safeDrawingPadding()) { TabPage({ TopBar("Mensagens", { screen = Screen.Tabs }) }) { MessagesScreen(account) { message = it } } } }
-        is Screen.Moves -> key(s) { BodyScreen(s.drill, store.player, s.video, store, coach, { screen = s.copy(round = s.round + 1) }, { screen = Screen.Past(s.drill, origin) }, { screen = Screen.Story(it, origin) }) { screen = origin } }
+        is Screen.Moves -> key(s) { BodyScreen(s.drill, store.player, s.video, store, coach, s.rec, { screen = s.copy(round = s.round + 1) }, { screen = Screen.Past(s.drill, origin) }, { screen = Screen.Story(it, origin) }) { screen = origin } }
         is Screen.Detail -> { BackHandler { screen = s.from }; val tip = remember { mutableStateOf(false) }; Page(foot = { Tip(tip.value, "Toque num arco para ver só ele") }) { DetailScreen(store, s.id, { tip.value = it }, { screen = Screen.Story(s.id, s) }) { screen = s.from } } }
         is Screen.Shop -> { BackHandler { screen = Screen.Tabs }; Box(Modifier.fillMaxSize().background(Ground).safeDrawingPadding()) { TabPage({ TopBar("Lojinha", { screen = Screen.Tabs }) }) { ShopScreen(account) } } }
         is Screen.Workouts -> { BackHandler { screen = Screen.Tabs }; Page(keep.workScroll) { Head("Treinos", { screen = Screen.Tabs }); CoachPlansCard(account, store, store.player, { d, p -> screen = Screen.Intro(d, p, Screen.Workouts) }, null, full = true, edit = { planning = it }, spot = keep.work) } }
@@ -270,12 +271,12 @@ fun shortName(n: String): String { val w = n.trim().split(Regex("\\s+")).filter 
     val all = remember(store.version, open) { store.players().filter { r[it.id]?.startsWith("m") == true } }
     androidx.compose.material3.DropdownMenu(open, close, Modifier.widthIn(min = 220.dp, max = 320.dp).heightIn(max = 460.dp), shape = RoundedCornerShape(14.dp), containerColor = Card, border = androidx.compose.foundation.BorderStroke(1.dp, Rule)) {
         @Composable fun Line(text: String, on: Boolean, active: Boolean, label: String, tap: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(onClickLabel = label, onClick = tap).padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(text, Modifier.weight(1f), color = if (active) Ink else Soft, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(text, Modifier.weight(1f), color = if (active) Ink else Soft, fontSize = 17.6.sp, lineHeight = 24.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             if (on) Glyph(Ic.CHECK, Ball, 18, Modifier.padding(start = 8.dp)) }
         Line("Técnico", now == NOBODY.id, true, "Escolher Técnico") { pick(null) }
         all.forEachIndexed { i, p -> Line("#${i + 1} - ${p.name}" + if (p.active) "" else " (inativo)", p.id == now, p.active, "Escolher ${p.name}") {
             if (p.active) pick(p) else android.widget.Toast.makeText(ctx, "${p.name} está inativo. Ative em Ajustes, Jogadores, para ele treinar.", android.widget.Toast.LENGTH_LONG).show() } }
-        if (all.isEmpty()) Text("Nenhum atleta no time ainda.", Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = Soft, fontSize = 14.sp)
+        if (all.isEmpty()) Text("Nenhum atleta no time ainda.", Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = Soft, fontSize = 15.4.sp)
     }
 }
 

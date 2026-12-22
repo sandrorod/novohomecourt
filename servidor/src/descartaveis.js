@@ -27,11 +27,28 @@ mailnator.com chacuo.net linshiyouxiang.net bccto.me guerrillamail.ca spam.la sp
 `.split(/\s+/).filter(Boolean)
 
 const LISTA = new Set(DOMINIOS)
+// Provedores de sempre: nem precisam da consulta ao MX.
+const COMUNS = new Set('gmail.com googlemail.com hotmail.com hotmail.com.br outlook.com outlook.com.br live.com msn.com yahoo.com yahoo.com.br icloud.com me.com mac.com uol.com.br bol.com.br terra.com.br ig.com.br globo.com globomail.com r7.com proton.me protonmail.com zoho.com aol.com gmx.com'.split(' '))
+// Servidores de entrada (MX) de serviços de caixa temporária. Eles trocam de domínio todo dia, mas recebem tudo nos mesmos servidores.
+const MX_PADRAO = /(guerrillamail|mailinator|yopmail|temp-?mail|tmp-?mail|trash-?mail|throwaway|disposable|burner|(^|\.)mail\.(tm|gw)$|1secmail|mailto\.plus|tempmail|dropmail|maildrop|getnada|emailnator|10minute|minute-?inbox|mailnesia|spamgourmet|fake-?mail|moakt|tempr\.email|mohmal|emailondeck|inboxkitten|smailpro|harakirimail|mailpoof|emailfake|email-fake|tempail|tempmailo|internxt|mail-temp|temporary-?mail|anonaddy|33mail)/i
 // Nomes que só caixa temporária usa. Vale para subdomínio e domínio novo que ainda não está na lista.
 const PADRAO = /(^|[.-])(\d+min(ute)?s?mail|temp-?e?mails?|tmp-?mails?|trash-?e?mails?|throwaway|guerrilla-?mail|mailinator|yopmail|disposable|discard-?mail|fake-?inbox|fake-?mail|burner-?mail|spam-?box|spam-?gourmet|wegwerf|jetable|emailtemporari[ao]|emailtemporanea|minute-?inbox)/i
 
 /** Domínio do e-mail ("ana@sub.Exemplo.com" vira "sub.exemplo.com"). */
 export const dominioDe = email => String(email ?? '').trim().toLowerCase().split('@').pop().replace(/\.+$/, '')
+
+const cacheMx = new Map()
+/** Consulta grátis ao DNS: para onde o domínio entrega os e-mails. Se for servidor de caixa temporária, o e-mail também é.
+ * Sem resposta em [espera] ms, ou sem MX, deixa passar: aqui só se recusa com certeza. */
+export async function descartavelPeloMx(email, extras = new Set(), resolver, espera = 3000) {
+  const d = dominioDe(email); if (!d || !d.includes('.') || COMUNS.has(d) || !resolver) return false
+  if (cacheMx.has(d)) return cacheMx.get(d)
+  let mx
+  try { let pare; mx = await Promise.race([resolver(d), new Promise((_, n) => { pare = setTimeout(() => n(new Error('tempo')), espera) })]).finally(() => clearTimeout(pare)) } catch { return false }
+  const r = (mx ?? []).some(m => { const h = String(m?.exchange ?? m ?? '').toLowerCase().replace(/\.+$/, ''); return !!h && (descartavel('x@' + h, extras) || MX_PADRAO.test(h)) })
+  cacheMx.set(d, r); if (cacheMx.size > 5000) cacheMx.delete(cacheMx.keys().next().value)
+  return r
+}
 
 /** true se o e-mail é de caixa temporária: pela lista, pelos domínios extras do master ou pelo nome. Confere também os domínios-pai. */
 export function descartavel(email, extras = new Set()) {

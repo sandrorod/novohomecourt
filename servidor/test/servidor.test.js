@@ -21,7 +21,7 @@ async function servidor(mais = {}, opcoes = {}) {
   const mem = newDb(); const { Pool } = mem.adapters.createPg(); const db = new Pool()
   await migrate(db)
   const relogio = { t: Date.parse('2026-12-18T12:00:00Z') }
-  const app = criarApp(db, { greennSegredo: TOKEN, greennPlanos: { ...PLANOS, ...mais }, masters: ['chefe@exemplo.com'], agora: () => relogio.t, ...opcoes })
+  const app = criarApp(db, { greennSegredo: TOKEN, greennPlanos: { ...PLANOS, ...mais }, masters: ['chefe@exemplo.com'], agora: () => relogio.t, mx: async () => [], ...opcoes })
   const s = app.listen(0); const base = `http://127.0.0.1:${s.address().port}`
   const chamar = async (metodo, caminho, corpo, token) => {
     const r = await fetch(base + caminho, { method: metodo, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: corpo === undefined ? undefined : JSON.stringify(corpo) })
@@ -208,9 +208,9 @@ test('técnico cria treino para atletas e o atleta recebe', async () => {
     assert.equal((await S.chamar('PATCH', `/eu/planos/${meu.json.id}`, { titulo: 'Só meu 2', exercicios: ['teste'] }, bia.token)).json.meus_treinos[0].titulo, 'Só meu 2')
     assert.equal((await S.chamar('DELETE', `/eu/planos/${meu.json.id}`, undefined, bia.token)).json.meus_treinos.length, 0)
     // com o atleta escolhido no aparelho do técnico, o treino é só dele: não entra nos do time e aparece no celular da dona
-    const so = await S.chamar('POST', `/time/membros/${a.id}/planos`, { titulo: 'Da Bia', exercicios: ['ritmo', 'livre'], membros: [b.id], tempos: { ritmo: 90, livre: 5, burpee: 40 } }, tec.token)
+    const so = await S.chamar('POST', `/time/membros/${a.id}/planos`, { titulo: 'Da Bia', exercicios: ['ritmo', 'livre'], membros: [b.id], tempos: { ritmo: 90, livre: 5, burpee: 40, 'livre:rep': 30, 'ritmo:rep': 0, 'burpee:rep': 9, 'x:rep': 3 } }, tec.token)
     assert.equal(so.status, 201); assert.equal(so.json.time.planos.length, 1); const dela = so.json.time.treinos_dos_atletas
-    assert.equal(dela.length, 1); assert.equal(dela[0].dono, a.id); assert.equal(dela[0].membros, undefined); assert.deepEqual(dela[0].tempos, { ritmo: 90 })
+    assert.equal(dela.length, 1); assert.equal(dela[0].dono, a.id); assert.equal(dela[0].membros, undefined); assert.deepEqual(dela[0].tempos, { ritmo: 90, 'livre:rep': 30 })
     assert.equal((await S.chamar('GET', '/eu', undefined, bia.token)).json.meus_treinos[0].titulo, 'Da Bia')
     assert.equal((await S.chamar('PATCH', `/time/membros/${b.id}/planos/${so.json.id}`, { exercicios: ['teste'] }, tec.token)).status, 404)
     assert.equal((await S.chamar('POST', `/time/membros/${a.id}/planos`, { exercicios: ['teste'] }, bia.token)).status, 403)
@@ -930,6 +930,22 @@ test('e-mail temporário: lista, domínio-pai, nome típico; e-mail comum passa'
   for (const e of ['a@mailinator.com', 'b@YOPMAIL.com', 'c@x.guerrillamail.com', 'd@10minutemail.net', 'e@meu-tempmail-novo.io', 'f@sharklasers.com']) assert.equal(descartavel(e), true, e)
   for (const e of ['ana@gmail.com', 'b@hotmail.com', 'c@uol.com.br', 'x@privaterelay.appleid.com', 'tecnico@clube.com.br', 'semarroba']) assert.equal(descartavel(e), false, e)
   assert.equal(descartavel('z@novo.com', new Set(['novo.com'])), true)
+})
+
+test('e-mail temporário de domínio novo: o MX entrega num serviço temporário', async () => {
+  const mx = { 'caixa-nova.xyz': [{ exchange: 'in.mail.tm' }], 'outra.top': [{ exchange: 'mx2.yopmail.com.' }], 'empresa.com.br': [{ exchange: 'aspmx.l.google.com' }] }
+  const S = await servidor({}, { mx: async d => { if (d === 'lento.net') return new Promise(() => {}); if (!mx[d]) throw new Error('sem MX'); return mx[d] } })
+  try {
+    const r = await S.chamar('POST', '/contas', { email: 'a@caixa-nova.xyz', senha: 'segredo1', nome: 'A' })
+    assert.equal(r.status, 403); assert.equal(r.json.erro, 'email_temporario')
+    const X = await servidor({}, { mx: async d => mx[d] ?? [] })
+    try {
+      // Provedor de verdade e domínio sem MX passam; o temporário vem por último, porque bloqueia o IP.
+      assert.equal((await X.chamar('POST', '/contas', { email: 'c@empresa.com.br', senha: 'segredo1', nome: 'C' })).status, 201)
+      assert.equal((await X.chamar('POST', '/contas', { email: 'd@sem-mx.org', senha: 'segredo1', nome: 'D' })).status, 201)
+      assert.equal((await X.chamar('POST', '/contas', { email: 'b@outra.top', senha: 'segredo1', nome: 'B' })).json.erro, 'email_temporario')
+    } finally { X.fechar() }
+  } finally { S.fechar() }
 })
 
 test('e-mail temporário bloqueia o IP até o master liberar; domínio a mais no painel', async () => {

@@ -59,6 +59,8 @@ class Recorder(private val ctx: Context, fw: Int, fh: Int, private val cut: Bool
     @Volatile var history: List<Pair<List<Pair<Float, Float>>, Boolean>>? = null
     /** Lugar de cada arremesso no mapa, em frações do desenho da meia quadra, e se entrou. */
     @Volatile var dots: List<Triple<Float, Float, Boolean>> = emptyList()
+    /** Exercícios de corpo: o número grande e o que ele é ("12", "pontos"). No lugar do placar de arremessos. */
+    @Volatile var board: Pair<String, String>? = null
 
     init {
         val fmt = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h).apply {
@@ -207,6 +209,10 @@ class Recorder(private val ctx: Context, fw: Int, fh: Int, private val cut: Bool
     /** Placar, mapa e o aviso de cesta, em coordenadas do vídeo. */
     private fun hud(c: Canvas) {
         val s = minOf(w, h) / 360f; val m = 14 * s
+        board?.let { (big, note) -> text.textSize = 30 * s; val bw = text.measureText(big); text.textSize = 12 * s; val nw = text.measureText(note)
+            fill.color = 0xB80A0B0D.toInt(); c.drawRoundRect(RectF(m, m, m + maxOf(bw, nw) + 2 * m, m + 58 * s), 12 * s, 12 * s, fill)
+            text.textSize = 30 * s; text.color = green; c.drawText(big, 2 * m, m + 32 * s, text)
+            text.textSize = 12 * s; text.color = 0xB8FFFFFF.toInt(); c.drawText(note, 2 * m, m + 49 * s, text); return }
         duo?.let { l -> val wide = l.map { (n, _, _) -> text.textSize = 12 * s; maxOf(text.measureText(n.take(14)), 52 * s) }
             fill.color = 0xB80A0B0D.toInt(); c.drawRoundRect(RectF(m, m, m + wide.sum() + 44 * s, m + 58 * s), 12 * s, 12 * s, fill); var x = 2 * m
             for ((i, p) in l.withIndex()) { val k = if (i == 0) green else 0xFF4FB3FF.toInt(); text.color = k; text.textSize = 26 * s; c.drawText("${p.second}", x, m + 27 * s, text); text.color = 0xB8FFFFFF.toInt(); val q = text.measureText("${p.second}"); text.textSize = 14 * s; c.drawText("/${p.third}", x + q + 2 * s, m + 27 * s, text)

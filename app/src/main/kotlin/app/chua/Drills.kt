@@ -48,6 +48,7 @@ data class Drill(
     /** Desafio de 3 pontos: vale a soma dos carrinhos, com a bola de ouro valendo 2. */ val contest: Boolean = false,
     /** Aquecimento guiado: sem câmera e sem pontos. */ val warm: Warm? = null,
     /** Tempo que um treino montado definiu para este exercício, em segundos. Nulo: o tempo normal. */ val chosen: Int? = null,
+    /** Repetições que o técnico pediu neste treino. Nulo: as normais. */ val chosenReps: Int? = null,
 ) {
     /** A dificuldade ou, no aquecimento, a etapa. */
     val level get() = warm?.let { if (it.stage == 0) "As 4 etapas" else "Etapa ${it.stage}" } ?: listOf("Fácil", "Médio", "Difícil")[hard - 1]
@@ -56,6 +57,19 @@ data class Drill(
     /** Dá para mudar o tempo num treino montado. Salto, Sobrevivência e o Duelo por vez acabam por conta própria. */
     val timed get() = seconds != null || warm != null || mode == null && !duel
     /** O tempo normal, em segundos; nulo em quem não tem relógio. */ val span get() = seconds ?: warm?.seconds
+    /** Exercício de repetições: o técnico pode mudar quantas (bolas, saltos ou vezes de cada movimento do aquecimento). */
+    val counted get() = shots != null && seconds == null && !contest && !duel && warm == null || warm?.parts?.any { it.reps > 0 && !it.rest } == true
+    /** As repetições normais: por posição nos arremessos com rota, por movimento no aquecimento. */
+    val baseReps: Int? get() = if (warm != null) warm.parts.firstOrNull { it.reps > 0 && !it.rest }?.reps else if (route.isNotEmpty() && perSpot > 0) perSpot else shots
+    /** Quem diz o que é uma repetição neste exercício. */
+    val repWord get() = if (warm != null) "repetições de cada movimento" else if (mode == Mode.JUMP) "saltos" else if (route.size > 1) "bolas em cada posição" else "bolas"
+    /** O mesmo exercício com [n] repetições, só para um treino. As metas acompanham. */
+    fun reps(n: Int?): Drill { val old = baseReps; if (n == null || !counted || old == null || n == old) return this
+        if (warm != null) return copy(warm = warm.reps(n), chosenReps = n)
+        val total = if (route.isNotEmpty() && perSpot > 0) n * route.size else n; val was = shots ?: old
+        fun say(t: String) = t.replace(Regex("\\b$was\\b"), "$total").let { if (route.size > 1) it.replace(Regex("\\b$old\\b"), "$n") else it }
+        return copy(shots = total, perSpot = if (perSpot > 0) n else perSpot, chosenReps = n, about = say(about), steps = steps.map(::say),
+            stars = if (mode == Mode.JUMP) stars else stars.map { Math.round(it * total / was.toFloat()).coerceIn(1, total) }) }
     /** O mesmo exercício com outro tempo, só para um treino. As metas acompanham o tempo; nos arremessos com bolas contadas, não. */
     fun at(s: Int?): Drill { if (s == null || !timed || s == span) return this
         if (warm != null) return copy(warm = warm.at(s), chosen = s)
@@ -92,6 +106,8 @@ object Drills {
             "Apareça de corpo inteiro e agache até pôr as mãos no chão.", "Leve as pernas para trás e volte.", "Salte com as duas mãos acima da cabeça. Quanto mais rápido, mais vale."),
         move("abdominal", "Abdominal", "Do chão até sentar, com controle na descida.", Group.HARD, Mode.SITUP, 45, listOf(60, 110, 160), 1,
             "Deite o celular e fique de lado para ele, com o corpo inteiro na imagem.", "Joelhos dobrados, pés no chão, mãos na cabeça sem puxar o pescoço.", "Suba até sentar e desça até encostar as costas. Meia subida não conta."),
+        move("flexao", "Flexão", "Mãos no chão, corpo reto: desça o peito e empurre de volta.", Group.HARD, Mode.PUSHUP, 45, listOf(50, 100, 150), 2,
+            "Deite o celular e fique de lado para ele, com o corpo inteiro na imagem.", "Mãos no chão um pouco mais abertas que os ombros, braços esticados.", "Desça até o cotovelo dobrar bem e suba até esticar. Quadril caído não conta."),
         move("bicicleta", "Bicicleta no chão", "Cotovelo no joelho contrário, alternando sem parar.", Group.HARD, Mode.BICYCLE, 40, listOf(70, 140, 220), 2,
             "Deitado de lado para o celular, tire os ombros do chão.", "Traga um joelho até o peito enquanto a outra perna estica.", "Repetir a mesma perna não conta."),
         move("canivete", "Canivete", "Tronco e pernas sobem juntos e as mãos buscam os pés.", Group.HARD, Mode.VUP, 40, listOf(50, 95, 150), 3,

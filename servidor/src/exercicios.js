@@ -42,6 +42,7 @@ export const EXERCICIOS = {
     canivete: 'Canivete',
     escalador: 'Escalador',
     prancha: 'Prancha',
+    flexao: 'Flexão',
     circuito_abdominal: 'Circuito abdominal',
     agacha_salta: 'Agacha e salta',
     vai_volta: 'Vai e volta',

@@ -32,6 +32,19 @@ class FloorTest {
     private fun prone(a: Float, b: Float, hip: Float = .55f, sink: Float = 0f) = pose(.28f + sink, Pt(.8f - .9f * a, -.25f), Pt(.8f - .9f * b, -.25f), Pt(1.6f - .9f * a, -hip), Pt(1.6f - .9f * b, -hip), Pt(0f, -.8f), hip)
     @Test fun escalador() { assertTrue(run(Mode.CLIMBER) { t -> wave(t, .8f).let { prone(it, 1 - it) } }.hits > 55); assertEquals("parado", 0, run(Mode.CLIMBER) { prone(0f, 0f) }.hits) }
     @Test fun prancha() { assertTrue(run(Mode.PLANK) { prone(0f, 0f) }.score >= 100); val c = run(Mode.PLANK) { pose(.75f, Pt(.8f, -.02f), Pt(.8f, -.02f), Pt(1.6f, -.05f), Pt(1.6f, -.05f), Pt(0f, -.8f), .1f) }; assertEquals("quadril no chão", 0f, c.score); assertEquals("deitado", 0f, run(Mode.PLANK) { pose(.05f, Pt(.8f, 0f), Pt(.8f, 0f), Pt(1.6f, 0f), Pt(1.6f, 0f), Pt(.3f, 0f)) }.score) }
+    /** Flexão de lado: mãos e pés no chão, ombro a [high] troncos do chão; [drop] baixa o quadril para fora da linha do corpo. */
+    private fun push(high: Float, drop: Float = 0f, flip: Boolean = false): Pose {
+        fun n() = rnd.nextFloat() * .012f - .006f
+        val sg = if (flip) -1 else 1; val floor = .85f; val cx = ratio / 2
+        fun at(x: Float, y: Float) = Pt(cx + sg * x * d + n(), floor - y * d + n())
+        val hy = high * 1.7f / 2.7f - drop; val e = sqrt(max(0f, .25f - high * high / 4)); val m = HashMap<Int, Pt>()
+        for (i in 0..1) { m[11 + i] = at(-1f, high); m[23 + i] = at(0f, hy); m[13 + i] = at(-1f + e, high / 2); m[15 + i] = at(-1f, 0f); m[25 + i] = at(.85f, hy / 2); m[27 + i] = at(1.7f, 0f) }
+        m[0] = at(-1.35f, high + .1f); return Pose(m) }
+    @Test fun flexao() { for (f in listOf(false, true)) assertTrue(run(Mode.PUSHUP) { t -> push(1f - .65f * wave(t, 2f), flip = f) }.hits in 13..16)
+        assertEquals("meia descida", 0, run(Mode.PUSHUP) { t -> push(1f - .2f * wave(t, 2f)) }.hits)
+        assertEquals("parado", 0, run(Mode.PUSHUP) { push(1f) }.hits)
+        assertEquals("quadril caído", 0, run(Mode.PUSHUP) { t -> push(1f - .65f * wave(t, 2f), drop = .5f) }.hits)
+        assertEquals("em pé", 0, run(Mode.PUSHUP) { t -> pose(1.4f, Pt(0f, -.9f), Pt(0f, -.9f), Pt(0f, -1.8f), Pt(0f, -1.8f), Pt(.1f, -.4f - .5f * wave(t, 2f)), hip = 1.8f) }.hits) }
     @Test fun circuito() { val g = run(Mode.CORE, 100) { t -> when ((t / 20).toInt()) { 0 -> pose(.1f + 1.2f * wave(t, 2f), bent, bent, heel, heel); 1 -> wave(t, .8f).let { prone(it, 1 - it) }; 2 -> wave(t, 1.2f).let { k -> knee(k, .15f).let { l -> knee(1 - k, .15f).let { r -> pose(.5f, l.first, r.first, l.second, r.second) } } }; 3 -> wave(t, 2f).let { k -> val a = .75f * k; pose(.1f + a, Pt(.9f * cos(a), .9f * sin(a)), Pt(.9f * cos(a), .9f * sin(a)), Pt(1.7f * cos(a), 1.7f * sin(a)), Pt(1.7f * cos(a), 1.7f * sin(a))) }; else -> prone(0f, 0f) } }; assertTrue(g.hits > 100) }
     @Test fun tresPontos() { val all = List(25) { true }; assertEquals(30, Contest.score(all)); assertEquals(Contest.MAX, 30); assertEquals(listOf(6, 6, 6, 6, 6), Contest.racks(all)); assertEquals(5, Contest.score(List(25) { !Contest.gold(it) }.take(6))); assertEquals(2, Contest.score(List(5) { it == 4 })) }
 }

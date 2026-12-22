@@ -57,6 +57,9 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 7) {
     var recNet get() = recNetP.v; set(v) = recNetP.set(v)
     var recFire get() = recFireP.v; set(v) = recFireP.set(v)
     var recCall get() = recCallP.v; set(v) = recCallP.set(v)
+    /** Treinos em que o jogador ligou a gravação: cada exercício deles começa gravando. */
+    var recPlans by mutableStateOf(prefs.getString("treinos_gravar", "").orEmpty().split(",").mapNotNull { it.toLongOrNull() }.toSet()); private set
+    fun recPlan(id: Long, on: Boolean) { recPlans = if (on) recPlans + id else recPlans - id; prefs.edit().putString("treinos_gravar", recPlans.joinToString(",")).apply() }
     /** Cores feitas à mão no personagem e guardadas para usar em qualquer jogador do time (até 16, a mais nova primeiro). */
     var teamColors by mutableStateOf(prefs.getString("cores_time", "").orEmpty().split(",").mapNotNull { it.toIntOrNull(16) }); private set
     fun keepColor(c: Int) { teamColors = (listOf(c and 0xFFFFFF) + teamColors.filter { it != c and 0xFFFFFF }).take(16); prefs.edit().putString("cores_time", teamColors.joinToString(",") { "%06x".format(it) }).apply() }

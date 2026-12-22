@@ -51,6 +51,8 @@ class Part(val clip: String, val name: String, val say: String, val reps: Int = 
     val lap get() = LAP[clip] ?: 1f
     val length: Float get() = if (seconds > 0) seconds.toFloat() else reps * lap
     fun times(k: Float) = Part(clip, name, say, if (reps > 0) Math.round(reps * k).coerceAtLeast(1) else 0, if (seconds > 0) Math.round(seconds * k).coerceAtLeast(3) else 0, back, show, zoom, at, after, rest, pace, of, stage)
+    /** Feito [n] vezes, no lugar das repetições normais. */
+    fun reps(n: Int) = if (reps > 0) Part(clip, name, say, n, 0, back, show, zoom, at, after, rest, pace, of, stage) else this
     fun inside(d: Drill) = Part(clip, name, say, reps, seconds, back, show, zoom, at, after, rest, pace, d.name, d.warm!!.stage)
 }
 /** O que um aquecimento tem a mais que um treino: a posição inicial, os cuidados e os trechos que o boneco conduz. */
@@ -58,7 +60,10 @@ class Warm(val stage: Int, val start: String, val amount: String, val care: List
     /** O mesmo aquecimento em cerca de [s] segundos: repetições e tempos crescem ou diminuem juntos; o descanso não muda. */
     fun at(s: Int): Warm { val rest = parts.filter { it.rest }.sumOf { it.seconds }; val k = (s - rest).coerceAtLeast(5) / (seconds - rest).coerceAtLeast(1).toFloat()
         val l = parts.map { p -> if (p.rest) p else p.times(k) }; val work = l.filter { !it.rest }
-        return Warm(stage, start, if (stage == 0) amount else if (work.size > 4) clock(s) else work.joinToString(" + ") { if (it.reps > 0) "${it.reps}" else "${it.seconds} s" }, care, l) } }
+        return Warm(stage, start, if (stage == 0) amount else if (work.size > 4) clock(s) else work.joinToString(" + ") { if (it.reps > 0) "${it.reps}" else "${it.seconds} s" }, care, l) }
+    /** Cada movimento contado feito [n] vezes (os de tempo não mudam). */
+    fun reps(n: Int): Warm { val l = parts.map { it.reps(n) }; val work = l.filter { !it.rest }
+        return Warm(stage, start, if (stage == 0 || work.size > 4) "$n repetições" else work.joinToString(" + ") { if (it.reps > 0) "${it.reps}" else "${it.seconds} s" }, care, l) } }
 val STAGES = listOf("Mobilidade superior", "Mobilidade inferior", "Preparação física", "Preparação com bola")
 
 object Warms {
@@ -144,10 +149,10 @@ fun clock(s: Int) = "%d:%02d".format(s / 60, s % 60)
 @Composable fun WarmScene(part: Part, t: () -> Float, modifier: Modifier = Modifier, still: Boolean = false, scale: Float = .9f, foot: Float = .9f, marks: Boolean = true) {
     val ctx = LocalContext.current; val m = remember(part.clip) { Athlete.meta(ctx, part.clip) }; val j = remember(part.clip) { Athlete.joints(ctx, part.clip) }
     fun at(s: Float): Int { val i = if (part.rest) 0 else if (still) m.still else (s * m.fps).toInt() % m.n; return if (part.back) (m.n - i) % m.n else i }
-    var px by remember { mutableIntStateOf(0) }; var img by remember(part.clip) { mutableStateOf<ImageBitmap?>(null) }; val look = Athlete.look; val now by rememberUpdatedState(t)
+    var px by remember { mutableIntStateOf(0) }; var img by remember(part.clip) { mutableStateOf<ImageBitmap?>(null) }; val look = Athlete.look; val suit = Athlete.coach; val now by rememberUpdatedState(t)
     val ready = px > 0; val small = px < 130
     // Só recomeça se o tamanho do quadro muda de verdade: recomeçar a cada aproximação jogava fora o que já estava quase pronto.
-    LaunchedEffect(part, ready, small, look) { if (ready) snapshotFlow { at(now()) }.conflate().collect { i -> withContext(Dispatchers.IO) { Athlete.frame(ctx, part.clip, i, px, look) }?.let { img = it } } }
+    LaunchedEffect(part, ready, small, look, suit) { if (ready) snapshotFlow { at(now()) }.conflate().collect { i -> withContext(Dispatchers.IO) { Athlete.frame(ctx, part.clip, i, px, look, suit) }?.let { img = it } } }
     // De perto o boneco é maior que a área: o que passa dela não pode ir para baixo do texto.
     Canvas(modifier.clipToBounds()) {
         val s = now(); val i = at(s); val z = if (still) 0f else ((s - part.after) / .9f).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }; val u0 = size.height * .72f * scale / 1.9f

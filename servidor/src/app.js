@@ -8,7 +8,8 @@ import { criarIdentidade, DESAFIO } from './identidade.js'
 import { resumoDoTreino } from './exercicios.js'
 import { rotasLoja } from './loja.js'
 import { rotasVozes } from './vozes.js'
-import { descartavel, dominioDe } from './descartaveis.js'
+import { descartavel, descartavelPeloMx, dominioDe } from './descartaveis.js'
+import { promises as dnsP } from 'node:dns'
 import { LIMITES, situacaoDe, ANEXOS, anexoConfere, frequencia, FORMAS, formaDe, pagaSozinho, DIA, PLANOS, vigente, resumo, excedentes, vagasLivres, proximoVencimento, vagasPeloValor, vitrine } from './regras.js'
 
 const scrypt = promisify(crypto.scrypt)
@@ -46,6 +47,8 @@ export function criarApp(db, opcoes = {}) {
   const agora = opcoes.agora ?? (() => Date.now())
   const planosGreenn = opcoes.greennPlanos ?? {}
   const identidade = opcoes.identidade ?? criarIdentidade()
+  /** Para onde cada domínio entrega e-mail (DNS). Nos testes vem de fora; false desliga. */
+  const resolverMx = opcoes.mx === false ? null : (opcoes.mx ?? (d => dnsP.resolveMx(d)))
   const masters = new Set((opcoes.masters ?? []).map(e => String(e).trim().toLowerCase()).filter(Boolean))
   const q = async (sql, p = []) => (await db.query(sql, p)).rows
   const um = async (sql, p) => (await q(sql, p))[0]
@@ -75,7 +78,9 @@ export function criarApp(db, opcoes = {}) {
   /** E-mail temporário: recusa e, se [bloquear], bloqueia o IP de quem tentou. */
   async function semTemporario(req, email, bloquear = true) {
     if (!ipsBloqueados) await carregarBloqueios()
-    email = String(email ?? '').trim().toLowerCase(); if (!descartavel(email, dominiosExtras)) return
+    email = String(email ?? '').trim().toLowerCase()
+    // Primeiro a lista e o nome; depois, os servidores de entrada do domínio (pega os domínios novos dos serviços temporários).
+    if (!descartavel(email, dominiosExtras) && !(await descartavelPeloMx(email, dominiosExtras, resolverMx))) return
     const ip = ipDe(req)
     if (bloquear && ip && !ipsBloqueados.has(ip)) {
       await q('INSERT INTO chua_ips_bloqueados(ip, email, motivo, em) VALUES($1,$2,$3,$4)', [ip, email.slice(0, 200), 'email_temporario', agora()]); ipsBloqueados.add(ip)
@@ -976,7 +981,9 @@ export function criarApp(db, opcoes = {}) {
 
   // ---------- treinos criados pelo técnico: escolhe os exercícios e os atletas que recebem
   /** Tempo de cada exercício só neste treino, em segundos: {codigo: segundos}. O que não vem fica com o tempo do exercício. */
-  const temposOk = (v, exercicios) => { const r = {}; if (v && typeof v === 'object') for (const id of exercicios) { const n = Math.round(Number(Object.hasOwn(v, id) ? v[id] : NaN)); if (n >= 10 && n <= 3600) r[id] = n } return JSON.stringify(r) }
+  // Tempo de cada exercício (10 s a 1 h) e, em "<id>:rep", as repetições que o técnico pediu (1 a 500).
+  const temposOk = (v, exercicios) => { const r = {}; if (v && typeof v === 'object') for (const id of exercicios) { const n = Math.round(Number(Object.hasOwn(v, id) ? v[id] : NaN)); if (n >= 10 && n <= 3600) r[id] = n
+    const k = `${id}:rep`, m = Math.round(Number(Object.hasOwn(v, k) ? v[k] : NaN)); if (m >= 1 && m <= 500) r[k] = m } return JSON.stringify(r) }
   async function planoOk(t, b) {
     const titulo = String(b.titulo ?? '').trim().slice(0, 60) || 'Treino do técnico'
     const exercicios = [...new Set((Array.isArray(b.exercicios) ? b.exercicios : []).map(x => String(x).slice(0, 40)))].slice(0, LIMITES.exercicios)

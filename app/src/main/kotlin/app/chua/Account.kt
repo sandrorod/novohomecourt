@@ -35,7 +35,7 @@ data class CoachPlan(val id: Long, val title: String, val drills: List<String>, 
     /** [times] vezes a cada [days] dias; 0 = sem limite. Desativado, os atletas não veem. */ val times: Int = 0, val days: Int = 0, val active: Boolean = true,
     val mine: Boolean = false, /** Nome de quem criou, quando é o técnico. */ val author: String? = null,
     /** Tempo próprio de cada exercício neste treino, em segundos. */ val clock: Map<String, Int> = emptyMap(), /** No aparelho do técnico: o atleta dono deste treino, que é só dele. */ val owner: Long? = null) {
-    /** O exercício como ele é neste treino. */ fun drill(id: String) = Drills.byId(id).at(clock[id])
+    /** O exercício como ele é neste treino: tempo e, em "<id>:rep", repetições. */ fun drill(id: String) = Drills.byId(id).at(clock[id]).reps(clock["$id:rep"])
     /** "Criado por você" ou "Criado pelo técnico Fulano". */
     val by get() = if (owner != null) "Só deste atleta" else if (mine) "Criado por você" else "Criado pelo técnico" + (author?.let { " $it" } ?: "")
 }

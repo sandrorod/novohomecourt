@@ -6,6 +6,17 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.29
+
+- Exercícios de corpo e arremesso: botão gravar na tela do exercício, que vira "parar" enquanto grava. O vídeo vai para a galeria com o placar.
+- Treino do técnico: "Gravar os exercícios" faz cada exercício daquele treino começar gravando sozinho; dá para parar em cada um.
+- O técnico escolhe quantas repetições o atleta faz nos exercícios de repetição (fica no mesmo campo `tempos` do treino, chave `<exercício>:rep`).
+- Histórico do arremesso livre (botão ao lado de "Usar vídeo") com o mesmo visual da aba Histórico, inclusive segurar para apagar.
+- Novo exercício: Flexão, contada pelo ângulo do cotovelo com o corpo de lado para o celular.
+- Com "Técnico" escolhido, o boneco aparece de terno em todos os exercícios: as máscaras ganharam materiais novos (pele do braço, da canela, decote e gravata) e o app troca as cores.
+- Seletor de jogadores 10% maior; cores do personagem numa linha só.
+- Servidor: e-mail temporário também pelo MX do domínio.
+
 ## Novidades da 0.28
 
 - Evolução > Medalhas: no celular cabem 3 por linha, sempre.

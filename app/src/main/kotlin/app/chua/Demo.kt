@@ -48,7 +48,7 @@ fun Mode.demo(): Demo = when (this) {
     Mode.CATCH -> Demo("pegar", "bolas pegas", 2); Mode.SURVIVE -> Demo("salva", "bolas salvas", 2); Mode.COLORS -> Demo("cores", "mãos certas", 2); Mode.SLICE -> Demo("corte", "cortes", 2); Mode.DODGE -> Demo("desvio", "desvios", 2); Mode.BOUNCE -> Demo("maluca", "bolas pegas", 2)
     Mode.JACKS -> Demo("polichinelo", "polichinelos", 1); Mode.KNEES -> Demo("joelhos", "joelhos", 2); Mode.QUICK -> Demo("pes_rapidos", "passos", 2); Mode.SQUATJUMP -> Demo("agacha_salta", "saltos", 1); Mode.BURPEE -> Demo("burpee", "burpees", 1)
     Mode.SHUTTLE -> Demo("vai_volta", "toques no chão", 2); Mode.SKATER -> Demo("patinador", "saltos", 2); Mode.REBOUND -> Demo("rebote", "rebotes", 1); Mode.CORNERS -> Demo("cantos", "cantos", 4); Mode.CIRCUIT -> Demo("polichinelo", "exercícios", 1)
-    Mode.SITUP -> Demo("abdominal", "abdominais", 1); Mode.BICYCLE -> Demo("bicicleta", "pedaladas", 2); Mode.VUP -> Demo("canivete", "canivetes", 1); Mode.CLIMBER -> Demo("escalador", "joelhos", 2); Mode.PLANK -> Demo("prancha", "segundos", 2); Mode.CORE -> Demo("canivete", "exercícios", 1)
+    Mode.SITUP -> Demo("abdominal", "abdominais", 1); Mode.BICYCLE -> Demo("bicicleta", "pedaladas", 2); Mode.VUP -> Demo("canivete", "canivetes", 1); Mode.CLIMBER -> Demo("escalador", "joelhos", 2); Mode.PLANK -> Demo("prancha", "segundos", 2); Mode.PUSHUP -> Demo("flexao", "flexões", 1); Mode.CORE -> Demo("canivete", "exercícios", 1)
     Mode.PARITY -> Demo("toque", "respostas", 2); Mode.COUNT -> Demo("drible", "dribles", 2); Mode.SEQUENCE -> Demo("conta", "sequências", 1); Mode.STROOP -> Demo("duplo", "cores certas", 2); Mode.MEMORY -> Demo("toque", "luzes", 2)
     Mode.BRAIN -> Demo("toque", "desafios", 1); Mode.STARTER -> Demo("polichinelo", "exercícios", 1); Mode.BASIC -> Demo("drible", "desafios", 1)
 }
@@ -87,7 +87,7 @@ private fun DrawScope.scene(mode: Mode, t: Float, cx: Float, scale: Float, foot:
     fun fall(x: Float, y: Float, due: Float, cycle: Float, lead: Float = 1.1f, speed: Float = .75f, draw: (Offset) -> Unit) { val q = wait(t, due, cycle); if (q < lead) draw(m(x, y + q * speed)) else if (cycle - q < .25f) { val z = (cycle - q) / .25f; drawCircle(Lime, k * (1.1f + 1.5f * z), m(x, y), 1 - z, Stroke(k * .25f)) } }
     fun mat(w: Float) { val a = m(-w / 2, .0f); drawRoundRect(Color(0xFF2E5E7A), a - Offset(0f, k * .35f), Size(w * u, k * 1.1f), CornerRadius(k * .5f)); drawRoundRect(Color.White.copy(alpha = .18f), a - Offset(0f, k * .35f), Size(w * u, k * .3f), CornerRadius(k * .5f)) }
     if (behind) { when (mode) { // o que fica atrás do boneco
-        Mode.SITUP, Mode.BICYCLE, Mode.VUP, Mode.CLIMBER, Mode.PLANK -> mat(2.1f); Mode.BURPEE -> mat(1.9f)
+        Mode.SITUP, Mode.BICYCLE, Mode.VUP, Mode.CLIMBER, Mode.PLANK, Mode.PUSHUP -> mat(2.1f); Mode.BURPEE -> mat(1.9f)
         Mode.QUICK -> for (i in -2..2) for (j in 0..1) { val on = (run * 4.76f).toInt() % 2 == (i + j + 8) % 2; val a = m(i * .34f - .16f, .06f - j * .13f); drawRoundRect(if (on) Lime.copy(alpha = .75f) else Off, a, Size(.31f * u, .10f * u), CornerRadius(k * .2f), style = if (on && i in -1..0) androidx.compose.ui.graphics.drawscope.Fill else Stroke(k * .14f)) }
         Mode.REBOUND -> hoopArt(m(.62f, 2.35f), .34f * u)
         Mode.KNEES -> dash(m(-.62f, .62f), m(.62f, .62f), Cyan, k * .2f)
@@ -146,6 +146,7 @@ private fun DrawScope.scene(mode: Mode, t: Float, cx: Float, scale: Float, foot:
         Mode.BICYCLE -> { val l = t !in .2f.. .95f; for (q in 0..1) { val on = (q == 0) == l; val p = m(.62f + .3f * q, 1.22f); drawCircle(if (on) Lime else Off, k * 1.1f, p); txt(if (q == 0) "D" else "E", p, .15f, if (on) Dark else Color.White) }; val c = m(.62f, .42f); drawArc(Cyan.copy(alpha = .8f), run * 240f, 250f, false, c - Offset(.3f * u, .3f * u), Size(.6f * u, .6f * u), style = Stroke(k * .18f, cap = StrokeCap.Round)) }
         Mode.VUP -> { val up = t in .72f..1.1f; val c = m(.12f, .12f); drawLine(if (up) Lime else Off, c, m(-.66f, 1.12f), k * .18f, StrokeCap.Round); drawLine(if (up) Lime else Off, c, m(.92f, 1.0f), k * .18f, StrokeCap.Round); txt(if (up) "V" else if (t < .7f) "SUBA" else "ESTIQUE", m(.12f, 1.55f), if (up) .26f else .15f, if (up) Lime else Color.White) }
         Mode.CLIMBER -> { val z = (t % .45f) / .45f; for (i in 0..2) drawLine(Color.White.copy(alpha = .5f * (1 - z)), m(-.95f - .1f * z, .2f + i * .14f), m(-.75f - .1f * z, .2f + i * .14f), k * .18f, StrokeCap.Round); arrowAt(m(-.1f, -.1f), k * .7f, 1, Lime.copy(alpha = 1 - z)) }
+        Mode.PUSHUP -> { val down = t in .85f..1.15f; txt(if (down) "SUBA" else if (t in .22f..0.9f) "DESÇA" else "BRAÇOS RETOS", m(0f, 2.2f), .16f, if (down) Lime else Color.White) }
         Mode.PLANK -> { val a = m(.40f, .70f); val b = m(-.86f, .20f); drawLine(Lime.copy(alpha = .25f), a, b, k * .9f, StrokeCap.Round); drawLine(Lime, a, b, k * .2f, StrokeCap.Round); for (p in listOf(a, b)) drawCircle(Lime, k * .42f, p); txt("CORPO RETO", m(-.1f, 1.45f), .15f, Lime) }
         // ---- lógica com bola: o boneco dribla e a cena mostra a pergunta e a resposta certa
         Mode.PARITY -> { val first = t < .8f || t >= 2.1f; val n = PARITY[(loop * 2 + if (first) 0 else 1) % PARITY.size]; val odd = n % 2 == 1; txt("$n", m(0f, 2.2f), .3f, Color.White)
@@ -282,7 +283,7 @@ private fun other(l: Look): Look { fun far(a: Int, b: Int) = abs((a shr 16 and 2
     // Um quadro por vez e sempre até o fim: num celular lento o boneco pula quadros, mas não some.
     val cur by rememberUpdatedState(idx)
     val look = Athlete.look; val suit = Athlete.coach
-    LaunchedEffect(clip, px, look, suit) { if (px > 0) snapshotFlow { cur }.conflate().collect { i -> withContext(Dispatchers.IO) { Athlete.frame(ctx, clip, i, px, look) }?.let { img = it } } }
+    LaunchedEffect(clip, px, look, suit) { if (px > 0) snapshotFlow { cur }.conflate().collect { i -> withContext(Dispatchers.IO) { Athlete.frame(ctx, clip, i, px, look, suit) }?.let { img = it } } }
     Box(modifier) {
         Canvas(Modifier.fillMaxSize()) {
             val fy = size.height * foot; backdrop(foot); val u = size.height * .72f * scale / 1.9f

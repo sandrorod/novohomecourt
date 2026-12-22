@@ -121,7 +121,7 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
 }
 
 /** [video] nulo = câmera ao vivo. */
-@Composable fun ShootScreen(drill: Drill, players: List<Player>, video: Uri?, store: Store, coach: Coach, done: (Long?) -> Unit) {
+@Composable fun ShootScreen(drill: Drill, players: List<Player>, video: Uri?, store: Store, coach: Coach, autoRec: Boolean = false, done: (Long?) -> Unit) {
     val ctx = LocalContext.current; val main = remember { ctx.mainExecutor }
     var stage by remember { mutableStateOf(Stage.SETUP) }
     // Aro em fração da imagem: borda esquerda, borda direita e altura.
@@ -176,6 +176,9 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
         val ok = r.finish(); main.execute { recording = false; recNote = null; val said = if (ok) "Vídeo salvo: ${r.place}" else if (video == null && !r.failed) "Nenhum arremesso durante a gravação. Nada foi salvo." else "Não deu para gravar o vídeo neste celular."
             android.widget.Toast.makeText(ctx, said, android.widget.Toast.LENGTH_LONG).show() } }
     DisposableEffect(Unit) { coach.tap = { p, at -> box.rec?.sound(p, at) }; onDispose { coach.tap = null; synchronized(box) { stopRec() } } }
+    // Treino com gravação ligada: já entra gravando; o botão para só este exercício.
+    LaunchedEffect(Unit) { if (autoRec && video == null) { recording = true; box.wantRec = true } }
+    fun toggleRec() { recNote = null; recording = !recording; box.wantRec = recording }
     /** Lugar de cada arremesso no mapa. Marcado uma vez, não muda mais: as linhas da quadra podem ser refeitas depois. */
     fun locate(q: Feet) = box.placer.where(q, box.w, box.h, box.zoom, box.eyes?.court, !store.sideView)
     fun place() { val g = game ?: return
@@ -428,10 +431,11 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
             }
             // Antes do play o menu já está ali; no treino ele faz parte do placar (Hud).
             if (stage != Stage.LIVE) Box(Modifier.align(Alignment.BottomStart).padding(bottom = if (stage == Stage.SETUP) 72.dp else 0.dp)) {
-                ShootMenu(store, recording, "Sair", before = true, rec = { recNote = null; recording = !recording; box.wantRec = recording }, end = { done(null) }) }
+                ShootMenu(store, recording, "Sair", before = true, rec = ::toggleRec, end = { done(null) }) }
+            if (video == null && (stage == Stage.LIVE || stage == Stage.SETUP || stage == Stage.COUNT)) RecButton(recording, if (stage == Stage.LIVE) recSec else null, Modifier.align(Alignment.CenterEnd), ::toggleRec)
             when (stage) {
-                Stage.LIVE -> game?.let { g -> Hud(g, store, drill, left.takeIf { drill.seconds != null && video == null }, wide, recording, { recNote = null; recording = !recording; box.wantRec = recording }) { askEnd = true }
-                    if (recording) Row(Modifier.align(if (wide) Alignment.TopCenter else Alignment.BottomCenter).padding(bottom = if (wide) 0.dp else 64.dp).background(Glass, Round).padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Stage.LIVE -> game?.let { g -> Hud(g, store, drill, left.takeIf { drill.seconds != null && video == null }, wide, recording, ::toggleRec) { askEnd = true }
+                    if (recording && video != null) Row(Modifier.align(if (wide) Alignment.TopCenter else Alignment.BottomCenter).padding(bottom = if (wide) 0.dp else 64.dp).background(Glass, Round).padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                         Canvas(Modifier.size(10.dp)) { drawCircle(Color(0xFFFF3B30)) }; Text("Gravando %d:%02d".format(recSec / 60, recSec % 60), Modifier.padding(start = 8.dp), Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                     if (live?.hoopSeen != true) Text(if (video != null) "Aro fora da imagem" else "Procurando o aro. Aponte para a tabela.", Modifier.align(if (wide) Alignment.TopCenter else Alignment.BottomCenter).padding(bottom = if (wide) 0.dp else 120.dp).background(Glass, Round).padding(horizontal = 16.dp, vertical = 9.dp), Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     else if (fps < 18 && video == null) Text("Câmera lenta: $fps quadros por segundo. Mais luz melhora a contagem.", Modifier.align(Alignment.Center).background(Glass, Round).padding(12.dp), Color(0xFFFFC23D))
@@ -579,6 +583,17 @@ fun DrawScope.onFire(c: Offset, r: Float, d: Offset) {
             }
         }
     }
+}
+
+/** Gravar à vista: bola vermelha para começar; gravando, quadrado vermelho para parar, com o tempo. [sec] nulo: ainda não começou. */
+@Composable fun RecButton(recording: Boolean, sec: Int?, modifier: Modifier = Modifier, click: () -> Unit) = Column(modifier.clip(RoundedCornerShape(18.dp)).background(Glass)
+    .clickable(onClickLabel = if (recording) "Parar a gravação" else "Gravar este exercício") { click() }.padding(horizontal = 10.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    val red = Color(0xFFFF3B30)
+    Box(Modifier.size(46.dp), Alignment.Center) { Canvas(Modifier.fillMaxSize()) { drawCircle(Color.White, size.minDimension / 2, style = Stroke(3.dp.toPx()))
+        if (recording) { val q = size.minDimension * .34f; drawRoundRect(red, Offset(center.x - q / 2, center.y - q / 2), Size(q, q), androidx.compose.ui.geometry.CornerRadius(4.dp.toPx())) }
+        else drawCircle(red, size.minDimension * .34f) } }
+    Text(if (!recording) "Gravar" else if (sec == null) "Ligada" else "%d:%02d".format(sec / 60, sec % 60), Modifier.padding(top = 4.dp), Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    if (recording && sec != null) Text("Parar", color = red, fontSize = 12.sp, fontWeight = FontWeight.Bold)
 }
 
 /** Botão redondo do menu: três traços fechado, um X aberto; ponto vermelho enquanto grava. */

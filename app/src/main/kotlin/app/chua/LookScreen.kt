@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -65,18 +66,23 @@ import kotlinx.coroutines.withContext
 @Composable private fun Swatches(title: String, colors: IntArray, on: Int, mine: List<Int>, store: Store?, pick: (Int) -> Unit) {
     var making by remember { mutableStateOf(false) }; var drop by remember { mutableStateOf<Int?>(null) }
     Text(title, Modifier.padding(top = 18.dp, bottom = 8.dp), fontWeight = FontWeight.SemiBold)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        val all = colors.toList() + mine.filter { it !in colors }; val custom = on !in all
-        for ((i, c) in (all + if (custom) listOf(on) else emptyList()).withIndex()) {
-            val sel = c == on; val team = c in mine && c !in colors
-            Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0xFF000000 or c.toLong())).border(if (sel) 3.dp else 1.dp, if (sel) Lime else Rule, CircleShape)
+    // Uma linha só, rolando para o lado; o + fica no começo, sempre à vista.
+    val all = colors.toList() + mine.filter { it !in colors }; val custom = on !in all; val list = (if (custom) listOf(on) else emptyList()) + all
+    val sc = rememberScrollState(); LaunchedEffect(Unit) { val k = list.indexOf(on); if (k > 4) sc.scrollTo(k * 150) }
+    Row(Modifier.fillMaxWidth().horizontalScroll(sc).padding(vertical = 3.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Box(Modifier.size(42.dp).clip(CircleShape).background(Raised).border(1.5.dp, Soft.copy(alpha = .6f), CircleShape).clickable(onClickLabel = "Criar cor") { making = true }.semantics { contentDescription = "$title: criar uma cor" }, Alignment.Center) {
+            Text("+", color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Medium) }
+        Box(Modifier.width(1.dp).height(28.dp).background(Rule))
+        for ((i, c) in list.withIndex()) {
+            val sel = c == on; val team = c in mine && c !in colors; val dark = luma(c) > .6f
+            Box(Modifier.size(42.dp).border(if (sel) 2.5.dp else 0.dp, if (sel) Ball else Color.Transparent, CircleShape).padding(if (sel) 4.dp else 0.dp).clip(CircleShape)
+                .background(Color(0xFF000000 or c.toLong())).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color.White.copy(alpha = .22f), Color.Transparent, Color.Black.copy(alpha = .18f))))
+                .border(1.dp, Color.White.copy(alpha = .14f), CircleShape)
                 .then(Modifier.combinedClickable(onLongClick = if (team) ({ drop = c }) else null) { pick(c) })
                 .semantics { contentDescription = "$title, ${if (team) "cor do time" else if (c !in colors) "cor própria" else "cor ${i + 1}"}${if (sel) ", escolhida" else ""}" }, Alignment.Center) {
-                if (team) Box(Modifier.size(7.dp).clip(CircleShape).background(if (luma(c) > .6f) Color(0xFF1B1D21) else Color.White)) }
+                if (sel) Glyph(Ic.CHECK, if (dark) Color(0xFF1B1D21) else Color.White, 18)
+                else if (team) Box(Modifier.size(7.dp).clip(CircleShape).background(if (dark) Color(0xFF1B1D21) else Color.White)) }
         }
-        // Cor feita à mão.
-        Box(Modifier.size(38.dp).clip(CircleShape).border(1.5.dp, Soft, CircleShape).clickable(onClickLabel = "Criar cor") { making = true }.semantics { contentDescription = "$title: criar uma cor" }, Alignment.Center) {
-            Text("+", color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Medium) }
     }
     if (making) ColorMaker(title, on, store != null, { making = false }) { c, keep -> pick(c); if (keep) store?.keepColor(c); making = false }
     drop?.let { c -> AlertDialog({ drop = null }, { TextButton({ store?.dropColor(c); drop = null }) { Text("Tirar") } }, dismissButton = { TextButton({ drop = null }) { Text("Cancelar") } },

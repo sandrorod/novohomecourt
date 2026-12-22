@@ -3,6 +3,8 @@ package app.chua
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,26 +44,41 @@ fun Drill.measure() = when {
 fun List<Session>.of(d: Drill) = filter { it.drill == d.id && (d.makes == null || it.made >= d.makes) }
 
 /** Histórico de um exercício: recorde, evolução e cada vez que foi feito. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable fun PastScreen(store: Store, d: Drill, scroll: androidx.compose.foundation.ScrollState, back: () -> Unit, open: (Long) -> Unit) {
     val every = remember(store.version, d) { store.sessions(store.player.id).of(d) }; val m = d.measure()
     var from by remember { mutableStateOf<java.time.LocalDate?>(null) }; var to by remember { mutableStateOf<java.time.LocalDate?>(null) }; var more by remember { mutableIntStateOf(10) }
     val list = every.within(from, to)
     // Dez de cada vez: perto do fim da página, entram mais dez.
     LaunchedEffect(list.size) { snapshotFlow { scroll.maxValue - scroll.value }.collect { if (it < 900 && more < list.size) more += 10 } }
-    Head(d.name, back); if (store.player.id != NOBODY.id) Text("Histórico de ${store.player.name}", color = Soft)
-    if (every.isEmpty()) { Text("Você ainda não fez este exercício. O resultado aparece aqui assim que terminar o primeiro.", Modifier.padding(top = 24.dp), fontSize = 17.sp, lineHeight = 24.sp); return }
-    Dates(from, to, Modifier.padding(top = 12.dp)) { a, b -> from = a; to = b; more = 10 }
-    if (list.isEmpty()) { Text("Nenhuma vez nesse período.", Modifier.padding(top = 18.dp), Soft, fontSize = 16.sp); return }
+    // Igual à aba Histórico: mesmo título, mesmas linhas, segurar para escolher e apagar.
+    var picked by remember { mutableStateOf<Set<Long>?>(null) }; var ask by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(picked != null) { picked = null }
+    Head("Histórico", back); Text(d.name + if (store.player.id != NOBODY.id) " · ${store.player.name}" else "", Modifier.padding(bottom = 6.dp), Soft, fontSize = 15.sp)
+    if (every.isEmpty()) { Text("Este exercício aparece aqui assim que você terminar o primeiro.", Modifier.padding(top = 6.dp), color = Soft); return }
+    Dates(from, to) { a, b -> from = a; to = b; more = 10 }
+    Text(if (list.isEmpty()) "Nenhum treino nesse período." else "${list.size} ${if (list.size == 1) "treino" else "treinos"}", Modifier.padding(top = 4.dp, bottom = 6.dp), Soft, fontSize = 14.sp)
+    if (list.isEmpty()) return
     val fair = list.filter { it.fair(d) }.ifEmpty { list }; val v = fair.map(m.of); val week = list.count { it.day > java.time.LocalDate.now().minusDays(7) }
     Row(Modifier.fillMaxWidth().padding(top = 20.dp)) { Stat(m.text(m.best(v)), "recorde", Modifier.weight(1f), Gold); Stat(m.text(v.average().toFloat()), "média", Modifier.weight(1f)); Stat("${list.size}", if (list.size == 1) "vez" else "vezes", Modifier.weight(1f)); Stat("$week", "em 7 dias", Modifier.weight(1f)) }
     if (fair.size >= 2) { Text("Evolução", Modifier.padding(top = 28.dp, bottom = 4.dp), style = MaterialTheme.typography.titleLarge); Trend(d, fair.take(20).reversed(), m) }
     Text("Todas as vezes", Modifier.padding(top = 28.dp, bottom = 4.dp), style = MaterialTheme.typography.titleLarge)
-    val top = m.best(v); val record = fair.filter { m.of(it) == top }.maxByOrNull { it.made }
-    list.take(more).forEach { s -> val x = m.of(s); Row(Modifier.fillMaxWidth().clickable(s.total > 0 || s.detail.isNotEmpty()) { open(s.id) }.padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) { Text(s.moment, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-            Text(if (s.total > 0) "${s.made} de ${s.total} em ${s.seconds / 60}:%02d".format(s.seconds % 60) else s.detail.split(";").mapNotNull { f -> f.split("|").takeIf { it.size == 2 }?.let { "${it[1]} ${it[0]}" } }.take(2).joinToString(", "), color = Soft, fontSize = 14.sp, maxLines = 1) }
-        if (s === record) Text("Recorde", Modifier.padding(end = 10.dp).background(Gold, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp), Dark, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        Column(horizontalAlignment = Alignment.End) { Num(m.text(x), 26); if (d.stars.isNotEmpty() && (d.mode != null || d.contest)) Stars(s.played().starsFor(x), 11, Modifier.padding(top = 4.dp)) } }; HorizontalDivider(color = Rule) }
+    val top = m.best(v); val record = fair.filter { m.of(it) == top }.maxByOrNull { it.made }; val tint = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = Ball, checkmarkColor = Color.White)
+    val p0 = picked; if (p0 != null) Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        val ids = list.map { it.id }.toSet(); val every2 = p0.containsAll(ids)
+        Row(Modifier.weight(1f).clickable { picked = if (every2) emptySet() else ids }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) { androidx.compose.material3.Checkbox(every2, null, colors = tint); Text("Selecionar todos", Modifier.padding(start = 12.dp)) }
+        androidx.compose.material3.TextButton({ picked = null }) { Text("Cancelar", color = Ink) }
+        androidx.compose.material3.TextButton({ ask = true }, enabled = p0.isNotEmpty()) { Text(if (p0.isEmpty()) "Apagar" else "Apagar (${p0.size})", color = if (p0.isEmpty()) Soft else Miss) } }
+    list.take(more).forEach { s -> val x = m.of(s)
+        Row(Modifier.fillMaxWidth().combinedClickable(onLongClickLabel = "Selecionar", onLongClick = { picked = picked.orEmpty() + s.id }) { val p = picked; if (p != null) picked = if (s.id in p) p - s.id else p + s.id else if (s.total > 0 || s.detail.isNotEmpty()) open(s.id) }.padding(vertical = 2.1.dp), verticalAlignment = Alignment.CenterVertically) {
+            picked?.let { p -> androidx.compose.material3.Checkbox(s.id in p, null, Modifier.padding(end = 14.dp), colors = tint) }
+            Column(Modifier.weight(1f)) { Text(s.moment.replaceFirstChar { it.uppercase() }, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1)
+                Text(if (s.total > 0) "Duração ${s.seconds / 60}:%02d".format(s.seconds % 60) else s.detail.split(";").mapNotNull { f -> f.split("|").takeIf { it.size == 2 }?.let { "${it[1]} ${it[0]}" } }.take(2).joinToString(", "), color = Soft, fontSize = 14.sp, maxLines = 1) }
+            if (s === record) Text("Recorde", Modifier.padding(end = 10.dp).background(Gold, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp), Dark, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Column(horizontalAlignment = Alignment.End) { Num(s.headline(), Big.ROW); if (s.total > 0) Text("${pct(s.made, s.total)}%", color = Soft, fontSize = 13.sp) else if (m.unit != "tempo") Text(m.text(x), color = Soft, fontSize = 13.sp) } }
+        HorizontalDivider(color = Rule) }
+    if (ask) { val n = picked.orEmpty().size; androidx.compose.material3.AlertDialog({ ask = false }, { androidx.compose.material3.TextButton({ ask = false; store.deleteSessions(picked.orEmpty()); picked = null }) { Text("Apagar", color = Miss) } }, dismissButton = { androidx.compose.material3.TextButton({ ask = false }) { Text("Manter") } },
+        title = { Text(if (n == 1) "Apagar 1 treino?" else "Apagar $n treinos?") }, text = { Text("Somem do histórico e da evolução, aqui e na sua conta. Não dá para desfazer.") }) }
 }
 
 /** Uma barra por vez, da mais antiga à mais nova; a linha tracejada é a próxima estrela. Toque numa barra para ler. */

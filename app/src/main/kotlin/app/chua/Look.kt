@@ -33,8 +33,16 @@ data class Look(val skin: Int = SKINS[1], val hair: Int = HAIRS[1], val shirt: I
         private fun lum(r: Float, g: Float, b: Float) = .2126f * r + .7152f * g + .0722f * b
         // Cores de fábrica, por material da máscara: 1 pele, 2 cabelo, 3 mecha clara, 4 camisa e calção, 5 detalhes,
         // 6 branco da roupa, 7 tênis, 8 detalhe do tênis, 9 branco do tênis, 12 lugar do número (camisa).
-        private val OLD = arrayOfNulls<FloatArray>(16).also { o ->
-            o[1] = lin(0xF2BE96); o[2] = lin(0x4A2618); o[3] = lin(0x623622); o[4] = lin(0x1E1F26); o[5] = lin(0xFF6A16); o[7] = lin(0x1E1F26); o[8] = lin(0xFF6A16); o[12] = o[4] }
+        // Só para vestir o técnico (no jogador valem como pele e número): 13 pele do braço, 14 pele da canela, 16 pele do decote,
+        // 17 decote onde fica a gravata, 18 número das costas.
+        private val OLD = arrayOfNulls<FloatArray>(20).also { o ->
+            o[1] = lin(0xF2BE96); o[2] = lin(0x4A2618); o[3] = lin(0x623622); o[4] = lin(0x1E1F26); o[5] = lin(0xFF6A16); o[6] = lin(0xF0F0EC); o[7] = lin(0x1E1F26); o[8] = lin(0xFF6A16); o[9] = o[6]; o[12] = o[4]
+            o[13] = o[1]; o[14] = o[1]; o[16] = o[1]; o[17] = o[1]; o[18] = o[4] }
+        /** No jogador, os materiais do terno voltam a ser pele e número. */
+        private val PLAYER = IntArray(20) { it }.also { a -> a[13] = 1; a[14] = 1; a[16] = 1; a[17] = 1; a[18] = 12 }
+        /** Terno cinza, camisa branca, gravata grafite e sapato preto. */
+        private val SUIT = arrayOfNulls<FloatArray>(20).also { o -> val gray = lin(0x7A7D84); val lapel = lin(0x5C5F66); val shoe = lin(0x16161A)
+            o[4] = gray; o[12] = gray; o[18] = gray; o[13] = gray; o[14] = gray; o[6] = gray; o[5] = lapel; o[16] = lin(0xF6F6F4); o[17] = lin(0x4A4C52); o[7] = shoe; o[8] = shoe; o[9] = lin(0x0A0A0C) }
         private val numbers = HashMap<String, Pair<IntArray, Int>>()
 
         /** Adesivo do número: branco com contorno da cor dos detalhes, como o 9 de fábrica. */
@@ -48,29 +56,34 @@ data class Look(val skin: Int = SKINS[1], val hair: Int = HAIRS[1], val shirt: I
             IntArray(s * s).also { b.getPixels(it, 0, s, 0, 0, s, s); b.recycle() } to s } }
 
         /** Pinta [frame] (mutável) com [look] segundo [mask], que pode ter o dobro do tamanho (quadro decodificado menor). */
-        fun dress(frame: Bitmap, mask: Bitmap, look: Look) {
+        fun dress(frame: Bitmap, mask: Bitmap, look: Look, coach: Boolean = false) {
             val w = frame.width; val h = frame.height; val k = mask.width / w; if (k < 1 || mask.height / h != k) return
             val px = IntArray(w * h); frame.getPixels(px, 0, w, 0, 0, w, h); val mk = IntArray(mask.width * mask.height); mask.getPixels(mk, 0, mask.width, 0, 0, mask.width, mask.height)
-            val hair = lin(look.hair); val now = arrayOfNulls<FloatArray>(16).also { o ->
+            val hair = lin(look.hair); val now = arrayOfNulls<FloatArray>(20).also { o ->
                 o[1] = lin(look.skin); o[2] = hair; o[3] = FloatArray(3) { (hair[it] * 1.45f + .012f).coerceAtMost(1f) }; o[4] = lin(look.shirt); o[5] = lin(look.trim)
-                o[7] = lin(look.shoe); o[8] = lin(look.trim); o[12] = o[4] }
+                o[7] = lin(look.shoe); o[8] = lin(look.trim); o[12] = o[4]
+                if (coach) for (i in SUIT.indices) SUIT[i]?.let { o[i] = it } }
             val (num, ns) = sticker(look.number, look.trim)
             // Contas que não mudam de um ponto para outro, feitas uma vez só: o laço passa por todos os pontos de cada quadro.
-            val was = FloatArray(16) { i -> OLD.getOrNull(i)?.let { lum(it[0], it[1], it[2]) } ?: 1f }; val keep = FloatArray(16) { i -> now[i]?.let { (lum(it[0], it[1], it[2]) / was[i]).coerceAtMost(1f) } ?: 1f }; val end = mk.size
+            val was = FloatArray(20) { i -> OLD.getOrNull(i)?.let { lum(it[0], it[1], it[2]) } ?: 1f }; val keep = FloatArray(20) { i -> now[i]?.let { (lum(it[0], it[1], it[2]) / was[i]).coerceAtMost(1f) } ?: 1f }; val end = mk.size
             for (y in 0 until h) for (x in 0 until w) {
-                val m = mk[y * k * mask.width + x * k]; val mat = m shr 16 and 255; val old = OLD.getOrNull(mat) ?: continue; val new = now[mat]!!
+                val m = mk[y * k * mask.width + x * k]; val raw = m shr 16 and 255; val mat = if (coach || raw >= 20) raw else PLAYER[raw]
+                val new = now.getOrNull(mat) ?: continue; val old = OLD[mat] ?: continue; val dark = mat == 4 || mat == 7 || mat == 12 || mat == 18; val tag = !coach && (mat == 12)
                 val i = y * w + x; val c = px[i]; if (c ushr 24 == 0) continue
                 var r = LIN[c shr 16 and 255]; var g = LIN[c shr 8 and 255]; var b = LIN[c and 255]
                 // Luz: nas cores escuras vem da máscara; nas claras, sai da própria imagem.
-                val shade = if (mat == 4 || mat == 7 || mat == 12) (m shr 8 and 255) / 255f * 2f else (lum(r, g, b) / was[mat]).coerceIn(0f, 2.2f)
+                val shade = if (dark) (m shr 8 and 255) / 255f * 2f else (lum(r, g, b) / was[mat]).coerceIn(0f, 2.2f)
                 // Encostado no lugar do número é camisa inteira: sem isto fica um risco em volta dele nas camisas claras.
                 val at = y * k * mask.width + x * k; val row = k * mask.width
-                val seam = mat == 4 && (m and 255) < 255 && (at >= k && mk[at - k] shr 16 and 255 == 12 || at + k < end && mk[at + k] shr 16 and 255 == 12 || at >= row && mk[at - row] shr 16 and 255 == 12 || at + row < end && mk[at + row] shr 16 and 255 == 12)
-                val wt = if (mat == 12 || seam) 1f else (m and 255) / 255f
+                fun num(j: Int) = (mk[j] shr 16 and 255).let { it == 12 || it == 18 }
+                val seam = mat == 4 && (m and 255) < 255 && (at >= k && num(at - k) || at + k < end && num(at + k) || at >= row && num(at - row) || at + row < end && num(at + row))
+                val wt = if (mat == 12 || mat == 18 || seam) 1f else (m and 255) / 255f
                 // O que sobra da cor de fábrica encolhe junto quando a cor nova é mais escura: senão o ruído da imagem vira mancha.
-                val q = if (mat == 4 || mat == 7 || mat == 12) 1f else 1f - wt * (1f - keep[mat])
-                r = new[0] * shade * wt + (r - old[0] * shade * wt) * q; g = new[1] * shade * wt + (g - old[1] * shade * wt) * q; b = new[2] * shade * wt + (b - old[2] * shade * wt) * q
-                if (mat == 12) {
+                val q = if (dark) 1f else 1f - wt * (1f - keep[mat])
+                // Terno: cores neutras, troca inteira guardando só a luz (sobras do laranja viravam um risco esverdeado nas bordas).
+                if (coach && SUIT[mat] != null) { r = new[0] * shade; g = new[1] * shade; b = new[2] * shade }
+                else { r = new[0] * shade * wt + (r - old[0] * shade * wt) * q; g = new[1] * shade * wt + (g - old[1] * shade * wt) * q; b = new[2] * shade * wt + (b - old[2] * shade * wt) * q }
+                if (tag) {
                     val u = (m and 255) / 255f; val v = (m ushr 24) / 255f; val s = num[(v * (ns - 1)).toInt() * ns + (u * (ns - 1)).toInt()]; val a = (s ushr 24) / 255f
                     if (a > 0f) { r += (LIN[s shr 16 and 255] * shade - r) * a; g += (LIN[s shr 8 and 255] * shade - g) * a; b += (LIN[s and 255] * shade - b) * a }
                 }
