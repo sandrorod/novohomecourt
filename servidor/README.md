@@ -49,7 +49,7 @@ Node 22 + Postgres. **Toda tabela do banco começa com `chua_`.**
 ## Painel master
 
 - Endereço: `https://chua.maisbasquete.com.br/lps` (o site encaminha `/lps` para este servidor; também responde direto em `/lps` e `/master` no domínio do servidor).
-- Só entra quem está em `MASTER_EMAILS`. No primeiro acesso, se esse e-mail ainda não tem conta, a conta é criada com a senha digitada. A sessão do painel é separada da do celular: entrar no painel não derruba o app.
+- Só entra quem está em `MASTER_EMAILS`. A conta do master não nasce na tela de entrada nem no cadastro do app: coloque o e-mail em primeiro em `MASTER_EMAILS`, defina `MASTER_SENHA`, faça o Deploy, entre e apague `MASTER_SENHA`. Para um segundo master, repita com o e-mail dele em primeiro. A sessão do painel é separada da do celular: entrar no painel não derruba o app.
 - Mostra todas as contas (plano, time, treinos, celular), o histórico de pagamentos e o total recebido. Para cada conta: dar plano sem Greenn (cortesia), tirar plano manual, trocar senha, desconectar o celular e apagar a conta.
 
 ## Aviso na hora (Firebase)

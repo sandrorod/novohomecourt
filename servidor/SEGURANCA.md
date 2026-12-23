@@ -34,6 +34,8 @@ No Easypanel, serviço do Postgres, aba de backups: agende uma cópia diária pa
 - Login, cadastro e convite têm limite de tentativas, para ninguém descobrir em massa quais e-mails existem.
 - O limite semanal do grátis é conferido no servidor e também por celular: conta nova ou app alterado não libera mais treinos salvos.
 - Anexos do master: o conteúdo tem de bater com o tipo, SVG e executável não entram, PDF com script ou ação automática é recusado, localização da foto e do vídeo é removida.
+- O técnico só vê e só lança treinos de quem aceitou o convite. Pendente, recusado ou fora do time: nada.
+- E-mail de `MASTER_EMAILS` não pode ser cadastrado pelo app, pelo técnico nem na entrada do painel; a conta nasce só de `MASTER_SENHA`.
 - Erros do banco não aparecem para quem usa; só no log.
 
 ## Depende de você

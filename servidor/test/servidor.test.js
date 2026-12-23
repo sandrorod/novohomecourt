@@ -22,6 +22,7 @@ async function servidor(mais = {}, opcoes = {}) {
   await migrate(db)
   const relogio = { t: Date.parse('2026-12-18T12:00:00Z') }
   const app = criarApp(db, { greennSegredo: TOKEN, greennPlanos: { ...PLANOS, ...mais }, masters: ['chefe@exemplo.com'], agora: () => relogio.t, mx: async () => [], ...opcoes })
+  if (opcoes.semMaster !== true) await app.prepararMaster('segredo1')
   const s = app.listen(0); const base = `http://127.0.0.1:${s.address().port}`
   const chamar = async (metodo, caminho, corpo, token) => {
     const r = await fetch(base + caminho, { method: metodo, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: corpo === undefined ? undefined : JSON.stringify(corpo) })
@@ -39,7 +40,8 @@ async function servidor(mais = {}, opcoes = {}) {
 const bloco = (nome, dados) => { const n = Buffer.alloc(4); n.writeUInt32BE(dados.length); return Buffer.concat([n, Buffer.from(nome, 'latin1'), dados, Buffer.alloc(4)]) }
 /** PNG com cabeçalho de verdade (o conteúdo não importa para o servidor). */
 const pngDe = (l, a, n = 10, extra = []) => { const h = Buffer.alloc(13); h.writeUInt32BE(l, 0); h.writeUInt32BE(a, 4); return Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), bloco('IHDR', h), ...extra, bloco('IDAT', Buffer.alloc(n, 7)), bloco('IEND', Buffer.alloc(0))]) }
-const conta = async (S, email, extra = {}) => (await S.chamar('POST', '/contas', { email, senha: 'segredo1', nome: email.split('@')[0], ...extra })).json
+// A conta do master já existe (prepararMaster): para ela, só entra.
+const conta = async (S, email, extra = {}) => (await S.chamar('POST', email === 'chefe@exemplo.com' ? '/entrar' : '/contas', { email, senha: 'segredo1', nome: email.split('@')[0], ...extra })).json
 
 test('todas as tabelas começam com chua_', () => {
   const nomes = [...SCHEMA.matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/g)].map(m => m[1])
@@ -256,16 +258,50 @@ test('master lista, dá plano, troca senha e apaga conta', async () => {
   } finally { S.fechar() }
 })
 
-test('painel também em /lps e o primeiro acesso do master cria a conta', async () => {
+test('painel também em /lps; a conta do master só nasce de MASTER_SENHA', async () => {
+  const S = await servidor({}, { semMaster: true })
+  try {
+    const email = 'chefe@exemplo.com', nenhuma = async () => assert.equal((await S.db.query('SELECT id FROM chua_contas WHERE email=$1', [email])).rows.length, 0)
+    // Quem chega primeiro não vira master: nem pelo painel, nem pelo cadastro do app, com maiúsculas ou espaço, nem pelo técnico.
+    for (const p of ['/lps/entrar', '/master/entrar']) assert.equal((await S.chamar('POST', p, { email, senha: 'invasor-1' })).status, 401)
+    for (const e of [email, 'CHEFE@Exemplo.com', ` ${email} `]) { const r = await S.chamar('POST', '/contas', { email: e, senha: 'invasor-1' }); assert.equal(r.status, 409); assert.equal(r.json.erro, 'email_em_uso') }
+    const tec = await conta(S, 'tec@x.com'); await S.compra('tec@x.com', 'plano-time-10', 'c1')
+    const r = await S.chamar('POST', '/time/membros', { nome: 'Falso', email: 'Chefe@exemplo.com', senha: 'invasor-1' }, tec.token); assert.equal(r.status, 409); assert.equal(r.json.erro, 'ja_tem_conta')
+    await nenhuma(); assert.equal(await S.app.mastersSemConta(), 1)
+    await S.app.prepararMaster('segredo1'); assert.equal(await S.app.mastersSemConta(), 0)
+    assert.equal((await S.chamar('POST', '/lps/entrar', { email: 'tec@x.com', senha: 'segredo1' })).status, 401)
+    assert.equal((await S.chamar('POST', '/lps/entrar', { email, senha: 'invasor-1' })).status, 401)
+    const m = await S.chamar('POST', '/lps/entrar', { email, senha: 'segredo1' }); assert.equal(m.status, 200)
+    assert.equal((await S.chamar('GET', '/lps/contas', undefined, m.json.token)).json.total, 2)
+    assert.equal((await S.chamar('POST', '/entrar', { email, senha: 'segredo1' })).status, 200) // a mesma conta entra no app
+  } finally { S.fechar() }
+})
+
+test('convite: sem o sim do atleta o técnico não lê nem lança treinos', async () => {
   const S = await servidor()
   try {
-    assert.equal((await S.chamar('POST', '/lps/entrar', { email: 'outro@exemplo.com', senha: 'segredo1' })).status, 401)
-    assert.equal((await S.chamar('POST', '/lps/entrar', { email: 'chefe@exemplo.com', senha: '123' })).status, 400) // senha curta não cria
-    const m = await S.chamar('POST', '/lps/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })
-    assert.equal(m.status, 200)
-    assert.equal((await S.chamar('POST', '/lps/entrar', { email: 'chefe@exemplo.com', senha: 'errada1' })).status, 401) // depois disso vale a senha criada
-    assert.equal((await S.chamar('GET', '/lps/contas', undefined, m.json.token)).json.total, 1)
-    assert.equal((await S.chamar('POST', '/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).status, 200) // a mesma conta entra no app
+    const tec = await conta(S, 'tec@x.com'); await S.compra('tec@x.com', 'plano-time-10', 'c1')
+    const mia = await conta(S, 'mia@x.com'); await S.chamar('POST', '/treinos', [{ id: 'mia-1', exercicio: 'livre', inicio: S.relogio.t, cestas: 3, total: 5 }], mia.token)
+    const ver = async (desde = 0) => (await S.chamar('GET', `/time/treinos?desde=${desde}`, undefined, tec.token)).json
+    const convidar = async () => (await S.chamar('POST', '/time/convites', { email: 'mia@x.com' }, tec.token)).json.time.membros.find(m => m.email === 'mia@x.com').id
+    const responder = async r => { const c = (await S.chamar('GET', '/eu', undefined, mia.token)).json.convites[0]; assert.equal((await S.chamar('POST', `/convites/${c.id}/${r}`, {}, mia.token)).status, 200) }
+    const lancar = async (id, membro_id) => (await S.chamar('POST', '/treinos', [{ id, exercicio: 'minuto', inicio: S.relogio.t, membro_id }], tec.token)).json
+    const daMia = async () => (await S.chamar('GET', '/treinos', undefined, mia.token)).json.map(t => t.id).sort()
+    let id = await convidar()
+    assert.equal((await ver()).length, 0); assert.equal((await lancar('falso-1', id)).recusados[0].erro, 'convite_nao_aceito')
+    await S.chamar('PATCH', `/time/membros/${id}`, { ativo: true }, tec.token); assert.equal((await lancar('falso-2', id)).recusados[0].erro, 'convite_nao_aceito')
+    await responder('recusar')
+    assert.equal((await ver()).length, 0); assert.equal((await lancar('falso-3', id)).recusados[0].erro, 'convite_nao_aceito'); assert.deepEqual(await daMia(), ['mia-1'])
+    // Outro atleta treina depois: o aparelho do técnico já pediu até ali quando a Mia aceita. O histórico dela chega uma vez só.
+    S.relogio.t += 60_000; const rui = (await S.chamar('POST', '/time/membros', { nome: 'Rui' }, tec.token)).json.id; assert.equal((await lancar('rui-1', rui)).salvos.length, 1)
+    const ate = (await ver())[0].recebido_em
+    S.relogio.t += 60_000; id = await convidar(); await responder('aceitar')
+    const novos = await ver(ate); assert.deepEqual(novos.map(t => [t.id, t.membro_id]), [['mia-1', id]]); assert.equal('aceito_em' in novos[0], false)
+    assert.equal((await ver(novos[0].recebido_em)).length, 0)
+    assert.equal((await lancar('certo-1', id)).salvos.length, 1); assert.deepEqual(await daMia(), ['certo-1', 'mia-1'])
+    // Saiu do time: o técnico perde o acesso na hora.
+    const time = (await S.chamar('GET', '/eu', undefined, mia.token)).json.times[0].id; await S.chamar('DELETE', `/times/${time}`, undefined, mia.token)
+    assert.deepEqual((await ver()).map(t => t.id), ['rui-1']); assert.equal((await lancar('falso-4', id)).recusados[0].erro, 'nao_e_seu_atleta')
   } finally { S.fechar() }
 })
 
@@ -409,6 +445,7 @@ test('master altera plano, conta e pagamentos', async () => {
   try {
     const u = await conta(S, 'cli@x.com'); const id = u.conta.conta.id
     await S.compra('cli@x.com', 'plano-time-10', 'c1', 'paid', S.relogio.t + 30 * DIA, { amount: 78.9 })
+    await S.app.prepararMaster('senha-nova-1')
     const m = (await S.chamar('POST', '/lps/entrar', { email: 'chefe@exemplo.com', senha: 'senha-nova-1' })).json
     const eu = async () => (await S.chamar('GET', '/eu', undefined, u.token)).json
     const put = corpo => S.chamar('PUT', `/lps/contas/${id}/plano`, corpo, m.token)

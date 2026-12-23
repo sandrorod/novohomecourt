@@ -24,6 +24,7 @@ console.log(`Entrar com Google: ${identidade.ligado('google') ? 'ligado' : 'desl
 console.log(masters.length ? `Master: ${masters.map(e => e.replace(/^(.).*(@.*)$/, '$1***$2')).join(', ')}` : 'Master: nenhum e-mail em MASTER_EMAILS')
 console.log(greennSegredo.length >= 16 ? `Greenn: ligada, ${Object.keys(greennPlanos).length} produto(s)` : 'Greenn: desligada (GREENN_SEGREDO precisa de 16 caracteres ou mais)')
 try { await app.prepararMaster(semAspas(process.env.MASTER_SENHA)) } catch (e) { console.error('MASTER_SENHA não usada:', e.message) }
+try { const n = await app.mastersSemConta(); if (n) console.log(`Master: ${n} e-mail(s) sem conta. Coloque o e-mail em primeiro em MASTER_EMAILS, defina MASTER_SENHA e faça o Deploy`) } catch (e) { console.error('masters:', e.message) }
 const limpar = () => app.limpar().catch(e => console.error('limpeza:', e.message))
 limpar(); setInterval(limpar, 86_400_000).unref()
 // Preços da lojinha: relidos na página de cada produto a cada 6 horas.

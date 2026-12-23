@@ -166,11 +166,12 @@ export function criarApp(db, opcoes = {}) {
   const consentimento = r => ({ id: r.id, conta_id: r.conta_id, em: Number(r.em), tipo: r.tipo, texto: r.texto || 'Li e aceito os termos de uso e a política de privacidade.', permitiu: r.permitiu, versao: r.versao, menor: r.menor, responsavel: r.responsavel, email: r.email, nome: r.nome, ip: r.ip, aparelho: r.aparelho, por: r.por, apagada_em: r.apagada_em == null ? null : Number(r.apagada_em) })
   const autorizacoesDe = async (onde, p) => (await q(`SELECT * FROM chua_consentimentos WHERE ${onde} ORDER BY em DESC, id DESC LIMIT 200`, p)).map(consentimento)
   /** [semSenha]: entrou com Google ou Apple; a senha guardada é um sorteio que ninguém conhece. */
-  async function criarConta({ email, senha, nome, altura }, semSenha = false) {
+  async function criarConta({ email, senha, nome, altura }, semSenha = false, master = false) {
     email = limpa(email)
     if (!emailOk(email) || email.length > 200) throw new Erro(400, 'email_invalido', 'E-mail inválido')
     if (semSenha) senha = crypto.randomBytes(32).toString('hex'); else await senhaOk(senha)
-    if (await um('SELECT id FROM chua_contas WHERE email=$1', [email])) throw new Erro(409, 'email_em_uso', 'Já existe uma conta com esse e-mail')
+    // E-mail de master só vira conta por prepararMaster. A resposta é a mesma de um e-mail já usado, para não contar quem é master.
+    if ((masters.has(email) && !master) || await um('SELECT id FROM chua_contas WHERE email=$1', [email])) throw new Erro(409, 'email_em_uso', 'Já existe uma conta com esse e-mail')
     const c = await um('INSERT INTO chua_contas(email, senha, nome, altura, sem_senha) VALUES($1,$2,$3,$4,$5) RETURNING id', [email, await hashSenha(senha), String(nome ?? '').slice(0, 40), alturaOk(altura), semSenha])
     await q('UPDATE chua_assinaturas SET conta_id=$1 WHERE email=$2', [c.id, email]) // comprou antes de criar a conta
     await q('UPDATE chua_pagamentos SET conta_id=$1 WHERE email=$2 AND conta_id IS NULL', [c.id, email])
@@ -296,10 +297,8 @@ export function criarApp(db, opcoes = {}) {
   painel.post('/entrar', rota(async (req, res) => {
     const email = limpa(req.body?.email), senha = req.body?.senha
     if (!masters.size) throw new Erro(503, 'sem_master_configurado', 'O servidor está sem MASTER_EMAILS. Confira a variável no Easypanel, salve e faça o Deploy.')
-    let id = null
-    // Primeiro acesso de um e-mail master que ainda não tem conta: cria a conta com essa senha.
-    if (masters.has(email) && !(await um('SELECT id FROM chua_contas WHERE email=$1', [email]))) id = await criarConta({ email, senha, nome: 'Master' })
-    else id = await conferirSenha(req, email, senha)
+    // Entrar nunca cria conta: a do master nasce de MASTER_SENHA, que só quem tem acesso ao Easypanel define.
+    const id = await conferirSenha(req, email, senha)
     if (!id || !masters.has(email)) throw new Erro(401, 'senha_errada', 'E-mail ou senha errados, ou conta sem acesso master')
     const f = await um('SELECT * FROM chua_master_2fa WHERE conta_id=$1 AND ativo=true', [id])
     if (f) {
@@ -920,7 +919,7 @@ export function criarApp(db, opcoes = {}) {
   // Novo atleta. Com e-mail e senha, ganha uma conta para treinar no próprio celular.
   app.post('/time/membros', rota(async (req, res) => {
     const { t, vagas } = await admin(req); const b = req.body ?? {}
-    if (b.email && await um('SELECT id FROM chua_contas WHERE email=$1', [limpa(b.email)])) throw new Erro(409, 'ja_tem_conta', 'Esse e-mail já tem conta. Envie um convite.')
+    if (b.email && (masters.has(limpa(b.email)) || await um('SELECT id FROM chua_contas WHERE email=$1', [limpa(b.email)]))) throw new Erro(409, 'ja_tem_conta', 'Esse e-mail já tem conta. Envie um convite.')
     if (!(await temVaga(t, vagas))) throw new Erro(409, 'sem_vaga', 'Todas as vagas do plano estão ocupadas. Desative um atleta primeiro.')
     const responsavel = responsavelDe(b); barra(`atleta:${req.conta}`, 120, 3600_000); await cabeMais(t)
     let contaId = null
@@ -973,7 +972,7 @@ export function criarApp(db, opcoes = {}) {
     if (req.params.resposta === 'aceitar') {
       const t = await um('SELECT * FROM chua_times WHERE id=$1', [m.time_id]); const vagas = await vagasDoAdmin(t.admin_id)
       const paga = (await planoProprio(req.conta)) !== null
-      await q("UPDATE chua_membros SET convite='aceito', ativo=$2 WHERE id=$1", [m.id, vagas > 0 && await temVaga(t, vagas, paga)])
+      await q("UPDATE chua_membros SET convite='aceito', ativo=$2, aceito_em=$3 WHERE id=$1", [m.id, vagas > 0 && await temVaga(t, vagas, paga), agora()])
       await autorizar(req, req.conta, 'time', `Mostrar nome, altura, e-mail e treinos ao técnico do time ${t.nome}.`)
     } else await q("UPDATE chua_membros SET convite='recusado' WHERE id=$1", [m.id])
     res.json(await eu(req.conta))
@@ -1095,6 +1094,8 @@ export function criarApp(db, opcoes = {}) {
     }
     const m = await um('SELECT m.*, t.admin_id FROM chua_membros m JOIN chua_times t ON t.id=m.time_id WHERE m.id=$1', [membroId])
     if (!m || m.admin_id !== req.conta) throw new Erro(403, 'nao_e_seu_atleta', 'Atleta de outro time')
+    // Sem o sim do atleta, o técnico não escreve na conta dele.
+    if (m.convite !== 'aceito') throw new Erro(403, 'convite_nao_aceito', 'O atleta ainda não aceitou o convite')
     if (!m.ativo) throw new Erro(409, 'atleta_inativo', 'Atleta inativo: ative-o para lançar treinos')
     return { conta: m.conta_id, membro: m.id }
   }
@@ -1158,13 +1159,14 @@ export function criarApp(db, opcoes = {}) {
     const desde = Number(req.query.desde ?? 0)
     res.json((await q('SELECT * FROM chua_treinos WHERE conta_id=$1 AND recebido_em>$2 ORDER BY recebido_em', [req.conta, desde])).map(treinoPublico))
   }))
-  // O admin vê os treinos dos atletas assim que chegam.
+  // O admin vê os treinos dos atletas assim que chegam, só de quem aceitou o convite.
+  // O app pede o que chegou depois da última vez: o histórico de quem acabou de aceitar conta como chegado na hora do aceite.
   app.get('/time/treinos', rota(async (req, res) => {
     const { t } = await admin(req); const desde = Number(req.query.desde ?? 0)
-    const rows = await q(`SELECT tr.*, m.id AS do_membro FROM chua_treinos tr JOIN chua_membros m ON (m.id=tr.membro_id OR (m.conta_id IS NOT NULL AND m.conta_id=tr.conta_id))
-                          WHERE m.time_id=$1 AND tr.recebido_em>$2 ORDER BY tr.recebido_em`, [t.id, desde])
+    const rows = await q(`SELECT tr.*, m.id AS do_membro, m.aceito_em FROM chua_treinos tr JOIN chua_membros m ON (m.id=tr.membro_id OR (m.conta_id IS NOT NULL AND m.conta_id=tr.conta_id))
+                          WHERE m.time_id=$1 AND m.convite='aceito' AND (tr.recebido_em>$2 OR m.aceito_em>$2) ORDER BY tr.recebido_em`, [t.id, desde])
     const vistos = new Set()
-    res.json(rows.filter(r => !vistos.has(r.id) && vistos.add(r.id)).map(r => ({ ...treinoPublico(r), membro_id: r.do_membro })))
+    res.json(rows.filter(r => !vistos.has(r.id) && vistos.add(r.id)).map(({ aceito_em, do_membro, ...r }) => ({ ...treinoPublico(r), do_membro, membro_id: do_membro, recebido_em: Math.max(Number(r.recebido_em), Number(aceito_em) || 0) })))
   }))
 
   // ---------- Greenn
@@ -1259,12 +1261,14 @@ export function criarApp(db, opcoes = {}) {
     return conferir ? `${status}: confira as vagas` : status
   }
 
+  /** Quantos e-mails de MASTER_EMAILS ainda não têm conta. */
+  app.mastersSemConta = async () => { let n = 0; for (const e of masters) if (!(await um('SELECT id FROM chua_contas WHERE email=$1', [e]))) n++; return n }
   /** MASTER_SENHA: define (ou recupera) a senha da conta do primeiro e-mail master. */
   app.prepararMaster = async senha => {
     const email = [...masters][0]; if (!email || !senha) return
     await senhaOk(senha, false)
     const c = await um('SELECT id, senha FROM chua_contas WHERE email=$1', [email])
-    if (!c) await criarConta({ email, senha, nome: 'Master' })
+    if (!c) await criarConta({ email, senha, nome: 'Master' }, false, true)
     else if (!(await confere(senha, c.senha))) {
       await q('UPDATE chua_contas SET senha=$2 WHERE id=$1', [c.id, await hashSenha(senha)]); await q('DELETE FROM chua_master_sessoes WHERE conta_id=$1', [c.id])
     }
