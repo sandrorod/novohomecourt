@@ -7,7 +7,7 @@ import org.junit.Test
 /** Confere o cadastro de todos os exercícios: o que a tela diz tem de ser o que o jogo faz. */
 class DrillsTest {
     @Test fun todosCompletos() { val bad = ArrayList<String>(); fun no(d: Drill, t: String) { bad += "${d.id}: $t" }
-        assertEquals(Drills.all.size, Drills.all.map { it.id }.toSet().size); assertEquals("78 exercícios e o aquecimento completo, que junta os outros", 79, Drills.all.size)
+        assertEquals(Drills.all.size, Drills.all.map { it.id }.toSet().size); assertEquals("91 exercícios e o aquecimento completo, que junta os outros", 92, Drills.all.size)
         for (d in Drills.all) {
             runCatching { d.demo() }.onFailure { no(d, "sem demonstração") }; if (d.name.isBlank() || d.about.isBlank()) no(d, "sem texto"); if (d.spoken().length < 40) no(d, "voz curta")
             if (d.stars != d.stars.sorted() || d.stars.isNotEmpty() && d.stars.size != 3) no(d, "estrelas ${d.stars}"); if (d.hard !in 1..3) no(d, "dificuldade")

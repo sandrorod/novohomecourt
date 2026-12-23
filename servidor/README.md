@@ -96,7 +96,19 @@ Criar conta com e-mail de caixa temporária (lista em `src/descartaveis.js`, mai
 
 ## Greenn
 
-4. **Produtos:** crie na Greenn os produtos por assinatura, com os preços da página. Bastam quatro: Pro Mensal, Pro Anual, Time Mensal e Time Anual. Nos dois de time, crie **uma oferta por número de jogadores**, com o preço exato da calculadora da página (mensal: R$ 19,90 + R$ 5,90 por jogador; anual: R$ 179,80 + R$ 39,90 por jogador). O aviso da Greenn não diz qual oferta foi comprada, então o servidor conta as vagas pelo valor pago. Se o valor não bater (cupom, por exemplo), o time entra com 1 vaga e o painel mostra "confira as vagas".
+4. **Produtos:** crie na Greenn os produtos por assinatura, com os preços da página. Bastam quatro: Pro Mensal, Pro Anual, Time Mensal e Time Anual. Nos dois de time, crie **uma oferta por pacote de jogadores**, com o preço exato da tabela:
+
+   | Pacote | Mensal | Anual |
+   |---|---|---|
+   | 5 | R$ 104,40 | R$ 1.044,00 |
+   | 10 | R$ 164,90 | R$ 1.649,00 |
+   | 20 | R$ 277,90 | R$ 2.779,00 |
+   | 30 | R$ 369,90 | R$ 3.699,00 |
+   | 40 | R$ 459,90 | R$ 4.599,00 |
+   | 50 | R$ 534,90 | R$ 5.349,00 |
+
+   Pro Mensal: R$ 19,90. Pro Anual: R$ 199,00. Quem assinou pelo preço antigo (por jogador) renova no mesmo valor e fica com as mesmas vagas.
+   O aviso da Greenn não diz qual oferta foi comprada, então o servidor conta as vagas pelo valor pago. Se o valor não bater (cupom, por exemplo), o time entra com 1 vaga e o painel mostra "confira as vagas".
 5. **`GREENN_PLANOS`:** o ID de cada produto, numa linha só:
    ```json
    {"111":{"plano":"pro_mensal"},"222":{"plano":"pro_anual"},"333":{"plano":"time_mensal"},"444":{"plano":"time_anual"}}
@@ -107,7 +119,7 @@ Criar conta com e-mail de caixa temporária (lista em `src/descartaveis.js`, mai
    - Enviar para a URL: `https://<seu domínio>/greenn/<GREENN_SEGREDO>`. Não mostre esse endereço a ninguém: a Greenn não documenta assinatura nos avisos, e é a chave que prova que o aviso é dela.
    - Todas as ofertas > **Criar Liberação**.
 7. **Teste:** mande o webhook de teste e veja em `/lps`, "Avisos recebidos da Greenn". `plano_nao_configurado` quer dizer que falta o ID do produto em `GREENN_PLANOS`. O cliente é ligado à conta pelo **e-mail da compra**.
-8. **`GREENN_LINKS`:** os links de checkout, numa linha só. Valem para os botões do app e da página. Nos planos de time, um link por número de jogadores:
+8. **`GREENN_LINKS`:** os links de checkout, numa linha só. Valem para os botões do app e da página. Nos planos de time, um link por pacote (5, 10, 20, 30, 40 ou 50; outros números são ignorados):
    ```json
    {"pro_mensal":"https://...","pro_anual":"https://...","time_mensal":{"5":"https://...","10":"https://..."},"time_anual":{"10":"https://..."}}
    ```

@@ -297,6 +297,7 @@ test('histórico de pagamentos para a conta, o atleta do time e o master', async
 
 test('Greenn: vagas pelo valor pago, atraso, cancelamento e devolução', async () => {
   assert.equal(vagasPeloValor('time_mensal', 7890), 10); assert.equal(vagasPeloValor('time_anual', 57880), 10); assert.equal(vagasPeloValor('time_mensal', 7000), null)
+  for (const [n, mes, ano] of [[5, 10440, 104400], [10, 16490, 164900], [20, 27790, 277900], [30, 36990, 369900], [40, 45990, 459900], [50, 53490, 534900]]) { assert.equal(vagasPeloValor('time_mensal', mes), n); assert.equal(vagasPeloValor('time_anual', ano), n) }
   const S = await servidor({ 'time-livre': { plano: 'time_mensal' } })
   try {
     const t = await conta(S, 'tec@x.com'); const eu = async () => (await S.chamar('GET', '/eu', undefined, t.token)).json
@@ -432,7 +433,8 @@ test('master altera plano, conta e pagamentos', async () => {
 })
 
 test('planos à venda: só links https', () => {
-  const v = vitrine({ pro_mensal: 'https://a.com/x', pro_anual: 'javascript:alert(1)', time_mensal: { 10: 'https://a.com/10', x: 'https://a.com/x' } })
+  const v = vitrine({ pro_mensal: 'https://a.com/x', pro_anual: 'javascript:alert(1)', time_mensal: { 10: 'https://a.com/10', 7: 'https://a.com/7', x: 'https://a.com/x' } })
+  assert.deepEqual(v.map(p => p.preco_centavos), [1990, 19900, 3990, 39900]); assert.equal(v[2].pacotes[50], 49500)
   assert.deepEqual(v.map(p => p.link ?? p.links ?? null), ['https://a.com/x', null, { 10: 'https://a.com/10' }, {}])
 })
 
@@ -730,8 +732,8 @@ test('treino do técnico avisa o jogador ao criar, mudar e pausar', async () => 
 })
 
 test('os exercícios do servidor são os mesmos do app', () => {
-  const le = f => readFileSync(new URL(`../../app/src/main/kotlin/app/chua/${f}`, import.meta.url), 'utf8'), d = le('Drills.kt'), w = le('Warm.kt')
-  const doApp = [...[...d.matchAll(/(?:Drill|move)\("(\w+)", "([^"]+)", "(?:[^"\\]|\\.)*", Group/g)], ...w.matchAll(/(?:one|Drill)\("(aq_\w+)", "([^"]+)"/g)].map(x => [x[1], x[2]]).sort()
+  const le = f => readFileSync(new URL(`../../app/src/main/kotlin/app/chua/${f}`, import.meta.url), 'utf8'), d = le('Drills.kt'), w = le('Warm.kt') + le('Control.kt')
+  const doApp = [...[...d.matchAll(/(?:Drill|move)\("(\w+)", "([^"]+)", "(?:[^"\\]|\\.)*", Group/g)], ...w.matchAll(/(?:one|Drill)\("((?:aq|cb)_\w+)", "([^"]+)"/g)].map(x => [x[1], x[2]]).sort()
   assert.deepEqual(Object.values(EXERCICIOS).flatMap(Object.entries).sort(), doApp)
   assert.ok(resumoDoTreino({ titulo: 'x', exercicios: ['__proto__', 'nao_existe'], vezes: 0, dias: 0 }, 'T').includes('Tipo: variado'))
 })

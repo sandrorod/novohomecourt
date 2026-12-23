@@ -33,13 +33,15 @@ fun waitText(ms: Long): String {
     return if (d > 0) n(d, "dia", "dias") + (if (h > 0) " e " + n(h, "hora", "horas") else "") else if (h > 0) n(h, "hora", "horas") + (if (m > 0) " e $m min" else "") else "$m min"
 }
 
-/** Plano à venda. [link]: checkout do plano individual; [links]: um checkout por número de jogadores. */
-data class Offer(val id: String, val name: String, val team: Boolean, val per: String, val cents: Int, val each: Int = 0, val link: String? = null, val links: Map<Int, String> = emptyMap()) {
-    fun price(n: Int) = if (team) cents + each * n else cents
+/** Plano à venda. [packs]: valor de cada pacote de jogadores, somado ao plano; [link]: checkout do plano individual; [links]: um checkout por pacote. */
+data class Offer(val id: String, val name: String, val team: Boolean, val per: String, val cents: Int, val packs: Map<Int, Int> = emptyMap(), val link: String? = null, val links: Map<Int, String> = emptyMap()) {
+    fun price(n: Int) = cents + (packs[n] ?: 0)
     fun url(n: Int) = if (team) links[n] else link
     companion object {
+        /** Pacotes de jogadores por mês, em centavos. No ano, paga 10 meses. */
+        private val PACKS = mapOf(5 to 6450, 10 to 12500, 20 to 23800, 30 to 33000, 40 to 42000, 50 to 49500)
         /** Os mesmos preços da página, para a tela abrir mesmo sem internet. */
-        val all = listOf(Offer("pro_mensal", "Pro Mensal", false, "mês", 2980), Offer("pro_anual", "Pro Anual", false, "ano", 27980),
-            Offer("time_mensal", "Time Mensal", true, "mês", 1990, 590), Offer("time_anual", "Time Anual", true, "ano", 17980, 3990))
+        val all = listOf(Offer("pro_mensal", "Pro Mensal", false, "mês", 1990), Offer("pro_anual", "Pro Anual", false, "ano", 19900),
+            Offer("time_mensal", "Time Mensal", true, "mês", 3990, PACKS), Offer("time_anual", "Time Anual", true, "ano", 39900, PACKS.mapValues { it.value * 10 }))
     }
 }

@@ -39,7 +39,8 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.withContext
 
 /** Quanto dura uma volta de cada movimento, em segundos (a mesma de ferramentas/boneco). */
-private val LAP = mapOf("pescoco_inclina" to 3.2f, "pescoco_gira" to 3.2f, "ombros" to 1.6f, "bracos_pequeno" to 1f, "bracos_grande" to 1.8f, "cotovelos" to 1.5f, "punhos" to 1f, "maos" to 1.2f, "quadril_frente" to 2f, "quadril_lado" to 2f,
+private val LAP = mapOf("pontas" to 2f, "cintura" to 1.625f, "cabeca" to 1.75f, "pernas" to 1.75f, "oito" to 2.625f, "duas_juntas" to 1.25f, "duas_alternadas" to 1.25f, "drible_tras" to 1.25f, "drible_lado" to 3.25f, "entre_pernas" to 2.25f, "ziguezague" to 5.625f, "ritmo_muda" to 6f, "cone_volta" to 4f, "cone_volta_e" to 4f,
+    "pescoco_inclina" to 3.2f, "pescoco_gira" to 3.2f, "ombros" to 1.6f, "bracos_pequeno" to 1f, "bracos_grande" to 1.8f, "cotovelos" to 1.5f, "punhos" to 1f, "maos" to 1.2f, "quadril_frente" to 2f, "quadril_lado" to 2f,
     "agachamento_lado" to 2.2f, "agachamento_frente" to 2.2f, "joelhos_frente" to 1.8f, "joelhos_lado" to 1.8f, "tornozelo_d" to 1.4f, "tornozelo_e" to 1.4f, "panturrilha" to 1.8f)
 
 /**
@@ -56,14 +57,14 @@ class Part(val clip: String, val name: String, val say: String, val reps: Int = 
     fun inside(d: Drill) = Part(clip, name, say, reps, seconds, back, show, zoom, at, after, rest, pace, d.name, d.warm!!.stage)
 }
 /** O que um aquecimento tem a mais que um treino: a posição inicial, os cuidados e os trechos que o boneco conduz. */
-class Warm(val stage: Int, val start: String, val amount: String, val care: List<String>, val parts: List<Part>) { val seconds get() = parts.sumOf { it.length.toDouble() }.toInt()
+class Warm(val stage: Int, val start: String, val amount: String, val care: List<String>, val parts: List<Part>, /** Controle de bola: o grupo e o nível; vazios no aquecimento. */ val set: String = "", val rank: String = "") { val seconds get() = parts.sumOf { it.length.toDouble() }.toInt()
     /** O mesmo aquecimento em cerca de [s] segundos: repetições e tempos crescem ou diminuem juntos; o descanso não muda. */
     fun at(s: Int): Warm { val rest = parts.filter { it.rest }.sumOf { it.seconds }; val k = (s - rest).coerceAtLeast(5) / (seconds - rest).coerceAtLeast(1).toFloat()
         val l = parts.map { p -> if (p.rest) p else p.times(k) }; val work = l.filter { !it.rest }
-        return Warm(stage, start, if (stage == 0) amount else if (work.size > 4) clock(s) else work.joinToString(" + ") { if (it.reps > 0) "${it.reps}" else "${it.seconds} s" }, care, l) }
+        return Warm(stage, start, if (stage == 0 && set.isEmpty()) amount else if (work.size > 4) clock(s) else work.joinToString(" + ") { if (it.reps > 0) "${it.reps}" else "${it.seconds} s" }, care, l, set, rank) }
     /** Cada movimento contado feito [n] vezes (os de tempo não mudam). */
     fun reps(n: Int): Warm { val l = parts.map { it.reps(n) }; val work = l.filter { !it.rest }
-        return Warm(stage, start, if (stage == 0 || work.size > 4) "$n repetições" else work.joinToString(" + ") { if (it.reps > 0) "${it.reps}" else "${it.seconds} s" }, care, l) } }
+        return Warm(stage, start, if (stage == 0 && set.isEmpty() || work.size > 4) "$n repetições" else work.joinToString(" + ") { if (it.reps > 0) "${it.reps}" else "${it.seconds} s" }, care, l, set, rank) } }
 val STAGES = listOf("Mobilidade superior", "Mobilidade inferior", "Preparação física", "Preparação com bola")
 
 object Warms {
@@ -149,19 +150,23 @@ fun clock(s: Int) = "%d:%02d".format(s / 60, s % 60)
 @Composable fun WarmScene(part: Part, t: () -> Float, modifier: Modifier = Modifier, still: Boolean = false, scale: Float = .9f, foot: Float = .9f, marks: Boolean = true) {
     val ctx = LocalContext.current; val m = remember(part.clip) { Athlete.meta(ctx, part.clip) }; val j = remember(part.clip) { Athlete.joints(ctx, part.clip) }
     fun at(s: Float): Int { val i = if (part.rest) 0 else if (still) m.still else (s * m.fps).toInt() % m.n; return if (part.back) (m.n - i) % m.n else i }
-    var px by remember { mutableIntStateOf(0) }; var img by remember(part.clip) { mutableStateOf<ImageBitmap?>(null) }; val look = Athlete.look; val suit = Athlete.coach; val now by rememberUpdatedState(t)
+    var px by remember { mutableIntStateOf(0) }; var img by remember(part.clip) { mutableStateOf<ImageBitmap?>(null) }; var seen by remember(part.clip) { mutableIntStateOf(0) }; val look = Athlete.look; val suit = Athlete.coach; val now by rememberUpdatedState(t)
     val ready = px > 0; val small = px < 130
     // Só recomeça se o tamanho do quadro muda de verdade: recomeçar a cada aproximação jogava fora o que já estava quase pronto.
-    LaunchedEffect(part, ready, small, look, suit) { if (ready) snapshotFlow { at(now()) }.conflate().collect { i -> withContext(Dispatchers.IO) { Athlete.frame(ctx, part.clip, i, px, look, suit) }?.let { img = it } } }
+    LaunchedEffect(part, ready, small, look, suit) { if (ready) snapshotFlow { at(now()) }.conflate().collect { i -> withContext(Dispatchers.IO) { Athlete.frame(ctx, part.clip, i, px, look, suit) }?.let { img = it; seen = i } } }
     // De perto o boneco é maior que a área: o que passa dela não pode ir para baixo do texto.
     Canvas(modifier.clipToBounds()) {
-        val s = now(); val i = at(s); val z = if (still) 0f else ((s - part.after) / .9f).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }; val u0 = size.height * .72f * scale / 1.9f
+        // As marcas seguem o quadro que está na tela: num celular lento elas não se adiantam ao boneco.
+        val s = now(); val i = seen; val z = if (still) 0f else ((s - part.after) / .9f).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }; val wide = m.ortho > 3f
+        // Percurso com cones: a imagem inteira cabe na área, sem cortar o boneco no ponto mais distante.
+        val u0 = if (wide) minOf(size.height * .8f, size.width * 1.4f) / m.ortho else size.height * .72f * scale / 1.9f
         // De frente, a aproximação para quando 1,1 m enche a largura: as duas mãos continuam na tela.
         val near = if (part.at.y > .9f) part.zoom.coerceAtMost((size.width / (1.1f * u0)).coerceAtLeast(1f)) else part.zoom; val k = 1 + (near - 1) * z; val u = u0 * k
         // De corpo inteiro os pés ficam em [foot]; de perto, o ponto [Part.at] vai para o meio.
-        val fx = size.width / 2 - part.at.x * u * z; val fy = size.height * foot * (1 - z) + (size.height * .52f + part.at.y * u) * z
-        backdrop((fy / size.height).coerceAtMost(1.4f))
-        if (part.pace != 0f) { val step = .9f * u; val off = (s * part.pace * u) % step; var x = -step - off; while (x < size.width + step) { drawLine(Color.White.copy(alpha = .22f), Offset(x, fy + .06f * u), Offset(x + step * .45f, fy + .06f * u), .02f * u, StrokeCap.Round); x += step } }
+        val fx = size.width / 2 - part.at.x * u * z; val fy = if (wide) size.height * .9f else size.height * foot * (1 - z) + (size.height * .52f + part.at.y * u) * z
+        backdrop(if (wide) .9f - .7f * m.ortho * u0 / size.height else (fy / size.height).coerceAtMost(1.4f))
+        val walked = m.travel?.let { w -> (s / part.lap).toInt() * w.last() + w[i] } ?: (s * part.pace)
+        if (part.pace != 0f || m.travel != null) { val step = .9f * u; val off = (walked * u) % step; var x = -step - off; while (x < size.width + step) { drawLine(Color.White.copy(alpha = .22f), Offset(x, fy + .06f * u), Offset(x + step * .45f, fy + .06f * u), .02f * u, StrokeCap.Round); x += step } }
         val hh = u * m.ortho; val ww = hh * .8f; val want = hh.toInt().coerceIn(120, 900); if (want != px && (px == 0 || kotlin.math.abs(want - px) > 160)) px = want
         fun p(k: String, n: Int = i): Offset? = j[k]?.getOrNull(n)?.let { Offset(fx + it.x * u, fy - it.y * u) }
         if (marks && "quadril" in part.show && part.clip.startsWith("quadril")) track(part, j["quadril"], i, fx, fy, u, 1.9f)
@@ -169,6 +174,7 @@ fun clock(s: Int) = "%d:%02d".format(s / 60, s % 60)
         if (!marks || part.rest) return@Canvas
         val w = (.028f * u0).coerceAtLeast(2.5f)
         for (n in part.show) when (n) {
+            "bola" -> track(part, j["bola"], i, fx, fy, u, 1f)
             "topo" -> track(part, j["topo"], i, fx, fy, u, 1f, Offset(0f, .12f))
             // A cabeça gira: a seta anda por cima, no sentido do olhar.
             "giro" -> { val x = (j["nariz"]?.getOrNull(i)?.x ?: 0f) / .173f; val c = Offset(fx, fy - 1.92f * u); val r = Size(.40f * u, .10f * u); drawArc(Cyan.copy(alpha = .55f), 20f, 140f, false, c - Offset(r.width, r.height), Size(r.width * 2, r.height * 2), style = Stroke(w, cap = StrokeCap.Round))
@@ -196,19 +202,28 @@ private fun DrawScope.track(part: Part, pts: List<Offset>?, i: Int, fx: Float, f
     drawCircle(Lime.copy(alpha = .28f), w * 4.2f, here); drawCircle(Lime, w * 1.9f, here)
 }
 
+/** Quanto a demonstração de controle de bola fica em cada trecho: uma volta lenta e outras no ritmo normal, sempre inteiras. */
+private fun shown(p: Part): Float = when { p.lap >= 5f -> p.lap; p.lap >= 3f -> p.lap * 2; else -> p.lap * (2 + kotlin.math.ceil((7f - 2 * p.lap) / p.lap).toInt().coerceAtLeast(1)) }
+
 /** Miniatura ou demonstração: passa por todos os trechos, um pouco de cada. */
 @Composable fun WarmDemo(d: Drill, modifier: Modifier, run: Boolean, scale: Float, foot: Float) { val w = d.warm!!; val l = remember(d) { w.parts.filter { !it.rest } }; val clock = rememberClock(run, 0f)
-    val each = 5.2f; val n = if (run) (clock.value / each).toInt() % l.size else 0
-    Box(modifier) { WarmScene(l[n], { clock.value % each }, Modifier.fillMaxSize(), still = !run, scale = scale, foot = foot, marks = run)
-        if (run && l.size > 1) Text((l[n].of?.let { "$it: " } ?: "") + l[n].name.lowercase().let { if (l[n].of == null) it.replaceFirstChar { c -> c.uppercase() } else it }, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 24.dp, start = 76.dp, end = 20.dp).background(Glass, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 4.dp), Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } }
+    // Controle de bola: a primeira volta sai na metade da velocidade, para dar para ver a técnica; depois, voltas inteiras no ritmo normal.
+    val slow = w.set.isNotEmpty(); val each = 5.2f; var n = 0; var t0 = clock.value; var lead = 0f
+    if (slow) { val spans = l.map(::shown); t0 = clock.value % spans.sum()
+        while (n < l.lastIndex && t0 >= spans[n]) { t0 -= spans[n]; n++ }
+        lead = if (l[n].lap >= 3f) 0f else l[n].lap * 2 }
+    else { n = (clock.value / each).toInt() % l.size; t0 = clock.value % each }
+    if (!run) n = 0; val easy = run && t0 < lead; val now by rememberUpdatedState(if (t0 < lead) t0 / 2 else t0 - lead / 2)
+    Box(modifier) { WarmScene(l[n], { now }, Modifier.fillMaxSize(), still = !run, scale = scale, foot = foot, marks = run)
+        if (run && (l.size > 1 || easy)) Text(if (slow) l[n].name + (if (easy) ", devagar" else "") else (l[n].of?.let { "$it: " } ?: "") + l[n].name.lowercase().let { if (l[n].of == null) it.replaceFirstChar { c -> c.uppercase() } else it }, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 24.dp, start = 76.dp, end = 20.dp).background(Glass, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 4.dp), Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } }
 
-/** Aquecimento guiado: o boneco faz, a contagem acompanha e a voz avisa cada troca. Não usa a câmera. */
+/** Aquecimento ou controle de bola guiado: o boneco faz, a contagem acompanha e a voz avisa cada troca. Não usa a câmera. */
 @Composable fun WarmScreen(d: Drill, player: Player, store: Store, coach: Coach, done: () -> Unit) {
-    KeepScreen(); val parts = d.warm!!.parts; val side = wide()
+    KeepScreen(); val parts = d.warm!!.parts; val ball = d.warm.set.isNotEmpty(); val side = wide()
     var i by remember { mutableIntStateOf(0) }; val el = remember { mutableFloatStateOf(-3f) }; var paused by remember { mutableStateOf(false) }; var over by remember { mutableStateOf(false) }; var quit by remember { mutableStateOf(false) }
     var spent by remember { mutableFloatStateOf(0f) }; var saved by remember { mutableStateOf(true) }; val part = parts[i]
-    fun finish() { over = true; coach.end(); coach.say("Aquecimento concluído."); saved = spent >= d.warm.seconds * .5f; if (!saved) return; val id = store.startSession(player.id, d.id)
-        store.endSession(id, spent.toInt(), spent, listOfNotNull("etapa|" + (if (d.warm.stage == 0) "todas" else "${d.warm.stage}, ${STAGES[d.warm.stage - 1]}"), "repetições|${d.warm.amount}").joinToString(";")) }
+    fun finish() { over = true; coach.end(); coach.say(if (ball) "Exercício concluído." else "Aquecimento concluído."); saved = spent >= if (ball) 10f else d.warm.seconds * .5f; if (!saved) return; val id = store.startSession(player.id, d.id)
+        store.endSession(id, spent.toInt(), spent, if (ball) "grupo|${d.warm.set};nível|${d.warm.rank}" else listOfNotNull("etapa|" + (if (d.warm.stage == 0) "todas" else "${d.warm.stage}, ${STAGES[d.warm.stage - 1]}"), "repetições|${d.warm.amount}").joinToString(";")) }
     fun go(n: Int) { if (n >= parts.size) finish() else { val fresh = parts[n].of != parts[i].of; i = n; el.floatValue = if (fresh) -3f else 0f } }
     LaunchedEffect(i) { val p = parts[i]; val first = i == 0 || parts[i - 1].of != p.of
         coach.say(listOfNotNull(if (p.of != null && first && (i == 0 || parts[i - 1].stage != p.stage)) "Etapa ${p.stage}, ${STAGES[p.stage - 1]}." else null, if (p.of != null && first) "${p.of}." else null, p.say).joinToString(" ")); if (!first) coach.move() }
@@ -219,27 +234,27 @@ private fun DrawScope.track(part: Part, pts: List<Offset>?, i: Int, fx: Float, f
     val bar = @Composable { m: Modifier -> Canvas(m.fillMaxWidth().height(4.dp)) { val g = 3.dp.toPx(); val n = parts.size; val total = parts.sumOf { it.length.toDouble() }.toFloat(); var x = 0f; val room = size.width - g * (n - 1)
         parts.forEachIndexed { k, p -> val w = room * p.length / total; drawRoundRect(Color.White.copy(alpha = .22f), Offset(x, 0f), Size(w, size.height), CornerRadius(9f)); val q = if (k < i || over) 1f else if (k == i) (el.floatValue / p.length).coerceIn(0f, 1f) else 0f; if (q > 0) drawRoundRect(Ball, Offset(x, 0f), Size(w * q, size.height), CornerRadius(9f)); x += w + g } } }
     val panel = @Composable { m: Modifier -> Column(m.padding(horizontal = 20.dp, vertical = 14.dp)) {
-        if (over) { Text("Aquecimento concluído", color = Ink, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 28.sp); Text(if (saved) "${d.name} em ${clock(spent.toInt())}. Já está no histórico." else "Você pulou mais da metade, então esta vez não entrou no histórico.", Modifier.padding(top = 4.dp, bottom = 16.dp), color = Soft, fontSize = 15.sp); BigButton("Concluir", Modifier.fillMaxWidth(), click = done) }
+        if (over) { Text(if (ball) "Exercício concluído" else "Aquecimento concluído", color = Ink, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 28.sp); Text(if (saved) "${d.name} em ${clock(spent.toInt())}. Já está no histórico." else if (ball) "Menos de 10 segundos de prática, então" + " esta vez não entrou no histórico." else "Você pulou mais da metade, então esta vez não entrou no histórico.", Modifier.padding(top = 4.dp, bottom = 16.dp), color = Soft, fontSize = 15.sp); BigButton("Concluir", Modifier.fillMaxWidth(), click = done) }
         else {
             Text(part.of?.let { "Etapa ${part.stage}: $it" } ?: d.name, color = Soft, fontSize = 14.sp)
             Row(verticalAlignment = Alignment.CenterVertically) { Text(part.name, Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 26.sp)
                 if (part.reps > 0) { Num("${(el.floatValue.coerceAtLeast(0f) / part.lap).toInt().coerceAtMost(part.reps - 1) + if (ready) 0 else 1}", Big.LIVE, Ball); Text(" de ${part.reps}", Modifier.padding(top = 14.dp), color = Soft, fontSize = 17.sp) } else Num(clock(left), Big.LIVE, if (part.rest) Cyan else Ball) }
             Text(if (part.rest) "Respire. A próxima série começa sozinha." else part.say, Modifier.padding(top = 2.dp, bottom = 14.dp), color = Soft, fontSize = 15.sp, lineHeight = 20.sp, minLines = 2)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { BigButton(if (paused) "Continuar" else "Pausar", Modifier.weight(1f), strong = paused) { paused = !paused }; BigButton("Pular", Modifier.weight(1f), strong = false) { go(i + 1) } }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { BigButton(if (paused) "Continuar" else "Pausar", Modifier.weight(1f), strong = paused) { paused = !paused }; if (!ball || i < parts.lastIndex) BigButton("Pular", Modifier.weight(1f), strong = false) { go(i + 1) }; if (ball) BigButton("Concluir", Modifier.weight(1f), strong = false) { finish() } }
         } } }
     val scene = @Composable { m: Modifier -> Box(m) { WarmScene(part, { el.floatValue.coerceAtLeast(0f) }, Modifier.fillMaxSize(), scale = .98f, foot = .92f)
         if (ready && !over) Num("${kotlin.math.ceil(-el.floatValue.toDouble()).toInt().coerceIn(1, 3)}", Big.COUNT, Color.White, Modifier.align(Alignment.Center))
-        Column(Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(14.dp)) { bar(Modifier.padding(bottom = 10.dp)); IconBtn(Ic.CLOSE, "Sair do aquecimento", color = Color.White, fill = Glass, box = 46) { if (over) done() else quit = true } } } }
+        Column(Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(14.dp)) { bar(Modifier.padding(bottom = 10.dp)); IconBtn(Ic.CLOSE, if (ball) "Sair do exercício" else "Sair do aquecimento", color = Color.White, fill = Glass, box = 46) { if (over) done() else quit = true } } } }
     if (side) Row(Modifier.fillMaxSize().background(Card)) { scene(Modifier.weight(1.2f).fillMaxHeight()); Box(Modifier.weight(1f).fillMaxHeight().safeDrawingPadding().verticalScroll(rememberScrollState()), Alignment.CenterStart) { panel(Modifier.fillMaxWidth()) } }
     else Column(Modifier.fillMaxSize().background(Card)) { scene(Modifier.fillMaxWidth().weight(1f)); panel(Modifier.fillMaxWidth().navigationBarsPadding()) }
-    if (quit) AlertDialog({ quit = false }, { TextButton(done) { Text("Sair") } }, dismissButton = { TextButton({ quit = false }) { Text("Continuar") } }, title = { Text("Parar o aquecimento?") }, text = { Text("Só o aquecimento terminado entra no histórico.") })
+    if (quit) AlertDialog({ quit = false }, { TextButton(done) { Text("Sair") } }, dismissButton = { TextButton({ quit = false }) { Text("Continuar") } }, title = { Text(if (ball) "Sair do exercício?" else "Parar o aquecimento?") }, text = { Text(if (ball) "Para guardar esta vez no histórico, toque em Concluir." else "Só o aquecimento terminado entra no histórico.") })
 }
 
 /** Na apresentação: posição inicial, execução e cuidados. */
 @Composable fun WarmFacts(w: Warm, steps: List<String>) = Column {
     @Composable fun title(t: String) = Text(t, Modifier.padding(top = 22.dp, bottom = 6.dp), style = MaterialTheme.typography.titleLarge)
     title("Posição inicial"); Text(w.start, fontSize = 16.sp, lineHeight = 22.sp)
-    title(if (w.stage == 0) "A ordem" else "Execução")
+    title(if (w.set.isNotEmpty()) "Como fazer" else if (w.stage == 0) "A ordem" else "Execução")
     steps.forEachIndexed { i, t -> Row(Modifier.padding(vertical = 7.dp)) { Box(Modifier.size(26.dp).clip(RoundedCornerShape(13.dp)).background(Raised), Alignment.Center) { Text("${i + 1}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }; Text(t, Modifier.padding(start = 12.dp), fontSize = 16.sp, lineHeight = 22.sp) } }
     title("Cuidados")
     for (t in w.care) Row(Modifier.padding(vertical = 5.dp)) { Canvas(Modifier.padding(top = 8.dp).size(7.dp)) { drawCircle(Ball) }; Text(t, Modifier.padding(start = 12.dp), fontSize = 16.sp, lineHeight = 22.sp) }

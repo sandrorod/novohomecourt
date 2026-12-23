@@ -287,6 +287,8 @@ class Progress(store: Store, player: Player) {
     /** Melhor marca de cada treino: pontos, ou cestas no arremesso. */
     private val bests: Map<String, Float> = sessions.filter { s -> Drills.byIdOrNull(s.drill)?.let(s::fair) != false }.groupBy { it.drill }.mapValues { e -> e.value.maxOf { it.score ?: it.made.toFloat() } }
     fun best(d: Drill): Float? = bests[d.id]
+    /** Exercícios diferentes, sessões e segundos praticados de uma categoria. */
+    fun practice(g: Group): Triple<Int, Int, Int> { val l = sessions.filter { Drills.byIdOrNull(it.drill)?.group == g }; return Triple(l.map { it.drill }.distinct().size, l.size, l.sumOf { it.seconds }) }
     fun stars(d: Drill) = best(d)?.let { d.starsFor(it) } ?: 0
     val bestJump = bests["salto"]
     val allStars = Drills.all.sumOf { stars(it) }

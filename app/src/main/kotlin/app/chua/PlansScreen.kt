@@ -3,6 +3,7 @@ package app.chua
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,7 +13,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -53,24 +56,26 @@ private fun reais(c: Int) = "R$ " + java.text.NumberFormat.getNumberInstance(jav
 
 @Composable private fun OfferCard(o: Offer, plan: Plan, ready: Boolean, pay: (String) -> Unit) {
     val mine = plan.tierAt() != Tier.FREE && plan.name == o.name
-    // No time, só números de jogadores que têm link de pagamento; sem nenhum link, a conta fica livre para ver o preço.
-    val sizes = o.links.keys.sorted().ifEmpty { (1..60).toList() }
-    var i by remember(o) { mutableIntStateOf(sizes.indexOfFirst { it >= if (mine) plan.seats else 10 }.let { if (it < 0) sizes.lastIndex else it }) }
-    val n = sizes[i]; val url = o.url(n)
+    val sizes = o.packs.keys.sorted()
+    var n by remember(o) { mutableIntStateOf(if (!o.team) 1 else (if (mine) sizes.firstOrNull { it >= plan.seats } else 10) ?: sizes.last()) }
+    val url = o.url(n)
     Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(18.dp)).background(Card).border(if (mine) 2.dp else 1.dp, if (mine) Ball else Rule, RoundedCornerShape(18.dp)).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) { Text(o.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 18.sp); if (mine) Text("Plano atual", color = Ball, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.Bottom) { Text(reais(o.price(n)), fontWeight = FontWeight.Bold, fontSize = 28.sp); Text(" por ${o.per}", Modifier.padding(bottom = 4.dp), color = Soft) }
         if (o.team) {
-            Text("${reais(o.cents)} + ${reais(o.each)} por jogador", color = Soft, fontSize = 13.sp)
-            Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Step("−", "Menos jogadores", i > 0) { i-- }; Text(if (n == 1) "1 jogador" else "$n jogadores", Modifier.width(120.dp), textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold); Step("+", "Mais jogadores", i < sizes.lastIndex) { i++ } }
-        } else if (o.per == "ano") Text("Sai por ${reais((o.cents + 6) / 12)} por mês", color = Soft, fontSize = 13.sp)
+            if (o.per == "ano") Text("Pague 10 meses e utilize por 12", color = Ball, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text("Adicionar jogadores ao pacote", Modifier.padding(top = 14.dp, bottom = 8.dp), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) { for (k in sizes) { val on = k == n
+                Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Ball else Color.Transparent).border(1.dp, if (on) Ball else Rule, RoundedCornerShape(12.dp)).selectable(on, role = Role.RadioButton) { n = k }.semantics { contentDescription = "$k jogadores" }, Alignment.Center) {
+                    Text("$k", color = if (on) Dark else Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp) } } }
+            val pack = o.packs[n] ?: 0
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.SpaceBetween) { Text("Plano time", color = Soft, fontSize = 15.sp); Text(reais(o.cents), fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
+            Row(Modifier.fillMaxWidth().padding(top = 3.dp), Arrangement.SpaceBetween) { Text("$n jogadores × ${reais(pack / n)}", color = Soft, fontSize = 15.sp); Text(reais(pack), fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
+        } else Text(if (o.per == "ano") "Economize 2 meses. Pagamento anual antecipado, equivalente a ${reais(o.cents / 12)}/mês." else "Por mês, com cobrança mensal.", color = Soft, fontSize = 14.sp, lineHeight = 19.sp)
         if (url != null) BigButton(if (mine && (!o.team || n == plan.seats)) "Renovar" else "Assinar", Modifier.fillMaxWidth().padding(top = 14.dp)) { pay(url) }
         else if (ready) Text("O pagamento deste plano ainda não está disponível.", Modifier.padding(top = 12.dp), color = Soft, fontSize = 14.sp)
     }
 }
-@Composable private fun Step(t: String, label: String, on: Boolean, click: () -> Unit) = OutlinedButton(click, Modifier.size(48.dp), enabled = on, contentPadding = PaddingValues(0.dp), shape = RoundedCornerShape(14.dp)) {
-    Text(t, Modifier.semantics { contentDescription = label }, fontSize = 20.sp) }
 
 /** Conta de time: escolher o atleta e já começar, ou ir criar o primeiro. */
 @Composable fun ChooseDialog(b: Block, store: Store, close: () -> Unit, create: () -> Unit, pick: (Player) -> Unit) { val l = store.trainers()

@@ -2,6 +2,7 @@
 Mãos e pés têm alvo; cotovelos e joelhos saem de cinemática inversa, então a bola está sempre na mão e o pé sempre no chão.
 Uso: python -I boneco.py <pasta_assets_atleta> [movimento ...]   (CHUA_W = largura, CHUA_QUADROS = 0,5,9 para prévia)
 Os closes do aquecimento (maos, punhos, tornozelo_d, tornozelo_e) saem com CHUA_W=600; os outros, com a largura padrão."""
+import enxuga
 import sys, os, json, math
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -44,6 +45,14 @@ SW, SH = W * SS, H * SS; PIX = ORTHO / SH; ys, xs = np.mgrid[0:SH, 0:SW]; U = (x
 def unit(v): v = np.asarray(v, float); return v / np.linalg.norm(v)
 KEY = unit((.45, -.75, .95)); FILL = unit((-.9, -.5, .25)); BACK = unit((-.6, .8, .6))
 def project(p): q = p - CAM; return q @ right, q @ up
+# Clipes com percurso: câmera mais aberta e mais de cima, para o caminho e os cones caberem inteiros. (altura da cena em metros, inclinação, altura do centro, largura da imagem)
+VIEW = dict(cone_volta=(3.65, 24, .84, 460), cone_volta_e=(3.65, 24, .84, 460), ziguezague=(4.75, 28, .86, 540))
+NOW = None
+def view(name):
+    global ORTHO, SHIFT, TILT, fwd, up, CAM, W, H, SW, SH, PIX, U, V, NOW
+    if name not in VIEW or NOW == name: return
+    ORTHO, t, mid, W = VIEW[name]; H = W * 5 // 4; SHIFT = 0.; TILT = math.radians(t); fwd = np.array([0, math.cos(TILT), -math.sin(TILT)]); up = np.cross(right, fwd); CAM = np.array([0, 0, mid]) - 8 * fwd
+    SW, SH = W * SS, H * SS; PIX = ORTHO / SH; y, x = np.mgrid[0:SH, 0:SW]; U = (x + .5 - SW / 2) * PIX; V = (SH / 2 - y - .5) * PIX; NOW = name
 
 class Box:
     """Caixa de cantos arredondados: centro, eixos (colunas x, y, z), meias medidas, pintura(ponto local, normal local)."""
@@ -59,7 +68,8 @@ def classify(b, p, n, c):
     kind = getattr(b, "kind", None)
     # Materiais a mais só para o app vestir o técnico de terno (no jogador valem pele e camisa, como antes):
     # 13 pele do braço, 14 pele da canela, 16 pele do decote, 17 decote onde fica a gravata, 18 número das costas.
-    if kind == "shoe": m[m == 4] = 7; m[m == 5] = 8; m[m == 6] = 9
+    if kind == "prop": m[:] = 10; w[:] = 0                          # cone: nunca muda de cor
+    elif kind == "shoe": m[m == 4] = 7; m[m == 5] = 8; m[m == 6] = 9
     elif kind == "arm": m[m == 1] = 13
     elif kind == "shin": m[m == 1] = 14
     elif kind == "head":
@@ -94,8 +104,8 @@ def render(boxes, ball, shadows, mask=None):
         n /= l[:, None]; y = I[:, 0] + i0; x = I[:, 1] + j0; ok &= t < depth[y, x]; y, x = y[ok], x[ok]
         depth[y, x] = t[ok]; cc = b.paint(p[ok], n[ok]); col[y, x] = cc; nrm[y, x] = n[ok] @ b.R.T
         mm, ww, u1, v1 = classify(b, p[ok], n[ok], cc); mat[y, x] = mm; wgt[y, x] = ww; uu[y, x] = u1; vv[y, x] = v1
-    if ball is not None:
-        c, spin = ball; O = CAM + U[..., None] * right + V[..., None] * up - c; bb = O @ fwd; disc = bb * bb - (O * O).sum(-1) + R_BALL ** 2; t = -bb - np.sqrt(np.maximum(disc, 0)); hit = (disc > 0) & (t < depth)
+    for c, spin in ball or ():
+        O = CAM + U[..., None] * right + V[..., None] * up - c; bb = O @ fwd; disc = bb * bb - (O * O).sum(-1) + R_BALL ** 2; t = -bb - np.sqrt(np.maximum(disc, 0)); hit = (disc > 0) & (t < depth)
         n = (O[hit] + t[hit][:, None] * fwd) / R_BALL; q = n @ spin
         seam = (np.abs(q[:, 0]) < .05) | (np.abs(q[:, 2]) < .05) | (np.abs(np.hypot(q[:, 0], q[:, 1] - .95) - .78) < .05) | (np.abs(np.hypot(q[:, 0], q[:, 1] + .95) - .78) < .05)
         depth[hit] = t[hit]; col[hit] = np.where(seam[:, None], lin((46, 22, 12)), lin((238, 112, 34))); nrm[hit] = n; mat[hit] = 10; wgt[hit] = 0
@@ -189,7 +199,7 @@ def body(P):
         # alvo da mão no espaço do boneco: x para fora do corpo, y altura no mundo, z para a frente
         tg = root * np.array([1, 0, 1]) + yaw @ np.array([tg[0], 0, tg[2]]) + np.array([0, tg[1], 0]); pole = np.array(P["epole"], float) if "epole" in P else Rt @ np.array([s * 1., .9 * P["fold"][1], .9 * P["fold"][0]]) if "fold" in P else Rt @ np.array([s * P["flare_" + k], -1., -.55])
         # braço de brinquedo: estica um pouco quando vai bem para o alto, senão a mão para na altura do rosto
-        g = min(1.42, max(1., np.linalg.norm(tg - sh) / ((UARM + FARM) * .97))) if tg[1] > sh[1] else 1.
+        g = min(1.42, max(1., np.linalg.norm(tg - sh) / ((UARM + FARM) * .97))) if tg[1] > sh[1] or "reach" in P else 1.; g = min(g, P.get("reach", 1.42))
         el, wr = ik(sh, tg, UARM * g, FARM * g, pole); ax = unit(wr - el)
         bx.append(limb(sh, el, lat, .155 if SUIT else .15, .16 if SUIT else .155, GRAY if SUIT else SKIN, .055, .062)); bx[-1].kind = "arm"
         ln = np.linalg.norm(wr - el)
@@ -198,7 +208,7 @@ def body(P):
             c = np.broadcast_to(SKIN, p.shape).copy(); m = np.abs(p[:, 1] - (ln / 2 - .055)) < .035; c[m] = ORANGE if s > 0 else BLACK; return c
         bx.append(limb(el, wr, lat, .135, .14, fore, .045, .058)); bx[-1].kind = "arm"
         # mão com polegar; dobra do punho em relação ao antebraço
-        Ra = axes(ax, lat); Rm = Ra @ Rz(P.get("bend", 0.)) @ Rx(P["wrist_" + k]); m = wr + Rm[:, 1] * .085
+        Ra = axes(ax, lat) @ Ry(s * P.get("roll", 0.)); Rm = Ra @ Rz(P.get("bend", 0.)) @ Rx(P["wrist_" + k]); m = wr + Rm[:, 1] * .085
         if "grip" in P:                                              # mão com dedos: 0 aberta, 1 fechada
             g_ = P["grip"]; bx.append(Box(wr + Rm @ np.array([0, .055, 0]), Rm, (.078, .062, .042), SKIN, .036))
             for i in range(4):
@@ -566,34 +576,198 @@ CLIPS = dict(drible=(drible, 1.4, 0.), crossover=(crossover, 1.4, .35), arremess
     hesita=(hesita, 2.4, 1.9), pega_drible=(pega_drible, 2.8, .42), duplo=(duplo, 2.8, .32), turbo=(turbo, .84, .2), sombra=(sombra, 1.6, .8), reacao=(reacao, 3., .45), soletra=(soletra, 3., .5), conta=(conta, 2.8, .25), soma=(soma, 2.4, 1.2), salva=(salva, 2.2, .45), cores=(alcance, 2., .5), maluca=(maluca, 2.4, 1.3),
     lance_livre=(lance_livre, 2.25, .7), festa=(festa, 2.85, 2.2), rack=(rack, 3.1, .5), passo=(passo, 2.8, 1.2), finta=(finta, 3., 1.4), rapido=(rapido, 1.7, .5), **WARM)
 
+# ---- controle de bola: cada exercício mostra a técnica inteira. A bola na mão segue a mão; solta, quica no chão.
+def mira(P, k, q, n=4):
+    """Põe o meio da mão no ponto q (mesmo espaço da bola), sem mexer no resto do corpo."""
+    for _ in range(n): d = Ry(-P["yaw"]) @ (place(P, ("solto", *q)) - body(P)[1][k][0]); h = P["hand_" + k]; P["hand_" + k] = (h[0] + d[0], h[1] + d[1], h[2] + d[2])
+def quica(u, top): v = abs(1 - 2 * u); return R_BALL + (top - R_BALL) * (1 - (1 - v) ** 1.6)
+def rola(t, k=1.): return Ry(k * t) @ Rx(.5)
+def volta(P, t, T, caminho, fora=.165, sobe=0.):
+    """A bola dá a volta no corpo: a direita leva da frente até atrás, a esquerda traz de volta. Na frente e atrás as duas mãos se encontram nela."""
+    f = 2 * math.pi * (t % T) / T; c = np.array(caminho(f)); w = min(f, 2 * math.pi - f)
+    for k, s in (("r", -1), ("l", 1)):
+        held = f <= math.pi if s < 0 else f >= math.pi; q = np.array(caminho(w if s < 0 else 2 * math.pi - w)); away = 0. if held else .07 * math.sin(w) ** 2
+        P["hand_" + k] = (q[0] + s * .2, q[1] + .05, q[2]); mira(P, k, (q[0] + s * (fora + away), q[1] + sobe, q[2]))
+    return ("solto", *c, rola(-f))
+K = dict(cf=3., cx=.50, cy=.755, co=.19, cs=0., pf=2.5, py=.34, po=.18, ps=0., eb=.58, ez=-.18, ex=.52, et=.42, eh=.585)
+def pontas(t):
+    """Toques curtos com a ponta dos dedos: a bola vai e volta entre as mãos, na frente do peito."""
+    T = .5; w = 2 * math.pi * t / T; x = -.075 * math.cos(w); y = 1.03 + .012 * math.cos(2 * w)
+    P = pose(yaw=.34, hip=.585, lean=.10, nod=-.02, foot_l=(.23, 0, 0), foot_r=(-.23, 0, 0), grip=.22, bend=0., roll=1.25, wrist_l=0., wrist_r=0., flare_l=1.5, flare_r=1.5, hand_l=(.26, 1.0, .34), hand_r=(-.26, 1.0, .34))
+    for k, s in (("r", -1), ("l", 1)): e = max(s * x, .028); mira(P, k, (s * (e + R_BALL + .022), y - .015, .385))
+    return lids(P, t, 2., .4), ("solto", x, y, .47, Ry(.35 * math.cos(w)) @ Rx(.5))
+def cintura(t):
+    T = 1.625; f = 2 * math.pi * t / T; P = pose(yaw=.38, hip=.60, lean=.06, nod=-.03, twist=.10 * math.cos(f + 1.57), sway=.025 * math.sin(f), foot_l=(.21, 0, 0), foot_r=(-.21, 0, 0), roll=.9, flare_l=K['cf'], flare_r=K['cf'], wrist_l=0., wrist_r=0.)
+    return lids(P, t, T, .5), volta(P, t, T, lambda a: (-K['cx'] * math.sin(a), K['cy'], .02 + .385 * math.cos(a)), fora=K['co'], sobe=K['cs'])
+def cabeca(t):
+    T = 1.75; f = 2 * math.pi * t / T; P = pose(yaw=.32, hip=.60, lean=.02, nod=.02, sway=.02 * math.sin(f), foot_l=(.21, 0, 0), foot_r=(-.21, 0, 0), roll=.9, flare_l=1.6, flare_r=1.6, wrist_l=0., wrist_r=0.)
+    return lids(P, t, T, .2), volta(P, t, T, lambda a: (-.50 * math.sin(a), 1.40 - .23 * max(0., math.cos(a)) ** 1.5, -.01 + .455 * math.cos(a)), fora=.175, sobe=-.03)
+def pernas(t):
+    T = 1.75; f = 2 * math.pi * t / T; P = pose(yaw=.62, hip=.44, lean=.62, nod=-.38, twist=.22 * math.cos(f + 1.57), foot_l=(.12, 0, 0), foot_r=(-.12, 0, 0), turn_l=.05, turn_r=-.05, reach=1.42, roll=.9, flare_l=K['pf'], flare_r=K['pf'], wrist_l=0., wrist_r=0., kpole=(.05, .1, 1.))
+    return lids(P, t, T, .5), volta(P, t, T, lambda a: (-.42 * math.sin(a), K['py'], .075 + .45 * math.cos(a)), fora=K['po'], sobe=K['ps'])
+def oito(t):
+    """Oito: sai do meio para a frente, contorna uma perna por fora, volta por trás e passa no meio de novo."""
+    T = 2.625; f = 2 * math.pi * (t % T) / T; Y = .215
+    def path(a):
+        z = math.sin(2 * a); return (.60 * math.sin(a) * abs(math.sin(a)) ** .35, Y, .02 + .37 * z)
+    P = pose(yaw=.30, hip=.475, lean=.74, nod=-.36, twist=.0, foot_l=(.35, 0, 0), foot_r=(-.35, 0, 0), turn_l=.4, turn_r=-.4, reach=1.42, roll=.9, flare_l=1.2, flare_r=1.2, wrist_l=0., wrist_r=0., kpole=(.55, .1, 1.))
+    P["twist"] = .30 * math.sin(f + .6); c = path(f)
+    for k, s, a0 in (("l", 1, 0.), ("r", -1, math.pi)):
+        a = (f - a0) % (2 * math.pi)                                       # a mão recebe no meio (0), leva por fora e entrega atrás (pi)
+        if a <= math.pi: q = path(a0 + a); m = 1 - math.sin(a) if a < math.pi / 2 else 0.; o = (s * .165 * (1 - .0 * m), .02, .0)
+        else:                                                               # volta livre, por fora, para esperar na frente
+            v = (a - math.pi) / math.pi; e = v * v * (3 - 2 * v); q0, q1 = np.array(path(a0 + math.pi)), np.array(path(a0)); q = q0 * (1 - e) + q1 * e; b = math.sin(math.pi * v); q = (q[0] + s * .46 * b, q[1] + .16 * b, q[2] + .22 * b); o = (s * .165, .02, 0.)
+        P["hand_" + k] = (q[0] + o[0], q[1] + .1, q[2]); mira(P, k, (q[0] + o[0], q[1] + o[1], q[2] + o[2]))
+    return lids(P, t, T, .5), ("solto", *c, rola(f))
+def palma(P, k, c, peso=1.):
+    """Mão aberta por cima da bola, na horizontal; [peso] menor que 1 mistura com a posição de espera."""
+    w = P["hand_" + k]; P["wrist_" + k] = (1 if k == "r" else -1) * (.35 + .45 * peso); P["hand_" + k] = (c[0], c[1] + .25, c[2] - .12); mira(P, k, (c[0], c[1] + R_BALL + .045, c[2] - .015))
+    P["hand_" + k] = tuple(np.array(w) * (1 - peso) + np.array(P["hand_" + k]) * peso)
+def mao_drible(P, k, u, top, x, z=.30):
+    """A mão desce com a bola até soltar, espera um pouco acima e a recebe na subida."""
+    P["flare_" + k] = .8; y = max(quica(u, top), top - .10); d = min(1., max(0., (top - .10 - quica(u, top)) / .25)); palma(P, k, (x, y + .025 * d, z))
+def troca(P): P = swap(P); P["wrist_l"], P["wrist_r"] = -P["wrist_l"], -P["wrist_r"]; return P
+def quica_em(u, top, b): v = (b - u) / b if u < b else (u - b) / (1 - b); return R_BALL + (top - R_BALL) * v ** 1.12  # empurrada com força: quase em linha reta
+def duas(t, atraso):
+    b = .625; P = pose(yaw=.16, hip=.53, lean=.30, nod=-.10, foot_l=(.23, 0, .02), foot_r=(-.23, 0, .02), turn_l=.25, turn_r=-.25); ur, ul = (t % b) / b, ((t + atraso * b) % b) / b
+    P["hip"] += .010 * (math.cos(2 * math.pi * ur) + math.cos(2 * math.pi * ul)) / 2; P["sway"] = .03 * (math.cos(2 * math.pi * ur) - math.cos(2 * math.pi * ul)) / 2
+    mao_drible(P, "r", ur, .56, -.46, .40); mao_drible(P, "l", ul, .56, .46, .40)
+    return lids(P, t, 1.25, .5), [("solto", -.46, quica(ur, .56), .40), ("solto", .46, quica(ul, .56), .40)]
+def duas_juntas(t): return duas(t, 0.)
+def duas_alternadas(t): return duas(t, .5)
+def drible_tras(t):
+    """Passos curtos para trás, olhando para a frente, com a bola ao lado."""
+    T = 1.25; P, _ = gait((T - t) % T, T, .07, .13, .55, .24, .08, .80, .010); u = (t % .625) / .625; P["nod"] = -.10; P["foot_l"] = (.16, *P["foot_l"][1:]); P["foot_r"] = (-.16, *P["foot_r"][1:]); mao_drible(P, "r", u, .55, -.42, .36); P["hand_l"] = (.47, .80, .16); P["wrist_l"] = -.3; return P, ("solto", -.42, quica(u, .55), .36)
+def cruza(P, u, top, de, z=.42, larg=.44):
+    """Um drible que sai da mão [de] (-1 direita), toca o chão no meio e chega à outra."""
+    x = de * larg * (1 - 2 * u)
+    for k, s in (("l", 1), ("r", -1)):
+        near = max(0., 1 - abs(x - s * larg) / .40); near = near * near * (3 - 2 * near); P["hand_" + k] = (s * .47, .76, .24); palma(P, k, (s * larg, max(quica(u, top), top - .08), z), near)
+    return ("solto", x - P["x"] if "go" not in P else x, quica(u, top), z)
+def drible_lado(t):
+    """Na base, desliza para a direita driblando com a direita, troca de mão na frente e volta com a esquerda."""
+    T = 3.25; h = T / 2; second = t >= h; t0 = t % h; b = h / 4; n = min(3, int(t0 / b)); u = (t0 - n * b) / b; X = .30; sm = lambda q: (lambda c: c * c * (3 - 2 * c))(min(1., max(0., q)))
+    P = pose(yaw=0., hip=.47, lean=.34, nod=-.20, turn_l=.35, turn_r=-.35, wrist_l=-.3, wrist_r=-.3, flare_l=.9, flare_r=.9); i = min(1, int(t0 / .6)); f = t0 / .6 - i if t0 < 1.2 else 1.
+    lead = X - X * (i + sm(f / .5)); trail = X - X * (i + sm((f - .45) / .55)); P["x"] = (lead + trail) / 2; P["foot_r"] = (lead - .25, .055 * bump(f, 0., .5), 0); P["foot_l"] = (trail + .25, .045 * bump(f, .45, 1.), 0)
+    P["hip"] += .015 * math.sin(math.pi * f); P["look"] = -.22 * math.sin(math.pi * t0 / h); P["hand_l"] = (.52, .90, .26); top = .44
+    if n < 3:
+        mao_drible(P, "r", u, top, -.44, .42); ball = ("solto", -.44, quica(u, top), .42)
+        if t0 < b: k = sm(t0 / .3); palma(P, "l", (.44, top, .42), 1 - k)  # a mão que acabou de trocar sai aos poucos
+    else: ball = cruza(P, u, top, -1); ball = ("solto", -.44 * (1 - 2 * u), ball[2], ball[3]); q = (1 - u) ** 2; P["hand_l"] = tuple(np.array(P["hand_l"]) * (1 - q) + np.array([.52, .90, .26]) * q)
+    if second: P = troca(P); ball = ("solto", -ball[1], ball[2], ball[3])
+    return lids(P, t, T, .3), ball
+CONES = dict(cone_volta=[(0., 0.)], cone_volta_e=[(0., 0.)], ziguezague=[((-1) ** i * .12, -2. + i) for i in range(5)])
+def props(name):
+    """Cones de treino em blocos, no estilo do boneco: laranja com faixa branca."""
+    o = []
+    for x, z in CONES.get(name, ()):
+        for y, w, h, c in ((.018, .15, .018, ORANGE), (.075, .095, .045, ORANGE), (.155, .076, .040, WHITE), (.230, .058, .040, ORANGE), (.300, .040, .036, ORANGE)): o.append(Box((x, y, z), np.eye(3), (w, h, w), c, .016)); o[-1].kind = "prop"
+    return o
+def anda_no_chao(P, x, z, yaw): P["go"] = (x, z); P["yaw"] = yaw; return P
+def cone_volta(t):
+    """Uma volta completa no cone, com a bola na mão de fora."""
+    T = 4.; n = 5; a = 2 * math.pi * t / T + .6; R = .80; P, _ = gait((t * n / T % 1.) * .8, .8, .10, .25, .55, .22, .12, 0., .015); u = (t * 2 * n / T) % 1.; P["sway"] = .06; P["look"] = .10; P["nod"] = -.10
+    mao_drible(P, "r", u, .54, -.42, .36); P["hand_l"] = (.46, .82, .14); P["wrist_l"] = -.3; return anda_no_chao(P, R * math.sin(a), R * math.cos(a), a + math.pi / 2), ("solto", -.42, quica(u, .54), .36)
+def cone_volta_e(t): P, b = cone_volta(t); g = P["go"]; y = P["yaw"]; P = troca(P); P["yaw"] = -y; P["go"] = (-g[0], g[1]); return P, ("solto", -b[1], b[2], b[3])
+ZT, ZP = 5.625, .35                                                          # duração e pausa em cada ponta
+def zig(q):
+    """Caminho pelos cones: q de 0 a 6; nos inteiros 1 a 5 está ao lado do cone, por fora dele."""
+    end = min(1., q / .8 if q < .8 else 1., (6 - q) / .8 if q > 5.2 else 1.); return .72 * math.tanh(2.2 * math.sin(math.pi * (q - .5))) / math.tanh(2.2) * end, -2. + (q - 1)
+def ziguezague(t):
+    """Sai de trás do primeiro cone, contorna os cinco trocando de mão a cada mudança de direção e para depois do último."""
+    go = min(1., max(0., (t - ZP) / (ZT - 2 * ZP))); e = go + (-math.sin(2 * math.pi * go) / (2 * math.pi)) * .18; q = .35 + 5.3 * e; x, z = zig(q); x1, z1 = zig(q + .02); x0, z0 = zig(q - .02); yaw = math.atan2(x1 - x0, z1 - z0) * .8
+    moving = min(1., go / .06, (1 - go) / .06); D = ZDIST; d = float(np.interp(q, D[0], D[1])); stride = round(D[1][-1] / .80); ph = d / D[1][-1] * stride % 1.
+    P, _ = gait(ph * .8, .8, .11 * moving, .20 * moving, .54, .20 + .06 * moving, .10, 0., .015); P["nod"] = -.10
+    # três dribles por cone: dois na mão de fora e um cruzando no meio, quando muda de direção
+    c = q * 2.; n = int(math.floor(c + .5)); u = c + .5 - n; cone = q; mid = n % 2 == 0; k = n // 2          # n par: cruza entre os cones k e k+1
+    lado = lambda j: 1 if (-1) ** (j - 1) * 1 > 0 else -1                   # lado (x) em que passa pelo cone j
+    top = .50
+    if mid and 1 <= k <= 4: ball = cruza(P, u, top, lado(k), .52, .42)
+    else:
+        s = lado(max(1, min(5, k + (0 if mid else 1)))) if not mid else lado(1 if k < 1 else 5); m = "l" if s > 0 else "r"; o = "r" if s > 0 else "l"; P["hand_" + o] = (-s * .47, .74, .24); mao_drible(P, m, u, top, s * .42, .40); ball = ("solto", s * .42, quica(u, top), .40)
+    return anda_no_chao(P, x, z, yaw), ball
+_q = np.linspace(.35, 5.65, 600); _p = np.array([zig(a) for a in _q]); ZDIST = (_q, np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(_p, axis=0), axis=1))]))
+VT = 6.
+def ritmo(t): return float(curve([(0., 0.), (1.2, 0.), (2.6, 1.), (3.9, 1.), (5.2, 0.)], t, VT, True))
+_t = np.linspace(0, VT, 1201); _r = np.array([ritmo(a) for a in _t]); _f = 1 / (1.2 - .48 * _r); _c = np.concatenate([[0], np.cumsum((_f[1:] + _f[:-1]) / 2 * np.diff(_t))]); _n = round(_c[-1]); _v = 4 * (.165 + .141 * _r) * _f * (_n / _c[-1]); _d = np.concatenate([[0], np.cumsum((_v[1:] + _v[:-1]) / 2 * np.diff(_t))])
+def travel(t): return float(np.interp(t, _t, _c) * _n / _c[-1]), float(np.interp(t, _t, _d))
+def ritmo_muda(t):
+    """Anda, acelera até uma corrida leve, reduz e volta a andar; cada passo com o seu drible."""
+    k = ritmo(t); ph = travel(t)[0]; P, _ = gait(ph % 1., 1., .08 + .11 * k, .165 + .141 * k, .58 - .015 * k, .15 + .14 * k, .12 + .06 * k, .80, .012 + .022 * k); u = ph * 2 % 1.; P["nod"] = -.04 - .06 * k
+    mao_drible(P, "r", u, .57 - .03 * k, -.42, .37 + .05 * k); return lids(P, t, VT, .1), ("solto", -.42, quica(u, .57 - .03 * k), .37 + .05 * k)
+def entre_pernas(t):
+    """Um drible de cada lado e a bola passa no meio das pernas, tocando o chão entre os pés."""
+    T = 2.25; b = T / 4; n = min(3, int(t / b)); u = (t - n * b) / b; top = K['et']
+    P = pose(yaw=.22, hip=K['eh'], lean=.46, nod=-.24, foot_l=(.24, 0, .30), foot_r=(-.24, 0, -.30), turn_l=.10, turn_r=-.35, toe_r=.25, kpole=(.45, .1, 1.), flare_l=.9, flare_r=.9, reach=1.2)
+    R_, L_ = (-.46, .22), (K['ex'], K['ez'])
+    if n in (0, 2): x, z = R_ if n == 0 else L_; y = quica(u, top)
+    else: a, c = (R_, L_) if n == 1 else (L_, R_); x = a[0] + (c[0] - a[0]) * u; z = a[1] + (c[1] - a[1]) * u; y = quica_em(u, top, K['eb'] if n == 1 else 1 - K['eb'])
+    P["twist"] = -.25 * x; P["sway"] = -.05 * x
+    for k, s, h in (("r", -1, R_), ("l", 1, L_)):
+        near = max(0., 1 - abs(x - h[0]) / .42); near = near * near * (3 - 2 * near); P["hand_" + k] = (s * .50, .80, h[1] - .02); palma(P, k, (h[0], max(y, top - .10), h[1]), near)
+    return lids(P, t, T, .35), ("solto", x, y, z)
+HELD = {"pontas", "cintura", "cabeca", "pernas", "oito"}; RATE = dict(cone_volta=16, cone_volta_e=16, ziguezague=16, ritmo_muda=16)
+CONTROL = dict(pontas=(pontas, 2., .0), cintura=(cintura, 1.625, .35), cabeca=(cabeca, 1.75, .4), pernas=(pernas, 1.75, .4), oito=(oito, 2.625, .6), duas_juntas=(duas_juntas, 1.25, .1), duas_alternadas=(duas_alternadas, 1.25, .05), drible_tras=(drible_tras, 1.25, .0), drible_lado=(drible_lado, 3.25, .45),
+    ziguezague=(ziguezague, ZT, 2.8), ritmo_muda=(ritmo_muda, VT, 3.2), cone_volta=(cone_volta, 4., 3.4), cone_volta_e=(cone_volta_e, 4., 3.4), entre_pernas=(entre_pernas, 2.25, .72))
+CLIPS.update(CONTROL)
+
 def world(p): return np.array([p[0], -p[2], p[1]])            # corpo (x, cima, frente) -> mundo (frente = para a câmera)
 M = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float)
 def joints(name):
     """Onde cada junta aparece em cada quadro, em metros a partir do meio dos pés: o app desenha as setas e os destaques por cima."""
     _, v0 = project(np.zeros(3)); o = {}
-    for i in range(round(CLIPS[name][1] * FPS)):
-        for k, q in body(CLIPS[name][0](i / FPS)[0])[1]["j"].items(): u, v = project(M @ q); o.setdefault(k, []).append([round(float(u), 3), round(float(v - v0), 3)])
+    for i in range(round(CLIPS[name][1] * rate(name))):
+        P, ball = CLIPS[name][0](i / rate(name)); J = body(P)[1]["j"]
+        if isinstance(ball, tuple) and ball[0] == "solto" and name in CONTROL: J = dict(J, bola=place(P, ball))
+        for k, q in J.items(): u, v = project(M @ q); o.setdefault(k, []).append([round(float(u), 3), round(float(v - v0), 3)])
     return o
+def place(P, b): return np.array([P["x"], 0, 0]) + Ry(P["yaw"]) @ np.array([b[1], 0, b[3]]) + np.array([0, b[2], 0])
+def rate(name): return RATE.get(name, FPS)
 def frame(job):
-    global SUIT; name, i, out = job; SUIT = name.endswith("_tecnico"); fn = CLIPS[name][0]; t = i / FPS; P, ball = fn(t); bx, hands, root = body(P); c = None
-    if ball[0] == "solto": c = np.array([P["x"], 0, 0]) * np.array([1, 0, 1]) + Ry(P["yaw"]) @ np.array([ball[1], 0, ball[3]]) + np.array([0, ball[2], 0])
+    global SUIT; name, i, out = job; SUIT = name.endswith("_tecnico"); view(name); fn = CLIPS[name][0]; t = i / rate(name); P, ball = fn(t); bx, hands, root = body(P)
+    many = [q for q in (ball if isinstance(ball, list) else [ball]) if q[0] == "solto"]; go = np.array([P["go"][0], 0., P["go"][1]]) if "go" in P else np.zeros(3)
+    if many: cs = [place(P, q) for q in many]
     elif ball[0] == "maos":
-        l, r = hands["l"], hands["r"]; u = (t - ball[1]) * (ball[2] if len(ball) > 2 else 1.); a = min(1, max(0, (u - .42) / .2)); low = (l[0] + r[0]) / 2 + Ry(P["yaw"]) @ np.array([0, .05, .10]); high = r[0] + np.array([0, .165, 0]) + Ry(P["yaw"]) @ np.array([.05, 0, .03]); a = a * a * (3 - 2 * a); c = low * (1 - a) + high * a
+        l, r = hands["l"], hands["r"]; u = (t - ball[1]) * (ball[2] if len(ball) > 2 else 1.); a = min(1, max(0, (u - .42) / .2)); low = (l[0] + r[0]) / 2 + Ry(P["yaw"]) @ np.array([0, .05, .10]); high = r[0] + np.array([0, .165, 0]) + Ry(P["yaw"]) @ np.array([.05, 0, .03]); a = a * a * (3 - 2 * a); cs = [low * (1 - a) + high * a]
+    else: cs = []
     g = np.array([P.get('dx', 0.), 0, 0])                            # corpo deitado: centraliza a figura inteira
-    for b in bx: b.c = M @ (b.c + g); b.R = M @ b.R
+    bx += props(name)
+    for b in bx: b.c = M @ (b.c + g + (go if getattr(b, "kind", None) != "prop" else 0)); b.R = M @ b.R
     sh = [(root[0], -root[2], .36, .5 * math.exp(-max(0, P["hip"] - .63) * 2))]
     if P["hip"] < .45 and abs(P["lean"]) > .7: e = Ry(P["yaw"]) @ np.array([0, 0, math.sin(P["lean"])]); sh += [(root[0] + e[0] * q, -(root[2] + e[2] * q), .26, .5) for q in (.3, .62)]
     for k in "lr": f = Ry(P["yaw"]) @ np.array([P["foot_" + k][0], 0, P["foot_" + k][2] + .05]); sh.append((f[0], -f[2], .15, .7 * math.exp(-max(0, P["foot_" + k][1]) * 6)))
-    sh = [(a + g[0], b, r_, k) for a, b, r_, k in sh]; wb = None
-    if c is not None: wb = (M @ c, Rx(t * 7) @ Ry(.5)); sh.append((c[0], -c[2], .12, .6 * math.exp(-max(0, c[1] - R_BALL) * 2)))
-    mk = []; render(bx, wb, sh, mk).save("%s/%s/%02d.webp" % (out, name, i), "WEBP", quality=80, method=4)
-    if not SUIT: mk[0].save("%s/%s/m%02d.webp" % (out, name, i), "WEBP", lossless=True, exact=True, method=6)  # terno: cores fixas, sem máscara
-    return name, i, None if wb is None else [float(q) for q in project(wb[0])]
+    sh = [(a + g[0] + go[0], b - go[2], r_, k) for a, b, r_, k in sh] + [(q[0], -q[1], .2, .5) for q in CONES.get(name, ())]; wb = []
+    for q, c in zip(many or [None], cs): c = c + go; wb.append((M @ c, M @ q[4] if q is not None and len(q) > 4 else Rx(t * 7) @ Ry(.5))); sh.append((c[0], -c[2], .12, .6 * math.exp(-max(0, c[1] - R_BALL) * 2)))
+    mk = []; render(bx, wb, sh, mk).save("%s/%s/%02d.webp" % (out, name, i), "WEBP", quality=80, alpha_quality=60, method=6)
+    if not SUIT: enxuga.mask(mk[0]).save("%s/%s/m%02d.webp" % (out, name, i), "WEBP", lossless=True, exact=True, quality=50, method=4)  # terno: cores fixas, sem máscara
+    return name, i, [float(q) for q in project(wb[0][0])] if wb else None
 
+def confere(names):
+    """A bola não pode entrar no corpo, no chão nem no cone; na posse, a mão tem de estar nela. Medidas em cm."""
+    def far(b, c): q = np.abs((c - b.c) @ b.R) - (b.h - b.r); return float(np.linalg.norm(np.maximum(q, 0)) + min(q.max(), 0) - b.r)
+    for n in names:
+        cone = 9.; worst = (9., 0, ""); low = 9.; gap = []; jump = 0.; last = None; N = round(CLIPS[n][1] * rate(n))
+        for i in range(N):
+            P, ball = CLIPS[n][0](i / rate(n)); bx, hands, _ = body(P); go = np.array([P["go"][0], 0., P["go"][1]]) if "go" in P else np.zeros(3); cs = [place(P, b) for b in (ball if isinstance(ball, list) else [ball])]
+            hs = [hands["l"][0], hands["r"][0]]
+            for c in cs:
+                low = min(low, c[1] - R_BALL); gap.append((round(100 * (min(np.linalg.norm(c - h) for h in hs) - R_BALL), 1), round(c[1], 2)))
+                for b in bx + [Box(q.c - go, q.R, q.h, q.paint, q.r) for q in props(n)]:
+                    if min(np.linalg.norm(b.c - h) for h in hs) < .13: continue        # a própria mão
+                    d = far(b, c) - R_BALL
+                    if d < worst[0]: worst = (d, i, "%s %s" % (getattr(b, "kind", "tronco/perna"), np.round(b.h, 2)))
+            for x, z in CONES.get(n, ()):
+                for k in "lr": f = Ry(P["yaw"]) @ np.array([P["foot_" + k][0], 0, P["foot_" + k][2] + .05]) + go; cone = min(cone, math.hypot(f[0] - x, f[2] - z) - .15 - .13)
+            w = [c + go for c in cs]
+            if last is not None: jump = max(jump, max(float(np.linalg.norm(a - b)) for a, b in zip(w, last)) * rate(n))
+            last = w
+        top = max(h for _, h in gap); near = [g for g, h in gap if h > top - .03] if n not in HELD else [g for g, _ in gap]
+        print("%-14s folga do corpo %5.1f cm (quadro %d, %s)  chão %.1f cm  mão-bola na posse: %.1f a %.1f cm  bola até %.1f m/s%s" % (n, 100 * worst[0], worst[1], worst[2], 100 * low, min(near), max(near), jump, "  pé-cone %.0f cm" % (100 * cone) if cone < 9 else ""))
 if __name__ == "__main__":
+    if sys.argv[1] == "confere": confere(sys.argv[2:] or list(CONTROL)); sys.exit()
     out = sys.argv[1]; names = sys.argv[2:] or list(CLIPS); only = [int(x) for x in os.environ.get("CHUA_QUADROS", "").split(",") if x]; jobs = []
     for n in names:
-        os.makedirs(out + "/" + n, exist_ok=True); N = round(CLIPS[n][1] * FPS); jobs += [(n, i, out) for i in range(N) if (not only or i in only) and not (os.environ.get("CHUA_RETOMA") and os.path.exists("%s/%s/m%02d.webp" % (out, n, i)))]
+        os.makedirs(out + "/" + n, exist_ok=True); N = round(CLIPS[n][1] * rate(n)); jobs += [(n, i, out) for i in range(N) if (not only or i in only) and not (os.environ.get("CHUA_RETOMA") and os.path.exists("%s/%s/m%02d.webp" % (out, n, i)))]
         if not only:
             for f in os.listdir(out + "/" + n):
                 if f.endswith(".webp") and int(f.lstrip("m")[:2]) >= N: os.remove(out + "/" + n + "/" + f)
@@ -603,8 +777,10 @@ if __name__ == "__main__":
         for n, i, b in pool.imap_unordered(frame, jobs, chunksize=2):
             if b: last[n] = max(last.get(n, (-1, None)), (i, b))
     for n in names:
-        N = round(CLIPS[n][1] * FPS); _, v = project(np.zeros(3)); meta = dict(n=N, fps=FPS, ortho=ORTHO, floor=round(.5 - (v - SHIFT * ORTHO) / ORTHO, 3), still=round(CLIPS[n][2] * FPS) % N)
+        N = round(CLIPS[n][1] * rate(n)); _, v = project(np.zeros(3)); meta = dict(n=N, fps=rate(n), ortho=ORTHO, floor=round(.5 - (v - SHIFT * ORTHO) / ORTHO, 3), still=round(CLIPS[n][2] * rate(n)) % N)
+        if n in VIEW: meta.update(ortho=VIEW[n][0], floor=.985)
+        if n == "ritmo_muda": meta["travel"] = [round(travel(i / rate(n))[1], 3) for i in range(N + 1)]
         if n in SHOTS and n in last: i, (a, b) = last[n]; meta.update(release=i, x=round(a / (ORTHO * W / H) + .5, 3), y=round(.5 - (b - SHIFT * ORTHO) / ORTHO, 3))
-        if n in WARM: meta["joints"] = joints(n)
+        if n in WARM or n in CONTROL and n not in VIEW: meta["joints"] = joints(n)
         json.dump(meta, open(out + "/" + n + "/meta.json", "w"))
     print(len(jobs), "quadros")

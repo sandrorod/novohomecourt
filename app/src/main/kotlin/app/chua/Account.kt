@@ -182,8 +182,10 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
 
     /** Planos à venda, com os links de pagamento. Sem internet, só os preços. */
     suspend fun offers(): List<Offer>? = call("GET", "/planos", auth = false).obj?.optJSONArray("planos")?.let { a -> runCatching { (0 until a.length()).map { i -> a.getJSONObject(i).let { o ->
-        Offer(o.getString("id"), o.getString("nome"), o.getString("tipo") == "TEAM", o.getString("periodo"), o.getInt("preco_centavos"), o.optInt("por_jogador_centavos"), o.optString("link").takeIf { it.startsWith("https://") },
-            o.optJSONObject("links")?.let { l -> l.keys().asSequence().mapNotNull { k -> k.toIntOrNull()?.let { it to l.getString(k) } }.toMap() }.orEmpty()) } } }.getOrNull() }
+        Offer(o.getString("id"), o.getString("nome"), o.getString("tipo") == "TEAM", o.getString("periodo"), o.getInt("preco_centavos"), o.optJSONObject("pacotes").numbers { getInt(it) }, o.optString("link").takeIf { it.startsWith("https://") },
+            o.optJSONObject("links").numbers { getString(it) }) } } }.getOrNull() }
+    /** Um objeto {"5": ..., "10": ...} em ordem. */
+    private fun <T> JSONObject?.numbers(read: JSONObject.(String) -> T): Map<Int, T> = this?.keys()?.asSequence()?.mapNotNull { k -> k.toIntOrNull()?.let { it to read(k) } }?.sortedBy { it.first }?.toMap().orEmpty()
 
     /** O que as telas mostram da conta. Fica guardado no aparelho: abre na hora, mesmo sem internet ou depois de atualizar o app. */
     private fun show(eu: JSONObject) {

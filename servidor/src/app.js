@@ -1217,7 +1217,7 @@ export function criarApp(db, opcoes = {}) {
     const mapa = planosGreenn[r.produto] ?? (conhecida ? { plano: conhecida.plano, vagas: conhecida.vagas } : null)
     if (!mapa || !PLANOS[mapa.plano]) return 'plano_nao_configurado'
     const valor = centavos(r.valor)
-    // Vagas: as do produto, ou contadas pelo valor pago (R$ 19,90 + R$ 5,90 por jogador, por exemplo).
+    // Vagas: as do produto, ou contadas pelo valor pago (R$ 39,90 + o pacote de jogadores).
     let vagas = 1, conferir = false
     if (PLANOS[mapa.plano].tipo === 'TEAM') {
       vagas = parseInt(mapa.vagas) || vagasPeloValor(mapa.plano, valor) || conhecida?.vagas || 0

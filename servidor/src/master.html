@@ -412,7 +412,7 @@ async function abrir(id) {
   // pagamentos: o formulário entra no lugar da lista
   const form = p => { const f = $('#formPg'), volta = () => { f.hidden = true; $('#listaPg').hidden = false }
     f.innerHTML = `<h3 style="margin-bottom:12px">${p ? 'Alterar pagamento' : 'Incluir pagamento'}</h3><div class="campos"><label>Plano<select id="gPlano">${opcoesPlano}</select></label>
-      <label>Valor em reais<input id="gValor" inputmode="decimal" placeholder="29,80"></label><label id="gVagasL" class="todo">Vagas<input id="gVagas" type="number" min="1" max="500"></label>
+      <label>Valor em reais<input id="gValor" inputmode="decimal" placeholder="19,90"></label><label id="gVagasL" class="todo">Vagas<input id="gVagas" type="number" min="1" max="500"></label>
       <label>Forma de pagamento<select id="gForma"><option value="">Não informada</option>${FORMAS.map(x => `<option>${x}</option>`).join('')}</select></label><label>Data<input id="gData" type="date"></label>
       <label class="todo">Situação<input id="gStatus" list="situacoes" maxlength="40"><datalist id="situacoes"><option>pago<option>renovado<option>reembolsado<option>chargeback<option>cortesia</datalist></label>
       <p class="suave mini todo">É só o registro: não cobra nem devolve dinheiro.</p>

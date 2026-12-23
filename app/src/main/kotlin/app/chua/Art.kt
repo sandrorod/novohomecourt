@@ -18,7 +18,7 @@ import kotlin.math.sin
 
 // Desenhos próprios do app, feitos em código: cada treino mostra na capa o que se faz nele.
 
-fun Group.glow() = when (this) { Group.HARD -> Color(0xFF9E1B1B); Group.DUEL -> Color(0xFFA3420C); Group.FALL -> Color(0xFF8A1F4D); Group.BALL -> Color(0xFFB83A0B); Group.SHOOT -> Color(0xFF0E5F6E); Group.MOVE -> Color(0xFF4A6A0A); Group.MIND -> Color(0xFF5A2E9E); Group.WARM -> Color(0xFF8A5A0A) }
+fun Group.glow() = when (this) { Group.HARD -> Color(0xFF9E1B1B); Group.DUEL -> Color(0xFFA3420C); Group.FALL -> Color(0xFF8A1F4D); Group.BALL -> Color(0xFFB83A0B); Group.SHOOT -> Color(0xFF0E5F6E); Group.MOVE -> Color(0xFF4A6A0A); Group.MIND -> Color(0xFF5A2E9E); Group.WARM -> Color(0xFF8A5A0A); Group.CONTROL -> Color(0xFF1F4F8A) }
 
 fun DrawScope.basketball(c: Offset, r: Float, turn: Float = 0f) {
     drawCircle(Brush.radialGradient(listOf(Color(0xFFFF9A5A), Color(0xFFF0601E), Color(0xFFA83A0A)), c + Offset(-r * .35f, -r * .4f), r * 1.7f), r, c)
@@ -81,7 +81,7 @@ fun DrawScope.backdrop(foot: Float) {
     return s }
 /** Quadros do atleta renderizados no computador (ferramentas/boneco) e guardados em assets/atleta. */
 object Athlete {
-    class Meta(val n: Int, val fps: Int, val floor: Float, val release: Int?, val x: Float, val y: Float, val still: Int, /** Altura da imagem em metros (câmera ortográfica). */ val ortho: Float = 2.75f)
+    class Meta(val n: Int, val fps: Int, val floor: Float, val release: Int?, val x: Float, val y: Float, val still: Int, /** Altura da imagem em metros (câmera ortográfica). */ val ortho: Float = 2.75f, /** Caminho andado até cada quadro, em metros, quando a velocidade muda no meio. */ val travel: List<Float>? = null)
     private val bones = HashMap<String, Map<String, List<Offset>>>()
     /** Onde cada junta aparece em cada quadro, em metros a partir dos pés (só nos aquecimentos). */
     fun joints(ctx: android.content.Context, clip: String): Map<String, List<Offset>> = synchronized(bones) { bones.getOrPut(clip) { runCatching {
@@ -91,7 +91,7 @@ object Athlete {
     private val cache = object : android.util.LruCache<String, ImageBitmap>(32 * 1024 * 1024) { override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4 }
     fun meta(ctx: android.content.Context, clip: String): Meta = synchronized(metas) { metas.getOrPut(clip) {
         runCatching { val o = org.json.JSONObject(ctx.assets.open("atleta/$clip/meta.json").bufferedReader().readText()); val n = o.getInt("n")
-            Meta(n, o.optInt("fps", 12), o.optDouble("floor", .913).toFloat(), if (o.has("release")) o.getInt("release") else null, o.optDouble("x", .5).toFloat(), o.optDouble("y", .4).toFloat(), o.optInt("still", n / 2), o.optDouble("ortho", 2.75).toFloat()) }
+            Meta(n, o.optInt("fps", 12), o.optDouble("floor", .913).toFloat(), if (o.has("release")) o.getInt("release") else null, o.optDouble("x", .5).toFloat(), o.optDouble("y", .4).toFloat(), o.optInt("still", n / 2), o.optDouble("ortho", 2.75).toFloat(), o.optJSONArray("travel")?.let { a -> List(a.length()) { a.getDouble(it).toFloat() } }) }
             .getOrElse { Meta(1, 12, .913f, null, .5f, .4f, 0) } } }
     /** Quadro [i] com cerca de [px] de altura (decodificado menor para as miniaturas). */
     /** Visual do jogador escolhido; as telas que mostram o boneco releem quando muda. */

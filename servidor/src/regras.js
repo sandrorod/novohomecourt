@@ -52,24 +52,33 @@ export function vagasLivres(membros, vagas) {
 /** Fim do período pago quando a Greenn não manda a data: um mês ou um ano (com um dia de folga). */
 export const proximoVencimento = (desde, plano) => desde + (plano.endsWith('anual') ? 366 : 31) * DIA
 
-/** Preços em centavos, iguais aos da página. Time: base + valor por jogador. */
-export const PRECOS = { pro_mensal: 2980, pro_anual: 27980 }
-export const PRECO_TIME = { time_mensal: [1990, 590], time_anual: [17980, 3990] }
+/** Preços em centavos, iguais aos da página. Time: o plano mais um pacote de jogadores (não se vende jogador avulso). */
+export const PRECOS = { pro_mensal: 1990, pro_anual: 19900 }
+export const PRECO_TIME = {
+  time_mensal: { base: 3990, pacotes: { 5: 6450, 10: 12500, 20: 23800, 30: 33000, 40: 42000, 50: 49500 } },
+  time_anual: { base: 39900, pacotes: { 5: 64500, 10: 125000, 20: 238000, 30: 330000, 40: 420000, 50: 495000 } }, // paga 10 meses, usa 12
+}
+/** Até a 0.29 o time pagava base + valor por jogador. Quem assinou assim renova no mesmo preço e fica com as mesmas vagas. */
+const PRECO_ANTIGO = { time_mensal: [1990, 590], time_anual: [17980, 3990] }
 
-/** Planos à venda, com o link do checkout de cada um (um por número de jogadores nos de time). Só aceita https. */
+/** Planos à venda, com o link do checkout de cada um (um por pacote de jogadores nos de time). Só aceita https. */
 export function vitrine(links = {}) {
   const ok = u => typeof u === 'string' && /^https:\/\/[^\s"'<>]+$/.test(u) ? u : null
   return Object.entries(PLANOS).map(([id, p]) => {
     const base = { id, nome: p.nome, tipo: p.tipo, periodo: id.endsWith('anual') ? 'ano' : 'mês' }
     if (p.tipo !== 'TEAM') return { ...base, preco_centavos: PRECOS[id], link: ok(links[id]) }
-    const por = Object.entries(links[id] && typeof links[id] === 'object' ? links[id] : {}).filter(([n, u]) => /^[1-9]\d{0,2}$/.test(n) && ok(u))
-    return { ...base, preco_centavos: PRECO_TIME[id][0], por_jogador_centavos: PRECO_TIME[id][1], links: Object.fromEntries(por) }
+    const por = Object.entries(links[id] && typeof links[id] === 'object' ? links[id] : {}).filter(([n, u]) => Object.hasOwn(PRECO_TIME[id].pacotes, n) && ok(u))
+    const { base: plano, pacotes } = PRECO_TIME[id]
+    // por_jogador_centavos: só para apps até a 0.29, que somam por jogador; vai o maior valor, para nunca mostrar menos que o cobrado.
+    return { ...base, preco_centavos: plano, pacotes, por_jogador_centavos: pacotes[5] / 5, links: Object.fromEntries(por) }
   })
 }
 /** Quantos jogadores esse valor paga. null se não bate com nenhum número (cupom, por exemplo). */
 export function vagasPeloValor(plano, centavos) {
   const p = PRECO_TIME[plano]; if (!p || centavos == null) return null
-  const n = (centavos - p[0]) / p[1]
+  const pacote = Object.entries(p.pacotes).find(([, v]) => p.base + v === centavos)
+  if (pacote) return Number(pacote[0])
+  const [base, cada] = PRECO_ANTIGO[plano], n = (centavos - base) / cada
   return Number.isInteger(n) && n >= 1 && n <= 500 ? n : null
 }
 

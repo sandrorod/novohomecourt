@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><title>Chuá basquete</title>
-<meta name="claude:search" content="Página do Chuá, app Android de treino de basquete que conta cestas e erros pela câmera do celular. Mostra fotos de atletas arremessando, driblando e fazendo cardio, como o app acompanha a bola, um mapa de quadra de exemplo para filtrar por região, os 78 treinos com voz guiando, incluindo 15 aquecimentos, o OnFire (dois jogadores arremessando ao mesmo tempo, cada um com o seu placar), os duelos entre amigos e o desafio de 3 pontos, a gravação só dos lances, os planos Pro e Time (mensal e anual) e o link para baixar. Visual escuro de ginásio com faixas laranja. Landing page, site de vendas, LP do aplicativo.">
+<meta name="claude:search" content="Página do Chuá, app Android de treino de basquete que conta cestas e erros pela câmera do celular. Mostra fotos de atletas arremessando, driblando e fazendo cardio, como o app acompanha a bola, um mapa de quadra de exemplo para filtrar por região, os 91 treinos com voz guiando, incluindo 15 aquecimentos e 13 exercícios de controle de bola, o OnFire (dois jogadores arremessando ao mesmo tempo, cada um com o seu placar), os duelos entre amigos e o desafio de 3 pontos, a gravação só dos lances, os planos Pro e Time (mensal e anual) e o link para baixar. Visual escuro de ginásio com faixas laranja. Landing page, site de vendas, LP do aplicativo.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="App Android que conta cestas e erros pela câmera, marca de onde saiu cada arremesso e traz 78 treinos com voz guiando. Funciona sem internet.">
+<meta name="description" content="App Android que conta cestas e erros pela câmera, marca de onde saiu cada arremesso e traz 91 treinos com voz guiando. Funciona sem internet.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Barlow:wght@400;500;600&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f5f2ec,#0e0f11);--ink:light-dark(#141414,#efece6);--soft:light-dark(#55524c,#a9a59d);--line:light-dark(#dcd6cb,#2a2b2f);--card:light-dark(#ffffff,#17181b);--or:#ff5a1f;--orD:#e2480f;--blue:#2453d6;--night:#0e0f11}
@@ -117,15 +117,15 @@ details p{color:var(--soft);margin-top:8px}
 .qs{margin-top:28px}
 .qs p{max-width:none}
 /* telas do app */
-.telas{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:clamp(12px,1.1vw,20px);width:min(1560px,92vw);margin:26px 0 0 calc(50% - min(1560px,92vw)/2);padding:0;list-style:none}
+.telas{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));gap:clamp(12px,1.1vw,20px);width:min(1560px,92vw);margin:26px 0 0 calc(50% - min(1560px,92vw)/2);padding:0;list-style:none}
 .telas img{width:100%;height:auto;border-radius:14px;border:3px solid #1b1c20;box-shadow:0 8px 16px rgb(0 0 0/.15);background:#0d0e10}
 .telas h3{font-size:16px;line-height:1.2;margin-top:12px}.telas p{color:var(--soft);font-size:13px;line-height:1.4;margin-top:4px}
 .trilho{display:none}
+.telas img{cursor:zoom-in}.zoom{border:0;padding:0;margin:auto;background:none;position:fixed;inset:0;max-width:none;max-height:none;width:100%;height:100%;cursor:zoom-out;display:none;place-items:center}.zoom[open]{display:grid}.zoom::backdrop{background:rgb(8 9 11/.92)}.zoom img{max-width:min(92vw,560px);max-height:calc(100vh - 96px);max-height:calc(100dvh - 96px);width:auto;height:auto;border-radius:22px;border:3px solid #1b1c20;box-shadow:0 20px 60px rgb(0 0 0/.5)}.zoom p{position:fixed;left:0;right:0;max-width:none;margin:0;bottom:max(14px,env(safe-area-inset-bottom));text-align:center;color:#c9ccd2;font-size:14px}
+@media(prefers-reduced-motion:no-preference){.zoom[open] img{animation:zoomIn .18s ease-out}@keyframes zoomIn{from{transform:scale(.9);opacity:.4}}}
 @media(max-width:1099px){.telas{display:flex;gap:16px;width:auto;margin:20px calc(-1*max(5vw,16px)) 0;padding:4px max(5vw,16px) 18px;scroll-padding-inline:max(5vw,16px);overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none}.telas::-webkit-scrollbar{display:none}
 .telas li{flex:0 0 150px;scroll-snap-align:start}.telas img{border-radius:16px}.telas h3{font-size:18px}.telas p{font-size:14px}
 .telas.puxa{scroll-snap-type:none}
-.telas img{cursor:zoom-in}.zoom{border:0;padding:0;margin:auto;background:none;max-width:100vw;max-height:100vh;width:100vw;height:100dvh;cursor:zoom-out;display:none;place-items:center}.zoom[open]{display:grid}.zoom::backdrop{background:rgb(8 9 11/.92)}.zoom img{max-width:min(94vw,560px);max-height:92dvh;width:auto;height:auto;border-radius:22px;border:3px solid #1b1c20;box-shadow:0 20px 60px rgb(0 0 0/.5)}.zoom p{position:fixed;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom));text-align:center;color:#c9ccd2;font-size:14px}
-@media(prefers-reduced-motion:no-preference){.zoom[open] img{animation:zoomIn .18s ease-out}@keyframes zoomIn{from{transform:scale(.9);opacity:.4}}}
 .trilho{display:block;padding:11px 0;cursor:pointer;touch-action:none}.trilho i{display:block;height:6px;border-radius:3px;background:var(--line)}.trilho b{display:block;height:6px;width:30%;border-radius:3px;background:var(--ball,#ff6a16)}}
 @media(max-width:760px){.telas li{flex-basis:132px}}
 /* um treino contado em balões */
@@ -221,13 +221,12 @@ footer a{color:#efece6}
 .tipo button small{font:500 13px Barlow,sans-serif;text-transform:none;letter-spacing:0;opacity:.75}
 .cards[hidden]{display:none}
 .nota{margin-top:12px;max-width:none;text-align:center;color:#a9a59d;font-size:15px}
-.mais{font:800 22px/1 "Barlow Condensed",sans-serif;margin-top:6px}.mais em{font-style:normal;font-size:16px;opacity:.75;font-family:Barlow,sans-serif;font-weight:500}
-.calc{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:15px;flex-wrap:wrap}
-.calc .st2{display:inline-flex;align-items:center;border:1px solid rgb(255 255 255/.18);border-radius:999px}
-.plano.top .calc .st2{border-color:rgb(20 20 20/.3)}
-.calc button{width:36px;height:36px;border:0;background:transparent;color:inherit;font:700 20px Barlow,sans-serif;cursor:pointer;border-radius:50%}
-.calc output{min-width:28px;text-align:center;font-weight:700}
-.calc b{font-weight:700}
+.calc{margin-top:12px}.calc .cap{font-size:14.5px;font-weight:600}
+.pac{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:7px}
+.pac button{min-height:44px;border:1px solid rgb(255 255 255/.24);border-radius:12px;background:transparent;color:inherit;font:800 21px/1 "Barlow Condensed",sans-serif;cursor:pointer}
+.pac button:hover{border-color:currentColor}.pac button[aria-pressed=true]{background:var(--or);border-color:var(--or);color:#141414}
+.plano.top .pac button{border-color:rgb(20 20 20/.4)}.plano.top .pac button[aria-pressed=true]{background:#141414;border-color:#141414;color:#efece6}
+.calc dl{margin:10px 0 0;font-size:15px;display:grid;gap:3px}.calc dl div{display:flex;justify-content:space-between;gap:12px}.calc dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
 
 .planos{padding-block:clamp(30px,2.8vw,40px)}.planos h2{max-width:24ch}
 .planos .topo{display:flex;justify-content:space-between;align-items:end;gap:24px;flex-wrap:wrap}
@@ -284,8 +283,7 @@ header{--or:#ff7c33;--orD:#ec651f}
 .passos h3{font-size:20px;line-height:1.1}.passos p{margin-top:5px;font-size:14.5px;line-height:1.4}
 #planos .cards{gap:16px}#planos .plano{min-height:calc(100svh - 92px);scroll-margin-top:76px;scroll-snap-align:start;justify-content:flex-start}
 #planos .plano ul{flex:1;align-content:space-evenly;gap:12px;margin-bottom:18px}#planos .plano li{font-size:15.5px}#planos .plano .b{margin-top:0}
-.calc{flex-wrap:nowrap;white-space:nowrap;gap:8px;font-size:14.5px}.calc span:last-child{margin-left:auto}
-.calc button{width:34px;height:34px}}
+}
 @media(max-width:760px) and (max-height:700px){#planos .plano{padding:18px 18px 16px}#planos .plano ul{margin:12px 0 14px;padding-top:12px;gap:5px}#planos .plano li{font-size:14px;line-height:1.3}}
 @media(max-width:760px){html{scroll-snap-type:y proximity}body.semfixa .fixa{opacity:0;pointer-events:none;transform:translateY(20px)}.fixa{transition:opacity .2s,transform .2s}}
 /* foto da capa: da bola até a cintura */
@@ -333,6 +331,7 @@ header{--or:#ff7c33;--orD:#ec651f}
 <li><img src="img/app/app-exercicio.webp" width="540" height="1146" alt="Apresentação do Duelo de reação, com os dois jogadores" loading="lazy"><h3>Cada exercício</h3><p>O boneco mostra o movimento antes de começar.</p></li>
 <li><img src="img/app/app-onfire.webp" width="540" height="1146" alt="Apresentação do desafio OnFire" loading="lazy"><h3>Duelo ao vivo</h3><p>Dois jogadores, duas bolas, a mesma cesta.</p></li>
 <li><img src="img/app/app-aquecimento.webp" width="540" height="1146" alt="Aquecimento guiado pelo boneco" loading="lazy"><h3>Aquecimento</h3><p>A voz conta junto com o movimento.</p></li>
+<li><img src="img/app/app-controle.webp" width="540" height="1146" alt="Drible em zigue-zague entre cinco cones, mostrado pelo boneco" loading="lazy"><h3>Controle de bola</h3><p>13 exercícios em 4 grupos, com passo a passo.</p></li>
 <li><img src="img/app/app-resultado.webp" width="540" height="1146" alt="Resultado de um treino, com o mapa de arremessos" loading="lazy"><h3>Resultado</h3><p>Acertos, erros e o lugar de cada bola.</p></li>
 <li><img src="img/app/app-historico.webp" width="540" height="1146" alt="Histórico de treinos" loading="lazy"><h3>Histórico</h3><p>Tudo o que já foi treinado, por data.</p></li>
 <li><img src="img/app/app-evolucao.webp" width="540" height="1146" alt="Tela de evolução" loading="lazy"><h3>Evolução</h3><p>Nível, notas e medalhas.</p></li>
@@ -372,8 +371,8 @@ header{--or:#ff7c33;--orD:#ec651f}
 <figure class="foto"><img src="fotos/agilidade.webp" srcset="fotos/agilidade-480.webp 480w, fotos/agilidade-960.webp 960w, fotos/agilidade-1440.webp 1440w, fotos/agilidade.webp 2496w" sizes="(max-width:860px) 45vw, 26vw" alt="Homem fazendo exercício de agilidade numa escada no chão, ao ar livre" width="2496" height="1662" loading="lazy" style="object-position:35% 50%"></figure>
 <figure class="foto"><img src="fotos/pesado.webp" srcset="fotos/pesado-480.webp 480w, fotos/pesado-960.webp 960w, fotos/pesado-1440.webp 1440w, fotos/pesado.webp 1662w" sizes="(max-width:860px) 45vw, 26vw" alt="Atleta driblando baixo e com força numa praça, em preto e branco" width="1662" height="2496" loading="lazy" style="object-position:55% 28%"></figure>
 </div>
-<div><h2>78 treinos. Nenhuma desculpa.</h2>
-<p class="soft" style="margin-top:14px">Drible, agilidade, cardio, abdominal, flexão e reação. A câmera confere o corpo inteiro, então mexer só os braços não pontua. Antes de cada treino, uma animação mostra o movimento. E 15 aquecimentos guiados, do pescoço ao drible, preparam o corpo: o boneco faz e conta junto com você.</p>
+<div><h2>91 treinos. Nenhuma desculpa.</h2>
+<p class="soft" style="margin-top:14px">Drible, agilidade, cardio, abdominal, flexão e reação. A câmera confere o corpo inteiro, então mexer só os braços não pontua. Antes de cada treino, uma animação mostra o movimento. E 15 aquecimentos guiados, do pescoço ao drible, preparam o corpo: o boneco faz e conta junto com você. No controle de bola, são 13 exercícios, da bola na cintura às duas bolas ao mesmo tempo.</p>
 <div class="barras" id="br"></div>
 <div class="voz"><div class="ondas" aria-hidden="true"><i style="height:14px"></i><i style="height:30px"></i><i style="height:20px"></i><i style="height:36px"></i><i style="height:12px"></i></div>
 <p>Uma voz acompanha o ritmo: “sobe”, “desce”, “salta”. Escolha a voz em Ajustes: as do seu celular ou as vozes naturais do Chuá, sem custo. Voz e sons têm chaves separadas para silenciar.</p></div>
@@ -412,10 +411,10 @@ header{--or:#ff7c33;--orD:#ec651f}
 <div class="cards" id="p-eu">
 <article class="plano">
 <h3>Pro Mensal</h3><p class="sub">Para testar o ritmo sem compromisso</p>
-<div class="preco"><small>R$</small><b>29,80</b><span>/mês</span></div>
-<p class="conta">Renova todo mês. Cancele quando quiser.</p>
+<div class="preco"><small>R$</small><b>19,90</b><span>/mês</span></div>
+<p class="conta">Por mês, com cobrança mensal. Cancele quando quiser.</p>
 <ul>
-<li><span><b>78 treinos guiados por voz</b>: aquecimento, arremesso, drible, agilidade e condicionamento</span></li>
+<li><span><b>91 treinos guiados por voz</b>: aquecimento, arremesso, drible, agilidade e condicionamento</span></li>
 <li><span><b>Mapa da quadra</b> com o seu aproveitamento por região</span></li>
 <li><span><b>Gravação só dos lances</b>, com cortes e som de torcida</span></li>
 <li><span><b>OnFire, duelos com amigos</b> e desafio de 3 pontos</span></li>
@@ -426,10 +425,10 @@ header{--or:#ff7c33;--orD:#ec651f}
 <a class="b o" data-plano="pro_mensal" href="#baixar">Assinar o mensal</a>
 </article>
 <article class="plano top">
-<span class="selo2">Melhor valor · economize 22%</span>
+<span class="selo2">Economize 2 meses</span>
 <h3>Pro Anual</h3><p class="sub">Para quem quer ver a evolução da temporada</p>
-<div class="preco"><small>R$</small><b>279,80</b><span>/ano</span></div>
-<p class="conta"><b>Sai por R$ 23,32 por mês.</b> Economia de R$ 77,80 no ano. Renova a cada ano.</p>
+<div class="preco"><small>R$</small><b>199,00</b><span>/ano</span></div>
+<p class="conta">Pagamento anual antecipado · <b>equivalente a R$ 16,58/mês.</b></p>
 <ul>
 <li><span><b>Tudo do plano mensal</b>, o ano inteiro</span></li>
 <li><span><b>Aba Evolução</b>: acompanhe seus números dia a dia</span></li>
@@ -442,9 +441,8 @@ header{--or:#ff7c33;--orD:#ec651f}
 <div class="cards" id="p-time" hidden>
 <article class="plano">
 <h3>Time Mensal</h3><p class="sub">Para o técnico acompanhar o elenco mês a mês</p>
-<div class="preco"><small>R$</small><b>19,90</b><span>/mês</span></div>
-<p class="mais">+ R$ 5,90 <em>por jogador</em></p>
-<div class="calc" data-base="19.90" data-j="5.90" data-u="mês"><span class="st2"><button type="button" aria-label="Menos jogadores">−</button><output>10</output><button type="button" aria-label="Mais jogadores">+</button></span><span>jogadores = <b>R$ 78,90/mês</b></span></div>
+<div class="preco"><small>R$</small><b>164,90</b><span>/mês</span></div>
+<div class="calc" data-u="mês"><p class="cap">Adicionar jogadores ao pacote</p><div class="pac" role="group" aria-label="Jogadores no pacote"><button type="button" data-n="5" aria-pressed="false">5</button><button type="button" data-n="10" aria-pressed="true">10</button><button type="button" data-n="20" aria-pressed="false">20</button><button type="button" data-n="30" aria-pressed="false">30</button><button type="button" data-n="40" aria-pressed="false">40</button><button type="button" data-n="50" aria-pressed="false">50</button></div><dl aria-live="polite"><div><dt>Plano time</dt><dd>R$ 39,90</dd></div><div><dt data-q>10 jogadores × R$ 12,50</dt><dd data-p>R$ 125,00</dd></div></dl></div>
 <ul>
 <li><span><b>Pro completo para cada jogador</b>, no celular de cada um</span></li>
 <li><span><b>Painel do técnico</b> com cestas, erros e aproveitamento de todos</span></li>
@@ -456,14 +454,13 @@ header{--or:#ff7c33;--orD:#ec651f}
 <a class="b o" data-plano="time_mensal" href="#baixar">Assinar o time mensal</a>
 </article>
 <article class="plano top">
-<span class="selo2">Melhor para a temporada</span>
+<span class="selo2">Pague 10 meses e utilize por 12</span>
 <h3>Time Anual</h3><p class="sub">Para fechar a temporada inteira com o elenco</p>
-<div class="preco"><small>R$</small><b>179,80</b><span>/ano</span></div>
-<p class="mais">+ R$ 39,90 <em>por jogador no ano</em></p>
-<div class="calc" data-base="179.80" data-j="39.90" data-u="ano"><span class="st2"><button type="button" aria-label="Menos jogadores">−</button><output>10</output><button type="button" aria-label="Mais jogadores">+</button></span><span>jogadores = <b>R$ 578,80/ano</b></span></div>
+<div class="preco"><small>R$</small><b>1.649,00</b><span>/ano</span></div>
+<div class="calc" data-u="ano"><p class="cap">Adicionar jogadores ao pacote</p><div class="pac" role="group" aria-label="Jogadores no pacote"><button type="button" data-n="5" aria-pressed="false">5</button><button type="button" data-n="10" aria-pressed="true">10</button><button type="button" data-n="20" aria-pressed="false">20</button><button type="button" data-n="30" aria-pressed="false">30</button><button type="button" data-n="40" aria-pressed="false">40</button><button type="button" data-n="50" aria-pressed="false">50</button></div><dl aria-live="polite"><div><dt>Plano time</dt><dd>R$ 399,00</dd></div><div><dt data-q>10 jogadores × R$ 125,00</dt><dd data-p>R$ 1.250,00</dd></div></dl></div>
 <ul>
 <li><span><b>Tudo do time mensal</b>, o ano inteiro</span></li>
-<li><span><b>Até 44% mais barato</b> por jogador que no mensal</span></li>
+<li><span><b>2 meses grátis</b> no plano e no pacote de jogadores</span></li>
 <li><span><b>Histórico e evolução</b> de cada atleta</span></li>
 <li><span><b>Troque jogadores</b> a qualquer momento do ano</span></li>
 <li><span><b>Preço travado</b> enquanto a assinatura estiver ativa</span></li>
@@ -492,7 +489,7 @@ header{--or:#ff7c33;--orD:#ec651f}
 <div><h2>Seu próximo treino já começa contando.</h2>
 <p style="margin-top:14px;font-size:19px">Baixe agora, apoie o celular e faça o primeiro arremesso em um minuto. Depois de entrar na conta, dá para treinar sem internet.</p>
 <div class="acoes"><a class="b grande" href="https://github.com/sandrorod/novohomecourt/raw/main/apk/Chua-arm64.apk">Baixar para Android</a></div>
-<p style="margin-top:16px">Versão 0.25, 95 MB, Android 8 ou mais novo.</p></div>
+<p style="margin-top:16px">Versão 0.30, 103 MB, Android 8 ou mais novo.</p></div>
 <figure class="foto"><img src="fotos/final.webp" srcset="fotos/final-480.webp 480w, fotos/final-960.webp 960w, fotos/final-1440.webp 1440w, fotos/final.webp 2496w" sizes="(max-width:860px) 160vw, 45vw" alt="Jogador driblando num ginásio de tijolos com luz de fim de tarde, de fone de ouvido" width="2496" height="1664" loading="lazy" style="object-position:52% 40%"></figure>
 </div></section>
 </main>
@@ -519,7 +516,7 @@ addEventListener("scroll",cheio,{passive:true});ham.addEventListener("click",che
 </div></footer>
 <script>
 {const $=i=>document.getElementById(i);
-const CAT=[["Intenso e abdominal",18],["Aquecimento guiado",15],["Drible",11],["Mente rápida",9],["Arremesso",8],["Agilidade",8],["Bolas no ar",6],["Desafios",3]];
+const CAT=[["Intenso e abdominal",18],["Aquecimento guiado",15],["Controle de bola",13],["Drible",11],["Mente rápida",9],["Arremesso",8],["Agilidade",8],["Bolas no ar",6],["Desafios",3]];
 $('br').innerHTML=CAT.map(([n,k])=>`<div><span style="background:none;height:auto;overflow:visible">${n}</span><span><i style="width:${k/18*100}%"></i></span><b>${k}</b></div>`).join('');
 // mapa: meia quadra (aro em 750,157), pontos de exemplo
 const Z=[['Garrafão',14,11],['Meia distância',16,9],['Zona morta',10,4],['Ala',12,7],['Topo',8,3]];let sd=7;const r=()=>(sd=sd*16807%2147483647)/2147483647;
@@ -538,15 +535,17 @@ const FORNECEDOR='';
 // aviso de cookies: guarda só que a pessoa já leu
 {const a=document.querySelector('#aviso');let leu=false;try{leu=localStorage.getItem('chua_aviso')==='1'}catch{}
 a.hidden=leu;a.querySelector('button').onclick=()=>{a.hidden=true;try{localStorage.setItem('chua_aviso','1')}catch{}}}
-// Links do checkout: vêm do servidor (GREENN_LINKS), os mesmos do app. No time, um link por número de jogadores. Sem link, o botão leva ao download.
+// Links do checkout: vêm do servidor (GREENN_LINKS), os mesmos do app. No time, um link por pacote de jogadores. Sem link, o botão leva ao download.
 let GREENN={};
 const pagar=(plano,n)=>{const g=GREENN[plano],u=typeof g==='string'?g:g?.[n],a=document.querySelector(`[data-plano=${plano}]`);a.href=/^https:/.test(u||'')?u:'#baixar'};
-fetch('/planos.json').then(r=>r.ok?r.json():null).then(j=>{if(!j)return;GREENN=Object.fromEntries(j.planos.map(p=>[p.id,p.links??p.link]));pagar('pro_mensal');pagar('pro_anual');document.querySelectorAll('.calc').forEach(c=>pagar(c.dataset.u==='ano'?'time_anual':'time_mensal',+c.querySelector('output').textContent))}).catch(()=>{});
-// planos: você / time, calculadora por jogador
+fetch('/planos.json').then(r=>r.ok?r.json():null).then(j=>{if(!j)return;GREENN=Object.fromEntries(j.planos.map(p=>[p.id,p.links??p.link]));pagar('pro_mensal');pagar('pro_anual');document.querySelectorAll('.calc').forEach(c=>pagar(c.dataset.u==='ano'?'time_anual':'time_mensal',+(c.dataset.n||10)))}).catch(()=>{});
+// planos: você / time. Pacotes de jogadores em centavos, iguais aos de servidor/src/regras.js e do app
+const PACOTES={5:6450,10:12500,20:23800,30:33000,40:42000,50:49500},TIME=3990;
 {const tp=document.querySelector('.tipo');tp.onclick=e=>{const b=e.target.closest('button');if(!b)return;tp.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));$('p-eu').hidden=b.dataset.t!=='eu';$('p-time').hidden=b.dataset.t!=='time'};
 const brl=v=>v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
-document.querySelectorAll('.calc').forEach(c=>{const o=c.querySelector('output'),t=c.querySelector('b');let n=10;const up=()=>{o.textContent=n;t.textContent=`R$ ${brl(+c.dataset.base+n*c.dataset.j)}/${c.dataset.u}`;pagar(c.dataset.u==='ano'?'time_anual':'time_mensal',n)};up();
-c.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{n=Math.min(60,Math.max(1,n+(i?1:-1)));up()})})}
+document.querySelectorAll('.calc').forEach(c=>{const ano=c.dataset.u==='ano',k=ano?10:1,preco=c.previousElementSibling.querySelector('b');
+c.querySelector('.pac').onclick=e=>{const b=e.target.closest('button');if(!b)return;const n=+b.dataset.n,p=PACOTES[n]*k;c.dataset.n=n;c.querySelectorAll('.pac button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+preco.textContent=brl((TIME*k+p)/100);c.querySelector('[data-q]').textContent=`${n} jogadores × R$ ${brl(p/n/100)}`;c.querySelector('[data-p]').textContent=`R$ ${brl(p/100)}`;pagar(ano?'time_anual':'time_mensal',n)}})}
 }
 </script>
 <script>

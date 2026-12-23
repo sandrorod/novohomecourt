@@ -6,6 +6,13 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.30
+
+- Categoria "Controle de bola": 13 exercícios guiados, em 4 grupos (parado, com drible, em movimento, coordenação), com objetivo, nível, passo a passo, cuidados, cronômetro e botão "Concluir". Cadastro em `Control.kt`; usa o mesmo motor do aquecimento guiado (`Warm.kt`). Entraram só os que o app ainda não tinha.
+- 14 animações novas do mesmo boneco em `ferramentas/boneco/boneco.py`. `python3 boneco.py confere [clipes]` mede se a bola atravessa o corpo ou o chão, se a mão acompanha a bola e se o pé pisa no cone.
+- Históricos refeitos (`Log.kt`): um dia por data, mês separado, resultado grande à direita e barra de aproveitamento; o recorde contorna a linha toda. Resumo do exercício com a melhor marca em destaque.
+- Preços novos: Pro R$ 19,90 e R$ 199,00; time com pacotes de 5, 10, 20, 30, 40 ou 50 jogadores. Quem já assinava mantém preço e vagas.
+
 ## Novidades da 0.29
 
 - Exercícios de corpo e arremesso: botão gravar na tela do exercício, que vira "parar" enquanto grava. O vídeo vai para a galeria com o placar.

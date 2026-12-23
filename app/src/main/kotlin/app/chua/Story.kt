@@ -77,7 +77,7 @@ private fun tale(store: Store, id: Long): Tale? {
         else -> listOf((if (d.mode == Mode.JUMP) "Melhor salto" to "$pts cm" else "Pontos" to pts)) + facts.filter { it.second != "pontos" }.take(1).map { it.second.replaceFirstChar { c -> c.uppercase() } to it.first } + ("Tempo" to time) }
     return Tale(d, p.name, s.day.format(DateTimeFormatter.ofPattern("d 'de' MMMM", Locale("pt", "BR"))),
         if (d.contest) "%.0f".format(v) else if (shots.isNotEmpty()) "${pct(made, shots.size)}%" else if (d.warm != null) m.text(v) else "%.0f".format(v),
-        if (d.contest) "de ${Contest.MAX} pontos" else if (shots.isNotEmpty()) "de aproveitamento" else if (d.mode == Mode.JUMP) "centímetros" else if (d.warm != null) "de aquecimento" else "pontos", d.length,
+        if (d.contest) "de ${Contest.MAX} pontos" else if (shots.isNotEmpty()) "de aproveitamento" else if (d.mode == Mode.JUMP) "centímetros" else if (d.group == Group.CONTROL) "de prática" else if (d.warm != null) "de aquecimento" else "pontos", d.length,
         if (d.stars.isEmpty() || d.makes != null) null else s.played().starsFor(if (d.mode == null && !d.contest) made.toFloat() else v), record, facts, shots, trio)
 }
 

@@ -4,11 +4,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -39,11 +38,12 @@ private fun entries(l: List<Session>): List<Entry> = l.groupBy { s -> s.work?.le
     val ids = remember(list) { list.flatMap { it.ids }.toSet() }; val chosen = picked.orEmpty().intersect(ids); val count = list.count { e -> e.ids.any { it in chosen } }
     BackHandler(picked != null) { picked = null }
     val tint = CheckboxDefaults.colors(checkedColor = Ball, checkmarkColor = Color.White)
-    @Composable fun line(s: Session, inside: Boolean) = Row(Modifier.fillMaxWidth().combinedClickable(onLongClickLabel = "Selecionar", onLongClick = { picked = picked.orEmpty() + s.id }) { val p = picked; if (p != null) picked = if (s.id in p) p - s.id else p + s.id else if (s.total > 0 || s.detail.isNotEmpty()) open(s.id) }.padding(start = if (inside) 14.dp else 0.dp, top = if (inside) 1.5.dp else 2.1.dp, bottom = if (inside) 1.5.dp else 2.1.dp), verticalAlignment = Alignment.CenterVertically) {
-        picked?.let { p -> Checkbox(s.id in p, null, Modifier.padding(end = 14.dp), colors = tint) }
-        Column(Modifier.weight(1f)) { Text(Drills.byId(s.drill).name, fontWeight = if (inside) FontWeight.Medium else FontWeight.SemiBold, fontSize = if (inside) 15.sp else 17.sp)
-            if (!inside) Text((if (whole) names[s.player]?.let { "$it · " }.orEmpty() else "") + s.moment, color = Soft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        Column(horizontalAlignment = Alignment.End) { Num(s.headline(), if (inside) 18 else Big.ROW); if (s.total > 0) Text("${pct(s.made, s.total)}%", color = Soft, fontSize = 13.sp) } }
+    fun hold(x: Set<Long>) { picked = picked.orEmpty() + x }
+    fun mark(x: Set<Long>) { val p = picked.orEmpty(); picked = if (p.containsAll(x)) p - x else p + x }
+    fun tap(s: Session) { if (picked != null) mark(setOf(s.id)) else if (s.total > 0 || s.detail.isNotEmpty()) open(s.id) }
+    fun by(s: Session) = if (whole) names[s.player]?.let { "$it, " }.orEmpty() else ""
+    // A data aparece uma vez por dia; o mês, uma vez por mês, e fica preso no alto enquanto a lista passa.
+    val rows = list.take(keep.more); val months = remember(list) { list.groupingBy { it.last.month }.eachCount() }
     Column(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.weight(1f).fillMaxWidth(), st, contentPadding = PaddingValues(horizontal = 18.dp)) {
         item { Head("Histórico") }
@@ -51,17 +51,17 @@ private fun entries(l: List<Session>): List<Entry> = l.groupBy { s -> s.work?.le
             Chip("Time todo", whole) { keep.who = NOBODY.id; keep.more = 10 }; Select("Escolher atleta", squad.map { it.id to it.name }, who.takeIf { !whole }, Modifier.weight(1f, fill = false)) { keep.who = it; keep.more = 10 } } }
         if (all.isEmpty()) item { Text(if (whole) "Os treinos dos atletas aparecem aqui." else if (team) "Nenhum treino deste atleta ainda." else "Seus treinos aparecem aqui assim que você terminar o primeiro.", Modifier.padding(top = 6.dp), color = Soft) }
         else item { Dates(keep.from, keep.to) { a, b -> keep.from = a; keep.to = b; keep.more = 10 }
-            Text(if (list.isEmpty()) "Nenhum treino nesse período." else "${list.size} ${if (list.size == 1) "treino" else "treinos"}", Modifier.padding(top = 4.dp, bottom = 6.dp), Soft, fontSize = 14.sp) }
-        items(list.take(keep.more), { it.key }) { e -> val w = e.work
-            if (w == null) line(e.list[0], false) else { val on = e.key in shown; val did = e.list.map { it.drill }.distinct().size; val p = picked
-                Row(Modifier.fillMaxWidth().combinedClickable(onClickLabel = if (p != null) "Selecionar" else if (on) "Fechar" else "Abrir", onLongClickLabel = "Selecionar", onLongClick = { picked = picked.orEmpty() + e.ids }) { if (p == null) shown = if (on) shown - e.key else shown + e.key else picked = if (p.containsAll(e.ids)) p - e.ids else p + e.ids }.padding(vertical = 2.1.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (p != null) { val full = p.containsAll(e.ids); Checkbox(full, null, Modifier.padding(end = 14.dp), colors = tint) }
-                    Column(Modifier.weight(1f)) { Text(w.title, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text((if (whole) names[e.last.player]?.let { "$it · " }.orEmpty() else "") + e.list[0].moment, color = Soft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    Column(horizontalAlignment = Alignment.End) { Num("$did/${maxOf(w.total, did)}", Big.ROW, if (did >= w.total) Make else Ink); Text("exercícios", color = Soft, fontSize = 13.sp) }
-                    Glyph(if (on) Ic.DOWN else Ic.NEXT, Soft, 20, Modifier.padding(start = 8.dp).clickable(onClickLabel = if (on) "Fechar" else "Abrir") { shown = if (on) shown - e.key else shown + e.key }) }
-                if (on) Column(Modifier.padding(bottom = 10.dp).fillMaxWidth().background(Card, Round).padding(end = 14.dp, top = 4.dp, bottom = 4.dp)) { for (s in e.list) line(s, true) } }
-            HorizontalDivider(color = Rule) }
+            if (list.isEmpty()) Text("Nenhum treino nesse período.", Modifier.padding(top = 14.dp), Soft) }
+        for ((m, group) in rows.groupBy { it.last.month }) {
+            stickyHeader(key = "$m") { MonthHead(m, months[m] ?: group.size, Modifier.background(Ground)) }
+            itemsIndexed(group, { _, e -> e.key }) { i, e -> val w = e.work; val day = e.last.day.takeIf { i == 0 || group[i - 1].last.day != it }; val p = picked
+                if (w == null) { val s = e.last; val (v, u) = s.result()
+                    LogRow(day, Drills.byId(s.drill).name, by(s) + s.hour, v, u, if (s.total > 0) s.made / s.total.toFloat() else null, marked = p?.let { s.id in it }, first = i == 0, hold = { hold(e.ids) }) { tap(s) } }
+                else { val on = e.key in shown; val did = e.list.map { it.drill }.distinct().size; val turn = { shown = if (on) shown - e.key else shown + e.key }
+                    LogRow(day, w.title, by(e.last) + e.list[0].hour + ", treino do técnico", "$did/${maxOf(w.total, did)}", "exercícios", tone = if (did >= w.total) Make else Ink, marked = p?.containsAll(e.ids), first = i == 0, label = if (p != null) "Selecionar" else if (on) "Fechar" else "Abrir", hold = { hold(e.ids) },
+                        end = { Glyph(if (on) Ic.DOWN else Ic.NEXT, Soft, 20, Modifier.padding(start = 8.dp).clickable(onClickLabel = if (on) "Fechar" else "Abrir", onClick = turn)) }) { if (p != null) mark(e.ids) else turn() }
+                    if (on) Column(Modifier.padding(bottom = 10.dp)) { for (s in e.list) LogChild(s, p?.let { s.id in it }, { hold(setOf(s.id)) }) { tap(s) } } } }
+        }
         if (keep.more < list.size) item { Text("Carregando mais treinos…", Modifier.fillMaxWidth().padding(vertical = 18.dp), Soft, fontSize = 14.sp, textAlign = TextAlign.Center) }
         item { Spacer(Modifier.height(24.dp)) }
     }
