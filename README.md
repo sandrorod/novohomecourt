@@ -6,6 +6,13 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.32
+
+- Planos refeitos (`PlansScreen.kt`): Individual ou Time, uma quantidade de jogadores que vale para o mensal e o anual, os dois preços lado a lado num cartão só e um botão com o valor. Economia do anual calculada pelos preços.
+- Nível do exercício em estrelas (1 a 3) nos cartões da tela inicial e na cena do exercício aberto (`LevelStars`). As metas alcançadas aparecem por escrito no cartão. No aquecimento, a etapa fica só na ficha.
+- Nome do exercício no cartão numa linha só: quando não cabe, rola devagar enquanto está na tela (`RollingName`).
+- Página: o print aberto não tem mais frase embaixo; prints novos do Duelo de reação, OnFire, zigue-zague e pescoço.
+
 ## Novidades da 0.31
 
 - Animações: o chão fica parado e o jogador no mesmo nível em todos os exercícios. O zigue-zague e a volta no cone foram refeitos de lado (imagem larga, câmera quase na altura do chão; `span` no `meta.json`); saiu a aproximação da câmera nos aquecimentos e o piso que corria.

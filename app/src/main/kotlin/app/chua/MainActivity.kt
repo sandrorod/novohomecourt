@@ -24,6 +24,10 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.MarqueeSpacing
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -243,6 +247,17 @@ class Keep { val plans = PlanSpot(); val work = PlanSpot(); val workScroll = Scr
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Card).padding(horizontal = 14.dp, vertical = 10.dp), content = content) }
 @Composable private fun H(t: String) = Text(t, Modifier.padding(top = 24.dp, bottom = 8.dp), style = MaterialTheme.typography.titleLarge)
 
+/**
+ * Nome numa linha só. Se não couber, rola devagar enquanto está na tela: para 2 segundos no começo, anda no ritmo de leitura e recomeça.
+ * Quem desligou as animações do celular vê o nome inteiro, em duas linhas.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable private fun RollingName(name: String, modifier: Modifier = Modifier) { val ctx = LocalContext.current
+    val still = remember { android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }; var seen by remember { mutableStateOf(false) }
+    Box(modifier.fillMaxWidth().onGloballyPositioned { val r = it.boundsInWindow(); val s = r.height > 0f && r.width > it.size.width * .5f; if (s != seen) seen = s }) {
+        Text(name, if (seen && !still) Modifier.basicMarquee(iterations = Int.MAX_VALUE, repeatDelayMillis = 2000, initialDelayMillis = 2000, spacing = MarqueeSpacing(36.dp), velocity = 26.dp) else Modifier,
+            fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 19.sp, maxLines = if (still) 2 else 1, softWrap = still) } }
+
 /** Cartaz de um treino: a cena ocupa tudo e o nome fica embaixo. */
 @Composable private fun Poster(d: Drill, stars: Int, go: () -> Unit) = Column(Modifier.width(156.dp).clickable(onClick = go)) {
     Box(Modifier.fillMaxWidth().height(196.dp).clip(Round)) {
@@ -250,10 +265,11 @@ class Keep { val plans = PlanSpot(); val work = PlanSpot(); val workScroll = Scr
         Row(Modifier.align(Alignment.TopStart).padding(8.dp).background(Glass, RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
             if (d.seconds != null) Canvas(Modifier.padding(end = 5.dp).size(12.dp, 14.dp)) { val c = Offset(size.width / 2, size.height * .58f); val r = size.width * .42f; val w = 1.4.dp.toPx(); drawCircle(Lime, r, c, style = androidx.compose.ui.graphics.drawscope.Stroke(w)); drawLine(Lime, c, c + Offset(r * .45f, -r * .45f), w); drawLine(Lime, Offset(c.x, 0f), Offset(c.x, c.y - r), w) }
             Text(if (d.contest) "${d.seconds} s" else d.length, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium) }
-        Text(d.level, Modifier.align(Alignment.BottomEnd).padding(end = 9.dp, bottom = 4.3.dp), color = Ink, fontSize = 10.4.sp, lineHeight = 14.sp)
+        LevelStars(d, 11, Modifier.align(Alignment.BottomEnd).padding(end = 9.dp, bottom = 8.dp))
     }
-    Text(d.name, Modifier.padding(top = 8.dp), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 19.sp)
-    if (d.stars.isNotEmpty() && stars > 0) Stars(stars, 10, Modifier.padding(top = 4.dp))
+    RollingName(d.name, Modifier.padding(top = 8.dp))
+    // Estrela é nível; o que a pessoa já alcançou vai por escrito, para não confundir.
+    if (d.stars.isNotEmpty() && stars > 0) Text("$stars de ${d.stars.size} metas", Modifier.padding(top = 2.dp), color = Soft, fontSize = 12.sp)
 }
 
 /** Controle de bola: o que a pessoa já praticou de verdade até hoje. */
@@ -343,7 +359,7 @@ fun shortName(n: String): String { val w = n.trim().split(Regex("\\s+")).filter 
         how.forEachIndexed { i, t -> Row(Modifier.padding(vertical = 8.dp)) { Box(Modifier.size(26.dp).border(1.5.dp, Rule, RoundedCornerShape(13.dp)), Alignment.Center) { Text("${i + 1}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }; Text(t, Modifier.padding(start = 12.dp), fontSize = 16.sp, lineHeight = 22.sp) } } } }
     val out = @Composable { Box(Modifier.safeDrawingPadding().padding(14.dp)) { RoundIcon("Voltar", back, color = Glass) { val w = 2.5.dp.toPx(); drawLine(Color.White, Offset(size.width * .57f, size.height * .33f), Offset(size.width * .41f, size.height * .5f), w); drawLine(Color.White, Offset(size.width * .41f, size.height * .5f), Offset(size.width * .57f, size.height * .67f), w) } } }
     if (side) Row(Modifier.fillMaxSize().background(Ground)) {
-        Box(Modifier.weight(1f).fillMaxHeight()) { Scene(d, Modifier.fillMaxSize(), run = true, scale = .86f, foot = .88f, full = true); Text(d.level, Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 14.4.dp), color = Ink, fontSize = 12.8.sp, lineHeight = 16.sp); out() }
+        Box(Modifier.weight(1f).fillMaxHeight()) { Scene(d, Modifier.fillMaxSize(), run = true, scale = .86f, foot = .88f, full = true); LevelStars(d, 15, Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 16.dp)); out() }
         Column(Modifier.weight(1.08f).fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.End)).padding(horizontal = 22.dp)) {
             Box(Modifier.weight(1f)) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 6.dp, bottom = 24.dp)) { title(Modifier); facts(Modifier) }
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(20.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Ground)))) }
@@ -352,7 +368,7 @@ fun shortName(n: String): String { val w = n.trim().split(Regex("\\s+")).filter 
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 120.dp)) {
             Box(Modifier.fillMaxWidth().height(400.dp)) { Scene(d, Modifier.fillMaxSize(), run = true, scale = .74f, foot = .84f, full = true)
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.8f to Color.Transparent, 1f to Ground)))
-                Text(d.level, Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 22.4.dp), color = Ink, fontSize = 12.8.sp, lineHeight = 16.sp) }
+                LevelStars(d, 15, Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 24.dp)) }
             title(Modifier.padding(horizontal = 20.dp)); facts(Modifier.padding(horizontal = 20.dp).widthIn(max = 640.dp))
         }
         out()

@@ -122,7 +122,6 @@ details p{color:var(--soft);margin-top:8px}
 .telas h3{font-size:16px;line-height:1.2;margin-top:12px}.telas p{color:var(--soft);font-size:13px;line-height:1.4;margin-top:4px}
 .trilho{display:none}
 .telas img{cursor:zoom-in}.zoom{border:0;padding:0;margin:auto;background:none;position:fixed;inset:0;max-width:none;max-height:none;width:100%;height:100%;cursor:zoom-out;display:none;place-items:center}.zoom[open]{display:grid}.zoom::backdrop{background:rgb(8 9 11/.92)}.zoom img{max-width:min(92vw,560px);max-height:calc(100vh - 96px);max-height:calc(100dvh - 96px);width:auto;height:auto;border-radius:22px;border:3px solid #1b1c20;box-shadow:0 20px 60px rgb(0 0 0/.5)}.zoom,.zoom img{touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none}.zoom button{z-index:2;position:fixed;top:50%;width:34px;height:34px;margin-top:-17px;padding:0;border:0;border-radius:50%;background:#f4f1ea;color:#141414;display:grid;place-items:center;cursor:pointer;box-shadow:0 6px 20px rgb(0 0 0/.45)}.zoom button svg{width:16px;height:16px}.zoom button::before{content:"";position:absolute;inset:-8px;border-radius:50%}.zoom .ant{left:max(12px,calc(50% - 340px))}.zoom .pro{right:max(12px,calc(50% - 340px))}.zoom button:hover{background:#fff}.zoom button:focus-visible{outline:3px solid var(--ball,#ff6a16);outline-offset:3px}@media(max-width:600px){.zoom button{width:30px;height:30px;margin-top:-15px}.zoom .ant{left:8px}.zoom .pro{right:8px}}
-.zoom p{position:fixed;left:0;right:0;max-width:none;margin:0;bottom:max(14px,env(safe-area-inset-bottom));text-align:center;color:#c9ccd2;font-size:14px}
 @media(prefers-reduced-motion:no-preference){.zoom[open] img{animation:zoomIn .18s ease-out}@keyframes zoomIn{from{transform:scale(.9);opacity:.4}}}
 @media(max-width:1099px){.telas{display:flex;gap:16px;width:auto;margin:20px calc(-1*max(5vw,16px)) 0;padding:4px max(5vw,16px) 18px;scroll-padding-inline:max(5vw,16px);overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none}.telas::-webkit-scrollbar{display:none}
 .telas li{flex:0 0 150px;scroll-snap-align:start}.telas img{border-radius:16px}.telas h3{font-size:18px}.telas p{font-size:14px}
@@ -490,7 +489,7 @@ header{--or:#ff7c33;--orD:#ec651f}
 <div><h2>Seu próximo treino já começa contando.</h2>
 <p style="margin-top:14px;font-size:19px">Baixe agora, apoie o celular e faça o primeiro arremesso em um minuto. Depois de entrar na conta, dá para treinar sem internet.</p>
 <div class="acoes"><a class="b grande" href="https://github.com/sandrorod/novohomecourt/raw/main/apk/Chua-arm64.apk">Baixar para Android</a></div>
-<p style="margin-top:16px">Versão 0.31, 103 MB, Android 8 ou mais novo.</p></div>
+<p style="margin-top:16px">Versão 0.32, 103 MB, Android 8 ou mais novo.</p></div>
 <figure class="foto"><img src="fotos/final.webp" srcset="fotos/final-480.webp 480w, fotos/final-960.webp 960w, fotos/final-1440.webp 1440w, fotos/final.webp 2496w" sizes="(max-width:860px) 160vw, 45vw" alt="Jogador driblando num ginásio de tijolos com luz de fim de tarde, de fone de ouvido" width="2496" height="1664" loading="lazy" style="object-position:52% 40%"></figure>
 </div></section>
 </main>
@@ -561,11 +560,11 @@ r.addEventListener('pointerdown',e=>{r.setPointerCapture(e.pointerId);t.classLis
 for(const n of['pointerup','pointercancel'])r.addEventListener(n,()=>t.classList.remove('puxa'))
 t.addEventListener('scroll',ve,{passive:true});new ResizeObserver(ve).observe(t);ve()})()
 </script>
-<dialog class="zoom" id="zoom" aria-label="Tela do app em tamanho grande"><img alt=""><button type="button" class="ant" aria-label="Tela anterior"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><button type="button" class="pro" aria-label="Próxima tela"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button><p aria-live="polite"></p></dialog>
+<dialog class="zoom" id="zoom" aria-label="Tela do app em tamanho grande"><img alt=""><button type="button" class="ant" aria-label="Tela anterior"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><button type="button" class="pro" aria-label="Próxima tela"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></dialog>
 <script>
 // Print do app: o toque abre em tela cheia. Setas, teclado ou o dedo para o lado trocam de tela; tocar fora das setas (ou Esc) fecha.
-(()=>{const d=document.getElementById('zoom'),g=d.querySelector('img'),t=d.querySelector('p'),l=[...document.querySelectorAll('.telas img')];let n=0,x=null,arrastou=false
-const mostra=k=>{n=(k+l.length)%l.length;const i=l[n];g.src=i.currentSrc||i.src;g.alt=i.alt;t.textContent=`${i.parentElement.querySelector('h3').textContent}, ${n+1} de ${l.length}. Arraste para trocar`;for(const v of[n+1,n-1])new Image().src=l[(v+l.length)%l.length].src}
+(()=>{const d=document.getElementById('zoom'),g=d.querySelector('img'),l=[...document.querySelectorAll('.telas img')];let n=0,x=null,arrastou=false
+const mostra=k=>{n=(k+l.length)%l.length;const i=l[n];g.src=i.currentSrc||i.src;g.alt=i.alt;for(const v of[n+1,n-1])new Image().src=l[(v+l.length)%l.length].src}
 l.forEach((i,k)=>{i.tabIndex=0;i.setAttribute('role','button');i.setAttribute('aria-label','Ampliar: '+i.alt)
 const abre=()=>{mostra(k);d.showModal()};i.addEventListener('click',abre);i.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();abre()}})})
 d.querySelector('.ant').onclick=e=>{e.stopPropagation();mostra(n-1)};d.querySelector('.pro').onclick=e=>{e.stopPropagation();mostra(n+1)}

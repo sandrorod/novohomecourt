@@ -1,19 +1,22 @@
 package app.chua
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -27,55 +30,69 @@ import kotlinx.coroutines.launch
 
 private fun reais(c: Int) = "R$ " + java.text.NumberFormat.getNumberInstance(java.util.Locale("pt", "BR")).apply { minimumFractionDigits = 2; maximumFractionDigits = 2 }.format(c / 100.0)
 
-/** Escolher, trocar e pagar um plano. O pagamento abre no checkout da Greenn. */
+/** O que cada plano dá. Os mesmos pontos da página de vendas, em poucas palavras. */
+private val FOR_YOU = listOf("Todos os treinos, quantas vezes quiser", "Mapa da quadra com o aproveitamento por região", "Gravação só dos lances e stories com o placar", "Desafios, duelos e OnFire", "Histórico guardado, também em um celular novo")
+private val FOR_TEAM = listOf("Plano Pro para cada jogador, no celular de cada um", "Treinos criados por você, com a frequência que você define", "Quem já fez e quem falta, em cada treino", "Cestas, erros e aproveitamento de todo o elenco", "Troca de jogadores a qualquer momento")
+
+/** Escolher, trocar e pagar um plano: para quem, quantos jogadores, mensal ou anual e um botão só. O pagamento abre no checkout da Greenn. */
 @Composable fun PlansScreen(store: Store, account: Account, back: () -> Unit) {
-    val uri = LocalUriHandler.current
+    val uri = LocalUriHandler.current; val open = { u: String -> runCatching { uri.openUri(u) }; Unit }
     var offers by remember { mutableStateOf(Offer.all) }; var ready by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { account.offers()?.let { offers = it }; ready = true }
-    val plan = store.plan; val paid = plan.tierAt() != Tier.FREE
-    var team by remember { mutableStateOf(plan.tierAt() == Tier.TEAM) }
-    Head(if (paid) "Trocar plano" else "Assinar plano", back)
-    Text(if (paid) "Seu plano agora: ${plan.name}${if (plan.tierAt() == Tier.TEAM) ", ${plan.seats} vagas" else ""}." else "Você está no plano grátis: um treino de arremesso e um exercício de cada categoria a cada 7 dias. Em qualquer plano pago, treine quantas vezes quiser.", color = Soft)
-    Row(Modifier.padding(vertical = 14.dp), Arrangement.spacedBy(8.dp)) { Chip("Para você", !team) { team = false }; Chip("Para o time", team) { team = true } }
-    for (o in offers.filter { it.team == team }) key(o.id) { OfferCard(o, plan, ready) { runCatching { uri.openUri(it) } } }
-    Text("Pague com o e-mail da sua conta${account.email?.let { " ($it)" }.orEmpty()}. Assim que o pagamento for aprovado, o plano entra sozinho no app. Renova sozinho até você cancelar, e você tem 7 dias para desistir.", color = Soft, fontSize = 13.sp, lineHeight = 18.sp)
-    if (paid && account.payments.isNotEmpty()) {
-        Text("Trocar de plano é uma nova assinatura. Depois de pagar a nova, cancele a antiga na Greenn para não pagar as duas.", Modifier.padding(top = 10.dp), fontSize = 14.sp, lineHeight = 19.sp)
-        TextButton({ runCatching { uri.openUri("https://adm.greenn.com.br") } }, contentPadding = PaddingValues(0.dp)) { Text("Abrir minhas assinaturas na Greenn") }
-    }
-    AlreadyPaid(store, account)
+    val plan = store.plan; val paid = plan.tierAt() != Tier.FREE; val mine = offers.firstOrNull { paid && it.name == plan.name }
+    var team by rememberSaveable { mutableStateOf(plan.tierAt() == Tier.TEAM) }; var per by rememberSaveable { mutableStateOf(mine?.per ?: "ano") }
+    // Uma quantidade só, para o mensal e o anual.
+    val sizes = offers.filter { it.team }.flatMap { it.packs.keys }.distinct().sorted()
+    var players by rememberSaveable { mutableIntStateOf(if (plan.tierAt() == Tier.TEAM) sizes.firstOrNull { it >= plan.seats } ?: sizes.last() else 10) }
+    if (sizes.isNotEmpty() && players !in sizes) players = sizes.first()
+    val n = if (team) players else 1; val month = offers.firstOrNull { it.team == team && it.per == "mês" }; val year = offers.firstOrNull { it.team == team && it.per == "ano" }
+    val pick = (if (per == "ano") year else month) ?: year ?: month
+    Head("Planos", back)
+    Text(if (paid) "Hoje você usa o ${plan.name}${if (plan.tierAt() == Tier.TEAM) ", com ${plan.seats} vagas" else ""}." else "Hoje você usa o plano grátis: um treino de arremesso e um exercício de cada categoria a cada 7 dias.", color = Soft, fontSize = 15.sp, lineHeight = 21.sp)
+    Segments(listOf("Individual", "Time"), if (team) 1 else 0, Modifier.padding(top = 18.dp)) { team = it == 1 }
+    if (team) { Label("Jogadores"); Segments(sizes.map { "$it" }, sizes.indexOf(players), says = { "$it jogadores" }) { players = sizes[it] } }
+    Label("Pagamento")
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Card).selectableGroup()) {
+        year?.let { o -> val total = o.price(n); val save = month?.let { it.price(n) * 12 - total } ?: 0
+            Period("Anual", if (save > 0) "Economia de ${reais(save)}" else "Pagamento único no ano", reais(total), "${reais(total / 12)} por mês", pick == o, o == mine) { per = "ano" } }
+        if (year != null && month != null) HorizontalDivider(Modifier.padding(start = 50.dp), color = Rule)
+        month?.let { o -> Period("Mensal", "Cancele quando quiser", reais(o.price(n)), "por mês", pick == o, o == mine) { per = "mês" } } }
+    if (pick != null) {
+        if (team) { val pack = pick.packs[n] ?: 0; Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(top = 12.dp), Arrangement.spacedBy(3.dp)) { Sum("Plano time", reais(pick.cents)); Sum("$n jogadores, ${reais(pack / n)} cada${if (pick.per == "ano") " no ano" else ""}", reais(pack)) } }
+        val url = pick.url(n); val same = pick == mine && (!team || n == plan.seats)
+        if (url != null) BigButton("${if (same) "Renovar" else "Assinar"} por ${reais(pick.price(n))}", Modifier.fillMaxWidth().padding(top = 18.dp)) { open(url) }
+        else if (ready) Text("O pagamento deste plano ainda não está disponível.", Modifier.fillMaxWidth().padding(top = 18.dp).clip(RoundedCornerShape(14.dp)).background(Raised).padding(16.dp), color = Soft, fontSize = 15.sp, textAlign = TextAlign.Center)
+        else Spacer(Modifier.height(74.dp)) }
+    Text("Renova sozinho até você cancelar. Você tem 7 dias para desistir e receber de volta.", Modifier.padding(top = 10.dp), color = Soft, fontSize = 13.sp, lineHeight = 18.sp)
+    Label(if (team) "Incluído no time" else "Incluído")
+    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.spacedBy(12.dp)) { for (t in if (team) FOR_TEAM else FOR_YOU) Row { Glyph(Ic.CHECK, Lime, 20, Modifier.padding(top = 1.dp)); Text(t, Modifier.padding(start = 12.dp), fontSize = 15.sp, lineHeight = 21.sp) } }
+    Label("Já assinou?")
+    AlreadyPaid(store, account, paid && account.payments.isNotEmpty()) { open("https://adm.greenn.com.br") }
     LegalLinks()
 }
 
-/** Quem já pagou (ou trocou de celular) puxa o plano na hora, sem esperar. */
-@Composable private fun AlreadyPaid(store: Store, account: Account) { val scope = rememberCoroutineScope(); var busy by remember { mutableStateOf(false) }; var said by remember { mutableStateOf<String?>(null) }
-    OutlinedButton({ busy = true; scope.launch { val ok = account.sync(); busy = false
-        said = if (!ok) "Sem internet. Tente de novo." else if (store.plan.tierAt() != Tier.FREE) "Tudo certo: ${store.plan.name}." else "Ainda não achamos um pagamento para ${account.email}. Pix e cartão entram em minutos; boleto leva até 3 dias úteis. Confira se a compra foi feita com este e-mail." } },
-        Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 48.dp), enabled = !busy, shape = RoundedCornerShape(14.dp)) { Text(if (busy) "Procurando…" else "Já paguei, atualizar meu plano", color = Ink) }
-    said?.let { Text(it, Modifier.padding(top = 8.dp), color = Soft, fontSize = 14.sp, lineHeight = 19.sp) } }
+@Composable private fun Label(t: String) = Text(t, Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp), color = Soft, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+@Composable private fun Sum(what: String, value: String) = Row(Modifier.fillMaxWidth()) { Text(what, Modifier.weight(1f), color = Soft, fontSize = 14.sp); Text(value, color = Soft, fontSize = 14.sp) }
 
-@Composable private fun OfferCard(o: Offer, plan: Plan, ready: Boolean, pay: (String) -> Unit) {
-    val mine = plan.tierAt() != Tier.FREE && plan.name == o.name
-    val sizes = o.packs.keys.sorted()
-    var n by remember(o) { mutableIntStateOf(if (!o.team) 1 else (if (mine) sizes.firstOrNull { it >= plan.seats } else 10) ?: sizes.last()) }
-    val url = o.url(n)
-    Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(18.dp)).background(Card).border(if (mine) 2.dp else 1.dp, if (mine) Ball else Rule, RoundedCornerShape(18.dp)).padding(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) { Text(o.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 18.sp); if (mine) Text("Plano atual", color = Ball, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
-        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.Bottom) { Text(reais(o.price(n)), fontWeight = FontWeight.Bold, fontSize = 28.sp); Text(" por ${o.per}", Modifier.padding(bottom = 4.dp), color = Soft) }
-        if (o.team) {
-            if (o.per == "ano") Text("Pague 10 meses e utilize por 12", color = Ball, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text("Adicionar jogadores ao pacote", Modifier.padding(top = 14.dp, bottom = 8.dp), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) { for (k in sizes) { val on = k == n
-                Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Ball else Color.Transparent).border(1.dp, if (on) Ball else Rule, RoundedCornerShape(12.dp)).selectable(on, role = Role.RadioButton) { n = k }.semantics { contentDescription = "$k jogadores" }, Alignment.Center) {
-                    Text("$k", color = if (on) Dark else Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp) } } }
-            val pack = o.packs[n] ?: 0
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.SpaceBetween) { Text("Plano time", color = Soft, fontSize = 15.sp); Text(reais(o.cents), fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
-            Row(Modifier.fillMaxWidth().padding(top = 3.dp), Arrangement.SpaceBetween) { Text("$n jogadores × ${reais(pack / n)}", color = Soft, fontSize = 15.sp); Text(reais(pack), fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
-        } else Text(if (o.per == "ano") "Economize 2 meses. Pagamento anual antecipado, equivalente a ${reais(o.cents / 12)}/mês." else "Por mês, com cobrança mensal.", color = Soft, fontSize = 14.sp, lineHeight = 19.sp)
-        if (url != null) BigButton(if (mine && (!o.team || n == plan.seats)) "Renovar" else "Assinar", Modifier.fillMaxWidth().padding(top = 14.dp)) { pay(url) }
-        else if (ready) Text("O pagamento deste plano ainda não está disponível.", Modifier.padding(top = 12.dp), color = Soft, fontSize = 14.sp)
-    }
-}
+/** Escolha em uma barra só: as opções dividem a largura e a escolhida fica destacada. */
+@Composable private fun Segments(options: List<String>, at: Int, modifier: Modifier = Modifier, says: (String) -> String = { it }, pick: (Int) -> Unit) =
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Card).padding(4.dp).selectableGroup()) { options.forEachIndexed { i, t -> val on = i == at
+        Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(9.dp)).background(if (on) Ink else Color.Transparent).selectable(on, role = Role.RadioButton) { pick(i) }.semantics { contentDescription = says(t) }, Alignment.Center) {
+            Text(t, color = if (on) Ground else Ink, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, fontSize = 15.sp, maxLines = 1) } } }
+
+/** Mensal ou anual: a marca de escolha, o nome e, à direita, o preço. */
+@Composable private fun Period(name: String, note: String, price: String, under: String, on: Boolean, mine: Boolean, pick: () -> Unit) =
+    Row(Modifier.fillMaxWidth().selectable(on, role = Role.RadioButton, onClick = pick).padding(horizontal = 14.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.size(22.dp)) { val r = size.minDimension / 2; if (on) { drawCircle(Ball, r); drawCircle(Color.White, r * .4f) } else drawCircle(Soft, r - 1.dp.toPx(), style = Stroke(1.6.dp.toPx())) }
+        Column(Modifier.weight(1f).padding(start = 14.dp, end = 10.dp)) { Text(name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold); Text(if (mine) "Seu plano atual" else note, Modifier.padding(top = 2.dp), color = Soft, fontSize = 13.sp, lineHeight = 17.sp) }
+        Column(horizontalAlignment = Alignment.End) { Text(price, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1); Text(under, Modifier.padding(top = 2.dp), color = Soft, fontSize = 13.sp, maxLines = 1) } }
+
+/** Quem já pagou (ou trocou de celular) puxa o plano na hora, sem esperar. Quem tem assinatura também abre a Greenn por aqui. */
+@Composable private fun AlreadyPaid(store: Store, account: Account, manage: Boolean, greenn: () -> Unit) { val scope = rememberCoroutineScope(); var busy by remember { mutableStateOf(false) }; var said by remember { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(14.dp)).background(Card)) {
+        Line(Ic.RESEND, if (busy) "Procurando…" else "Atualizar meu plano", last = !manage, note = said ?: "O plano entra sozinho. Pague com o e-mail da sua conta${account.email?.let { ", $it" }.orEmpty()}.", end = {}) { if (busy) return@Line; busy = true; scope.launch { val ok = account.sync(); busy = false
+            said = if (!ok) "Sem internet. Tente de novo." else if (store.plan.tierAt() != Tier.FREE) "Tudo certo: ${store.plan.name}." else "Ainda não achamos um pagamento para ${account.email}. Pix e cartão entram em minutos; boleto leva até 3 dias úteis." } }
+        if (manage) Line(Ic.CARD, "Minhas assinaturas na Greenn", last = true, note = "Trocou de plano? Cancele a assinatura antiga para não pagar as duas.") { greenn() } } }
 
 /** Conta de time: escolher o atleta e já começar, ou ir criar o primeiro. */
 @Composable fun ChooseDialog(b: Block, store: Store, close: () -> Unit, create: () -> Unit, pick: (Player) -> Unit) { val l = store.trainers()

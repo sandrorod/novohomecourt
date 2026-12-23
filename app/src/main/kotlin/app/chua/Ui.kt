@@ -153,11 +153,13 @@ object Big { const val COUNT = 132; const val RESULT = 68; const val LIVE = 48; 
 /** Placar de canto, legível de longe. */
 @Composable fun ScoreBox(text: String, modifier: Modifier = Modifier, color: Color = Lime, size: Int = Big.LIVE, under: String? = null) = Column(modifier.background(Glass, RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 8.dp)) { Num(text, size, color); if (under != null) Text(under, color = Color.White, fontSize = 13.sp) }
 
-@Composable fun Stars(n: Int, size: Int = 14, modifier: Modifier = Modifier) = Canvas(modifier.size((size * 3 + 8).dp, size.dp).semantics { contentDescription = "$n de 3 estrelas" }) {
+/** A dificuldade do exercício: 1 a 3 estrelas acesas, as outras apagadas. */
+@Composable fun LevelStars(d: Drill, size: Int, modifier: Modifier = Modifier) = Stars(d.hard, size, modifier, "Nível ${d.hard} de 3", .3f)
+@Composable fun Stars(n: Int, size: Int = 14, modifier: Modifier = Modifier, says: String = "$n de 3 estrelas", off: Float = .16f) = Canvas(modifier.size((size * 3 + 8).dp, size.dp).semantics { contentDescription = says }) {
     val r = size.dp.toPx() / 2
     for (i in 0..2) { val cx = r + i * (2 * r + 4.dp.toPx()); val p = Path()
         for (k in 0 until 10) { val a = Math.PI * (k / 5.0 - .5); val q = if (k % 2 == 0) r else r * .45f; val x = cx + (q * Math.cos(a)).toFloat(); val y = r + (q * Math.sin(a)).toFloat(); if (k == 0) p.moveTo(x, y) else p.lineTo(x, y) }
-        p.close(); drawPath(p, if (i < n) Gold else Ink.copy(alpha = .16f)) }
+        p.close(); drawPath(p, if (i < n) Gold else Ink.copy(alpha = off)) }
 }
 
 fun DrawScope.mark(made: Boolean, c: Offset, r: Float) = if (made) drawCircle(Make, r, c) else drawCircle(Miss, r * .8f, c, style = Stroke(r * .42f))

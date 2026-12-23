@@ -54,10 +54,10 @@ data class Drill(
     /** A dificuldade ou, no aquecimento, a etapa. */
     val level get() = warm?.let { if (it.rank.isNotEmpty()) it.rank else if (it.stage == 0) "As 4 etapas" else "Etapa ${it.stage}" } ?: listOf("Fácil", "Médio", "Difícil")[hard - 1]
     val length get() = when { warm != null -> span(chosen ?: warm.seconds); contest -> "$shots bolas, ${span(seconds!!)}"; seconds != null -> span(seconds); makes != null -> "$makes cestas"; mode == Mode.JUMP -> "$shots saltos"; mode == Mode.SURVIVE -> "3 vidas"; shots != null -> if (duel) "10 + 10" else "$shots bolas"; endOnMiss -> "Até errar"; else -> "Livre" }
-    /** Os números do exercício, cada um com o seu nome, sem repetir: o que fazer, quanto dura e, no aquecimento e no controle de bola, a etapa ou o nível. */
+    /** Os números do exercício, cada um com o seu nome, sem repetir: o que fazer, quanto dura e, no aquecimento, a etapa. O nível fica nas estrelas da cena. */
     fun facts(): List<Pair<String, String>> { val time = (if (warm != null) chosen ?: warm.seconds else seconds)?.let { span(it) to "Duração" }
         if (warm != null) { val work = warm.work(); val counted = warm.parts.any { it.reps > 0 }
-            return listOfNotNull(if (counted) work else time, if (counted) time else work, if (warm.rank.isNotEmpty()) warm.rank to "Nível" else if (warm.stage > 0) "${warm.stage} de 4" to "Etapa" else "4" to "Etapas") }
+            return listOfNotNull(if (counted) work else time, if (counted) time else work, if (warm.rank.isNotEmpty()) null else if (warm.stage > 0) "${warm.stage} de 4" to "Etapa" else "4" to "Etapas") }
         val goal = when { contest -> "$shots" to "Bolas"; seconds != null -> null; makes != null -> "$makes" to "Cestas"; mode == Mode.JUMP -> "$shots" to "Saltos"; mode == Mode.SURVIVE -> "3" to "Vidas"
             shots != null -> (if (duel) "2 × ${shots / 2}" else "$shots") to "Arremessos"; endOnMiss -> "No 1º erro" to "Termina"; else -> "Livre" to "Duração" }
         return listOfNotNull(goal, time) }

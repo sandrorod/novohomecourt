@@ -161,7 +161,7 @@ val LocalScroll = compositionLocalOf<androidx.compose.foundation.ScrollState?> {
     val free = plan.tierAt() == Tier.FREE; val cancel = !free && account.payments.isNotEmpty() // só quem compra cancela: atleta de time não vê
     Pack("Plano") {
         Line(Ic.CARD, if (free) "Grátis" else plan.name, if (plan.tierAt() == Tier.TEAM) "${plan.seats} vagas" else null, note = when { free -> "Um treino de arremesso e um exercício de cada categoria a cada 7 dias."
-            plan.late() -> "Venceu em ${day(plan.until)}. Ainda vale até ${day(plan.graceUntil)}."; plan.until > 0 -> day(plan.until); else -> null }, end = {}, click = null)
+            plan.late() -> "Venceu em ${day(plan.until)}. Ainda vale até ${day(plan.graceUntil)}."; plan.until > 0 -> "Vale até ${day(plan.until)}."; else -> null }, end = {}, click = null)
         Line(Ic.TUNE, if (free) "Assinar um plano" else "Trocar de plano", last = !cancel, color = if (free) Ball else Ink, click = offers)
         if (cancel) Line(Ic.OUT, "Cancelar a assinatura", last = true, note = "Abre a Greenn. Entre com o e-mail da compra, em Minhas Compras. O plano vale até o fim do período pago.") { runCatching { uri.openUri("https://adm.greenn.com.br") } } }
     Pack("Acesso") {
