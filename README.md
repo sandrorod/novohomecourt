@@ -6,6 +6,14 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.31
+
+- Animações: o chão fica parado e o jogador no mesmo nível em todos os exercícios. O zigue-zague e a volta no cone foram refeitos de lado (imagem larga, câmera quase na altura do chão; `span` no `meta.json`); saiu a aproximação da câmera nos aquecimentos e o piso que corria.
+- Ficha do exercício (`Drill.facts()`): duração, repetições, séries, sentidos, percursos e nível, cada um com o seu nome e sem repetir. Testes em `FactsTest`.
+- Históricos: dia e resultado 20% menores; o detalhe do treino usa o mesmo resumo do histórico do exercício (número principal à esquerda, os outros à direita).
+- Treinar, no menu, sempre leva ao alto da página inicial.
+- Página: a quantidade de jogadores escolhida vale para o mensal e o anual; no celular a bola da capa encosta no topo.
+
 ## Novidades da 0.30
 
 - Categoria "Controle de bola": 13 exercícios guiados, em 4 grupos (parado, com drible, em movimento, coordenação), com objetivo, nível, passo a passo, cuidados, cronômetro e botão "Concluir". Cadastro em `Control.kt`; usa o mesmo motor do aquecimento guiado (`Warm.kt`). Entraram só os que o app ainda não tinha.

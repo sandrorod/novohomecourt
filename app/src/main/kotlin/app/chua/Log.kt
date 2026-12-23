@@ -58,11 +58,11 @@ private val RAIL = 54.dp
     Row(Modifier.fillMaxWidth().then(if (record) Modifier.semantics { stateDescription = "Recorde" }.drawBehind { val o = 9.dp.toPx(); val r = CornerRadius(14.dp.toPx()); val a = Offset(-o, 0f); val b = Size(size.width + 2 * o, size.height); drawRoundRect(Gold.copy(alpha = .08f), a, b, r); drawRoundRect(Gold, a, b, r, Stroke(1.8.dp.toPx())) } else Modifier)
         .combinedClickable(onClickLabel = label, onLongClickLabel = "Selecionar", onLongClick = hold, onClick = click).heightIn(min = 64.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         if (marked != null) Checkbox(marked, null, Modifier.padding(end = 12.dp), colors = CheckboxDefaults.colors(checkedColor = Ball, checkmarkColor = Color.White))
-        Column(Modifier.width(RAIL)) { if (day != null) { val today = day == LocalDate.now(); Num("${day.dayOfMonth}", 27, if (today) Ball else Ink); Text(if (today) "hoje" else day.format(WEEK).trimEnd('.'), color = if (today) Ball else Soft, fontSize = 13.sp, lineHeight = 16.sp) } }
+        Column(Modifier.width(RAIL)) { if (day != null) { val today = day == LocalDate.now(); Num("${day.dayOfMonth}", 22, if (today) Ball else Ink); Text(if (today) "hoje" else day.format(WEEK).trimEnd('.'), color = if (today) Ball else Soft, fontSize = 13.sp, lineHeight = 16.sp) } }
         Column(Modifier.weight(1f).padding(end = 14.dp)) { Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(note, Modifier.padding(top = 1.dp), color = Soft, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (part != null) Canvas(Modifier.padding(top = 7.dp).fillMaxWidth().height(4.dp)) { val r = CornerRadius(size.height / 2); drawRoundRect(Raised, Offset.Zero, size, r); if (part > 0f) drawRoundRect(Make, Offset.Zero, Size((size.width * part).coerceAtLeast(size.height), size.height), r) } }
-        Column(Modifier.widthIn(min = 62.dp), horizontalAlignment = Alignment.End) { Num(value, 27, tone); Text(unit, color = Soft, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1) }
+        Column(Modifier.widthIn(min = 62.dp), horizontalAlignment = Alignment.End) { Num(value, 22, tone); Text(unit, color = Soft, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1) }
         end() } }
 
 /** Exercício dentro de um treino do técnico já aberto: mais baixo, preso por um traço à linha de cima. */
@@ -74,9 +74,11 @@ private val RAIL = 54.dp
         Text(Drills.byId(s.drill).name, Modifier.weight(1f).padding(top = 9.dp, bottom = 9.dp, end = 14.dp), fontSize = 15.sp, lineHeight = 19.sp)
         Text(u, Modifier.padding(end = 8.dp), color = Soft, fontSize = 13.sp); Num(v, 20) } }
 
-/** O que o período mostrado diz de um exercício: a melhor marca em destaque e, ao lado, o resto em linhas alinhadas. */
-@Composable fun PastSummary(best: String, bestLabel: String, bestNote: String, facts: List<Pair<String, String>>) = Row(Modifier.fillMaxWidth().padding(top = 14.dp).height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
-    Column(Modifier.weight(1f).padding(end = 16.dp)) { Text(bestLabel, color = Soft, fontSize = 14.sp); Fit(best, 52f, Modifier.padding(vertical = 2.dp), Gold, FontWeight.Bold, 24f, Board); Text(bestNote, color = Soft, fontSize = 13.sp, lineHeight = 17.sp) }
+/** O resumo de qualquer histórico, de um exercício ou de um treino: o número principal à esquerda e, à direita, o resto em linhas alinhadas. */
+@Composable fun PastSummary(best: String, bestLabel: String, bestNote: String, facts: List<Pair<String, String>>, tone: Color = Gold) = Row(Modifier.fillMaxWidth().padding(top = 14.dp).height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f).padding(end = 16.dp)) { Text(bestLabel, color = Soft, fontSize = 14.sp); Fit(best, 52f, Modifier.padding(vertical = 2.dp), tone, FontWeight.Bold, 24f, Board); Text(bestNote, color = Soft, fontSize = 13.sp, lineHeight = 17.sp) }
     Box(Modifier.width(1.dp).fillMaxHeight().background(Rule))
     Column(Modifier.weight(1.15f).padding(start = 16.dp)) { facts.forEachIndexed { i, (k, v) -> if (i > 0) HorizontalDivider(color = Rule)
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { Text(k, Modifier.weight(1f), color = Soft, fontSize = 14.sp, maxLines = 1); Num(v, 21) } } } }
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { Text(k, Modifier.weight(1f).padding(end = 8.dp), color = Soft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Número grande; palavra (grupo, nível) em texto comum, que pode quebrar em duas linhas.
+            if (v.any { it.isDigit() } && v.length <= 9) Num(v, 21) else Text(v, Modifier.widthIn(max = 112.dp), fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 2) } } } }

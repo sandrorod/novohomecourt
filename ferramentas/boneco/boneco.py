@@ -45,13 +45,14 @@ SW, SH = W * SS, H * SS; PIX = ORTHO / SH; ys, xs = np.mgrid[0:SH, 0:SW]; U = (x
 def unit(v): v = np.asarray(v, float); return v / np.linalg.norm(v)
 KEY = unit((.45, -.75, .95)); FILL = unit((-.9, -.5, .25)); BACK = unit((-.6, .8, .6))
 def project(p): q = p - CAM; return q @ right, q @ up
-# Clipes com percurso: câmera mais aberta e mais de cima, para o caminho e os cones caberem inteiros. (altura da cena em metros, inclinação, altura do centro, largura da imagem)
-VIEW = dict(cone_volta=(3.65, 24, .84, 460), cone_volta_e=(3.65, 24, .84, 460), ziguezague=(4.75, 28, .86, 540))
+# Clipes com percurso: imagem larga e câmera quase na altura do chão. O chão é uma linha só: longe ou perto, o jogador fica no mesmo nível.
+# (altura da cena em metros, inclinação, altura do centro, largura da imagem em pixels, largura / altura)
+VIEW = dict(cone_volta=(2.35, 2, 1., 560, 1.25), cone_volta_e=(2.35, 2, 1., 560, 1.25), ziguezague=(2.35, 2, 1., 1000, 2.3))
 NOW = None
 def view(name):
     global ORTHO, SHIFT, TILT, fwd, up, CAM, W, H, SW, SH, PIX, U, V, NOW
     if name not in VIEW or NOW == name: return
-    ORTHO, t, mid, W = VIEW[name]; H = W * 5 // 4; SHIFT = 0.; TILT = math.radians(t); fwd = np.array([0, math.cos(TILT), -math.sin(TILT)]); up = np.cross(right, fwd); CAM = np.array([0, 0, mid]) - 8 * fwd
+    ORTHO, t, mid, W, wide = VIEW[name]; H = round(W / wide / 2) * 2; SHIFT = 0.; TILT = math.radians(t); fwd = np.array([0, math.cos(TILT), -math.sin(TILT)]); up = np.cross(right, fwd); CAM = np.array([0, 0, mid]) - 8 * fwd
     SW, SH = W * SS, H * SS; PIX = ORTHO / SH; y, x = np.mgrid[0:SH, 0:SW]; U = (x + .5 - SW / 2) * PIX; V = (SH / 2 - y - .5) * PIX; NOW = name
 
 class Box:
@@ -656,7 +657,8 @@ def drible_lado(t):
     else: ball = cruza(P, u, top, -1); ball = ("solto", -.44 * (1 - 2 * u), ball[2], ball[3]); q = (1 - u) ** 2; P["hand_l"] = tuple(np.array(P["hand_l"]) * (1 - q) + np.array([.52, .90, .26]) * q)
     if second: P = troca(P); ball = ("solto", -ball[1], ball[2], ball[3])
     return lids(P, t, T, .3), ball
-CONES = dict(cone_volta=[(0., 0.)], cone_volta_e=[(0., 0.)], ziguezague=[((-1) ** i * .12, -2. + i) for i in range(5)])
+ZGAP = .85                                                                 # distância entre os cones
+CONES = dict(cone_volta=[(0., 0.)], cone_volta_e=[(0., 0.)], ziguezague=[((i - 2) * ZGAP, -(-1) ** i * .12) for i in range(5)])
 def props(name):
     """Cones de treino em blocos, no estilo do boneco: laranja com faixa branca."""
     o = []
@@ -672,7 +674,7 @@ def cone_volta_e(t): P, b = cone_volta(t); g = P["go"]; y = P["yaw"]; P = troca(
 ZT, ZP = 5.625, .35                                                          # duração e pausa em cada ponta
 def zig(q):
     """Caminho pelos cones: q de 0 a 6; nos inteiros 1 a 5 está ao lado do cone, por fora dele."""
-    end = min(1., q / .8 if q < .8 else 1., (6 - q) / .8 if q > 5.2 else 1.); return .72 * math.tanh(2.2 * math.sin(math.pi * (q - .5))) / math.tanh(2.2) * end, -2. + (q - 1)
+    end = min(1., q / .8 if q < .8 else 1., (6 - q) / .8 if q > 5.2 else 1.); return .80 * math.tanh(2.2 * math.sin(math.pi * (q - .5))) / math.tanh(2.2) * end, (q - 3) * ZGAP
 def ziguezague(t):
     """Sai de trás do primeiro cone, contorna os cinco trocando de mão a cada mudança de direção e para depois do último."""
     go = min(1., max(0., (t - ZP) / (ZT - 2 * ZP))); e = go + (-math.sin(2 * math.pi * go) / (2 * math.pi)) * .18; q = .35 + 5.3 * e; x, z = zig(q); x1, z1 = zig(q + .02); x0, z0 = zig(q - .02); yaw = math.atan2(x1 - x0, z1 - z0) * .8
@@ -685,7 +687,7 @@ def ziguezague(t):
     if mid and 1 <= k <= 4: ball = cruza(P, u, top, lado(k), .52, .42)
     else:
         s = lado(max(1, min(5, k + (0 if mid else 1)))) if not mid else lado(1 if k < 1 else 5); m = "l" if s > 0 else "r"; o = "r" if s > 0 else "l"; P["hand_" + o] = (-s * .47, .74, .24); mao_drible(P, m, u, top, s * .42, .40); ball = ("solto", s * .42, quica(u, top), .40)
-    return anda_no_chao(P, x, z, yaw), ball
+    return anda_no_chao(P, z, -x, yaw + math.pi / 2), ball               # da esquerda para a direita da tela
 _q = np.linspace(.35, 5.65, 600); _p = np.array([zig(a) for a in _q]); ZDIST = (_q, np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(_p, axis=0), axis=1))]))
 VT = 6.
 def ritmo(t): return float(curve([(0., 0.), (1.2, 0.), (2.6, 1.), (3.9, 1.), (5.2, 0.)], t, VT, True))
@@ -778,8 +780,7 @@ if __name__ == "__main__":
             if b: last[n] = max(last.get(n, (-1, None)), (i, b))
     for n in names:
         N = round(CLIPS[n][1] * rate(n)); _, v = project(np.zeros(3)); meta = dict(n=N, fps=rate(n), ortho=ORTHO, floor=round(.5 - (v - SHIFT * ORTHO) / ORTHO, 3), still=round(CLIPS[n][2] * rate(n)) % N)
-        if n in VIEW: meta.update(ortho=VIEW[n][0], floor=.985)
-        if n == "ritmo_muda": meta["travel"] = [round(travel(i / rate(n))[1], 3) for i in range(N + 1)]
+        if n in VIEW: o, t, mid, w, a = VIEW[n]; h = round(w / a / 2) * 2; meta.update(ortho=o, floor=round(.5 + mid * math.cos(math.radians(t)) / o, 4), span=round(o * w / h, 3))
         if n in SHOTS and n in last: i, (a, b) = last[n]; meta.update(release=i, x=round(a / (ORTHO * W / H) + .5, 3), y=round(.5 - (b - SHIFT * ORTHO) / ORTHO, 3))
         if n in WARM or n in CONTROL and n not in VIEW: meta["joints"] = joints(n)
         json.dump(meta, open(out + "/" + n + "/meta.json", "w"))

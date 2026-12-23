@@ -121,7 +121,7 @@ details p{color:var(--soft);margin-top:8px}
 .telas img{width:100%;height:auto;border-radius:14px;border:3px solid #1b1c20;box-shadow:0 8px 16px rgb(0 0 0/.15);background:#0d0e10}
 .telas h3{font-size:16px;line-height:1.2;margin-top:12px}.telas p{color:var(--soft);font-size:13px;line-height:1.4;margin-top:4px}
 .trilho{display:none}
-.telas img{cursor:zoom-in}.zoom{border:0;padding:0;margin:auto;background:none;position:fixed;inset:0;max-width:none;max-height:none;width:100%;height:100%;cursor:zoom-out;display:none;place-items:center}.zoom[open]{display:grid}.zoom::backdrop{background:rgb(8 9 11/.92)}.zoom img{max-width:min(92vw,560px);max-height:calc(100vh - 96px);max-height:calc(100dvh - 96px);width:auto;height:auto;border-radius:22px;border:3px solid #1b1c20;box-shadow:0 20px 60px rgb(0 0 0/.5)}.zoom,.zoom img{touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none}.zoom button{z-index:2;position:fixed;top:50%;width:52px;height:52px;margin-top:-26px;border:0;border-radius:50%;background:#f4f1ea;color:#141414;display:grid;place-items:center;cursor:pointer;box-shadow:0 6px 20px rgb(0 0 0/.45)}.zoom button svg{width:24px;height:24px}.zoom .ant{left:max(12px,calc(50% - 340px))}.zoom .pro{right:max(12px,calc(50% - 340px))}.zoom button:hover{background:#fff}.zoom button:focus-visible{outline:3px solid var(--ball,#ff6a16);outline-offset:3px}@media(max-width:600px){.zoom button{width:46px;height:46px;margin-top:-23px}.zoom .ant{left:8px}.zoom .pro{right:8px}}
+.telas img{cursor:zoom-in}.zoom{border:0;padding:0;margin:auto;background:none;position:fixed;inset:0;max-width:none;max-height:none;width:100%;height:100%;cursor:zoom-out;display:none;place-items:center}.zoom[open]{display:grid}.zoom::backdrop{background:rgb(8 9 11/.92)}.zoom img{max-width:min(92vw,560px);max-height:calc(100vh - 96px);max-height:calc(100dvh - 96px);width:auto;height:auto;border-radius:22px;border:3px solid #1b1c20;box-shadow:0 20px 60px rgb(0 0 0/.5)}.zoom,.zoom img{touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none}.zoom button{z-index:2;position:fixed;top:50%;width:34px;height:34px;margin-top:-17px;padding:0;border:0;border-radius:50%;background:#f4f1ea;color:#141414;display:grid;place-items:center;cursor:pointer;box-shadow:0 6px 20px rgb(0 0 0/.45)}.zoom button svg{width:16px;height:16px}.zoom button::before{content:"";position:absolute;inset:-8px;border-radius:50%}.zoom .ant{left:max(12px,calc(50% - 340px))}.zoom .pro{right:max(12px,calc(50% - 340px))}.zoom button:hover{background:#fff}.zoom button:focus-visible{outline:3px solid var(--ball,#ff6a16);outline-offset:3px}@media(max-width:600px){.zoom button{width:30px;height:30px;margin-top:-15px}.zoom .ant{left:8px}.zoom .pro{right:8px}}
 .zoom p{position:fixed;left:0;right:0;max-width:none;margin:0;bottom:max(14px,env(safe-area-inset-bottom));text-align:center;color:#c9ccd2;font-size:14px}
 @media(prefers-reduced-motion:no-preference){.zoom[open] img{animation:zoomIn .18s ease-out}@keyframes zoomIn{from{transform:scale(.9);opacity:.4}}}
 @media(max-width:1099px){.telas{display:flex;gap:16px;width:auto;margin:20px calc(-1*max(5vw,16px)) 0;padding:4px max(5vw,16px) 18px;scroll-padding-inline:max(5vw,16px);overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none}.telas::-webkit-scrollbar{display:none}
@@ -297,8 +297,8 @@ header{--or:#ff7c33;--orD:#ec651f}
 .aviso[hidden]{display:none}.aviso p{font-size:14px;line-height:1.4;margin:0}.aviso a{color:#ff8a52}.aviso button{font:600 14px/1 inherit;font-family:inherit;min-height:44px;padding:0 16px;border:0;border-radius:99px;background:#efece6;color:#141414;cursor:pointer;flex:none}
 @media(max-width:860px){.aviso{right:16px;bottom:84px;max-width:none}}
 /* celular: a foto sobe até o topo da página e o menu fica por cima dela */
-@media(max-width:599px){header{background:linear-gradient(rgb(14 15 17/.62),transparent);backdrop-filter:none;transition:background .2s}header.cheio{background:rgb(14 15 17/.94)}
-.hero{margin-top:-64px}.hero figure{aspect-ratio:480/312}.hero figure img{object-position:50% 2.4%}header:not(.cheio) .ham{background:rgb(14 15 17/.6);border-radius:12px}
+@media(max-width:860px){header{background:linear-gradient(90deg,rgb(14 15 17/.6),transparent 55%);backdrop-filter:none;transition:background .2s}header.cheio{background:rgb(14 15 17/.94)}
+.hero{margin-top:-64px}.hero figure{aspect-ratio:480/312}.hero figure img{object-position:50% 2.58%}header:not(.cheio) .ham{background:rgb(14 15 17/.6);border-radius:12px}
 .hero figure::after{background:linear-gradient(0deg,var(--night) 0,transparent 10%)}}
 </style></head>
 <body>
@@ -490,7 +490,7 @@ header{--or:#ff7c33;--orD:#ec651f}
 <div><h2>Seu próximo treino já começa contando.</h2>
 <p style="margin-top:14px;font-size:19px">Baixe agora, apoie o celular e faça o primeiro arremesso em um minuto. Depois de entrar na conta, dá para treinar sem internet.</p>
 <div class="acoes"><a class="b grande" href="https://github.com/sandrorod/novohomecourt/raw/main/apk/Chua-arm64.apk">Baixar para Android</a></div>
-<p style="margin-top:16px">Versão 0.30, 103 MB, Android 8 ou mais novo.</p></div>
+<p style="margin-top:16px">Versão 0.31, 103 MB, Android 8 ou mais novo.</p></div>
 <figure class="foto"><img src="fotos/final.webp" srcset="fotos/final-480.webp 480w, fotos/final-960.webp 960w, fotos/final-1440.webp 1440w, fotos/final.webp 2496w" sizes="(max-width:860px) 160vw, 45vw" alt="Jogador driblando num ginásio de tijolos com luz de fim de tarde, de fone de ouvido" width="2496" height="1664" loading="lazy" style="object-position:52% 40%"></figure>
 </div></section>
 </main>
@@ -541,12 +541,13 @@ let GREENN={};
 const pagar=(plano,n)=>{const g=GREENN[plano],u=typeof g==='string'?g:g?.[n],a=document.querySelector(`[data-plano=${plano}]`);a.href=/^https:/.test(u||'')?u:'#baixar'};
 fetch('/planos.json').then(r=>r.ok?r.json():null).then(j=>{if(!j)return;GREENN=Object.fromEntries(j.planos.map(p=>[p.id,p.links??p.link]));pagar('pro_mensal');pagar('pro_anual');document.querySelectorAll('.calc').forEach(c=>pagar(c.dataset.u==='ano'?'time_anual':'time_mensal',+(c.dataset.n||10)))}).catch(()=>{});
 // planos: você / time. Pacotes de jogadores em centavos, iguais aos de servidor/src/regras.js e do app
-const PACOTES={5:6450,10:12500,20:23800,30:33000,40:42000,50:49500},TIME=3990;
+const mostras=[],PACOTES={5:6450,10:12500,20:23800,30:33000,40:42000,50:49500},TIME=3990;
 {const tp=document.querySelector('.tipo');tp.onclick=e=>{const b=e.target.closest('button');if(!b)return;tp.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));$('p-eu').hidden=b.dataset.t!=='eu';$('p-time').hidden=b.dataset.t!=='time'};
 const brl=v=>v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 document.querySelectorAll('.calc').forEach(c=>{const ano=c.dataset.u==='ano',k=ano?10:1,preco=c.previousElementSibling.querySelector('b');
-c.querySelector('.pac').onclick=e=>{const b=e.target.closest('button');if(!b)return;const n=+b.dataset.n,p=PACOTES[n]*k;c.dataset.n=n;c.querySelectorAll('.pac button').forEach(x=>x.setAttribute('aria-pressed',x===b));
-preco.textContent=brl((TIME*k+p)/100);c.querySelector('[data-q]').textContent=`${n} jogadores × R$ ${brl(p/n/100)}`;c.querySelector('[data-p]').textContent=`R$ ${brl(p/100)}`;pagar(ano?'time_anual':'time_mensal',n)}})}
+const mostra=n=>{const p=PACOTES[n]*k;c.dataset.n=n;c.querySelectorAll('.pac button').forEach(x=>x.setAttribute('aria-pressed',+x.dataset.n===n));
+preco.textContent=brl((TIME*k+p)/100);c.querySelector('[data-q]').textContent=`${n} jogadores × R$ ${brl(p/n/100)}`;c.querySelector('[data-p]').textContent=`R$ ${brl(p/100)}`;pagar(ano?'time_anual':'time_mensal',n)};mostras.push(mostra);// mensal e anual andam juntos: a quantidade escolhida num vale para o outro
+c.querySelector('.pac').onclick=e=>{const b=e.target.closest('button');if(b)mostras.forEach(m=>m(+b.dataset.n))}})}
 }
 </script>
 <script>

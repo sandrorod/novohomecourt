@@ -45,102 +45,115 @@ private val LAP = mapOf("pontas" to 2f, "cintura" to 1.625f, "cabeca" to 1.75f, 
 
 /**
  * Um trecho do aquecimento: um movimento do boneco, feito [reps] vezes ou durante [seconds].
- * [back]: o giro ao contrário. [show]: juntas em destaque, com a trajetória e a seta do sentido. [zoom]: a câmera chega perto de [at] (metros a partir dos pés) depois de [after] segundos.
+ * [back]: o giro ao contrário. [show]: juntas em destaque, com a trajetória e a seta do sentido.
  */
 class Part(val clip: String, val name: String, val say: String, val reps: Int = 0, val seconds: Int = 0, val back: Boolean = false, val show: List<String> = emptyList(),
-    val zoom: Float = 1f, val at: Offset = Offset(0f, .9f), val after: Float = .8f, val rest: Boolean = false, /** Anda para a frente: o chão corre, em metros por segundo. */ val pace: Float = 0f, /** Nome do exercício, no aquecimento completo. */ val of: String? = null, val stage: Int = 0) {
+    val rest: Boolean = false, /** Nome do exercício, no aquecimento completo. */ val of: String? = null, val stage: Int = 0) {
     val lap get() = LAP[clip] ?: 1f
     val length: Float get() = if (seconds > 0) seconds.toFloat() else reps * lap
-    fun times(k: Float) = Part(clip, name, say, if (reps > 0) Math.round(reps * k).coerceAtLeast(1) else 0, if (seconds > 0) Math.round(seconds * k).coerceAtLeast(3) else 0, back, show, zoom, at, after, rest, pace, of, stage)
+    fun times(k: Float) = Part(clip, name, say, if (reps > 0) Math.round(reps * k).coerceAtLeast(1) else 0, if (seconds > 0) Math.round(seconds * k).coerceAtLeast(3) else 0, back, show, rest, of, stage)
     /** Feito [n] vezes, no lugar das repetições normais. */
-    fun reps(n: Int) = if (reps > 0) Part(clip, name, say, n, 0, back, show, zoom, at, after, rest, pace, of, stage) else this
-    fun inside(d: Drill) = Part(clip, name, say, reps, seconds, back, show, zoom, at, after, rest, pace, d.name, d.warm!!.stage)
+    fun reps(n: Int) = if (reps > 0) Part(clip, name, say, n, 0, back, show, rest, of, stage) else this
+    fun inside(d: Drill) = Part(clip, name, say, reps, seconds, back, show, rest, d.name, d.warm!!.stage)
 }
 /** O que um aquecimento tem a mais que um treino: a posição inicial, os cuidados e os trechos que o boneco conduz. */
-class Warm(val stage: Int, val start: String, val amount: String, val care: List<String>, val parts: List<Part>, /** Controle de bola: o grupo e o nível; vazios no aquecimento. */ val set: String = "", val rank: String = "") { val seconds get() = parts.sumOf { it.length.toDouble() }.toInt()
+class Warm(val stage: Int, val start: String, val care: List<String>, val parts: List<Part>, /** Controle de bola: o grupo e o nível; vazios no aquecimento. */ val set: String = "", val rank: String = "") { val seconds get() = parts.sumOf { it.length.toDouble() }.toInt()
     /** O mesmo aquecimento em cerca de [s] segundos: repetições e tempos crescem ou diminuem juntos; o descanso não muda. */
     fun at(s: Int): Warm { val rest = parts.filter { it.rest }.sumOf { it.seconds }; val k = (s - rest).coerceAtLeast(5) / (seconds - rest).coerceAtLeast(1).toFloat()
-        val l = parts.map { p -> if (p.rest) p else p.times(k) }; val work = l.filter { !it.rest }
-        return Warm(stage, start, if (stage == 0 && set.isEmpty()) amount else if (work.size > 4) clock(s) else work.joinToString(" + ") { if (it.reps > 0) "${it.reps}" else "${it.seconds} s" }, care, l, set, rank) }
+        return Warm(stage, start, care, parts.map { p -> if (p.rest) p else p.times(k) }, set, rank) }
     /** Cada movimento contado feito [n] vezes (os de tempo não mudam). */
-    fun reps(n: Int): Warm { val l = parts.map { it.reps(n) }; val work = l.filter { !it.rest }
-        return Warm(stage, start, if (stage == 0 && set.isEmpty() || work.size > 4) "$n repetições" else work.joinToString(" + ") { if (it.reps > 0) "${it.reps}" else "${it.seconds} s" }, care, l, set, rank) } }
+    fun reps(n: Int) = Warm(stage, start, care, parts.map { it.reps(n) }, set, rank)
+    /**
+     * O que há para fazer, em um número e o nome dele. Por repetição: quantas. Por tempo: só quando há séries, lados ou partes;
+     * um trecho só já está dito na duração, e aí vem nulo.
+     */
+    fun work(): Pair<String, String>? { val l = parts.filter { !it.rest }
+        if (stage == 0 && set.isEmpty()) return "${l.map { it.of }.distinct().size}" to "Exercícios"
+        if (l.all { it.reps > 0 }) { val each = l.map { it.reps }.distinct()
+            // De frente e de lado é o mesmo movimento visto de dois lugares: as repetições se somam.
+            val views = l.none { it.back } && l.all { it.clip.endsWith("_lado") || it.clip.endsWith("_frente") }
+            return (if (l.size > 1 && each.size == 1 && !views) "${l.size} × ${each[0]}" else "${l.sumOf { it.reps }}") to (if (l[0].clip == "ziguezague") "Percursos" else "Repetições") }
+        if (l.size == 1) return null
+        val each = l.map { it.seconds }.distinct(); val s = each.singleOrNull()
+        return when { s != null && l.size == 2 && l.any { it.back } -> span(s) to "Cada sentido"; s != null && l.size == 2 && l[1].clip == l[0].clip + "_e" -> span(s) to "Cada lado"
+            s != null && parts.any { it.rest } -> "${l.size} × ${span(s)}" to "Séries"; s != null -> "${l.size} × ${span(s)}" to "Partes"; else -> "${l.size}" to "Partes" } } }
+/** Um tempo por extenso curto: 30 s, 2 min, 1 min 20 s. */
+fun span(s: Int) = if (s < 60) "$s s" else if (s % 60 == 0) "${s / 60} min" else "${s / 60} min ${s % 60} s"
 val STAGES = listOf("Mobilidade superior", "Mobilidade inferior", "Preparação física", "Preparação com bola")
 
 object Warms {
-    private fun one(id: String, name: String, stage: Int, goal: String, start: String, amount: String, steps: List<String>, care: List<String>, vararg parts: Part) =
-        Drill(id, name, goal, Group.WARM, steps = steps, warm = Warm(stage, start, amount, care, parts.toList()))
+    private fun one(id: String, name: String, stage: Int, goal: String, start: String, steps: List<String>, care: List<String>, vararg parts: Part) =
+        Drill(id, name, goal, Group.WARM, steps = steps, warm = Warm(stage, start, care, parts.toList()))
     private fun rest(s: Int) = Part("pescoco_inclina", "Descanso", "Descanse $s segundos.", seconds = s, rest = true)
-    private val HANDS = Offset(.04f, 1.04f)
     private val each = listOf(
-        one("aq_pescoco", "Mobilidade de pescoço", 1, "Solta o pescoço com movimentos suaves.", "Em pé, pés na largura dos ombros, braços soltos e olhar para a frente.", "5 + 5 por lado",
+        one("aq_pescoco", "Mobilidade de pescoço", 1, "Solta o pescoço com movimentos suaves.", "Em pé, pés na largura dos ombros, braços soltos e olhar para a frente.",
             listOf("Incline a cabeça devagar para a direita, levando a orelha na direção do ombro.", "Volte ao centro e faça para a esquerda.", "Depois das inclinações, gire a cabeça para olhar por cima do ombro direito.", "Volte ao centro e gire para a esquerda."),
             listOf("Não faça círculos completos com a cabeça.", "Não force o pescoço.", "Deixe os ombros baixos e parados."),
-            Part("pescoco_inclina", "Inclinação", "Incline a cabeça devagar para um lado e para o outro.", 5, show = listOf("topo"), zoom = 1.5f, at = Offset(0f, 1.3f)),
-            Part("pescoco_gira", "Rotação", "Agora gire a cabeça, olhando por cima de cada ombro.", 5, show = listOf("giro"), zoom = 1.5f, at = Offset(0f, 1.3f))),
-        one("aq_ombros", "Rotação dos ombros", 1, "Prepara os ombros para passes, arremessos, rebotes e disputas de bola.", "Em pé, coluna reta, braços soltos e pés na largura dos ombros.", "10 + 10",
+            Part("pescoco_inclina", "Inclinação", "Incline a cabeça devagar para um lado e para o outro.", 5, show = listOf("topo")),
+            Part("pescoco_gira", "Rotação", "Agora gire a cabeça, olhando por cima de cada ombro.", 5, show = listOf("giro"))),
+        one("aq_ombros", "Rotação dos ombros", 1, "Prepara os ombros para passes, arremessos, rebotes e disputas de bola.", "Em pé, coluna reta, braços soltos e pés na largura dos ombros.",
             listOf("Suba os ombros na direção das orelhas.", "Leve os ombros para a frente e desça, fechando o círculo.", "Faça 10 sem parar.", "Inverta: suba, leve para trás e desça, mais 10 vezes."),
             listOf("Não balance a coluna.", "Deixe os braços soltos.", "Faça devagar, com controle."),
-            Part("ombros", "Para a frente", "Gire os ombros para a frente.", 10, show = listOf("ombro"), zoom = 1.35f, at = Offset(0f, 1.1f)), Part("ombros", "Para trás", "Agora para trás.", 10, back = true, show = listOf("ombro"), zoom = 1.35f, at = Offset(0f, 1.1f))),
-        one("aq_bracos", "Círculos com os braços", 1, "Prepara os ombros e os braços para os movimentos do jogo.", "Em pé, braços abertos para os lados, palmas das mãos para baixo.", "15 + 15 e 10 + 10",
+            Part("ombros", "Para a frente", "Gire os ombros para a frente.", 10, show = listOf("ombro")), Part("ombros", "Para trás", "Agora para trás.", 10, back = true, show = listOf("ombro"))),
+        one("aq_bracos", "Círculos com os braços", 1, "Prepara os ombros e os braços para os movimentos do jogo.", "Em pé, braços abertos para os lados, palmas das mãos para baixo.",
             listOf("Faça círculos pequenos com os braços abertos, 15 para a frente.", "Inverta e faça 15 para trás.", "Aumente o tamanho: 10 círculos grandes para a frente.", "Inverta e faça 10 grandes para trás."),
             listOf("Estique os cotovelos sem travar.", "Não balance o tronco.", "Não force a amplitude dos ombros."),
             Part("bracos_pequeno", "Pequenos, para a frente", "Círculos pequenos com os braços, para a frente.", 15, show = listOf("mao")), Part("bracos_pequeno", "Pequenos, para trás", "Agora para trás.", 15, back = true, show = listOf("mao")),
             Part("bracos_grande", "Grandes, para a frente", "Círculos grandes, para a frente.", 10, show = listOf("mao")), Part("bracos_grande", "Grandes, para trás", "Grandes, para trás.", 10, back = true, show = listOf("mao"))),
-        one("aq_cotovelos", "Rotação dos cotovelos", 1, "Movimenta os cotovelos e prepara os braços para passes e arremessos.", "Em pé, mãos apoiadas nos ombros e cotovelos apontando para a frente.", "10 + 10",
+        one("aq_cotovelos", "Rotação dos cotovelos", 1, "Movimenta os cotovelos e prepara os braços para passes e arremessos.", "Em pé, mãos apoiadas nos ombros e cotovelos apontando para a frente.",
             listOf("Aproxime os cotovelos à frente do peito.", "Suba os cotovelos.", "Abra para os lados.", "Desça e volte ao começo. Depois de 10, inverta o sentido."),
             listOf("Não tire as mãos dos ombros.", "Evite movimentos bruscos.", "Respeite até onde o ombro vai sem dor."),
-            Part("cotovelos", "Para a frente", "Mãos nos ombros. Gire os cotovelos para a frente.", 10, show = listOf("cotovelo"), zoom = 1.35f, at = Offset(0f, 1.1f)), Part("cotovelos", "Para trás", "Agora para trás.", 10, back = true, show = listOf("cotovelo"), zoom = 1.35f, at = Offset(0f, 1.1f))),
-        one("aq_punhos", "Rotação dos punhos", 1, "Prepara os punhos para driblar, passar, receber e arremessar.", "Braços à frente do corpo, cotovelos um pouco dobrados e mãos soltas.", "15 + 15 e 10",
+            Part("cotovelos", "Para a frente", "Mãos nos ombros. Gire os cotovelos para a frente.", 10, show = listOf("cotovelo")), Part("cotovelos", "Para trás", "Agora para trás.", 10, back = true, show = listOf("cotovelo"))),
+        one("aq_punhos", "Rotação dos punhos", 1, "Prepara os punhos para driblar, passar, receber e arremessar.", "Braços à frente do corpo, cotovelos um pouco dobrados e mãos soltas.",
             listOf("Gire os punhos em círculos, 15 vezes.", "Inverta o sentido e faça mais 15.", "Abra e feche as mãos 10 vezes."),
             listOf("Não faça rápido.", "Não force a amplitude dos punhos."),
-            Part("punhos", "Um sentido", "Braços à frente. Gire os punhos.", 15, show = listOf("mao"), zoom = 2.3f, at = HANDS), Part("punhos", "Outro sentido", "Inverta o sentido.", 15, back = true, show = listOf("mao"), zoom = 2.3f, at = HANDS),
-            Part("maos", "Abrir e fechar", "Agora abra e feche as mãos.", 10, zoom = 2.3f, at = HANDS)),
-        one("aq_quadril", "Rotação do quadril", 2, "Solta o quadril para mudar de direção, defender e se deslocar.", "Em pé, pés na largura dos ombros, mãos na cintura e joelhos um pouco dobrados.", "10 + 10",
+            Part("punhos", "Um sentido", "Braços à frente. Gire os punhos.", 15, show = listOf("mao")), Part("punhos", "Outro sentido", "Inverta o sentido.", 15, back = true, show = listOf("mao")),
+            Part("maos", "Abrir e fechar", "Agora abra e feche as mãos.", 10)),
+        one("aq_quadril", "Rotação do quadril", 2, "Solta o quadril para mudar de direção, defender e se deslocar.", "Em pé, pés na largura dos ombros, mãos na cintura e joelhos um pouco dobrados.",
             listOf("Leve o quadril para um lado.", "Passe por trás e vá para o outro lado.", "Leve para a frente, fechando um círculo.", "Depois de 10, inverta o sentido."),
             listOf("Mantenha os pés no chão.", "Mexa pouco os joelhos.", "Não force a lombar."),
             Part("quadril_frente", "Um sentido", "Mãos na cintura. Gire o quadril.", 10, show = listOf("quadril")), Part("quadril_lado", "Outro sentido, de lado", "Agora para o outro lado.", 10, back = true, show = listOf("quadril"))),
-        one("aq_agachamento", "Agachamento livre", 2, "Prepara quadril, joelhos e tornozelos para saltar, aterrissar e mudar de direção.", "Em pé, pés na largura dos ombros com as pontas um pouco para fora e braços estendidos à frente.", "12 vezes",
+        one("aq_agachamento", "Agachamento livre", 2, "Prepara quadril, joelhos e tornozelos para saltar, aterrissar e mudar de direção.", "Em pé, pés na largura dos ombros com as pontas um pouco para fora e braços estendidos à frente.",
             listOf("Dobre os joelhos e leve o quadril para trás, como se fosse sentar numa cadeira.", "Desça até onde for confortável, com os pés inteiros no chão.", "Suba esticando quadril e joelhos."),
             listOf("O joelho segue a direção do pé.", "Não deixe os joelhos caírem para dentro.", "Não tire os calcanhares do chão."),
             Part("agachamento_lado", "De lado", "Agache levando o quadril para trás.", 6, show = listOf("quadril")), Part("agachamento_frente", "De frente", "Continue. Joelhos na direção dos pés.", 6, show = listOf("linha"))),
-        one("aq_joelhos", "Mobilidade dos joelhos", 2, "Dobra e estica os joelhos de leve.", "Pés próximos, joelhos um pouco dobrados e mãos apoiadas nas coxas.", "12 vezes",
+        one("aq_joelhos", "Mobilidade dos joelhos", 2, "Dobra e estica os joelhos de leve.", "Pés próximos, joelhos um pouco dobrados e mãos apoiadas nas coxas.",
             listOf("Dobre um pouco mais os joelhos.", "Volte até quase esticar.", "Repita devagar, com os joelhos alinhados com os pés."),
             listOf("Não faça círculos com os joelhos.", "Não torça os joelhos.", "Nesta etapa, dobre só um pouco."),
             Part("joelhos_frente", "De frente", "Mãos nas coxas. Dobre e estique os joelhos de leve.", 6, show = listOf("joelho")), Part("joelhos_lado", "De lado", "Continue devagar.", 6, show = listOf("joelho"))),
-        one("aq_tornozelos", "Rotação dos tornozelos", 2, "Prepara os tornozelos para correr, saltar e mudar de direção rápido.", "Em pé, peso numa perna só, com o outro pé um pouco levantado.", "10 + 10 por pé",
+        one("aq_tornozelos", "Rotação dos tornozelos", 2, "Prepara os tornozelos para correr, saltar e mudar de direção rápido.", "Em pé, peso numa perna só, com o outro pé um pouco levantado.",
             listOf("Gire o pé levantado em círculos, 10 vezes.", "Inverta o sentido e faça mais 10.", "Troque de perna e repita."),
             listOf("Não force a articulação.", "Mexa só o tornozelo, com o joelho parado.", "Apoie-se numa parede se precisar."),
-            Part("tornozelo_d", "Pé direito, um sentido", "Levante o calcanhar direito e gire o tornozelo.", 10, show = listOf("ponta_r"), zoom = 2.6f, at = Offset(-.02f, .28f), after = 3f), Part("tornozelo_d", "Pé direito, outro sentido", "Inverta o sentido.", 10, back = true, show = listOf("ponta_r"), zoom = 2.6f, at = Offset(-.02f, .28f), after = 0f),
-            Part("tornozelo_e", "Pé esquerdo, um sentido", "Troque de pé.", 10, show = listOf("ponta_l"), zoom = 2.6f, at = Offset(.02f, .28f), after = 3f), Part("tornozelo_e", "Pé esquerdo, outro sentido", "Inverta o sentido.", 10, back = true, show = listOf("ponta_l"), zoom = 2.6f, at = Offset(.02f, .28f), after = 0f)),
-        one("aq_panturrilha", "Elevação de panturrilha", 2, "Prepara a panturrilha e o tornozelo.", "Em pé, pés paralelos, mãos na cintura ou apoiadas numa parede.", "15 vezes",
+            Part("tornozelo_d", "Pé direito, um sentido", "Levante o calcanhar direito e gire o tornozelo.", 10, show = listOf("ponta_r")), Part("tornozelo_d", "Pé direito, outro sentido", "Inverta o sentido.", 10, back = true, show = listOf("ponta_r")),
+            Part("tornozelo_e", "Pé esquerdo, um sentido", "Troque de pé.", 10, show = listOf("ponta_l")), Part("tornozelo_e", "Pé esquerdo, outro sentido", "Inverta o sentido.", 10, back = true, show = listOf("ponta_l"))),
+        one("aq_panturrilha", "Elevação de panturrilha", 2, "Prepara a panturrilha e o tornozelo.", "Em pé, pés paralelos, mãos na cintura ou apoiadas numa parede.",
             listOf("Suba os calcanhares, com o peso na parte da frente dos pés.", "Segure um instante na ponta dos pés.", "Desça devagar até apoiar os calcanhares."),
             listOf("Não incline o corpo para a frente.", "Não deixe os tornozelos virarem para fora.", "Controle a descida."),
             Part("panturrilha", "Na ponta dos pés", "Suba na ponta dos pés, segure e desça devagar.", 15, show = listOf("calcanhar"))),
-        one("aq_corrida", "Corrida leve", 3, "Sobe os batimentos aos poucos e esquenta o corpo.", "Em pé, na linha de fundo da quadra.", "2 minutos",
+        one("aq_corrida", "Corrida leve", 3, "Sobe os batimentos aos poucos e esquenta o corpo.", "Em pé, na linha de fundo da quadra.",
             listOf("Comece caminhando.", "Aumente a velocidade aos poucos.", "Corra leve pela quadra, respirando com conforto.", "Diminua o ritmo para terminar."),
             listOf("Não comece na velocidade máxima.", "Use passadas naturais.", "Sem disputa e sem arrancada nesta etapa."),
-            Part("caminhada", "Caminhada", "Comece caminhando.", seconds = 25, pace = .75f), Part("trote", "Corrida leve", "Agora corra leve.", seconds = 80, pace = 1.7f), Part("caminhada", "Diminua o ritmo", "Diminua o ritmo e caminhe.", seconds = 15, pace = .75f)),
-        one("aq_lateral", "Deslocamento lateral", 3, "Prepara o corpo para se deslocar na defesa e mudar de direção.", "Pernas afastadas, joelhos dobrados, quadril um pouco para trás e braços abertos.", "2 x 20 s",
+            Part("caminhada", "Caminhada", "Comece caminhando.", seconds = 25), Part("trote", "Corrida leve", "Agora corra leve.", seconds = 80), Part("caminhada", "Diminua o ritmo", "Diminua o ritmo e caminhe.", seconds = 15)),
+        one("aq_lateral", "Deslocamento lateral", 3, "Prepara o corpo para se deslocar na defesa e mudar de direção.", "Pernas afastadas, joelhos dobrados, quadril um pouco para trás e braços abertos.",
             listOf("Dê um passo para o lado.", "Aproxime a outra perna sem cruzar os pés.", "Continue deslizando e volte na direção contrária.", "Fique na posição de defesa o tempo todo."),
             listOf("Não cruze os pés.", "Não junte os joelhos.", "Quadril baixo, sem exagerar."),
             Part("lateral", "Primeira série", "Deslize de um lado ao outro, sem cruzar os pés.", seconds = 20, show = listOf("lado")), rest(15), Part("lateral", "Segunda série", "Segunda série.", seconds = 20, show = listOf("lado"))),
-        one("aq_joelhos_altos", "Elevação dos joelhos", 3, "Prepara as pernas para correr e para movimentos rápidos.", "Em pé, pés na largura do quadril e braços dobrados.", "20 s",
+        one("aq_joelhos_altos", "Elevação dos joelhos", 3, "Prepara as pernas para correr e para movimentos rápidos.", "Em pé, pés na largura do quadril e braços dobrados.",
             listOf("Suba o joelho direito até uma altura confortável.", "Volte o pé ao chão e suba o esquerdo.", "Alterne, acompanhando com os braços."),
             listOf("Não incline o tronco para trás.", "Pise leve.", "Comece devagar e aumente o ritmo aos poucos."),
             Part("eleva_joelho", "Alternando", "Suba um joelho de cada vez.", seconds = 20, show = listOf("joelho"))),
-        one("aq_defensiva", "Posição defensiva com passos curtos", 3, "Prepara a postura de defesa e a rapidez dos pés.", "Pés afastados, joelhos dobrados, quadril para trás e mãos à frente, com os braços abertos.", "2 x 20 s",
+        one("aq_defensiva", "Posição defensiva com passos curtos", 3, "Prepara a postura de defesa e a rapidez dos pés.", "Pés afastados, joelhos dobrados, quadril para trás e mãos à frente, com os braços abertos.",
             listOf("Fique na posição de defesa.", "Dê passos curtos e rápidos no mesmo lugar.", "Mantenha os pés perto do chão, sem perder a postura.", "Termine voltando a ficar em pé."),
             listOf("Não salte.", "Não estique os joelhos por completo.", "Não incline demais o tronco."),
             Part("defensiva", "Primeira série", "Posição de defesa. Passos curtos e rápidos.", seconds = 20, show = listOf("base")), rest(15), Part("defensiva", "Segunda série", "Segunda série.", seconds = 20, show = listOf("base"))),
-        one("aq_drible", "Drible parado e em movimento", 4, "Prepara a coordenação, as mãos e o controle de bola.", "Em pé com uma bola, pés afastados, joelhos um pouco dobrados e olhar para a frente.", "1 minuto",
+        one("aq_drible", "Drible parado e em movimento", 4, "Prepara a coordenação, as mãos e o controle de bola.", "Em pé com uma bola, pés afastados, joelhos um pouco dobrados e olhar para a frente.",
             listOf("Drible parado com a mão direita, com a bola perto do corpo.", "Use as pontas dos dedos. Depois, troque para a mão esquerda.", "Caminhe devagar enquanto dribla, por alguns metros.", "Volte driblando com a outra mão."),
             listOf("Não bata na bola com a palma da mão.", "Não olhe para o chão o tempo todo.", "Mantenha o controle e a postura."),
-            Part("drible", "Parado, mão direita", "Drible parado com a mão direita.", seconds = 15), Part("drible_e", "Parado, mão esquerda", "Agora com a esquerda.", seconds = 15), Part("anda_drible", "Andando, mão direita", "Caminhe driblando com a direita.", seconds = 15, pace = .7f), Part("anda_drible_e", "Andando, mão esquerda", "Volte com a esquerda.", seconds = 15, pace = -.7f)),
+            Part("drible", "Parado, mão direita", "Drible parado com a mão direita.", seconds = 15), Part("drible_e", "Parado, mão esquerda", "Agora com a esquerda.", seconds = 15), Part("anda_drible", "Andando, mão direita", "Caminhe driblando com a direita.", seconds = 15), Part("anda_drible_e", "Andando, mão esquerda", "Volte com a esquerda.", seconds = 15)),
     )
     private val full = Drill("aq_completo", "Aquecimento completo", "Os 15 exercícios em ordem: primeiro a mobilidade, depois o corpo, por fim a bola.", Group.WARM,
         steps = STAGES.mapIndexed { i, s -> "Etapa ${i + 1}, $s: " + each.filter { it.warm!!.stage == i + 1 }.joinToString(", ") { it.name.lowercase() } + "." },
-        warm = Warm(0, "Em pé, com espaço em volta e uma bola por perto para o final.", "15 exercícios", listOf("Pare se sentir dor.", "Siga o ritmo do boneco, sem pressa."), each.flatMap { d -> d.warm!!.parts.map { it.inside(d) } }))
+        warm = Warm(0, "Em pé, com espaço em volta e uma bola por perto para o final.", listOf("Pare se sentir dor.", "Siga o ritmo do boneco, sem pressa."), each.flatMap { d -> d.warm!!.parts.map { it.inside(d) } }))
     val all = listOf(full) + each
 }
 
@@ -154,25 +167,19 @@ fun clock(s: Int) = "%d:%02d".format(s / 60, s % 60)
     val ready = px > 0; val small = px < 130
     // Só recomeça se o tamanho do quadro muda de verdade: recomeçar a cada aproximação jogava fora o que já estava quase pronto.
     LaunchedEffect(part, ready, small, look, suit) { if (ready) snapshotFlow { at(now()) }.conflate().collect { i -> withContext(Dispatchers.IO) { Athlete.frame(ctx, part.clip, i, px, look, suit) }?.let { img = it; seen = i } } }
-    // De perto o boneco é maior que a área: o que passa dela não pode ir para baixo do texto.
     Canvas(modifier.clipToBounds()) {
-        // As marcas seguem o quadro que está na tela: num celular lento elas não se adiantam ao boneco.
-        val s = now(); val i = seen; val z = if (still) 0f else ((s - part.after) / .9f).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }; val wide = m.ortho > 3f
-        // Percurso com cones: a imagem inteira cabe na área, sem cortar o boneco no ponto mais distante.
-        val u0 = if (wide) minOf(size.height * .8f, size.width * 1.4f) / m.ortho else size.height * .72f * scale / 1.9f
-        // De frente, a aproximação para quando 1,1 m enche a largura: as duas mãos continuam na tela.
-        val near = if (part.at.y > .9f) part.zoom.coerceAtMost((size.width / (1.1f * u0)).coerceAtLeast(1f)) else part.zoom; val k = 1 + (near - 1) * z; val u = u0 * k
-        // De corpo inteiro os pés ficam em [foot]; de perto, o ponto [Part.at] vai para o meio.
-        val fx = size.width / 2 - part.at.x * u * z; val fy = if (wide) size.height * .9f else size.height * foot * (1 - z) + (size.height * .52f + part.at.y * u) * z
-        backdrop(if (wide) .9f - .7f * m.ortho * u0 / size.height else (fy / size.height).coerceAtMost(1.4f))
-        val walked = m.travel?.let { w -> (s / part.lap).toInt() * w.last() + w[i] } ?: (s * part.pace)
-        if (part.pace != 0f || m.travel != null) { val step = .9f * u; val off = (walked * u) % step; var x = -step - off; while (x < size.width + step) { drawLine(Color.White.copy(alpha = .22f), Offset(x, fy + .06f * u), Offset(x + step * .45f, fy + .06f * u), .02f * u, StrokeCap.Round); x += step } }
-        val hh = u * m.ortho; val ww = hh * .8f; val want = hh.toInt().coerceIn(120, 900); if (want != px && (px == 0 || kotlin.math.abs(want - px) > 160)) px = want
+        // As marcas seguem o quadro que está na tela ([seen]): num celular lento elas não se adiantam ao boneco.
+        // O chão fica parado e o jogador, sempre de corpo inteiro no mesmo nível: nada de aproximar nem de correr o piso.
+        val i = seen; val fx = size.width / 2; val fy = size.height * foot
+        // Percurso com cones: a imagem é larga e cabe inteira de um lado ao outro; na miniatura, só o meio dela.
+        val tall = size.height * .72f * scale / 1.9f; val u = m.span?.let { minOf(tall, size.width / (if (still) it * .5f else it)) } ?: tall
+        backdrop(foot)
+        val hh = u * m.ortho; val ww = m.span?.let { it * u } ?: (hh * .8f); val want = hh.toInt().coerceIn(120, 900); if (want != px && (px == 0 || kotlin.math.abs(want - px) > 160)) px = want
         fun p(k: String, n: Int = i): Offset? = j[k]?.getOrNull(n)?.let { Offset(fx + it.x * u, fy - it.y * u) }
-        if (marks && "quadril" in part.show && part.clip.startsWith("quadril")) track(part, j["quadril"], i, fx, fy, u, 1.9f)
+        if (marks && img != null && "quadril" in part.show && part.clip.startsWith("quadril")) track(part, j["quadril"], i, fx, fy, u, 1.9f)
         img?.let { drawImage(it, dstOffset = IntOffset((fx - ww / 2).toInt(), (fy - hh * m.floor).toInt()), dstSize = IntSize(ww.toInt(), hh.toInt()), filterQuality = FilterQuality.High) }
-        if (!marks || part.rest) return@Canvas
-        val w = (.028f * u0).coerceAtLeast(2.5f)
+        if (!marks || part.rest || img == null) return@Canvas // marcas só com o boneco já na tela
+        val w = (.028f * u).coerceAtLeast(2.5f)
         for (n in part.show) when (n) {
             "bola" -> track(part, j["bola"], i, fx, fy, u, 1f)
             "topo" -> track(part, j["topo"], i, fx, fy, u, 1f, Offset(0f, .12f))
@@ -223,7 +230,7 @@ private fun shown(p: Part): Float = when { p.lap >= 5f -> p.lap; p.lap >= 3f -> 
     var i by remember { mutableIntStateOf(0) }; val el = remember { mutableFloatStateOf(-3f) }; var paused by remember { mutableStateOf(false) }; var over by remember { mutableStateOf(false) }; var quit by remember { mutableStateOf(false) }
     var spent by remember { mutableFloatStateOf(0f) }; var saved by remember { mutableStateOf(true) }; val part = parts[i]
     fun finish() { over = true; coach.end(); coach.say(if (ball) "Exercício concluído." else "Aquecimento concluído."); saved = spent >= if (ball) 10f else d.warm.seconds * .5f; if (!saved) return; val id = store.startSession(player.id, d.id)
-        store.endSession(id, spent.toInt(), spent, if (ball) "grupo|${d.warm.set};nível|${d.warm.rank}" else listOfNotNull("etapa|" + (if (d.warm.stage == 0) "todas" else "${d.warm.stage}, ${STAGES[d.warm.stage - 1]}"), "repetições|${d.warm.amount}").joinToString(";")) }
+        store.endSession(id, spent.toInt(), spent, if (ball) "grupo|${d.warm.set};nível|${d.warm.rank}" else listOfNotNull("etapa|" + (if (d.warm.stage == 0) "todas" else "${d.warm.stage}, ${STAGES[d.warm.stage - 1]}"), d.warm.work()?.let { (n, name) -> "${name.lowercase()}|$n" }).joinToString(";")) }
     fun go(n: Int) { if (n >= parts.size) finish() else { val fresh = parts[n].of != parts[i].of; i = n; el.floatValue = if (fresh) -3f else 0f } }
     LaunchedEffect(i) { val p = parts[i]; val first = i == 0 || parts[i - 1].of != p.of
         coach.say(listOfNotNull(if (p.of != null && first && (i == 0 || parts[i - 1].stage != p.stage)) "Etapa ${p.stage}, ${STAGES[p.stage - 1]}." else null, if (p.of != null && first) "${p.of}." else null, p.say).joinToString(" ")); if (!first) coach.move() }

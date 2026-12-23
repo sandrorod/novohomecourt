@@ -92,6 +92,11 @@ object Big { const val COUNT = 132; const val RESULT = 68; const val LIVE = 48; 
 @Composable fun Stat(value: String, label: String, modifier: Modifier = Modifier, color: Color = Ink, center: Boolean = false) = Column(modifier, horizontalAlignment = if (center) Alignment.CenterHorizontally else Alignment.Start) {
     Fit(value, Big.STAT.toFloat(), color = color, weight = FontWeight.Bold, min = 12f, font = Board); Fit(label, 13f, color = Soft) }
 
+/** Ficha de números lado a lado, num cartão só: o nome em cima, o valor embaixo, colunas iguais separadas por um traço. */
+@Composable fun FactRow(l: List<Pair<String, String>>, modifier: Modifier = Modifier) = Row(modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(14.dp)).background(Card).padding(vertical = 14.dp)) {
+    l.forEachIndexed { i, (value, label) -> if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(Rule))
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp).semantics(mergeDescendants = true) {}) { Fit(label, 13f, color = Soft); Spacer(Modifier.height(3.dp)); Fit(value, 20f, color = Ink, weight = FontWeight.SemiBold, min = 12f) } } }
+
 /** Grupo de uma tela, no padrão dos Ajustes: nome pequeno em cima e um cartão liso. [pad]: o conteúdo não é uma lista de linhas. */
 @Composable fun Pack(title: String, note: String? = null, pad: Boolean = false, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Column(modifier.fillMaxWidth()) {
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) { Text(title, Modifier.weight(1f), color = Soft, fontSize = 14.sp, fontWeight = FontWeight.Medium); if (note != null) Text(note, color = Soft, fontSize = 14.sp) }

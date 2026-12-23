@@ -174,12 +174,15 @@ class MainActivity : ComponentActivity() {
         is Screen.Plans -> { BackHandler { screen = s.from }; Page { PlansScreen(store, account) { screen = s.from } } }
         is Screen.Story -> { BackHandler { screen = s.from }; StoryScreen(store, s.id) { screen = s.from } }
         is Screen.Past -> { BackHandler { screen = s.from }; val sc = rememberScrollState(); Page(sc) { PastScreen(store, s.drill, sc, { screen = s.from }) { screen = Screen.Detail(it, s) } } }
-        Screen.Tabs -> { val side = wide(); Scaffold(containerColor = Ground, bottomBar = {
+        Screen.Tabs -> { val side = wide(); val roll = rememberCoroutineScope()
+            // Treinar sempre leva ao alto da página inicial, venha de onde vier.
+            fun choose(i: Int) { if (tab == i) aba.value = null; if (i == 0) roll.launch { val here = if (side) keep.trainSide else keep.train; if (tab == 0) here.animateScrollTo(0) else { keep.train.scrollTo(0); keep.trainSide.scrollTo(0) } }; tab = i }
+            Scaffold(containerColor = Ground, bottomBar = {
             if (!side) NavigationBar(containerColor = Card) { listOf("Treinar", "Histórico", "Evolução", "Ajustes").forEachIndexed { i, t ->
-                NavigationBarItem(tab == i, { if (tab == i) aba.value = null; tab = i }, { TabIcon(i, tab == i) }, label = { Text(t) }, colors = NavigationBarItemDefaults.colors(indicatorColor = Raised, selectedTextColor = Ink, unselectedTextColor = Soft)) } }
+                NavigationBarItem(tab == i, { choose(i) }, { TabIcon(i, tab == i) }, label = { Text(t) }, colors = NavigationBarItemDefaults.colors(indicatorColor = Raised, selectedTextColor = Ink, unselectedTextColor = Soft)) } }
         }) { p -> Row(Modifier.padding(p)) {
             if (side) NavigationRail(containerColor = Card) { Spacer(Modifier.weight(1f)); listOf("Treinar", "Histórico", "Evolução", "Ajustes").forEachIndexed { i, t ->
-                NavigationRailItem(tab == i, { if (tab == i) aba.value = null; tab = i }, { TabIcon(i, tab == i) }, label = { Text(t) }, colors = NavigationRailItemDefaults.colors(indicatorColor = Raised, selectedTextColor = Ink, unselectedTextColor = Soft)) }; Spacer(Modifier.weight(1f)) }
+                NavigationRailItem(tab == i, { choose(i) }, { TabIcon(i, tab == i) }, label = { Text(t) }, colors = NavigationRailItemDefaults.colors(indicatorColor = Raised, selectedTextColor = Ink, unselectedTextColor = Soft)) }; Spacer(Modifier.weight(1f)) }
             when (tab) {
             0 -> TrainTab(store, account, { planning = if (!account.admin) Planning(own = true) else if (store.player == NOBODY) Planning() else account.memberOf(store.player)?.let { m -> Planning(own = true, owner = m.id) } }, keep, ::open, { d, p -> screen = Screen.Intro(d, p) }, { screen = Screen.Messages }, { start(Drills.shooting.first()) }, { screen = Screen.Past(Drills.shooting.first()) }, { screen = Screen.Shop }, { if (account.signedIn && account.admin && store.player == NOBODY) { tab = 3; aba.value = Page.PLANS } else screen = Screen.Workouts }, { planning = it }) { video() }
             1 -> HistoryTab(store, keep) { screen = Screen.Detail(it) }
@@ -330,8 +333,8 @@ fun shortName(n: String): String { val w = n.trim().split(Regex("\\s+")).filter 
     val facts = @Composable { m: Modifier -> Column(m) {
         if (d.group == Group.CONTROL) Text("Objetivo", Modifier.padding(top = 10.dp), color = Soft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         Text(d.about, Modifier.padding(top = 4.dp), fontSize = if (side) 15.sp else 17.sp, lineHeight = if (side) 20.sp else 24.sp)
-        Row(Modifier.fillMaxWidth().padding(top = if (side) 10.dp else 18.dp)) { Stat(if (d.contest) "${d.seconds} s" else d.length, "duração", Modifier.weight(1f).padding(end = 8.dp)); if (d.warm != null && d.warm.set.isNotEmpty()) { if (d.warm.parts.size > 1 || d.warm.parts[0].reps > 0) Stat(d.warm.amount, "para fazer", Modifier.weight(1.4f).padding(end = 8.dp)); Stat(d.warm.rank, "nível", Modifier.weight(1.3f)) } else if (d.warm != null) Stat(d.warm.amount, if (d.warm.stage == 0) "em 4 etapas" else "Etapa ${d.warm.stage}", Modifier.weight(1.6f)) else { Stat(best?.let { "%.0f".format(it) } ?: "–", "seu recorde", Modifier.weight(1f)) } }
-        if (d.chosen != null) Text("Tempo definido para este treino. O normal é ${Drills.byId(d.id).let { x -> if (x.span == null) "sem tempo" else x.length }}." + if (d.warm != null) " As repetições acompanham." else "", Modifier.padding(top = 8.dp), color = Soft, fontSize = 13.sp, lineHeight = 18.sp)
+        FactRow(d.facts() + if (d.warm == null) listOf((best?.let { "%.0f".format(it) } ?: "–") to "Seu recorde") else emptyList(), Modifier.padding(top = if (side) 10.dp else 18.dp))
+        if (d.chosen != null) Text("Tempo definido para este treino. O normal é ${Drills.byId(d.id).let { x -> if (x.span == null) "sem tempo" else x.length }}." + if (d.warm != null && d.counted) " As repetições acompanham." else "", Modifier.padding(top = 8.dp), color = Soft, fontSize = 13.sp, lineHeight = 18.sp)
         if (d.stars.isNotEmpty()) Row(Modifier.padding(top = if (side) 10.dp else 18.dp).fillMaxWidth().background(Card, Round).padding(16.dp, if (side) 10.dp else 16.dp), Arrangement.SpaceBetween) { d.stars.forEachIndexed { i, v -> Column(horizontalAlignment = Alignment.CenterHorizontally) { Stars(i + 1, 16); Num("$v", Big.ROW, if ((best ?: -1f) >= v) Gold else Ink, Modifier.padding(top = if (side) 2.dp else 8.dp)) } } }
         PastCard(store, d, Modifier.padding(top = 12.dp), past)
         if (d.warm != null) { WarmFacts(d.warm, d.steps); return@Column }
@@ -384,17 +387,17 @@ fun Session.headline() = when { Drills.byId(drill).warm != null -> clock(seconds
     Text(s.moment, color = Soft); s.work?.let { Text("Treino: ${it.title}", Modifier.padding(top = 2.dp), color = Soft, fontSize = 14.sp) }
     Spacer(Modifier.height(16.dp))
     if (shots.isEmpty()) { val d = Drills.byId(s.drill); val v = s.score ?: 0f
-        Column(Modifier.fillMaxWidth().clip(Round).background(Card).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Num(if (d.warm != null) clock(v.toInt()) else "%.0f".format(v), Big.RESULT); Text(if (d.group == Group.CONTROL) "de prática" else if (d.warm != null) "de aquecimento" else if (d.mode == app.chua.core.Mode.JUMP) "centímetros" else "pontos", color = Soft)
-            if (d.stars.isNotEmpty()) Stars(s.played().starsFor(v), 22, Modifier.padding(top = 14.dp)) }
-        val f = s.detail.split(";").mapNotNull { x -> x.split("|").takeIf { it.size == 2 }?.let { it[0] to it[1] } }
-        if (f.isNotEmpty()) Pack("Números") { f.forEachIndexed { i, (k, x) -> Line(null, k.replaceFirstChar { it.uppercase() }, x, last = i == f.lastIndex, end = {}, click = null) } } }
+        val f = s.detail.split(";").mapNotNull { x -> x.split("|").takeIf { it.size == 2 }?.let { it[0].replaceFirstChar { c -> c.uppercase() } to it[1] } }
+        val jump = d.mode == app.chua.core.Mode.JUMP; val own = if (d.warm == null) listOf("Duração" to clock(s.seconds)) else emptyList()
+        // Até cinco números ao lado do principal; o que passar disso vem embaixo.
+        val side = (f + own).ifEmpty { listOf("Duração" to clock(s.seconds)) }
+        PastSummary(if (d.warm != null) clock(v.toInt()) else "%.0f".format(v), if (d.warm != null) "Tempo" else if (jump) "Altura" else "Pontos", if (d.group == Group.CONTROL) "de prática" else if (d.warm != null) "de aquecimento" else if (jump) "centímetros" else "neste treino", side.take(5), Ink)
+        if (d.stars.isNotEmpty()) Stars(s.played().starsFor(v), 22, Modifier.padding(top = 14.dp))
+        if (side.size > 5) Pack("Mais números") { side.drop(5).forEachIndexed { i, (k, x) -> Line(null, k, x, last = i == side.size - 6, end = {}, click = null) } } }
     else {
     val d = Drills.byId(s.drill)
-    Column(Modifier.fillMaxWidth().clip(Round).background(Card).padding(horizontal = 20.dp, vertical = 18.dp)) {
-        Row(verticalAlignment = Alignment.Bottom) { Num("${pct(made, shots.size)}%", Big.RESULT); Column(Modifier.weight(1f).padding(start = 14.dp, bottom = 9.dp)) { Text("de acerto", fontSize = 16.sp, fontWeight = FontWeight.Medium); Text("$made de ${shots.size} arremessos", color = Soft, fontSize = 14.sp) } }
-        Split(made, shots.size, Modifier.padding(top = 12.dp))
-        Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) { Stat("$made", "acertos", Modifier.weight(1f), center = true); Bar(); Stat("${shots.size - made}", "erros", Modifier.weight(1f), center = true); Bar(); Stat("$best", "seguidas", Modifier.weight(1f), center = true) } }
+    PastSummary("${pct(made, shots.size)}%", "Acerto", "$made de ${shots.size} arremessos", listOf("Acertos" to "$made", "Erros" to "${shots.size - made}", "Seguidas" to "$best", "Duração" to clock(s.seconds)), Ink)
+    Split(made, shots.size, Modifier.padding(top = 16.dp))
     if (d.contest) ContestCard(store, shots, s.player)
     Pack("Arremesso por arremesso", pad = true) {
         // Bolinhas juntas: 5 dp entre uma e outra, nas duas direções.
