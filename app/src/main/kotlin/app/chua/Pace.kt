@@ -30,16 +30,16 @@ data class Turn(val round: String?, val done: Set<String>, val next: LocalDate?,
 
 /**
  * A regra do técnico, em dias do calendário: [times] vezes a cada [days] dias, no máximo uma por dia (a não ser que o prazo seja de um dia).
- * Um treino começado e não terminado pode ser terminado enquanto o prazo dele está correndo. Sem limite, termina no mesmo dia ou começa de novo.
+ * Um treino começado se termina no mesmo dia: no dia seguinte as marcas zeram, ele começa do início e a tentativa não gasta a vez.
  */
 fun turn(drills: List<String>, times: Int, days: Int, rounds: List<Lap>, today: LocalDate = LocalDate.now()): Turn {
-    val l = rounds.sortedByDescending { it.start }; val last = l.firstOrNull() ?: return Turn(null, emptySet(), null, 0)
+    val l = rounds.filter { it.day >= today || it.drills.containsAll(drills) }.sortedByDescending { it.start }; val last = l.firstOrNull() ?: return Turn(null, emptySet(), null, 0)
     val open = !last.drills.containsAll(drills)
     if (times <= 0 || days <= 0) return if (last.day == today) Turn(if (open) last.id else null, last.drills, null, l.size) else Turn(null, emptySet(), null, l.size)
     val inside = l.filter { it.day > today.minusDays(days.toLong()) }
     var next = if (inside.size >= times) inside[times - 1].day.plusDays(days.toLong()) else null
     if (days > 1 && last.day >= today) next = maxOf(next ?: today, today.plusDays(1))
     if (next != null && next <= today) next = null
-    val going = open && last in inside && (last.day == today || next != null)
-    return Turn(if (going) last.id else null, if (going || next != null) last.drills else emptySet(), next, l.size)
+    if (open) return Turn(last.id, last.drills, null, l.size)
+    return Turn(null, if (next != null) last.drills else emptySet(), next, l.size)
 }

@@ -1,10 +1,20 @@
-# Chuá
+# LABS Mais Basquete
 
 App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câmera do celular, sem internet.
 
 - `core/`: motor em Kotlin puro. `ShotEngine` recebe quadros e devolve arremessos; `HoopTracker` segura o aro se a câmera mexer e `HoopLook` o reconhece de novo depois de um giro, zoom ou corte; `DribbleCounter` e `MoveGame` contam dribles e cuidam das regras dos desafios de toque; `BlobDetector` acha objetos em movimento do tamanho da bola.
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
+
+## Novidades da 0.33
+
+- O app se chama **LABS Mais Basquete**. Marca nova: a bola dentro de um frasco de laboratório e LABS na altura das duas linhas de "Mais Basquete" (`Logo.kt`, `ic_fg.xml`, `site/index.html`, `master.html`; as letras são Roboto, Apache 2.0, já em desenho). Continuam com o nome antigo só as partes técnicas: pacote `app.chua.basquete`, tabelas `chua_`, endereços e este repositório.
+- Tela inicial: treino escolhido (`PlanPicker`, `Store.choosePlan`) mostra só os exercícios dele, com o que já foi feito marcado; cada treino guarda as próprias marcas, e elas zeram no dia seguinte se o treino não terminou (`Pace.turn`). "Mostrar todos os exercícios" desfaz a escolha.
+- Uniforme do time salvo na conta do técnico (`PATCH /time {uniforme}`) e "Usar uniforme do time" ao personalizar o atleta.
+- Plano VIP, individual ou time, dado pelo painel master por dias, meses, anos ou vitalício, com quantidade de jogadores.
+- Treinos do time em cartões separados; exercícios por área, abrindo uma de cada vez. Ao salvar, o técnico vê quem recebeu o aviso, e quem não recebeu e por quê.
+- Miniatura do exercício no canto inferior da câmera (liga e desliga em Ajustes) e recomendação do celular na horizontal.
+- Exercício novo: Ritmo em três alturas (`Mode.HEIGHTS`), 20 s por altura e 10 s de descanso, com uma mão e depois com a outra, joelhos flexionados.
 
 ## Novidades da 0.32
 
@@ -49,7 +59,7 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 
 - Ajustes > Durante o treino > Voz: escolha a voz que fala no treino, com botão para ouvir antes. Duas fontes, as duas grátis:
   - as vozes em português do próprio celular (as do Google que usam internet são as mais naturais);
-  - as vozes naturais do Chuá (Dora, Alex e Santa), feitas no servidor pelo Kokoro, modelo aberto de licença Apache 2.0. Cada frase é gerada uma vez e guardada no servidor e no celular; sem internet, ou se o servidor demorar, fala a voz do celular.
+  - as vozes naturais do LABS Mais Basquete (Dora, Alex e Santa), feitas no servidor pelo Kokoro, modelo aberto de licença Apache 2.0. Cada frase é gerada uma vez e guardada no servidor e no celular; sem internet, ou se o servidor demorar, fala a voz do celular.
 - A voz escolhida também entra no vídeo gravado.
 - Como ligar as vozes do servidor: veja "Vozes" em `servidor/README.md`.
 
@@ -204,7 +214,7 @@ O lugar é o dos pés de quem soltou a bola. Sem linhas visíveis, `Placer` esti
 
 ## Gravar treino
 O botão Gravar treino grava a imagem com o placar, o arco e o aviso de cesta por cima (`Recorder`, MediaCodec H.264).
-O vídeo vai para a galeria, pasta Filmes/Chuá (no Android 8 e 9, para a pasta do app). O desenho roda numa linha separada, com uma fila curta que absorve os soluços do celular, e cada quadro leva a hora em que a câmera o viu: é o que deixa o vídeo liso.
+O vídeo vai para a galeria, pasta Filmes/LABS Mais Basquete (no Android 8 e 9, para a pasta do app). O desenho roda numa linha separada, com uma fila curta que absorve os soluços do celular, e cada quadro leva a hora em que a câmera o viu: é o que deixa o vídeo liso.
 Com a câmera ao vivo, `Reel` guarda só os arremessos: de 2 segundos antes de a bola sair da mão até 2 segundos depois do resultado.
 
 ## Vídeo da galeria

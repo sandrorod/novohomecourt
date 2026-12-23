@@ -46,7 +46,8 @@ class Legs {
             ground += (if (low > ground) .35f else .06f) * (low - ground) }
         if (air && !flew) upAt = t else if (!air && flew) landed = lift <= .12f && t - upAt in 90..900
         val leg = low - hip.y; seat = (ground - hip.y) / size
-        if (!air) { val k = leg / size; tall = if (tall == 0f) k else if (k > tall) tall + .25f * (k - tall) else tall - .0005f * (tall - k); stand = tall * size; depth = (1 - leg / stand).coerceIn(0f, 1f) } else depth = 0f
+        // A altura em pé só é corrigida depressa por quem está quase em pé: minutos agachado não viram "em pé".
+        if (!air) { val k = leg / size; tall = if (tall == 0f) k else if (k > tall) tall + .25f * (k - tall) else tall - (if (k > .92f * tall) .0005f else .00005f) * (tall - k); stand = tall * size; depth = (1 - leg / stand).coerceIn(0f, 1f) } else depth = 0f
         val kl = b[25]; val kr = b[26]
         // Coxa erguida: o joelho chega perto da altura do quadril enquanto o outro continua embaixo.
         knee = if (kl == null || kr == null) 0 else { val a = (kl.y - hip.y) / size; val c = (kr.y - hip.y) / size; if (a < .48f && c > a + .22f) -1 else if (c < .48f && a > c + .22f) 1 else 0 }

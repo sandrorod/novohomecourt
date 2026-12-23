@@ -52,18 +52,23 @@ data class Drill(
     /** Repetições que o técnico pediu neste treino. Nulo: as normais. */ val chosenReps: Int? = null,
 ) {
     /** A dificuldade ou, no aquecimento, a etapa. */
-    val level get() = warm?.let { if (it.rank.isNotEmpty()) it.rank else if (it.stage == 0) "As 4 etapas" else "Etapa ${it.stage}" } ?: listOf("Fácil", "Médio", "Difícil")[hard - 1]
+    val level get() = warm?.let { if (it.rank.isNotEmpty()) it.rank else if (it.stage == 0) "As 4 etapas" else "Etapa ${it.stage}" } ?: grade
+    /** A mesma dificuldade das estrelas, em palavras. */
+    val grade get() = listOf("Iniciante", "Intermediário", "Avançado")[hard - 1]
     val length get() = when { warm != null -> span(chosen ?: warm.seconds); contest -> "$shots bolas, ${span(seconds!!)}"; seconds != null -> span(seconds); makes != null -> "$makes cestas"; mode == Mode.JUMP -> "$shots saltos"; mode == Mode.SURVIVE -> "3 vidas"; shots != null -> if (duel) "10 + 10" else "$shots bolas"; endOnMiss -> "Até errar"; else -> "Livre" }
-    /** Os números do exercício, cada um com o seu nome, sem repetir: o que fazer, quanto dura e, no aquecimento, a etapa. O nível fica nas estrelas da cena. */
+    /** Os números do exercício, cada um com o seu nome, sem repetir: o que fazer, quanto dura e, no aquecimento, a etapa. O nível vai por escrito; embaixo do boneco, em estrelas. */
     fun facts(): List<Pair<String, String>> { val time = (if (warm != null) chosen ?: warm.seconds else seconds)?.let { span(it) to "Duração" }
         if (warm != null) { val work = warm.work(); val counted = warm.parts.any { it.reps > 0 }
-            return listOfNotNull(if (counted) work else time, if (counted) time else work, if (warm.rank.isNotEmpty()) null else if (warm.stage > 0) "${warm.stage} de 4" to "Etapa" else "4" to "Etapas") }
+            return listOfNotNull(if (counted) work else time, if (counted) time else work, if (warm.rank.isNotEmpty()) null else if (warm.stage > 0) "${warm.stage} de 4" to "Etapa" else "4" to "Etapas",
+                warm.rank.ifEmpty { grade } to "Nível") }
         val goal = when { contest -> "$shots" to "Bolas"; seconds != null -> null; makes != null -> "$makes" to "Cestas"; mode == Mode.JUMP -> "$shots" to "Saltos"; mode == Mode.SURVIVE -> "3" to "Vidas"
             shots != null -> (if (duel) "2 × ${shots / 2}" else "$shots") to "Arremessos"; endOnMiss -> "No 1º erro" to "Termina"; else -> "Livre" to "Duração" }
-        return listOfNotNull(goal, time) }
+        return listOfNotNull(goal, time, level to "Nível") }
+    /** Em que são contadas as metas das estrelas. */
+    val unit get() = if (mode == Mode.JUMP) "centímetros" else if (contest || mode != null) "pontos" else if (endOnMiss) "cestas seguidas" else "cestas"
     fun starsFor(v: Float) = stars.count { v >= it }
     /** Dá para mudar o tempo num treino montado. Salto, Sobrevivência e o Duelo por vez acabam por conta própria. */
-    val timed get() = seconds != null || warm != null || mode == null && !duel
+    val timed get() = mode != Mode.HEIGHTS && (seconds != null || warm != null || mode == null && !duel)
     /** O tempo normal, em segundos; nulo em quem não tem relógio. */ val span get() = seconds ?: warm?.seconds
     /** Exercício de repetições: o técnico pode mudar quantas (bolas, saltos ou vezes de cada movimento do aquecimento). */
     val counted get() = shots != null && seconds == null && !contest && !duel && warm == null || warm?.parts?.any { it.reps > 0 && !it.rest } == true
@@ -184,6 +189,8 @@ object Drills {
             "Para quem está começando a driblar sem olhar a bola.", "O desafio muda a cada 15 segundos.", "Cabeça erguida: os alvos aparecem em volta de você."),
         move("ritmo", "Ritmo máximo", "Quantos dribles você dá em 60 segundos?", Group.BALL, Mode.RHYTHM, 60, listOf(90, 130, 170), 1,
             "Drible baixo e rápido, com qualquer mão.", "Cada drible vale 1 ponto.", "Mantenha as mãos e os joelhos na imagem."),
+        move("ritmo_alturas", "Ritmo em três alturas", "Intensidade máxima: baixo, na cintura e acima dela, 20 segundos cada e 10 de descanso.", Group.BALL, Mode.HEIGHTS, 170, listOf(110, 190, 270), 3,
+            "Joelhos dobrados o tempo todo: em pé, o drible não conta.", "Com a mão direita, 20 segundos batendo a bola baixo, o mais rápido que der. Descanse 10.", "Depois 20 segundos na altura da cintura, descanse 10, e 20 segundos acima da cintura.", "Descanse 10 e faça as três alturas com a mão esquerda. A voz avisa cada troca."),
         move("reflexo", "Reação", "Alvos no alto, no chão e longe. Chegue antes que apaguem.", Group.MOVE, Mode.REACT, 45, listOf(100, 200, 310), 1,
             "Dê um passo, agache ou salte até o alvo. Vale qualquer mão.", "Quanto antes tocar, mais pontos.", "A cada 8 toques o nível sobe e os alvos encolhem."),
         Drill("reflexo_duelo", "Duelo de reação", "Dois jogadores, tela dividida. Quem toca mais?", Group.DUEL, Mode.REACT, seconds = 45, duel = true, hard = 2,

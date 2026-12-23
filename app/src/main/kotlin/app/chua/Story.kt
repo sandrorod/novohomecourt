@@ -1,5 +1,7 @@
 package app.chua
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.graphics.nativeCanvas
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
@@ -62,7 +64,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** Tudo o que entra na imagem do story. */
-private class Tale(val d: Drill, val name: String, val day: String, val big: String, val unit: String, val line: String, val stars: Int?, val record: Boolean, val facts: List<Pair<String, String>>, val shots: List<SavedShot>,
+private class Tale(val d: Drill, val name: String, val day: String, val big: String, val unit: String, val line: String, val stars: Int?, val record: Boolean, val facts: List<Pair<String, String>>, val shots: List<SavedShot>, val look: Look,
     /** Os três números do modelo sobre foto: rótulo e valor. */ val trio: List<Pair<String, String>>)
 
 private fun tale(store: Store, id: Long): Tale? {
@@ -78,7 +80,7 @@ private fun tale(store: Store, id: Long): Tale? {
     return Tale(d, p.name, s.day.format(DateTimeFormatter.ofPattern("d 'de' MMMM", Locale("pt", "BR"))),
         if (d.contest) "%.0f".format(v) else if (shots.isNotEmpty()) "${pct(made, shots.size)}%" else if (d.warm != null) m.text(v) else "%.0f".format(v),
         if (d.contest) "de ${Contest.MAX} pontos" else if (shots.isNotEmpty()) "de aproveitamento" else if (d.mode == Mode.JUMP) "centímetros" else if (d.group == Group.CONTROL) "de prática" else if (d.warm != null) "de aquecimento" else "pontos", d.length,
-        if (d.stars.isEmpty() || d.makes != null) null else s.played().starsFor(if (d.mode == null && !d.contest) made.toFloat() else v), record, facts, shots, trio)
+        if (d.stars.isEmpty() || d.makes != null) null else s.played().starsFor(if (d.mode == null && !d.contest) made.toFloat() else v), record, facts, shots, p.look, trio)
 }
 
 private const val SW = 1080; private const val SH = 1920
@@ -107,7 +109,11 @@ private fun DrawScope.ground(t: Tale, bg: Bg, photo: ImageBitmap?) {
 }
 private fun DrawScope.star(c: Offset, r: Float, color: Color) { val q = Path(); for (j in 0 until 10) { val a = Math.PI * (j / 5.0 - .5); val z = if (j % 2 == 0) r else r * .45f; val o = c + Offset((z * Math.cos(a)).toFloat(), (z * Math.sin(a)).toFloat()); if (j == 0) q.moveTo(o.x, o.y) else q.lineTo(o.x, o.y) }; q.close(); drawPath(q, color) }
 
-private fun hero(ctx: Context, t: Tale) = runCatching { ctx.assets.open("poses/${t.d.demo().clip}.webp").use(BitmapFactory::decodeStream)!!.asImageBitmap() }.getOrNull()
+/** O boneco do story, com o visual de quem fez o treino. Movimento sem pose grande usa o quadro da ficha. */
+private fun hero(ctx: Context, t: Tale): ImageBitmap? { val clip = t.d.demo().clip
+    return runCatching { val b = ctx.assets.open("poses/$clip.webp").use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inMutable = true }) }!!
+        val m = ctx.assets.open("poses/$clip.m.webp").use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inPremultiplied = false }) }!!; Look.dress(b, m, t.look); m.recycle(); b.asImageBitmap() }.getOrNull()
+        ?: Athlete.frame(ctx, clip, Athlete.meta(ctx, clip).still, 450, t.look) }
 
 /** O desenho do treino: os arcos da bola até o aro. Sem arcos, o mapa da quadra; num exercício, o próprio movimento. */
 private fun DrawScope.trace(ctx: Context, t: Tale, o: Offset, box: Size) {
@@ -124,6 +130,8 @@ private fun DrawScope.trace(ctx: Context, t: Tale, o: Offset, box: Size) {
     else hero(ctx, t)?.let { val k = minOf(box.width / it.width, box.height / it.height); val w2 = it.width * k; val h2 = it.height * k; drawImage(it, dstOffset = IntOffset((o.x + (box.width - w2) / 2).toInt(), (o.y + box.height - h2).toInt()), dstSize = IntSize(w2.toInt(), h2.toInt()), filterQuality = FilterQuality.High) }
 }
 
+private fun DrawScope.brand(x: Float, y: Float, h: Float) = drawContext.canvas.nativeCanvas.let { Logo.draw(it, x, y, h, -1, 0xFF0D0F12.toInt()) }
+
 /** Placar: dia, treino e os três números em coluna, com o desenho do treino e cada arremesso embaixo. */
 private fun stats(ctx: Context, t: Tale, tm: TextMeasurer, photo: ImageBitmap?, bg: Bg): Bitmap {
     val out = ImageBitmap(SW, SH)
@@ -131,7 +139,7 @@ private fun stats(ctx: Context, t: Tale, tm: TextMeasurer, photo: ImageBitmap?, 
         fun d(v: Float) = v.dp.toPx()
         ground(t, bg, photo)
         val shade = Shadow(Color.Black.copy(alpha = .55f), Offset(0f, d(1f)), d(5f))
-        fun mid(s: String, y: Float, sp: Float, board: Boolean = false, c: Color = Color.White, weight: FontWeight = FontWeight.SemiBold, space: Float = 0f): Float { var z = sp; fun m() = tm.measure(s, TextStyle(color = c, fontSize = z.sp, fontWeight = weight, fontFamily = if (board) Board else null, shadow = shade, letterSpacing = space.sp), maxLines = 1, softWrap = false, density = this)
+        fun mid(s: CharSequence, y: Float, sp: Float, board: Boolean = false, c: Color = Color.White, weight: FontWeight = FontWeight.SemiBold, space: Float = 0f): Float { var z = sp; fun m() = tm.measure(s as? androidx.compose.ui.text.AnnotatedString ?: androidx.compose.ui.text.AnnotatedString(s.toString()), TextStyle(color = c, fontSize = z.sp, fontWeight = weight, fontFamily = if (board) Board else null, shadow = shade, letterSpacing = space.sp), maxLines = 1, softWrap = false, density = this)
             var r = m(); while (r.size.width > d(318f) && z > 10f) { z *= .94f; r = m() }; drawText(r, topLeft = Offset((size.width - r.size.width) / 2, d(y))); return r.size.width / density }
         var y = 92f; mid(t.day.uppercase(), y, 12f, c = Color.White.copy(alpha = .85f), weight = FontWeight.Medium, space = 1.5f); mid(t.d.name, y + 17f, 21f, weight = FontWeight.Bold); y += 50f
         if (t.record) { mid("NOVO RECORDE", y, 12.5f, c = SGold, weight = FontWeight.Bold, space = 1.2f); y += 20f }
@@ -142,7 +150,7 @@ private fun stats(ctx: Context, t: Tale, tm: TextMeasurer, photo: ImageBitmap?, 
         // Cada arremesso, na ordem: cheio é cesta, vazado é erro.
         val l = t.shots.takeLast(50); if (l.isNotEmpty()) { val per = minOf(25, l.size); val gap = d(11f); l.chunked(per).forEachIndexed { row, part -> val x0 = size.width / 2 - (per - 1) * gap / 2
             part.forEachIndexed { i, x -> val c = Offset(x0 + i * gap, d(y + 4f + row * 12f)); if (x.made) drawCircle(SMake, d(3.6f), c) else drawCircle(Color.White.copy(alpha = .75f), d(3f), c, style = Stroke(d(1.4f))) } } }
-        val w = mid("Chuá", 584f, 20f, weight = FontWeight.Bold); basketball(Offset(size.width / 2 - d(w / 2 + 14f), d(598f)), d(9f), -20f)
+        brand((size.width - Logo.width(d(32f))) / 2, d(580f), d(32f))
     }
     return out.asAndroidBitmap()
 }
@@ -157,8 +165,8 @@ private fun paint(ctx: Context, t: Tale, tm: TextMeasurer, photo: ImageBitmap?, 
     val out = ImageBitmap(SW, SH)
     val hero = hero(ctx, t)
     CanvasDrawScope().draw(Density(3f, 1f), LayoutDirection.Ltr, Canvas(out), Size(SW.toFloat(), SH.toFloat())) {
-        fun put(s: String, x: Float, y: Float, sp: Float, c: Color = Color.White, board: Boolean = false, weight: FontWeight = FontWeight.Bold, max: Float = 324f, right: Boolean = false): Size {
-            var z = sp; var r = tm.measure(s, TextStyle(color = c, fontSize = z.sp, fontWeight = weight, fontFamily = if (board) Board else null, letterSpacing = if (board) (-.01f * sp).sp else 0.sp), maxLines = 1, softWrap = false, density = this)
+        fun put(q: CharSequence, x: Float, y: Float, sp: Float, c: Color = Color.White, board: Boolean = false, weight: FontWeight = FontWeight.Bold, max: Float = 324f, right: Boolean = false): Size {
+            val s = q as? androidx.compose.ui.text.AnnotatedString ?: androidx.compose.ui.text.AnnotatedString(q.toString()); var z = sp; var r = tm.measure(s, TextStyle(color = c, fontSize = z.sp, fontWeight = weight, fontFamily = if (board) Board else null, letterSpacing = if (board) (-.01f * sp).sp else 0.sp), maxLines = 1, softWrap = false, density = this)
             while (r.size.width > max.dp.toPx() && z > 10) { z *= .94f; r = tm.measure(s, TextStyle(color = c, fontSize = z.sp, fontWeight = weight, fontFamily = if (board) Board else null), maxLines = 1, softWrap = false, density = this) }
             drawText(r, topLeft = Offset(if (right) x.dp.toPx() - r.size.width else x.dp.toPx(), y.dp.toPx())); return Size(r.size.width / density, r.size.height / density) }
         fun d(v: Float) = v.dp.toPx()
@@ -167,7 +175,7 @@ private fun paint(ctx: Context, t: Tale, tm: TextMeasurer, photo: ImageBitmap?, 
         val flat = t.d.mode in app.chua.core.MoveGame.FLOOR
         hero?.let { val top = if (flat) 150f else 92f; val box = Size(d(if (flat) 320f else 232f), d(if (flat) 190f else 300f)); val k = minOf(box.width / it.width, box.height / it.height); val w = it.width * k; val h = it.height * k; val x = if (flat) (size.width - w) / 2 else size.width - w - d(18f); val y = d(top) + box.height - h
             drawOval(Color.Black.copy(alpha = .28f), Offset(x + w * .08f, y + h - d(9f)), Size(w * .84f, d(18f))); drawImage(it, dstOffset = IntOffset(x.toInt(), y.toInt()), dstSize = IntSize(w.toInt(), h.toInt()), filterQuality = FilterQuality.High) }
-        basketball(Offset(d(31f), d(82f)), d(11f), -20f); put("Chuá", 48f, 68f, 22f); put(t.day, 342f, 72f, 14f, weight = FontWeight.Medium, right = true)
+        brand(d(18f), d(66f), d(32f)); put(t.day, 342f, 72f, 14f, weight = FontWeight.Medium, right = true)
         if (t.record) { drawRoundRect(SGold, Offset(d(18f), d(116f)), Size(d(112f), d(28f)), CornerRadius(d(8f))); put("Novo recorde", 28f, 121f, 14f, Dark) }
         // Resultado
         if (bg != Bg.CLEAR) drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .5f)), d(300f), d(430f)), Offset(0f, d(300f)), Size(size.width, size.height - d(300f)))
@@ -189,9 +197,9 @@ private fun lerp(a: Color, b: Color, t: Float) = androidx.compose.ui.graphics.le
 private fun file(ctx: Context, b: Bitmap): Uri { val dir = File(ctx.cacheDir, "story").apply { mkdirs() }; dir.listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - 3_600_000 }?.forEach { it.delete() }
     val f = File(dir, "chua_story_${System.currentTimeMillis()}.png"); f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }; return FileProvider.getUriForFile(ctx, ctx.packageName + ".story", f) }
 private fun share(ctx: Context, u: Uri) { val i = Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); i.clipData = ClipData.newRawUri("story", u); ctx.startActivity(Intent.createChooser(i, null)) }
-private fun copy(ctx: Context, u: Uri) = ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newUri(ctx.contentResolver, "Chuá", u))
+private fun copy(ctx: Context, u: Uri) = ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newUri(ctx.contentResolver, "LABS Mais Basquete", u))
 private fun save(ctx: Context, b: Bitmap): Boolean = runCatching {
-    val v = ContentValues().apply { put(MediaStore.Images.Media.DISPLAY_NAME, "Chua_story_${System.currentTimeMillis()}.png"); put(MediaStore.Images.Media.MIME_TYPE, "image/png"); if (android.os.Build.VERSION.SDK_INT >= 29) put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Chua") }
+    val v = ContentValues().apply { put(MediaStore.Images.Media.DISPLAY_NAME, "LABS_story_${System.currentTimeMillis()}.png"); put(MediaStore.Images.Media.MIME_TYPE, "image/png"); if (android.os.Build.VERSION.SDK_INT >= 29) put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/LABS Mais Basquete") }
     val u = ctx.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v)!!; ctx.contentResolver.openOutputStream(u)!!.use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }.getOrDefault(false)
 
 /** Prévia do story. Desliza entre os dois desenhos; embaixo, escolhe o fundo: arte, uma foto sua ou nenhum. */
@@ -217,15 +225,15 @@ private fun save(ctx: Context, b: Bitmap): Boolean = runCatching {
             // Quadriculado: o jeito conhecido de mostrar que ali não há fundo.
             if (shown == Bg.CLEAR) Draw(Modifier.fillMaxSize()) { drawRect(Color(0xFF4A4E55)); val q = 11.dp.toPx(); var y = 0; while (y * q < size.height) { var x = y % 2; while (x * q < size.width) { drawRect(Color(0xFF3D4147), Offset(x * q, y * q), Size(q, q)); x += 2 }; y++ } }
             val b = pics[Triple(l, shown, photo)]; if (b == null) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Ball) else { val img = remember(b) { b.asImageBitmap() }; Image(img, "Prévia: ${l.title}, fundo ${shown.title}", Modifier.fillMaxSize(), contentScale = ContentScale.Fit) } } } }
-    fun pills(l: List<String>, on: Int, click: (Int) -> Unit) = @Composable { Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) { l.forEachIndexed { i, x -> val sel = i == on
+    fun pills(l: List<String>, on: Int, click: (Int) -> Unit) = @Composable { Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) { l.forEachIndexed { i, x -> val sel = i == on
         Surface({ click(i) }, shape = RoundedCornerShape(10.dp), color = if (sel) Raised else Color.Transparent, contentColor = if (sel) Ink else Soft, border = if (sel) null else androidx.compose.foundation.BorderStroke(1.dp, Rule)) { Text(x, Modifier.padding(horizontal = 12.dp, vertical = 9.dp), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) } } } }
     val acts: @Composable ColumnScope.() -> Unit = {
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) { Text("Desenho", Modifier.width(64.dp), Soft, fontSize = 13.sp); Box(Modifier.weight(1f)) { pills(Style.entries.map { it.title }, pages.currentPage) { go.launch { pages.animateScrollToPage(it) } }() } }
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) { Text("Fundo", Modifier.width(64.dp), Soft, fontSize = 13.sp); Box(Modifier.weight(1f)) { pills(Bg.entries.map { it.title }, bg.ordinal) { i -> val b = Bg.entries[i]; if (b == Bg.PHOTO && photo == null) choose() else bg = b }() } }
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) { Fit("Desenho", 13f, Modifier.width(64.dp).padding(end = 6.dp), Soft, min = 7f); Box(Modifier.weight(1f)) { pills(Style.entries.map { it.title }, pages.currentPage) { go.launch { pages.animateScrollToPage(it) } }() } }
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) { Fit("Fundo", 13f, Modifier.width(64.dp).padding(end = 6.dp), Soft, min = 7f); Box(Modifier.weight(1f)) { pills(Bg.entries.map { it.title }, bg.ordinal) { i -> val b = Bg.entries[i]; if (b == Bg.PHOTO && photo == null) choose() else bg = b }() } }
         Text(note ?: shown.tip, Modifier.padding(top = 8.dp).fillMaxWidth(), Soft, fontSize = 14.sp, minLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.spacedBy(10.dp)) {
             if (shown == Bg.CLEAR) BigButton("Copiar", Modifier.weight(1f)) { send { copy(ctx, it); note = "Copiado. No story, toque na tela e cole." } }
-            if (android.os.Build.VERSION.SDK_INT >= 29) BigButton("Salvar", Modifier.weight(1f), strong = false) { val now = Style.entries[pages.currentPage]; go.launch { val b = pic(now); note = if (withContext(Dispatchers.IO) { save(ctx, b) }) "Salvo na galeria, em Pictures/Chua." else "Não deu para salvar. Confira o espaço livre." } }
+            if (android.os.Build.VERSION.SDK_INT >= 29) BigButton("Salvar", Modifier.weight(1f), strong = false) { val now = Style.entries[pages.currentPage]; go.launch { val b = pic(now); note = if (withContext(Dispatchers.IO) { save(ctx, b) }) "Salvo na galeria, em Pictures/LABS Mais Basquete." else "Não deu para salvar. Confira o espaço livre." } }
             if (shown != Bg.CLEAR) BigButton("Compartilhar", Modifier.weight(1.4f)) { send { share(ctx, it) } } }
         if (shown == Bg.PHOTO) TextButton(::choose, Modifier.align(Alignment.CenterHorizontally)) { Text("Trocar foto") } }
     if (wide()) Row(Modifier.fillMaxSize().background(Ground).safeDrawingPadding().padding(16.dp), Arrangement.spacedBy(28.dp)) {

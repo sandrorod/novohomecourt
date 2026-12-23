@@ -17,4 +17,7 @@ class PaceTest {
     @Test fun umaPorSemana() { assertEquals(hoje.plusDays(1), turn(ex, 1, 7, listOf(lap(6, "a", "b")), hoje).next); assertNull(turn(ex, 1, 7, listOf(lap(7, "a", "b")), hoje).next) }
     @Test fun duasPorSemanaNuncaNoMesmoDia() { assertEquals(hoje.plusDays(1), turn(ex, 2, 7, listOf(lap(0, "a", "b")), hoje).next); assertNull(turn(ex, 2, 7, listOf(lap(1, "a", "b")), hoje).next); assertEquals(hoje.plusDays(3), turn(ex, 2, 7, listOf(lap(1, "a", "b"), lap(4, "a", "b")), hoje).next) }
     @Test fun semLimite() { val t = turn(ex, 0, 0, listOf(lap(0, "a", "b")), hoje); assertNull(t.next); assertTrue(t.free("a")) }
+    /** Não terminou no dia: no outro dia as marcas zeram, e a tentativa não gasta a vez. */
+    @Test fun naoTerminouZeraNoOutroDia() { for ((v, d) in listOf(0 to 0, 1 to 1, 1 to 7, 2 to 7)) { val t = turn(ex, v, d, listOf(lap(1, "a")), hoje); assertNull(t.round); assertTrue(t.done.isEmpty()); assertNull(t.next); assertTrue(t.free("a") && t.free("b")); assertEquals(0, t.times) } }
+    @Test fun terminadoContinuaMarcadoHoje() { assertEquals(setOf("a", "b"), turn(ex, 0, 0, listOf(lap(0, "a", "b")), hoje).done); assertEquals(setOf("a", "b"), turn(ex, 1, 1, listOf(lap(0, "a", "b")), hoje).done) }
 }

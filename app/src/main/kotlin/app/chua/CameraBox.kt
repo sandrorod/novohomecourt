@@ -57,7 +57,7 @@ import java.util.concurrent.atomic.AtomicInteger
     AndroidView({ view }, Modifier.fillMaxSize())
     DisposableEffect(front, rotation) {
         // Uma thread copia o quadro da câmera e outra analisa: juntas, muitos celulares não chegariam a 30 por segundo.
-        val exec = Executors.newSingleThreadExecutor(); val work = Executors.newSingleThreadExecutor(); val waiting = AtomicInteger(); var gone = false; var provider: ProcessCameraProvider? = null
+        val exec = Executors.newSingleThreadExecutor(); val work = Executors.newSingleThreadExecutor(); val waiting = AtomicInteger(); var gone = false; var provider: ProcessCameraProvider? = null; var mine = emptyList<androidx.camera.core.UseCase>()
         val fut = ProcessCameraProvider.getInstance(ctx)
         fut.addListener({
             if (gone) return@addListener
@@ -86,12 +86,12 @@ import java.util.concurrent.atomic.AtomicInteger
                 }
                 val tall = rotation == Surface.ROTATION_0 || rotation == Surface.ROTATION_180
                 val port = ViewPort.Builder(if (tall) Rational(9, 16) else Rational(16, 9), rotation).build()
-                p.unbindAll()
+                p.unbindAll(); mine = listOf(preview, an)
                 camera = p.bindToLifecycle(owner, pick, UseCaseGroup.Builder().setViewPort(port).addUseCase(preview).addUseCase(an).build())
                 onZoomMax(camera!!.cameraInfo.zoomState.value?.maxZoomRatio?.coerceAtMost(5f) ?: 1f)
             } catch (t: Throwable) { onError("Não consegui abrir a câmera. Feche outros apps que a estejam usando e tente de novo.") }
         }, ContextCompat.getMainExecutor(ctx))
-        onDispose { gone = true; provider?.unbindAll(); camera = null; exec.shutdown(); work.shutdown() }
+        onDispose { gone = true; provider?.unbind(*mine.toTypedArray()); camera = null; exec.shutdown(); work.shutdown() }
     }
     LaunchedEffect(camera, zoom) { camera?.cameraControl?.setZoomRatio(zoom) }
 }

@@ -59,7 +59,7 @@ private val Night = Color(0xFF0B0D11)
     Box(Modifier.fillMaxSize().background(Night)) {
         Image(painterResource(R.drawable.entrada), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = if (side) Alignment.CenterStart else Alignment.TopCenter)
         Box(Modifier.fillMaxSize().background(if (side) Brush.horizontalGradient(.25f to Color.Transparent, .62f to Night) else Brush.verticalGradient(0f to Night.copy(alpha = .35f), .22f to Color.Transparent, .5f to Night.copy(alpha = .12f), .78f to Night.copy(alpha = .94f), 1f to Night)))
-        val name = @Composable { Text("Chuá", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 54.sp, lineHeight = 58.sp, letterSpacing = (-1.6).sp) }
+        val name = @Composable { Brand(56.dp) }
         if (side) Row(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 24.dp)) { Spacer(Modifier.weight(1f)); Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), Arrangement.Center) { name(); Spacer(Modifier.height(14.dp)); ways() } }
         else Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) { Spacer(Modifier.weight(1f)); Column(Modifier.widthIn(max = 420.dp).fillMaxWidth()) { name(); Spacer(Modifier.height(18.dp)) }; ways() }
     }
@@ -82,14 +82,14 @@ private val Night = Color(0xFF0B0D11)
     var email by rememberSaveable { mutableStateOf(account.email.orEmpty()) }; var pass by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }; var err by remember { mutableStateOf<String?>(null) }
     fun go() { if (busy) return; err = if (email.isBlank() || pass.isBlank()) "Preencha o e-mail e a senha." else null; if (err == null) { busy = true; scope.launch { val r = account.signIn(email.trim(), pass); busy = false; if (!r.ok) err = r.message } } }
     OutlinedTextField(email, { email = it.take(80) }, Modifier.fillMaxWidth(), label = { Text("E-mail") }, singleLine = true, shape = RoundedCornerShape(14.dp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next))
-    PasswordField(pass, { pass = it }, "Senha", Modifier.fillMaxWidth().padding(top = 10.dp), done = ::go); Wrong(err)
+    PasswordField(pass, { pass = it }, "Senha", Modifier.fillMaxWidth().padding(top = 10.dp), done = ::go); Wrong(err); LaunchedEffect(email, pass) { err = null }
     BigButton(if (busy) "Entrando…" else "Entrar", Modifier.fillMaxWidth().padding(top = 18.dp), click = ::go)
     TextButton(create, Modifier.fillMaxWidth().padding(top = 6.dp)) { Text("Ainda não tenho conta", color = Ink) } }
 
 /** Já havia conta com senha neste e-mail: a senha, uma vez, prova que é a mesma pessoa. */
 @Composable private fun Link(account: Account, s: Social) { val scope = rememberCoroutineScope(); var pass by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }; var err by remember { mutableStateOf<String?>(null) }
     fun go() { if (busy || pass.isEmpty()) return; busy = true; scope.launch { val r = account.finish(s.code, password = pass); busy = false; if (!r.ok) err = r.message } }
-    Text("Digite a senha do Chuá de ${s.email}. É só desta vez.", color = Soft, fontSize = 16.sp, lineHeight = 22.sp)
+    Text("Digite a senha do LABS Mais Basquete de ${s.email}. É só desta vez.", color = Soft, fontSize = 16.sp, lineHeight = 22.sp)
     PasswordField(pass, { pass = it }, "Senha", Modifier.fillMaxWidth().padding(top = 14.dp), done = ::go); Wrong(err)
     BigButton(if (busy) "Entrando…" else "Entrar", Modifier.fillMaxWidth().padding(top = 18.dp), click = ::go) }
 
@@ -104,6 +104,7 @@ private val Night = Color(0xFF0B0D11)
         PasswordField(pass, { pass = it }, "Senha", full.padding(top = 10.dp), "Pelo menos 8 caracteres") }
     OutlinedTextField(h, { h = it.filter(Char::isDigit).take(3) }, full.padding(top = 10.dp), label = { Text("Altura") }, suffix = { Text("cm", color = Soft) }, singleLine = true, shape = shape, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
     AgeChoice(age, Modifier.padding(top = 14.dp)); Spacer(Modifier.height(8.dp)); Tick(ok, "Li e aceito os termos de uso e a política de privacidade.") { ok = it }; LegalLinks(); Wrong(err)
+    LaunchedEffect(name, email, pass, h, ok, age.error) { err = null } // corrigiu o campo: o aviso sai
     BigButton(if (busy) "Criando…" else "Criar conta", full.padding(top = 16.dp)) { if (busy) return@BigButton; val cm = h.toIntOrNull()
         err = when { name.isBlank() -> "Diga o seu nome."; s == null && email.isBlank() -> "Preencha o e-mail."; s == null && pass.length < 8 -> "A senha precisa ter pelo menos 8 caracteres."; cm == null || cm !in 80..250 -> "Confira a altura, em centímetros."; age.error != null -> age.error; !ok -> "Marque que aceita os termos para criar a conta."; else -> null }
         if (err == null) { busy = true; scope.launch { val r = if (s == null) account.signUp(email.trim(), pass, name.trim(), cm!!, age.guardian) else account.finish(s.code, name = name.trim(), height = cm!!, guardian = age.guardian); busy = false; if (!r.ok) err = r.message } } }

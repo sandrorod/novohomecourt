@@ -60,6 +60,11 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 7) {
     /** Treinos em que o jogador ligou a gravação: cada exercício deles começa gravando. */
     var recPlans by mutableStateOf(prefs.getString("treinos_gravar", "").orEmpty().split(",").mapNotNull { it.toLongOrNull() }.toSet()); private set
     fun recPlan(id: Long, on: Boolean) { recPlans = if (on) recPlans + id else recPlans - id; prefs.edit().putString("treinos_gravar", recPlans.joinToString(",")).apply() }
+    /** O treino escolhido por cada jogador na tela inicial; nulo mostra todos os exercícios. */
+    private val chosen = androidx.compose.runtime.mutableStateMapOf<Long, Long>()
+    fun chosenPlan(player: Long): Long? = (chosen[player] ?: prefs.getLong("treino_escolhido_$player", 0L)).takeIf { it != 0L }
+    fun choosePlan(player: Long, plan: Long?) { chosen[player] = plan ?: 0L; prefs.edit().putLong("treino_escolhido_$player", plan ?: 0L).apply() }
+    private val miniP = flag("miniatura", true); /** O boneco pequeno, no canto, durante o exercício. */ var mini get() = miniP.v; set(v) = miniP.set(v)
     /** Cores feitas à mão no personagem e guardadas para usar em qualquer jogador do time (até 16, a mais nova primeiro). */
     var teamColors by mutableStateOf(prefs.getString("cores_time", "").orEmpty().split(",").mapNotNull { it.toIntOrNull(16) }); private set
     fun keepColor(c: Int) { teamColors = (listOf(c and 0xFFFFFF) + teamColors.filter { it != c and 0xFFFFFF }).take(16); prefs.edit().putString("cores_time", teamColors.joinToString(",") { "%06x".format(it) }).apply() }
@@ -94,7 +99,7 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 7) {
     fun seatsLeft(): Int = if (BuildConfig.API_URL.isBlank()) 99 else if (plan.tierAt() == Tier.TEAM) maxOf(0, plan.seats - players().count { it.active }) else if (players().isEmpty()) 1 else 0
     fun seatsNote(): String? = if (BuildConfig.API_URL.isBlank()) null else when (plan.tierAt()) {
         Tier.TEAM -> seatsLeft().let { if (it == 0) "Todas as ${plan.seats} vagas do plano estão ocupadas. Desative um jogador para ativar ou criar outro." else "Ainda cabem $it de ${plan.seats} jogadores no plano." }
-        else -> "Conta individual: um jogador só. No plano de time você adiciona atletas."
+        else -> "Esta conta é de um jogador só. No plano de time, o técnico adiciona os atletas."
     }
     /** Conta de time: quem treina é sempre um atleta, nunca a conta do técnico. */
     val team get() = BuildConfig.API_URL.isNotBlank() && plan.tierAt() == Tier.TEAM

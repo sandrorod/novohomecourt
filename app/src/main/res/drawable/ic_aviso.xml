@@ -1,3 +1,5 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:pathData="M12,12m-8.5,0a8.5,8.5 0,1 1,17 0a8.5,8.5 0,1 1,-17 0M3.5,12H20.5M12,3.5V20.5M6,6C9,9 9,15 6,18M18,6C15,9 15,15 18,18" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" />
+    <!-- O frasco com a bola: só o contorno, como o Android pede nos avisos. -->
+    <path android:pathData="M9.700,2.800V7.600L4.200,18.600a2.600,2.600 0 0 0 2.300,3.800h11a2.600,2.600 0 0 0 2.300,-3.800L14.300,7.600V2.800M8.200,2.600H15.800" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M12,16.300m-3.800,0a3.800,3.800 0,1 1,7.600 0a3.800,3.800 0,1 1,-7.600 0" android:fillColor="#FFFFFFFF" />
 </vector>

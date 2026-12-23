@@ -43,7 +43,7 @@ data class CoachPlan(val id: Long, val title: String, val drills: List<String>, 
 data class Media(val id: Long, val type: String, val name: String, val size: Long, val show: String)
 /** Entrada com Google ou Apple a meio caminho: [step] diz o que falta da pessoa. */
 data class Social(val code: String, val step: Step, val email: String, val name: String = "") { enum class Step { NEW, PASSWORD } }
-/** Mensagem enviada pelo Chuá. [sent]: quantas vezes foi enviada; reenviada, volta a ser nova. */
+/** Mensagem enviada pelo LABS Mais Basquete. [sent]: quantas vezes foi enviada; reenviada, volta a ser nova. */
 data class Message(val id: Long, val title: String, val text: String, val at: Long, val sent: Int, val opened: Boolean, val media: List<Media>) { val key get() = "$id:$sent" }
 
 /**
@@ -57,6 +57,8 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
     var members by mutableStateOf<List<Member>>(emptyList()); private set
     var invites by mutableStateOf<List<Invite>>(emptyList()); private set
     var teamName by mutableStateOf<String?>(null); private set
+    /** Uniforme do time: "camisa,detalhe,tênis" em cores. Nulo: o técnico ainda não montou. */
+    var uniform by mutableStateOf<String?>(null); private set
     /** Técnico: todos os treinos do time. Atleta: os que recebeu. */
     var plans by mutableStateOf(readPlans(store.text("treinos_tecnico"))); private set
     /** Treinos que a própria conta montou para si. */
@@ -87,7 +89,7 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
     }
 
     private fun signedOut(other: Boolean) {
-        token = null; mark = null; store.putText("conta_token", null); store.putText("eu_guardado", null); setMessages(JSONArray()); store.putText("msg_avisar", null); photoFile.delete(); store.putText("foto_de", null); photo = null; noPassword = false; store.putText("autorizou", null); members = emptyList(); invites = emptyList(); teamName = null; setPlans(JSONArray()); payments = emptyList(); teamPayments = emptyList(); joined = emptyList(); pending(false)
+        token = null; mark = null; store.putText("conta_token", null); store.putText("eu_guardado", null); setMessages(JSONArray()); store.putText("msg_avisar", null); photoFile.delete(); store.putText("foto_de", null); photo = null; noPassword = false; store.putText("autorizou", null); members = emptyList(); invites = emptyList(); teamName = null; uniform = null; setPlans(JSONArray()); payments = emptyList(); teamPayments = emptyList(); joined = emptyList(); pending(false)
         store.savePlan(Plan()); if (other) kicked = true
     }
     private fun keep(r: Reply) {
@@ -152,6 +154,7 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
         val (k, r) = raw("PUT", b); if (k == 0) return "Sem internet. Tente de novo."
         val o = runCatching { JSONObject(String(r)) }.getOrNull(); if (k !in 200..299 || o == null) return o?.optString("mensagem")?.takeIf { it.isNotEmpty() } ?: "Não deu para guardar a foto."
         apply(o); syncPhoto(photoAt); return null }
+    suspend fun saveUniform(kit: String): Reply = call("PATCH", "/time", JSONObject().put("uniforme", kit)).also { if (it.ok) it.obj?.let(::apply) }
     suspend fun renameTeam(name: String): Reply = call("PATCH", "/time", JSONObject().put("nome", name)).also { if (it.ok) it.obj?.let(::apply) }
     suspend fun removePhoto(): String? { val r = call("DELETE", "/eu/foto"); if (!r.ok) return r.message; r.obj?.takeIf { it.has("conta") }?.let(::apply); syncPhoto(0L); return null }
 
@@ -196,6 +199,8 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
             Payment(o.optLong("em"), o.optString("nome"), o.optInt("vagas", 1), o.optString("status"), if (o.has("valor_centavos") && !o.isNull("valor_centavos")) o.getInt("valor_centavos") else null, o.optString("time").takeIf { t -> t.isNotEmpty() }, o.optString("forma").takeIf { t -> t.isNotEmpty() && t != "null" }) } } }.orEmpty()
         payments = pays("pagamentos"); teamPayments = pays("pagamentos_do_time")
         val time = eu.optJSONObject("time"); teamName = time?.optString("nome")
+        fun kit(o: JSONObject?) = o?.optString("uniforme")?.takeIf { Look.kit(it) != null }
+        uniform = kit(time) ?: eu.optJSONArray("times")?.let { a -> (0 until a.length()).firstNotNullOfOrNull { i -> kit(a.getJSONObject(i)) } }
         members = time?.let {
             val a = it.getJSONArray("membros")
             (0 until a.length()).map { a.getJSONObject(it).let { o -> Member(o.getLong("id"), o.getString("nome"), o.optInt("altura", 170), o.optString("visual").takeIf { v -> v.isNotEmpty() && v != "null" }, o.getBoolean("ativo"), o.optString("convite"), o.optString("email").takeIf { v -> v.isNotEmpty() && v != "null" }, o.optBoolean("paga_proprio")) } }
@@ -376,6 +381,7 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
         val from = mark ?: run { loadMessages(); return mark != null }
         val r = call("GET", "/mensagens?marca=" + java.net.URLEncoder.encode(from, "UTF-8"), wait = 40_000); r.obj?.takeIf { r.ok }?.let(::take); return r.ok && mark != null }
     /** [step]: "aberta" ao abrir, "lida" quando a pessoa chega ao fim. Vale na hora no aparelho. */
+    suspend fun markAll(l: List<Message>) { tell = tell + l.flatMap { listOf("${it.key}:aberta", "${it.key}:lida") }; val ids = l.map { it.id }.toSet(); messages = messages.map { if (it.id in ids) it.copy(opened = true) else it }; loadMessages() }
     suspend fun mark(m: Message, step: String) { tell = tell + "${m.key}:$step"; messages = messages.map { if (it.id == m.id) it.copy(opened = true) else it }; loadMessages() }
     /** Baixa um anexo para a pasta temporária do app. */
     suspend fun file(dir: java.io.File, m: Media): java.io.File? = withContext(Dispatchers.IO) { runCatching {

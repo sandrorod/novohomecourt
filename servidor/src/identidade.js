@@ -4,7 +4,7 @@ import crypto from 'node:crypto'
  * Entrar com a conta Google ou Apple.
  * O app abre /entrar/<provedor>/ir no navegador; a pessoa entra no site do Google ou da Apple, que manda para cá
  * um bilhete assinado (id_token). Aqui conferimos a assinatura, para quem ele foi feito, o prazo e o desafio do app.
- * Nenhuma senha do Google ou da Apple passa pelo Chuá.
+ * Nenhuma senha do Google ou da Apple passa pelo LABS Mais Basquete.
  */
 const PROVEDORES = {
   google: { nome: 'Google', emissor: ['https://accounts.google.com', 'accounts.google.com'], chaves: 'https://www.googleapis.com/oauth2/v3/certs', porta: 'https://accounts.google.com/o/oauth2/v2/auth',

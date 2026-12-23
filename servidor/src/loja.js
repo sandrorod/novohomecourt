@@ -118,6 +118,7 @@ const texto = s => String(s ?? '').replace(/&(#x[\da-f]+|#\d+|\w+);/gi, (t, c) =
 /** "1.299,90", "1299.90", "R$ 49,9" ou 1299.9 viram centavos. */
 export function centavos(v) {
   if (typeof v === 'number') return Number.isFinite(v) && v > 0 ? Math.round(v * 100) : null
+  if (/^\D*-\s*\d/.test(String(v ?? ''))) return null // preço negativo
   let s = String(v ?? '').replace(/[^\d.,]/g, ''); if (!s) return null
   const p = s.lastIndexOf('.'), c = s.lastIndexOf(',')
   if (p >= 0 && c >= 0) s = p > c ? s.replace(/,/g, '') : s.replace(/\./g, '').replace(',', '.')
@@ -279,7 +280,7 @@ export function lerVideoShopee(html) {
   try { v = JSON.parse(m?.[1] ?? 'null')?.props?.pageProps?.mediaInfo?.video } catch {}
   const legenda = texto(String(v?.caption ?? '').replace(/#[\p{L}\p{N}_]+/gu, ' ')).replace(/[\s.,;:!-]+$/, '')
   return { nome: legenda ? cortar(legenda) : null, imagem: v?.watermarkCoverUrl ?? null, imagens: v?.watermarkCoverUrl ? [v.watermarkCoverUrl] : [], preco: null, descricao: null,
-    aviso: 'Este é um link de vídeo da Shopee: o vídeo não diz qual produto é nem o preço. Trouxe a legenda e a capa. Para o produto certo, abra o produto no app da Shopee e toque em Compartilhar, Copiar link. Ou abra o produto no navegador e use o botão Enviar ao Chuá.' }
+    aviso: 'Este é um link de vídeo da Shopee: o vídeo não diz qual produto é nem o preço. Trouxe a legenda e a capa. Para o produto certo, abra o produto no app da Shopee e toque em Compartilhar, Copiar link. Ou abra o produto no navegador e use o botão Enviar ao LABS.' }
 }
 
 /** Baixa uma foto de produto e confere: tipo de verdade, tamanho e medidas; tira os dados escondidos. */
@@ -293,7 +294,7 @@ export async function lerLink(link, { todas = false } = {}) {
   const html = t => t === 'text/html' || t === 'application/xhtml+xml', nada = { nome: null, imagem: null, preco: null, descricao: null }
   const fechada = (url, e) => {
     const nome = /error|\/404/i.test(new URL(url).pathname) ? null : nomeDoLink(url); if (!nome) throw e
-    return { ...nada, nome, aviso: `${nomeDaLoja(url)} não deixou o servidor ler a página (${e?.message ?? 'recusou'}). O nome veio do link. Para trazer foto e preço, abra o produto no seu navegador e use o botão Enviar ao Chuá; ou coloque a foto e o preço à mão.` }
+    return { ...nada, nome, aviso: `${nomeDaLoja(url)} não deixou o servidor ler a página (${e?.message ?? 'recusou'}). O nome veio do link. Para trazer foto e preço, abra o produto no seu navegador e use o botão Enviar ao LABS; ou coloque a foto e o preço à mão.` }
   }
   let p, d = nada, visto = new Set(), fim = link
   try {
@@ -387,7 +388,7 @@ export function rotasLoja({ app, painel, q, um, master, rota, anotar, agora, Err
     res.json({ link, nome: doLink ? t.nome : d.nome ?? t.nome, preco: d.preco ?? t.preco, descricao: d.descricao ?? null, aviso: d.aviso ?? null, imagem: d.imagem ? { tipo: d.imagem.tipo, dados: d.imagem.dados.toString('base64') } : null,
       imagens: (d.imagens ?? (d.imagem ? [d.imagem] : [])).map(i => ({ tipo: i.tipo, dados: i.dados.toString('base64') })) })
   }))
-  // Botão Enviar ao Chuá: o navegador do master mandou os endereços das fotos; o servidor baixa e confere cada uma.
+  // Botão Enviar ao LABS: o navegador do master mandou os endereços das fotos; o servidor baixa e confere cada uma.
   painel.post('/loja/fotos', master(async (req, res) => {
     barra(`lerloja:${req.master}`, 30, 10 * 60_000)
     const urls = [...new Set((Array.isArray(req.body?.urls) ? req.body.urls : []).map(u => linkOk(String(u), LOJA.link)?.href).filter(Boolean))].slice(0, 10)
@@ -427,7 +428,7 @@ export function rotasLoja({ app, painel, q, um, master, rota, anotar, agora, Err
     await anotar(req, `loja: mudou produto ${a.id}`); res.json({ ...produto(r), link: r.link, cliques: r.cliques, leitura: r.leitura })
   }))
   painel.delete('/loja/produtos/:id', master(async (req, res) => {
-    const id = parseInt(req.params.id) || 0; await q('DELETE FROM chua_loja_produtos WHERE id=$1', [id]); await anotar(req, `loja: apagou produto ${id}`); res.json({ ok: true })
+    const id = parseInt(req.params.id) || 0, a = await um('SELECT * FROM chua_loja_produtos WHERE id=$1', [id]); await q('DELETE FROM chua_loja_produtos WHERE id=$1', [id]); if (a) await anotar(req, `loja: apagou produto ${id} (${a.nome})`.slice(0, 120)); res.json({ ok: true })
   }))
   painel.get('/loja/produtos/:id/imagem', master(async (req, res) => {
     const r = await um('SELECT imagem_tipo, imagem FROM chua_loja_produtos WHERE id=$1 AND imagem IS NOT NULL', [parseInt(req.params.id) || 0]); if (!r) throw new Erro(404, 'sem_imagem', 'Sem imagem')

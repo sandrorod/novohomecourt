@@ -1,8 +1,10 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <group android:scaleX=".74" android:scaleY=".74" android:pivotX="54" android:pivotY="54">
-    <path android:pathData="M28,66 C34,30 62,24 73,56" android:strokeColor="#0A0B0D" android:strokeWidth="5" android:strokeLineCap="round" />
-    <path android:pathData="M28,66m-7,0a7,7 0,1 1,14 0a7,7 0,1 1,-14 0" android:fillColor="#0A0B0D" />
-    <path android:pathData="M60,62 L86,62" android:strokeColor="#FFFFFF" android:strokeWidth="5" android:strokeLineCap="round" />
-    <path android:pathData="M63,66 L67,82 M83,66 L79,82 M73,66 L73,82 M64,71 L82,71 M66,77 L80,77" android:strokeColor="#FFFFFF" android:strokeWidth="2" android:strokeLineCap="round" />
+    <!-- A bola de basquete dentro de um frasco de laboratório, com as bolhas subindo. -->
+    <group android:scaleX="1.16" android:scaleY="1.16" android:translateX="30.8" android:translateY="23.4">
+    <path android:pathData="M15.5,3.500V15L4.300,40.300a6.200,6.200 0 0 0 5.700,8.700h20a6.200,6.200 0 0 0 5.700,-8.700L24.500,15V3.500" android:strokeColor="#FFFFFF" android:strokeWidth="2.8" android:strokeLineJoin="round" />
+    <path android:pathData="M11.800,3.300h16.400" android:strokeColor="#FFFFFF" android:strokeWidth="3.2" android:strokeLineCap="round" />
+    <path android:pathData="M20,35.800m-10.600,0a10.600,10.600 0,1 1,21.200 0a10.600,10.600 0,1 1,-21.200 0" android:fillColor="#0A0B0D" />
+    <path android:pathData="M20,25.200v21.200M9.400,35.800h21.200M12.700,28.200c3.800,3.500 3.800,11.700 0,15.200M27.300,28.200c-3.800,3.500 -3.800,11.700 0,15.200" android:strokeColor="@color/quadra" android:strokeWidth="1.7" />
+    <path android:pathData="M18.700,19.600m-1.700,0a1.700,1.700 0,1 1,3.400 0a1.700,1.700 0,1 1,-3.400 0M21.500,13.400m-1.400,0a1.400,1.400 0,1 1,2.800 0a1.400,1.400 0,1 1,-2.800 0" android:fillColor="#0A0B0D" />
     </group>
 </vector>

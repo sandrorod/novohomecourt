@@ -41,7 +41,7 @@ class Demo(val clip: String, val unit: String, val per: Int)
 fun Mode.demo(): Demo = when (this) {
     Mode.SINGLE -> Demo("toque", "toques", 2); Mode.DOUBLE -> Demo("duplo", "alvos", 2); Mode.CONTROL -> Demo("crossover", "barras", 2); Mode.CROSS -> Demo("turbo", "trocas de mão", 2)
     Mode.HESITATE -> Demo("hesita", "paradas no verde", 1); Mode.MIX -> Demo("toque", "desafios", 1); Mode.RHYTHM -> Demo("drible", "dribles", 2); Mode.RAIN -> Demo("pega_drible", "bolas pegas", 2)
-    Mode.BURST -> Demo("conduz", "arranques", 2); Mode.LEVELS -> Demo("niveis", "dribles", 6)
+    Mode.BURST -> Demo("conduz", "arranques", 2); Mode.LEVELS -> Demo("niveis", "dribles", 6); Mode.HEIGHTS -> Demo("alturas", "dribles", 7)
     Mode.REACT -> Demo("reacao", "alvos", 3); Mode.SLIDE -> Demo("defesa", "travessias", 2); Mode.SPLIT -> Demo("avanco", "arranques", 2); Mode.HURDLE -> Demo("barreiras", "barreiras", 2); Mode.JUMP -> Demo("salto", "saltos", 1)
     Mode.SHADOW -> Demo("sombra", "deslizes", 2); Mode.FOUR -> Demo("quatro", "ordens", 4); Mode.LASER -> Demo("laser", "feixes", 2)
     Mode.MATH -> Demo("conta", "contas", 1); Mode.SPELL -> Demo("soletra", "letras", 3); Mode.SUMS -> Demo("soma", "contas", 1)
@@ -106,6 +106,7 @@ private fun DrawScope.scene(mode: Mode, t: Float, cx: Float, scale: Float, foot:
         Mode.RAIN -> { fall(.54f, 1.98f, .42f, 2.8f) { basketball(it, k * 1.15f, run * 90) }; fall(.20f, 2.10f, 1.86f, 2.8f) { starAt(it, k) } }
         Mode.BURST -> for (q in intArrayOf(1, -1)) { val on = (q > 0) == (t < 1.2f); tubeAt(m(q * .84f, 0f).x, m(0f, 1.33f).y, m(0f, .1f).y, k, if (on) Cyan else Off, if (on) (t % 1.2f) / 1.2f else 0f); if (on) for (i in 0..2) { val x = q * (.1f + .18f * i); arrowAt(m(x, -.07f), k * .5f, q, Cyan.copy(alpha = .3f + .25f * i)) } }
         Mode.LEVELS -> { val low = t >= 1.2f; for ((y, on, s) in listOf(Triple(.78f, !low, "ALTO"), Triple(.46f, low, "BAIXO"))) { dash(m(-.95f, y), m(.75f, y), if (on) Lime else Off, k * .2f); txt(s, m(.72f, y + .1f), .13f, if (on) Lime else Color.White, if (on) 1f else .5f) } }
+        Mode.HEIGHTS -> { val now = if (t < 1.08f) 0 else if (t < 2.08f) 1 else 2; listOf(.36f to "BAIXO", .60f to "CINTURA", .86f to "ACIMA").forEachIndexed { i, (y, s) -> val on = i == now; dash(m(-.98f, y), m(-.62f, y), if (on) Lime else Off, k * .2f); dash(m(.62f, y), m(.98f, y), if (on) Lime else Off, k * .2f); txt(s, m(.82f, y + .09f), .11f, if (on) Lime else Color.White, if (on) 1f else .5f) } }
         // ---- reação e pernas
         Mode.REACT -> { hit(.68f, 1.84f, .48f, 3f, Lime); hit(-.88f, 1.16f, 1.48f, 3f, Lime); hit(.16f, .24f, 2.48f, 3f, Lime); val ms = 300 + (loop * 37 % 160); if (t % 1f in .48f..0.95f) txt("0,${ms / 10} s", m(0f, 2.15f), .15f, Color.White) }
         Mode.CORNERS -> for ((i, p) in listOf(Offset(-.64f, .12f), Offset(.70f, 1.98f), Offset(.64f, .12f), Offset(-.70f, 1.98f)).withIndex()) hit(p.x, p.y, i * .8f + .08f, 3.2f, if (i % 2 == 0) Cyan else Lime, 1.2f, "${i + 1}")
@@ -203,7 +204,7 @@ private fun DrawScope.shootProps(d: Drill, done: Int, hold: Boolean, u: Float, f
             for (i in 0..4) if (4 - i < left) { val p = m(x0 + st * i, y + .02f); basketball(p, u * .1f, i * 40f); if (i == 4) drawCircle(Gold.copy(alpha = .62f), u * .1f, p) } }
         if (d.id == "lance_livre") { drawLine(Color.White.copy(alpha = .8f), m(-.5f, -.06f), m(.75f, -.06f), u * .035f, StrokeCap.Round) } ; return }
     when (d.id) {
-        "tres_pontos" -> { if (done % 5 == 4) txt("VALE 2", m(0f, 2.28f), .17f, Gold) }
+        "tres_pontos" -> { if (done % 5 == 4) txt("VALE 2", under + Offset(0f, u * .14f), .17f, Gold) }
         "volta", "meia" -> spots(done)
         "lance_livre" -> for (i in 0..9) drawCircle(if (i < done % 10) Lime else Off, u * .034f, under + Offset((i % 5 - 2) * u * .1f, (i / 5) * u * .1f + u * .05f))
         "minuto" -> txt("${done % 14}", under + Offset(0f, u * .14f), .30f, Lime)
@@ -269,7 +270,7 @@ private fun other(l: Look): Look { fun far(a: Int, b: Int) = abs((a shr 16 and 2
  * Cena de um treino: o boneco em blocos (quadros renderizados em assets/atleta) e o que é próprio do exercício.
  * [full] = na apresentação: põe também o cronômetro, nos que têm tempo, e o contador.
  */
-@Composable fun Scene(d: Drill, modifier: Modifier = Modifier, run: Boolean = false, cx: Float = .5f, scale: Float = 1f, foot: Float = .9f, full: Boolean = false) {
+@Composable fun Scene(d: Drill, modifier: Modifier = Modifier, run: Boolean = false, cx: Float = .5f, scale: Float = 1f, foot: Float = .9f, full: Boolean = false, /** Miniatura sobre a câmera: metade dos quadros e em tamanho menor, para não pesar. */ small: Boolean = false) {
     if (d.both) { TwoScene(modifier, run, scale, foot, full); return }
     if (d.duel && d.mode != null) { SplitScene(d.mode, modifier, run, scale, foot); return }
     if (d.warm != null) { WarmDemo(d, modifier, run, scale, foot); return }
@@ -277,7 +278,7 @@ private fun other(l: Look): Look { fun far(a: Int, b: Int) = abs((a shr 16 and 2
     val demo = if (tour != null) now!!.demo() else d.demo(); val clip = demo.clip; val m = remember(clip) { Athlete.meta(ctx, clip) }
     val shot = d.mode == null; val ax = if (shot) .28f else cx
     // O movimento se repete sem parar; só o arremesso espera a bola cair. Parado, mostra um quadro que diz o que se faz.
-    val fly = 22; val cycle = if (shot) maxOf(m.n, (m.release ?: 0) + fly + 2) else m.n; val frame = (t.value * m.fps).toInt()
+    val fly = 22; val cycle = if (shot) maxOf(m.n, (m.release ?: 0) + fly + 2) else m.n; val frame = (t.value * m.fps).toInt().let { if (small) it / 2 * 2 else it }
     val fi = if (run) frame % cycle else if (shot && m.release != null) m.release + 2 else m.still; val loop = if (run) frame / cycle else 0
     var px by remember { mutableIntStateOf(0) }; var img by remember(clip) { mutableStateOf<ImageBitmap?>(null) }; val idx = fi.coerceAtMost(m.n - 1)
     // Um quadro por vez e sempre até o fim: num celular lento o boneco pula quadros, mas não some.
@@ -289,15 +290,15 @@ private fun other(l: Look): Look { fun far(a: Int, b: Int) = abs((a shr 16 and 2
             val fy = size.height * foot; backdrop(foot); val u = size.height * .72f * scale / 1.9f
             // Escala comum a todos os movimentos: o atleta (1,9 m) ocupa 72% da altura vezes [scale].
             val hh = u * m.ortho; val ww = hh * .8f; val top = fy - hh * m.floor; val left = size.width * ax - ww / 2; val feet = Offset(size.width * ax, fy)
-            val want = hh.toInt().coerceIn(120, 900); if (want != px && (px == 0 || abs(want - px) > 60)) px = want
+            val want = if (small) 120 else hh.toInt().coerceIn(120, 900); if (want != px && (px == 0 || abs(want - px) > 60)) px = want
             val rel = m.release; val k = if (rel != null && fi > rel) (fi - rel) / 14f else if (!run) .55f else 0f; val done = loop + if (k >= 1f) 1 else 0; val s = if (run) (t.value % (m.n / m.fps.toFloat())) else m.still / m.fps.toFloat()
             if (shot) { hoopArt(rim(foot), size.minDimension * .17f); shootProps(d, done, rel != null && fi in (rel / 3)..(rel + 14), u, feet, foot, tm, true) } else scene(now!!, s, cx, scale, foot, t.value, loop, tm, true)
             img?.let { drawImage(it, dstOffset = IntOffset(left.toInt(), top.toInt()), dstSize = IntSize(ww.toInt(), hh.toInt()), filterQuality = FilterQuality.High) }
             if (shot) { flight(foot, rel?.let { Offset(left + m.x * ww, top + m.y * hh) }, k, t.value * -160); shootProps(d, done, false, u, feet, foot, tm, false) }
             else scene(now!!, s, cx, scale, foot, t.value, loop, tm, false, !run)
             // Nos treinos que juntam vários: qual é a vez e quantos faltam.
-            if (tour != null) { val i = at % tour.size; val w = 14.dp.toPx(); for (j in tour.indices) drawRoundRect(if (j == i) Ball else Color.White.copy(alpha = .35f), Offset(size.width / 2 + (j - tour.size / 2f) * w, 10.dp.toPx() + if (full) size.height * .12f else 0f), Size(w * .7f, 4.dp.toPx()), CornerRadius(9f))
-                if (full) words(tm, MoveGame.NAMES[now] ?: "", Offset(size.width / 2, size.height * .12f + 28.dp.toPx()), 18f, Color.White) }
+            if (tour != null) { val i = at % tour.size; val w = 14.dp.toPx(); for (j in tour.indices) drawRoundRect(if (j == i) Ball else Color.White.copy(alpha = .35f), Offset(size.width / 2 + (j - tour.size / 2f) * w, if (full) 54.dp.toPx() else 10.dp.toPx()), Size(w * .7f, 4.dp.toPx()), CornerRadius(9f))
+                if (full) words(tm, MoveGame.NAMES[now] ?: "", Offset(size.width / 2, 38.dp.toPx()), 18f, Color.White) }
         }
         if (full && run) Column((if (shot && d.seconds != null) Modifier.align(Alignment.TopStart).statusBarsPadding().padding(top = 8.dp, start = 66.dp) else Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 20.dp, end = 16.dp)), horizontalAlignment = Alignment.CenterHorizontally) {
             d.seconds?.let { n -> Canvas(if (shot) Modifier.size(62.dp, 70.dp) else Modifier.size(76.dp, 84.dp)) { stopwatch(Offset(size.width / 2, size.height - size.width * .44f), size.width * .40f, n, t.value % (n + 1f), tm) } }

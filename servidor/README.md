@@ -1,4 +1,4 @@
-# Servidor do Chuá
+# Servidor do LABS Mais Basquete
 
 Contas, um celular por conta, times, convites, treinos sincronizados e assinaturas pela Greenn.
 Node 22 + Postgres. **Toda tabela do banco começa com `chua_`.**
@@ -69,7 +69,7 @@ Pelo Google passa só o número da mensagem; título, texto e anexos o app busca
 Os botões só aparecem no app depois de configurados aqui. Nenhum deles pede chave secreta.
 
 **Google (grátis):**
-1. Em https://console.cloud.google.com, crie o projeto `chua` (ou use o do Firebase) e abra **APIs e serviços > Tela de permissão OAuth**. Tipo **Externo**, nome **Chuá**, seu e-mail e a página `https://chua.maisbasquete.com.br/privacidade.html`. Depois, **Publicar aplicativo**.
+1. Em https://console.cloud.google.com, crie o projeto `chua` (ou use o do Firebase) e abra **APIs e serviços > Tela de permissão OAuth**. Tipo **Externo**, nome **LABS Mais Basquete**, seu e-mail e a página `https://chua.maisbasquete.com.br/privacidade.html`. Depois, **Publicar aplicativo**.
 2. **Credenciais > Criar credenciais > ID do cliente OAuth**, tipo **Aplicativo da Web**.
 3. Em **URIs de redirecionamento autorizados**, coloque `<URL_PUBLICA>/entrar/google/volta`.
 4. Copie o ID (termina em `.apps.googleusercontent.com`) para `GOOGLE_CLIENT_ID` e clique em **Deploy**.
@@ -84,7 +84,7 @@ Produtos com link de parceiro, cadastrados no painel (aba Lojinha). O servidor l
 
 O painel traz todas as fotos que a página declara (até 10) para o master escolher. Em qualquer loja o preço é procurado nos dados estruturados, nas etiquetas e em ofertas em JSON dentro da página. O Mercado Livre bloqueia a leitura automática da página: com `ML_CLIENT_ID` e `ML_CLIENT_SECRET` (um aplicativo criado em developers.mercadolivre.com.br) o servidor usa a API oficial e traz nome, preço, descrição e fotos. A Shopee não mostra o preço na página: com `SHOPEE_APP_ID` e `SHOPEE_SECRET` (affiliate.shopee.com.br, Open API) o preço vem da API de afiliados. As duas integrações ainda não foram testadas com chaves de verdade.
 
-Quando a loja bloqueia a leitura pelo servidor (o Mercado Livre bloqueia qualquer leitura automática, e Shopee e Amazon costumam tratar servidores de datacenter pior que uma internet de casa), o painel tem o botão **Enviar ao Chuá** (Lojinha > Enviar ao Chuá): um favorito do navegador. Na página do produto, aberta no navegador do master, ele lê nome, preço (dados estruturados ou o maior "R$" da tela), descrição e fotos, e abre o painel com o formulário preenchido. As fotos são baixadas e conferidas pelo servidor (`POST /lps/loja/fotos`, só https, até 10). Nada é salvo sem o master conferir e tocar em Salvar.
+Quando a loja bloqueia a leitura pelo servidor (o Mercado Livre bloqueia qualquer leitura automática, e Shopee e Amazon costumam tratar servidores de datacenter pior que uma internet de casa), o painel tem o botão **Enviar ao LABS** (Lojinha > Enviar ao LABS): um favorito do navegador. Na página do produto, aberta no navegador do master, ele lê nome, preço (dados estruturados ou o maior "R$" da tela), descrição e fotos, e abre o painel com o formulário preenchido. As fotos são baixadas e conferidas pelo servidor (`POST /lps/loja/fotos`, só https, até 10). Nada é salvo sem o master conferir e tocar em Salvar.
 
 Link de vídeo da Shopee (`br.shp.ee` que abre `sv.shopee.com.br/share-video/…`): o vídeo não diz qual é o produto nem o preço. O painel traz a legenda e a capa e avisa para usar o link do produto.
 

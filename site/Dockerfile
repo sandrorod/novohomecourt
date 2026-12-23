@@ -1,4 +1,4 @@
-# Página de vendas do Chuá: arquivos estáticos servidos pelo nginx na porta 80.
+# Página de vendas do LABS Mais Basquete: arquivos estáticos servidos pelo nginx na porta 80.
 FROM nginx:1.27-alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY index.html termos.html privacidade.html /usr/share/nginx/html/

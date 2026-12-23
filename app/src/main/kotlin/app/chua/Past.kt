@@ -106,6 +106,7 @@ fun List<Session>.of(d: Drill) = filter { it.drill == d.id && (d.makes == null |
 /** Só os treinos entre duas datas; sem datas, todos. */
 fun List<Session>.within(from: java.time.LocalDate?, to: java.time.LocalDate?) = if (from == null) this else filter { it.day >= from && (to == null || it.day <= to) }
 
+private val DAYS = java.time.format.DateTimeFormatter.ofPattern("dd/MM")
 private val SHORT = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")
 
 /** Período do histórico: atalhos e um calendário para escolher o começo e o fim. */
@@ -114,7 +115,7 @@ private val SHORT = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")
     var pick by remember { mutableStateOf(false) }; val today = java.time.LocalDate.now()
     Row(modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(vertical = 4.dp), Arrangement.spacedBy(8.dp)) {
         for ((n, back) in listOf("Tudo" to null, "7 dias" to 6L, "30 dias" to 29L)) Chip(n, to == null && from == back?.let { today.minusDays(it) }) { set(back?.let { today.minusDays(it) }, null) }
-        Chip(if (to != null && from != null) "${from.format(SHORT)} a ${to.format(SHORT)}" else "Escolher datas", to != null) { pick = true }
+        Chip(if (to != null && from != null) (if (from.year == today.year && to.year == today.year) DAYS else SHORT).let { f -> if (from == to) from.format(f) else "${from.format(f)} a ${to.format(f)}" } else "Escolher datas", to != null) { pick = true }
     }
     if (pick) { val utc = java.time.ZoneOffset.UTC; val st = androidx.compose.material3.rememberDateRangePickerState(from?.atStartOfDay(utc)?.toInstant()?.toEpochMilli(), to?.atStartOfDay(utc)?.toInstant()?.toEpochMilli(),
             selectableDates = object : androidx.compose.material3.SelectableDates { override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= today.atStartOfDay(utc).toInstant().toEpochMilli() })

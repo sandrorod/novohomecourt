@@ -3,7 +3,8 @@ import http from 'node:http'
 import { newDb } from 'pg-mem'
 import { criarApp } from '../src/app.js'
 import { migrate } from '../src/db.js'
-const { Pool } = newDb().adapters.createPg(); const db = new Pool()
+const mem = newDb(); mem.public.registerFunction({ name: 'octet_length', args: ['text'], returns: 'integer', implementation: s => Buffer.byteLength(s) })
+const { Pool } = mem.adapters.createPg(); const db = new Pool()
 await migrate(db)
 // SOCIAL=1: Google e Apple de mentira, numa página local com um botão, para testar a ida e a volta do app.
 const falso = p => ({ provedor: p, sub: `teste-${p}`, email: `${p}@teste.dev`, nome: p === 'google' ? 'Gabi Teste' : 'Ari Teste' })
@@ -14,4 +15,4 @@ const app = criarApp(db, { ...(social ? { identidade: social } : {}), greennSegr
   // PUSH=1: Firebase de mentira, para ver se o app liga com a configuração que vem daqui.
   push: process.env.PUSH ? { publico: { projeto: 'teste', remetente: '123456789012', app_id: '1:123456789012:android:abcdef0123456789', chave: 'AIza' + 'x'.repeat(35) }, avisar: async () => [] } : null })
 await app.prepararMaster('master123')
-app.listen(3000, () => console.log('dev na porta 3000'))
+const porta = Number(process.env.PORT) || 3000; app.listen(porta, () => console.log(`dev na porta ${porta}`))

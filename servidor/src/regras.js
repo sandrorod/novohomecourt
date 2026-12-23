@@ -1,4 +1,4 @@
-// Regras de plano do Chuá, sem banco: fáceis de testar.
+// Regras de plano do LABS Mais Basquete, sem banco: fáceis de testar.
 export const DIA = 86_400_000
 export const CARENCIA_DIAS = 3
 
@@ -7,16 +7,34 @@ export const PLANOS = {
   pro_anual: { tipo: 'PRO', nome: 'Pro Anual' },
   time_mensal: { tipo: 'TEAM', nome: 'Time Mensal' },
   time_anual: { tipo: 'TEAM', nome: 'Time Anual' },
+  // Dados pelo master, nunca vendidos. Não apagam o plano que a pessoa já tinha: quando o VIP acaba, ele volta a valer.
+  vip: { tipo: 'PRO', nome: 'VIP', vip: true },
+  vip_time: { tipo: 'TEAM', nome: 'VIP Time', vip: true },
 }
+/** Fim do plano sem fim: nenhuma conta chega lá, e app antigo continua entendendo como data. */
+export const VITALICIO = Date.UTC(2999, 11, 31)
+/** Quando acaba um VIP de [n] dias, meses ou anos a partir de [desde]. Mês e ano seguem o calendário (31/01 + 1 mês = fim de fevereiro). */
+export function fimDoVip(desde, n, unidade) {
+  if (unidade === 'vitalicio') return VITALICIO
+  const q = Number(n); if (!Number.isInteger(q) || q < 1) return null
+  if (unidade === 'dia') return q > 3650 ? null : desde + q * DIA
+  const meses = unidade === 'mes' ? q : unidade === 'ano' ? q * 12 : 0
+  if (!meses || meses > 1200) return null
+  const d = new Date(desde), dia = d.getUTCDate(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + meses)
+  d.setUTCDate(Math.min(dia, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()))
+  return d.getTime()
+}
+/** Até quando o plano segura: 3 dias depois do vencimento no pago; o VIP acaba no dia certo. */
+const segura = a => Number(a.vence_em) + (PLANOS[a.plano].vip ? 0 : CARENCIA_DIAS * DIA)
 
 /**
- * A assinatura que vale agora, contando 3 dias de carência depois do vencimento.
+ * A assinatura que vale agora, contando 3 dias de carência depois do vencimento. Com dois planos de time, vale o de mais vagas.
  * Devolve null se nenhuma vale (conta grátis). Histórico nunca é apagado.
  */
 export function vigente(assinaturas, agora = Date.now()) {
   const validas = assinaturas
-    .filter(a => PLANOS[a.plano] && agora <= Number(a.vence_em) + CARENCIA_DIAS * DIA)
-    .sort((a, b) => (PLANOS[b.plano].tipo === 'TEAM') - (PLANOS[a.plano].tipo === 'TEAM') || Number(b.vence_em) - Number(a.vence_em))
+    .filter(a => PLANOS[a.plano] && agora <= segura(a))
+    .sort((a, b) => (PLANOS[b.plano].tipo === 'TEAM') - (PLANOS[a.plano].tipo === 'TEAM') || (PLANOS[a.plano].tipo === 'TEAM' ? b.vagas - a.vagas : 0) || !!PLANOS[b.plano].vip - !!PLANOS[a.plano].vip || Number(b.vence_em) - Number(a.vence_em))
   return validas[0] ?? null
 }
 
@@ -26,7 +44,7 @@ export function resumo(a, agora = Date.now(), origem = 'propria') {
   const vence = Number(a.vence_em)
   return {
     tipo: PLANOS[a.plano].tipo, nome: PLANOS[a.plano].nome, vagas: PLANOS[a.plano].tipo === 'TEAM' ? a.vagas : 1,
-    vence_em: vence, carencia_ate: vence + CARENCIA_DIAS * DIA, atrasado: agora > vence, origem,
+    vence_em: vence, carencia_ate: segura(a), atrasado: agora > vence, origem, vip: !!PLANOS[a.plano].vip, vitalicio: vence >= VITALICIO,
   }
 }
 
@@ -64,7 +82,7 @@ const PRECO_ANTIGO = { time_mensal: [1990, 590], time_anual: [17980, 3990] }
 /** Planos à venda, com o link do checkout de cada um (um por pacote de jogadores nos de time). Só aceita https. */
 export function vitrine(links = {}) {
   const ok = u => typeof u === 'string' && /^https:\/\/[^\s"'<>]+$/.test(u) ? u : null
-  return Object.entries(PLANOS).map(([id, p]) => {
+  return Object.entries(PLANOS).filter(([, p]) => !p.vip).map(([id, p]) => {
     const base = { id, nome: p.nome, tipo: p.tipo, periodo: id.endsWith('anual') ? 'ano' : 'mês' }
     if (p.tipo !== 'TEAM') return { ...base, preco_centavos: PRECOS[id], link: ok(links[id]) }
     const por = Object.entries(links[id] && typeof links[id] === 'object' ? links[id] : {}).filter(([n, u]) => Object.hasOwn(PRECO_TIME[id].pacotes, n) && ok(u))
@@ -83,10 +101,11 @@ export function vagasPeloValor(plano, centavos) {
 }
 
 /** Como está o pagamento de uma conta, para o master filtrar. [assinaturas] são só as da própria conta. */
-export const SITUACOES = { em_dia: 'Em dia', atrasado: 'Atrasado', cancelado: 'Cancelado, ainda vale', cortesia: 'Cortesia', vencido: 'Venceu', nunca: 'Nunca pagou' }
+export const SITUACOES = { em_dia: 'Em dia', atrasado: 'Atrasado', cancelado: 'Cancelado, ainda vale', cortesia: 'Cortesia', vip: 'VIP', vencido: 'Venceu', nunca: 'Nunca pagou' }
 export function situacaoDe(assinaturas, agora = Date.now()) {
   const a = vigente(assinaturas, agora)
-  if (!a) return assinaturas.some(x => !x.codigo.startsWith('manual:')) ? 'vencido' : 'nunca'
+  if (!a) return assinaturas.some(x => !/^(manual|vip):/.test(x.codigo)) ? 'vencido' : 'nunca'
+  if (PLANOS[a.plano].vip) return 'vip'
   return a.codigo.startsWith('manual:') ? 'cortesia' : a.status === 'cancelada' ? 'cancelado' : a.status === 'atrasada' || agora > Number(a.vence_em) ? 'atrasado' : 'em_dia'
 }
 

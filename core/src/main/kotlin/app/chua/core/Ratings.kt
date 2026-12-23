@@ -2,7 +2,7 @@ package app.chua.core
 
 import kotlin.math.sqrt
 
-/** Notas de 0 a 100. Null = ainda não há dados suficientes. */
+/** Notas de 0 a 99. Null = ainda não há dados suficientes. */
 object Ratings {
     /** 70% de aproveitamento vale 100. Com poucos arremessos a nota é puxada para o meio. */
     fun aim(made: Int, total: Int): Int? =
@@ -17,5 +17,5 @@ object Ratings {
     fun volume(shotsIn7Days: Int): Int? = if (shotsIn7Days == 0) null else pct(shotsIn7Days / 300f)
     fun perMinute(best: Float?, top: Float): Int? = best?.let { pct(it / top) }
 
-    private fun pct(v: Float) = (v * 100).toInt().coerceIn(0, 100)
+    private fun pct(v: Float) = (v * 100).toInt().coerceIn(0, 99)
 }

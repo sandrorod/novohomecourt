@@ -6,9 +6,12 @@ import kotlin.math.min
 import kotlin.random.Random
 
 enum class Mode { SINGLE, DOUBLE, CONTROL, CROSS, HESITATE, MIX, RHYTHM, REACT, SLIDE, SPLIT, HURDLE, JUMP, MATH, SPELL, CATCH, SURVIVE, RAIN, COLORS, SLICE, DODGE, BOUNCE, SUMS,
-    JACKS, KNEES, QUICK, SQUATJUMP, BURPEE, SHUTTLE, SHADOW, FOUR, LASER, SKATER, REBOUND, CORNERS, CIRCUIT, BURST, LEVELS,
+    JACKS, KNEES, QUICK, SQUATJUMP, BURPEE, SHUTTLE, SHADOW, FOUR, LASER, SKATER, REBOUND, CORNERS, CIRCUIT, BURST, LEVELS, HEIGHTS,
     SITUP, BICYCLE, VUP, CLIMBER, PLANK, CORE, PUSHUP,
     PARITY, COUNT, SEQUENCE, STROOP, MEMORY, BRAIN, STARTER, BASIC }
+/** Um trecho de "Ritmo em três alturas": a mão, a altura (0 baixo, 1 cintura, 2 acima), se é descanso e quantos segundos faltam. */
+data class Part(val hand: Hand, val height: Int, val rest: Boolean, val left: Int) {
+    val name get() = (if (hand == Hand.R) "Mão direita, " else "Mão esquerda, ") + listOf("baixo", "na cintura", "acima da cintura")[height] }
 /** O que é o objeto: alvo parado, bola, estrela que vale mais, bomba que não se toca, bloco de que o corpo desvia. */
 enum class Thing { DOT, BALL, STAR, BOMB, BLOCK }
 enum class Tint { LIME, CYAN, RED, AMBER, GREEN, WHITE }
@@ -50,7 +53,7 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
     /** Ordem do momento nos treinos de corpo inteiro. */ var cue: Cue? = null; private set
     /** Lugar da sombra que se persegue, em x, e se o corpo está sobre ela. */ var guide: Float? = null; private set
     var onGuide = false; private set
-    private val rnd = Random(seed); private val drib = DribbleCounter()
+    private val rnd = Random(seed); private val drib = DribbleCounter(if (mode == Mode.HEIGHTS) .2f else .45f)
     var score = 0f; private set
     var hits = 0; private set
     var level = 1; private set
@@ -85,6 +88,7 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
     fun step(t: Long, b: Pose?, ball: Boolean): List<Ev> {
         ev.clear(); if (t0 < 0) { t0 = t; nextAt = t + 400 }
         if (mode in SPAN) { if (t == t0) ev += Ev.Say(NAMES.getValue(current)); val n = ((t - t0) / SPAN.getValue(mode)).toInt(); if (n != turn) { turn = n; targets.clear(); boost = false; fresh(); nextAt = t + 900; beats = 0; ev += Ev.Say(NAMES.getValue(current)) } }
+        if (mode == Mode.HEIGHTS) clockwork(t)
         targets.forEach { it.advance(t) }
         if (b == null || !b.ok || !same(t, b)) { if (t - goodAt > 900) half(); expire(t); return ev.toList() }
         if (t - goodAt > 900) half(); goodAt = t
@@ -127,6 +131,7 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
             Mode.REBOUND -> rebound(t, b)
             Mode.BURST -> burst(t, b, beat)
             Mode.LEVELS -> levels(t, b, beat)
+            Mode.HEIGHTS -> heights(t, b, beat)
             Mode.SITUP -> situp(t, b)
             Mode.VUP -> vup(t, b)
             Mode.BICYCLE -> if (ground.down && ground.rise < .8f) pedal(t, b) else prompt = "DEITE"
@@ -518,6 +523,29 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
         if (beat == null) return; if (!ok) { streak = 0; return }
         rep(t, b.hand(beat) ?: b.hips!!, 2, 20); if (++phase >= 4) { phase = 0; cue = if (c == Cue.UP) Cue.DOWN else Cue.UP } }
 
+    /** A parte do momento em "Ritmo em três alturas"; nula nos outros exercícios. */
+    var part: Part? = null; private set
+    /**
+     * 20 s de drible e 10 s de descanso em cada altura: baixo, na cintura e acima dela, com a direita e depois com a esquerda.
+     * Só conta o drible da mão pedida, na altura pedida e com os joelhos dobrados. O relógio corre mesmo sem ver o jogador.
+     */
+    private fun clockwork(t: Long) { val s = t - t0; val i = (s / (WORK + REST)).toInt() % 6; val q = s % (WORK + REST); val rest = q >= WORK
+        val p = Part(if (i < 3) Hand.R else Hand.L, i % 3, rest, (((if (rest) WORK + REST else WORK) - q + 999) / 1000).toInt()); val was = part; part = p
+        if (was != null && was.rest == rest && was.hand == p.hand && was.height == p.height) return
+        streak = 0; prompt = ""; missAt = t
+        ev += Ev.Say(if (!rest) "${p.name}. Joelhos dobrados. Vai!" else { val n = (i + 1) % 6; "Descanse. Depois, ${Part(if (n < 3) Hand.R else Hand.L, n % 3, false, 0).name.lowercase()}" }) }
+    private var missAt = 0L
+    private fun heights(t: Long, b: Pose, beat: Hand?) { val p = part ?: return; if (p.rest) { prompt = ""; return }; if (!legs.seen) return
+        val low = legs.depth > .08f; if (t - missAt > 1500 && low) prompt = ""
+        fun fix(s: String) { prompt = s; missAt = t; streak = 0 }
+        if (!low) { fix("DOBRE OS JOELHOS"); return }
+        if (beat == null) return
+        if (beat != p.hand) { fix(if (p.hand == Hand.R) "MÃO DIREITA" else "MÃO ESQUERDA"); return }
+        val y = drib.peak // as faixas se encostam com folga: na dúvida, conta
+        if (when (p.height) { 0 -> y < .20f; 1 -> y < -.28f; else -> false }) { fix("MAIS BAIXO"); return }
+        if (when (p.height) { 1 -> y > .42f; 2 -> y > -.08f; else -> false }) { fix("MAIS ALTO"); return }
+        prompt = ""; hits++; streak++; best = max(best, streak); score++; grow(60) }
+
     // ---------------------------------------------------------------- abdominais
 
     /** Deita e senta. Meia subida não conta. */
@@ -622,8 +650,10 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
         val MINDS = listOf(Mode.PARITY, Mode.COUNT, Mode.SEQUENCE, Mode.STROOP)
         /** O que a voz diz para cada aviso da tela. */
         val VOICE = mapOf("SUBA" to "sobe", "DESÇA" to "desce", "ESTIQUE" to "estica", "SALTE" to "salta", "AGACHE" to "agacha", "MÃOS NO CHÃO" to "mãos no chão",
-            "DEITE" to "deite", "SUBA O QUADRIL" to "suba o quadril", "DESÇA O QUADRIL" to "desça o quadril", "APOIE OS ANTEBRAÇOS" to "apoie os antebraços", "APOIE AS MÃOS" to "apoie as mãos", "CORPO RETO" to "corpo reto")
-        private val FIXES = setOf("deite", "suba o quadril", "desça o quadril", "apoie os antebraços", "apoie as mãos")
+            "DEITE" to "deite", "SUBA O QUADRIL" to "suba o quadril", "DESÇA O QUADRIL" to "desça o quadril", "APOIE OS ANTEBRAÇOS" to "apoie os antebraços", "APOIE AS MÃOS" to "apoie as mãos", "CORPO RETO" to "corpo reto",
+            "DOBRE OS JOELHOS" to "dobre os joelhos", "MÃO DIREITA" to "mão direita", "MÃO ESQUERDA" to "mão esquerda", "MAIS BAIXO" to "mais baixo", "MAIS ALTO" to "mais alto")
+        private const val WORK = 20_000L; private const val REST = 10_000L
+        private val FIXES = setOf("deite", "suba o quadril", "desça o quadril", "apoie os antebraços", "apoie as mãos", "dobre os joelhos", "mão direita", "mão esquerda", "mais baixo", "mais alto")
         val EASY = listOf(Mode.JACKS, Mode.QUICK, Mode.KNEES)
         val BASICS = listOf(Mode.RHYTHM, Mode.SINGLE, Mode.CONTROL, Mode.DOUBLE)
         /** Treinos que pedem uma resposta escrita no alto da tela. */
@@ -639,7 +669,7 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
         /** Contam movimentos inteiros. */
         private val REPS = setOf(Mode.JACKS, Mode.KNEES, Mode.QUICK, Mode.SQUATJUMP, Mode.BURPEE, Mode.SKATER, Mode.SITUP, Mode.VUP, Mode.BICYCLE, Mode.CLIMBER, Mode.PUSHUP)
         /** Precisam dos pés na imagem. */
-        val FEET = setOf(Mode.SLIDE, Mode.JUMP, Mode.HURDLE, Mode.JACKS, Mode.KNEES, Mode.QUICK, Mode.SQUATJUMP, Mode.BURPEE, Mode.SHUTTLE, Mode.SHADOW, Mode.FOUR, Mode.LASER, Mode.SKATER, Mode.REBOUND, Mode.CORNERS, Mode.CIRCUIT, Mode.LEVELS, Mode.STARTER) + FLOOR
+        val FEET = setOf(Mode.SLIDE, Mode.JUMP, Mode.HURDLE, Mode.JACKS, Mode.KNEES, Mode.QUICK, Mode.SQUATJUMP, Mode.BURPEE, Mode.SHUTTLE, Mode.SHADOW, Mode.FOUR, Mode.LASER, Mode.SKATER, Mode.REBOUND, Mode.CORNERS, Mode.CIRCUIT, Mode.LEVELS, Mode.HEIGHTS, Mode.STARTER) + FLOOR
         val NAMES = mapOf(Mode.SINGLE to "Alvo único", Mode.DOUBLE to "Alvo duplo", Mode.CONTROL to "Controle de bola", Mode.CROSS to "Crossover", Mode.HESITATE to "Hesitação",
             Mode.JACKS to "Polichinelo", Mode.SKATER to "Patinador", Mode.SQUATJUMP to "Agacha e salta", Mode.KNEES to "Joelhos altos", Mode.SHUTTLE to "Vai e volta", Mode.BURPEE to "Burpee",
             Mode.RHYTHM to "Ritmo", Mode.QUICK to "Pés rápidos", Mode.PARITY to "Par ou ímpar", Mode.COUNT to "Conte e toque", Mode.SEQUENCE to "Sequência", Mode.STROOP to "Cor certa",

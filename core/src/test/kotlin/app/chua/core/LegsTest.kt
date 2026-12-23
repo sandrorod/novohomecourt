@@ -46,11 +46,21 @@ class LegsTest {
             Mode.REBOUND -> { squat(0f); val a = g.targets.firstOrNull(); if (a != null) { b.walk(a.at.x); grab(a.at); if (abs(b.x - a.at.x) < .06f) b.jump() } }
             Mode.BURST -> { val a = g.targets.firstOrNull(); if (a != null) b.walk(a.at.x, .7f); b.handR = Pt(b.x + .1f, .56f + .035f * sin(2 * PI * 2.2 * t).toFloat()); return true }
             Mode.LEVELS -> { val low = g.cue == Cue.DOWN; squat(if (low) .28f else 0f); b.handR = Pt(b.x + .1f, (if (low) .64f else .56f) + .035f * sin(2 * PI * 2 * t).toFloat()); return true }
+            Mode.HEIGHTS -> { squat(.3f); val p = g.part; b.lean = if (p?.height == 0) .8f else 0f /* bola baixa: o tronco inclina para a mão alcançar */; if (p != null && !p.rest) { val hip = .9f - .36f * (1 - b.squat); val q = Pt(b.x + (if (p.hand == Hand.R) .1f else -.1f), hip + listOf(.09f, .01f, -.07f)[p.height] + .035f * sin(2 * PI * 2.4 * t).toFloat()); if (p.hand == Hand.R) b.handR = q else b.handL = q; return true } }
             else -> Unit }
         return false }
     private val all = listOf(Mode.JACKS, Mode.KNEES, Mode.QUICK, Mode.SQUATJUMP, Mode.BURPEE, Mode.SHUTTLE, Mode.CORNERS, Mode.SHADOW, Mode.FOUR, Mode.LASER, Mode.SKATER, Mode.REBOUND, Mode.BURST, Mode.LEVELS)
 
     @Test fun quemTreinaPontua() { for (r in listOf(16f / 9, 9f / 16)) for (m in all) { val g = play(m, ratio = r); assertTrue("$m ${g.hits}", g.hits >= 10 && g.score >= 60) } }
+    /** Três alturas com cada mão, 20 s por 10 de descanso: tudo certo pontua; no descanso, em pé, com a mão trocada ou na altura errada, não. */
+    @Test fun tresAlturas() { val g = play(Mode.HEIGHTS, 170); assertTrue("${g.hits}", g.hits in 200..300)
+        fun other(fix: (Body, Part, Float) -> Unit) = MoveGame(Mode.HEIGHTS, 16f / 9, seed = 3).also { m -> val b = Body(16f / 9); for (i in 0 until 170 * 20) { val t = i * .05f; b.t = t; b.squat = .3f; b.lean = .8f; b.handL = null; b.handR = null; m.part?.let { fix(b, it, .035f * sin(2 * PI * 2.4 * t).toFloat()) }; m.step(1000L + i * 50, b.pose(), true) } }.hits
+        fun hand(b: Body, h: Hand, off: Float) { val p = Pt(b.x + h.sign * .1f, .9f - .36f * (1 - b.squat) + off); if (h == Hand.R) b.handR = p else b.handL = p }
+        val high = listOf(.09f, .01f, -.07f)
+        assertEquals("mão trocada", 0, other { b, p, s -> hand(b, p.hand.other, high[p.height] + s) })
+        assertEquals("em pé", 0, other { b, p, s -> b.squat = 0f; hand(b, p.hand, high[p.height] + s) })
+        assertEquals("altura trocada", 0, other { b, p, s -> hand(b, p.hand, high[if (p.height == 0) 2 else 0] + s) })
+        assertEquals("só no descanso", 0, other { b, p, s -> if (p.rest && p.left in 2..9) hand(b, p.hand, high[p.height] + s) }) }
     @Test fun circuito() { val g = play(Mode.CIRCUIT, 90); assertTrue(g.hits > 60) }
     @Test fun paradoNaoPontua() { for (m in all + Mode.CIRCUIT) { val g = play(m, work = false); assertTrue("$m deu ${g.hits}", g.hits == 0) } }
     /** O que o usuário pediu: mexer só os braços não serve para nada nestes exercícios. */

@@ -29,11 +29,13 @@ enum class Page(val title: String, val icon: Ic) {
 
 @Composable internal fun SettingsTab(store: Store, account: Account, open: MutableState<Page?>, offers: () -> Unit, plan: (Planning) -> Unit) {
     val scope = rememberCoroutineScope(); val ctx = LocalContext.current
-    var edit by remember { mutableStateOf<Player?>(null) }; var dress by remember { mutableStateOf<Player?>(null) }; var adding by remember { mutableStateOf(false) }
+    var edit by remember { mutableStateOf<Player?>(null) }; var dress by remember { mutableStateOf<Player?>(null) }; var adding by remember { mutableStateOf(false) }; var kit by remember { mutableStateOf(false) }
     var page by open; val coach = account.signedIn && account.admin
     if (page == Page.PLANS && !coach) page = null
-    BackHandler(page != null) { page = null }
-    key(page) { TabPage(page?.let { at -> { TopBar(if (at == Page.PLAYERS && coach) "Atletas" else at.title, { page = null }) { when (at) {
+    fun back() { page = if (page == Page.VOICE) Page.TRAINING else null } // a voz abre de dentro de "Durante o treino"
+    BackHandler(page != null) { back() }
+    val top = androidx.compose.foundation.rememberScrollState() // os Ajustes voltam para onde estavam
+    key(page) { TabPage(scroll = if (page == null) top else null, top = page?.let { at -> { TopBar(if (at == Page.PLAYERS && coach) "Atletas" else at.title, ::back) { when (at) {
             Page.PLAYERS -> if (coach) AddIcon("Adicionar atleta") { adding = true } else if (store.seatsLeft() > 0) AddIcon("Adicionar jogador") { edit = Player(0, "", 170) }
             Page.PLANS -> AddIcon("Criar treino") { plan(Planning()) }; else -> Unit } } } }) { val at = page
         if (at == null) {
@@ -46,7 +48,7 @@ enum class Page(val title: String, val icon: Ic) {
                     Text(account.email ?: "Sem conta neste celular", color = Soft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(store.plan.let { if (it.tierAt() == Tier.FREE) "Plano grátis" else it.name }, color = Ball, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
                 Glyph(Ic.NEXT, Soft, 18) }
             Pack(if (coach) "Time" else "Treino") {
-                if (coach) { Line(Ic.PEOPLE, "Atletas", "${store.trainers().size} ativos") { page = Page.PLAYERS }; Line(Ic.LIST, Page.PLANS.title, "${account.plans.size}") { page = Page.PLANS } } else Line(Ic.PEOPLE, "Jogador") { page = Page.PLAYERS }
+                if (coach) { Line(Ic.PEOPLE, "Atletas", "${store.trainers().size} ativos") { page = Page.PLAYERS }; Line(Ic.LIST, Page.PLANS.title, "${account.plans.size}") { page = Page.PLANS }; Line(Ic.SHIRT, "Uniforme do time", if (account.uniform == null) "Montar" else null) { kit = true } } else Line(Ic.PEOPLE, "Jogador") { page = Page.PLAYERS }
                 Line(Ic.TUNE, Page.TRAINING.title) { page = Page.TRAINING }; Line(Ic.CAMERA, Page.RECORDING.title, last = true) { page = Page.RECORDING } }
             Pack("Conta") { Line(Ic.USER, Page.ACCOUNT.title, account.invites.size.takeIf { it > 0 }?.let { if (it == 1) "1 convite" else "$it convites" }) { page = Page.ACCOUNT }
                 if (account.signedIn) Line(Ic.CARD, Page.PAYMENTS.title) { page = Page.PAYMENTS }; Line(Ic.SHIELD, Page.DATA.title, last = true) { page = Page.DATA } }
@@ -65,14 +67,14 @@ enum class Page(val title: String, val icon: Ic) {
                         Line(Ic.PLAY, "Vídeos", note = "Só existem se você gravar, e ficam na galeria do celular.", end = {}, click = null)
                         Line(Ic.LIST, "Números dos treinos", last = true, note = "Cestas, pontos e arcos vão para a sua conta, para você e o seu técnico verem.", end = {}, click = null) }
                     DataSection(account) }
-                Page.TRAINING -> { Pack("Na tela") { SwitchLine(Ic.ARC, "Arco da bola", store.showArc, { store.showArc = it }, "Desenha o caminho do arremesso"); SwitchLine(Ic.ARCS, "Histórico de arcos", store.arcHistory, { store.arcHistory = it }, "Mantém na tela os últimos $ARCS arremessos"); SwitchLine(Ic.BODY, "Esqueleto do jogador", store.showSkeleton, { store.showSkeleton = it }, "Linhas sobre o corpo. Gasta mais bateria", last = true) }
-                    Pack("Som") { Line(Ic.VOICE, "Voz", store.voiceName.ifEmpty { "Do celular" }) { page = Page.VOICE }; SwitchLine(Ic.MUTE, "Voz no treino", store.voice, { store.voice = it }, "Ordens dos exercícios e próxima posição"); SwitchLine(Ic.INFO, "Voz na explicação", store.introVoice, { store.introVoice = it }, "Conta como se faz cada exercício"); SwitchLine(Ic.NET, "Efeitos", store.sound, { store.sound = it }, "Rede, aro, fogo, apito e buzina", last = true) }
+                Page.TRAINING -> { Pack("Na tela") { SwitchLine(Ic.ARC, "Arco da bola", store.showArc, { store.showArc = it }, "Desenha o caminho do arremesso"); SwitchLine(Ic.ARCS, "Histórico de arcos", store.arcHistory, { store.arcHistory = it }, "Mantém na tela os últimos $ARCS arremessos"); SwitchLine(Ic.BODY, "Esqueleto do jogador", store.showSkeleton, { store.showSkeleton = it }, "Linhas sobre o corpo. Gasta mais bateria"); SwitchLine(Ic.PLAY, "Miniatura do exercício", store.mini, { store.mini = it }, "O personagem mostra o movimento num canto da tela", last = true) }
+                    Pack("Som") { Line(Ic.VOICE, "Voz", store.voiceName.ifEmpty { "Do celular" }) { page = Page.VOICE }; SwitchLine(if (store.voice) Ic.VOICE else Ic.MUTE, "Voz no treino", store.voice, { store.voice = it }, "Ordens dos exercícios e próxima posição"); SwitchLine(Ic.INFO, "Voz na explicação", store.introVoice, { store.introVoice = it }, "Conta como se faz cada exercício"); SwitchLine(Ic.NET, "Efeitos", store.sound, { store.sound = it }, "Rede, aro, fogo, apito e buzina", last = true) }
                     Pack("Câmera") { SwitchLine(Ic.SIDE, "Câmera de lado", store.sideView, { store.sideView = it }, "Para o celular na lateral da quadra. Acerta o mapa e mede os ângulos", last = true) } }
                 Page.VOICE -> VoicePage(store, account)
                 Page.RECORDING -> { Pack("Sons que entram no vídeo") { SwitchLine(Ic.VOICE, "Voz", store.recVoice, { store.recVoice = it }, "Ordens dos exercícios"); SwitchLine(Ic.NET, "Rede e aro", store.recNet, { store.recNet = it }, "Cesta, ferro e bola longe")
                         SwitchLine(Ic.FIRE, "Fogo", store.recFire, { store.recFire = it }, "Quando a sequência acende e quando apaga"); SwitchLine(Ic.WHISTLE, "Apito e buzina", store.recCall, { store.recCall = it }, "Início, fim, troca de lugar e relógio", last = true) }
                     Text("Entram no vídeo mesmo com o som do treino desligado.", Modifier.padding(start = 4.dp, top = 10.dp), color = Soft, fontSize = 13.sp) }
-                Page.HELP -> Pack("Antes de arremessar") { Line(Ic.TRIPOD, "Celular firme", note = "Use um tripé ou apoie bem o celular.", end = {}, click = null); Line(Ic.FRAME, "Aro e jogador na imagem", note = "Deixe espaço acima da tabela para o arco.", end = {}, click = null)
+                Page.HELP -> Pack("Antes de arremessar") { Line(Ic.HELP, "Na horizontal", note = "Deitado, o celular mostra mais da quadra e o personagem fica num canto, sem cobrir você.", end = {}, click = null); Line(Ic.TRIPOD, "Celular firme", note = "Use um tripé ou apoie bem o celular.", end = {}, click = null); Line(Ic.FRAME, "Aro e jogador na imagem", note = "Deixe espaço acima da tabela para o arco.", end = {}, click = null)
                     Line(Ic.NET, "Aro grande na tela", note = "Quanto maior o aro, melhor a contagem.", end = {}, click = null); Line(Ic.SUN, "Sem sol na lente", last = true, note = "Contra a luz, a câmera perde a bola.", end = {}, click = null) }
                 Page.ABOUT -> { val uri = androidx.compose.ui.platform.LocalUriHandler.current
                     Pack("Aplicativo") { Line(Ic.INFO, "Versão", BuildConfig.VERSION_NAME, end = {}, click = null); Line(Ic.CHIP, "Inteligência artificial", last = true, note = "Reconhece a bola, o aro e os movimentos dentro do celular. Ela pode errar: no fim do treino, toque no arremesso para corrigir.", end = {}, click = null) }
@@ -81,7 +83,8 @@ enum class Page(val title: String, val icon: Ic) {
             }
         }
     } }
-    dress?.let { p -> LookEditor(p, { lk -> store.savePlayer(p.copy(look = lk)); dress = null; scope.launch { account.savePlayer(p.copy(look = lk)) } }) { dress = null } }
+    if (kit) UniformEditor(account.teamName?.takeIf { it.isNotBlank() } ?: "Uniforme do time", account.uniform, store, { k -> account.saveUniform(k).let { if (it.ok) null else it.message } }) { kit = false }
+    dress?.let { p -> LookEditor(p, account.uniform, { lk -> store.savePlayer(p.copy(look = lk)); dress = null; scope.launch { account.savePlayer(p.copy(look = lk)) } }) { dress = null } }
     edit?.let { p -> var name by remember(p) { mutableStateOf(p.name) }; var num by remember(p) { mutableStateOf("${p.look.number}") }; var h by remember(p) { mutableStateOf("${p.heightCm}") }; val cm = h.toIntOrNull()
         AlertDialog({ edit = null }, { TextButton({ val look = p.look.copy(number = num.toInt()); if (p.id == 0L) store.addPlayer(name.trim(), cm!!).let { store.savePlayer(it.copy(look = look)); store.select(it) } else { val np = p.copy(name = name.trim(), heightCm = cm!!, look = look); store.savePlayer(np); scope.launch { account.savePlayer(np) } }; edit = null }, enabled = name.isNotBlank() && num.isNotEmpty() && cm != null && cm in 80..250) { Text("Salvar") } },
             dismissButton = { TextButton({ edit = null }) { Text("Cancelar") } }, title = { Text(if (p.id == 0L) "Novo jogador" else "Editar jogador") },
@@ -89,7 +92,7 @@ enum class Page(val title: String, val icon: Ic) {
                 NumberAndHeight(num, { num = it }, h) { h = it }; Text("A altura é usada para medir o salto.", color = Soft, fontSize = 13.sp) } }) }
 }
 
-/** Escolha da voz que fala no treino: as do próprio celular (grátis) ou as naturais do servidor do Chuá. */
+/** Escolha da voz que fala no treino: as do próprio celular (grátis) ou as naturais do servidor do LABS Mais Basquete. */
 @Composable private fun VoicePage(store: Store, account: Account) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     var list by remember { mutableStateOf<Pair<Boolean, List<VoiceOpt>>?>(null) }; var failed by remember { mutableStateOf(false) }
@@ -123,14 +126,14 @@ enum class Page(val title: String, val icon: Ic) {
             Line(null, name, note = note, last = i == phone.lastIndex, end = { Ends(id, false, name) { listenPhone(v, id) } }) { store.pickVoice(id, name); listenPhone(v, id) } } }
     Text("Grátis. As de internet soam mais naturais; as outras funcionam em qualquer lugar.", Modifier.padding(start = 4.dp, top = 8.dp), color = Soft, fontSize = 13.sp, lineHeight = 18.sp)
     val l = list
-    Pack("Vozes naturais do Chuá") {
+    Pack("Vozes naturais do LABS Mais Basquete") {
         when {
             failed -> Line(null, "Sem conexão agora", note = "Abra de novo com internet para ver estas vozes.", last = true, end = {}, click = null)
             l == null -> Line(null, "Carregando…", last = true, end = {}, click = null)
             !l.first -> Line(null, "Ainda não disponíveis", note = "Serão ligadas em breve.", last = true, end = {}, click = null)
-            !account.signedIn -> Line(Ic.USER, "Entre na sua conta", note = "Estas vozes funcionam com a conta do Chuá.", last = true, end = {}, click = null)
+            !account.signedIn -> Line(Ic.USER, "Entre na sua conta", note = "Estas vozes funcionam com a conta do LABS Mais Basquete.", last = true, end = {}, click = null)
             else -> l.second.forEachIndexed { i, v -> Line(null, v.name, note = "${v.style} · ${v.kind}", last = i == l.second.lastIndex, end = { Ends(v.id, loading == v.id, v.name) { listen(v) } }) { store.pickVoice(v.id, v.name); listen(v) } }
         }
     }
-    Text("Feitas no servidor do Chuá, sem custo. Cada frase precisa de internet na primeira vez; depois fica guardada no celular.", Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp), color = Soft, fontSize = 13.sp, lineHeight = 18.sp)
+    Text("Feitas no servidor do LABS Mais Basquete, sem custo. Cada frase precisa de internet na primeira vez; depois fica guardada no celular.", Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp), color = Soft, fontSize = 13.sp, lineHeight = 18.sp)
 }

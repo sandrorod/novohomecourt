@@ -9,8 +9,8 @@ class FactsTest {
 
     /** Exercício por tempo com um trecho só: o tempo aparece uma vez. */
     @Test fun timeIsSaidOnce() {
-        assertEquals(listOf("30 s" to "Duração"), of("cb_lateral"))
-        for (d in all) { val f = d.facts(); assertEquals(d.id, f.size, f.map { it.second }.distinct().size); assertEquals(d.id, f.size, f.map { it.first }.distinct().size); assertTrue(d.id, f.size in 1..3) }
+        assertEquals(listOf("30 s" to "Duração", "Intermediário" to "Nível"), of("cb_lateral"))
+        for (d in all) { val f = d.facts(); assertEquals(d.id, f.size, f.map { it.second }.distinct().size); assertEquals(d.id, f.size, f.map { it.first }.distinct().size); assertTrue(d.id, f.size in 2..4); assertEquals(d.id, "Nível", f.last().second) }
     }
     @Test fun workHasItsOwnName() {
         assertEquals("20 s" to "Cada sentido", of("cb_cintura")[1]); assertEquals("2 × 20 s" to "Séries", of("aq_lateral")[1])

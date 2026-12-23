@@ -47,7 +47,7 @@ import kotlin.math.hypot
 object Pal { @Volatile var light = false }
 private fun pick(dark: Long, light: Long) = Color(if (Pal.light) light else dark)
 val Ground get() = pick(0xFF0D0E10, 0xFFF3F4F6); val Card get() = pick(0xFF17191C, 0xFFFFFFFF); val Raised get() = pick(0xFF212429, 0xFFE6E8EC); val Rule get() = pick(0xFF2B2F35, 0xFFD5D9DF)
-val Ink get() = pick(0xFFF2F3F5, 0xFF14171B); val Soft get() = pick(0xFF959CA5, 0xFF5E6670); val Ball = Color(0xFFFF6A1A); val Lime get() = pick(0xFF3DD68C, 0xFF14935A); val Cyan get() = pick(0xFF4FB3FF, 0xFF1F7AD1); val Dark = Color(0xFF0D0E10)
+val Ink get() = pick(0xFFF2F3F5, 0xFF14171B); val Soft get() = pick(0xFF959CA5, 0xFF5E6670); /** No tema claro, um laranja mais fechado: o texto e os botões ficam legíveis. */ val Ball get() = pick(0xFFFF6A1A, 0xFFD84E0C); val Lime get() = pick(0xFF3DD68C, 0xFF14935A); val Cyan get() = pick(0xFF4FB3FF, 0xFF1F7AD1); val Dark = Color(0xFF0D0E10)
 /** Acerto e erro mudam de cor e também de forma (cheio / vazado), para quem não distingue as cores. */
 val Make get() = pick(0xFF3DD68C, 0xFF14935A); val Miss get() = pick(0xFFFF7A3D, 0xFFE0561A)
 /** Estrelas e metas: dourado discreto. */
@@ -90,12 +90,12 @@ object Big { const val COUNT = 132; const val RESULT = 68; const val LIVE = 48; 
 
 /** Um número e o que ele é. [center]: no meio do espaço. */
 @Composable fun Stat(value: String, label: String, modifier: Modifier = Modifier, color: Color = Ink, center: Boolean = false) = Column(modifier, horizontalAlignment = if (center) Alignment.CenterHorizontally else Alignment.Start) {
-    Fit(value, Big.STAT.toFloat(), color = color, weight = FontWeight.Bold, min = 12f, font = Board); Fit(label, 13f, color = Soft) }
+    Fit(value, Big.STAT.toFloat(), color = color, weight = FontWeight.Bold, min = 12f, font = Board); Fit(label, 13f, color = Soft, min = 6f) }
 
 /** Ficha de números lado a lado, num cartão só: o nome em cima, o valor embaixo, colunas iguais separadas por um traço. */
 @Composable fun FactRow(l: List<Pair<String, String>>, modifier: Modifier = Modifier) = Row(modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(14.dp)).background(Card).padding(vertical = 14.dp)) {
     l.forEachIndexed { i, (value, label) -> if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(Rule))
-        Column(Modifier.weight(1f).padding(horizontal = 14.dp).semantics(mergeDescendants = true) {}) { Fit(label, 13f, color = Soft); Spacer(Modifier.height(3.dp)); Fit(value, 20f, color = Ink, weight = FontWeight.SemiBold, min = 12f) } } }
+        Column(Modifier.weight(1f).padding(horizontal = if (l.size > 3) 8.dp else if (l.size > 2) 11.dp else 14.dp).semantics(mergeDescendants = true) {}) { Fit(label, 13f, color = Soft, min = 6f); Spacer(Modifier.height(3.dp)); Fit(value, 20f, color = Ink, weight = FontWeight.SemiBold, min = 7f) } } }
 
 /** Grupo de uma tela, no padrão dos Ajustes: nome pequeno em cima e um cartão liso. [pad]: o conteúdo não é uma lista de linhas. */
 @Composable fun Pack(title: String, note: String? = null, pad: Boolean = false, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Column(modifier.fillMaxWidth()) {
@@ -110,7 +110,7 @@ object Big { const val COUNT = 132; const val RESULT = 68; const val LIVE = 48; 
     if (!last) HorizontalDivider(Modifier.padding(start = if (icon != null) 50.dp else 14.dp), color = Rule) }
 /** Linha que liga e desliga. */
 @Composable fun SwitchLine(icon: Ic, title: String, on: Boolean, set: (Boolean) -> Unit, note: String? = null, last: Boolean = false) =
-    Line(icon, title, last = last, note = note, end = { Switch(on, set, colors = SwitchDefaults.colors(checkedTrackColor = Ball, checkedThumbColor = Color.White)) }) { set(!on) }
+    Line(icon, title, last = last, note = note, end = { Switch(on, set, Modifier.semantics { contentDescription = title }, colors = SwitchDefaults.colors(checkedTrackColor = Ball, checkedThumbColor = Color.White)) }) { set(!on) }
 
 @Composable fun Head(title: String, back: (() -> Unit)? = null, action: @Composable () -> Unit = {}) = Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp)) {
     if (back != null) Row(verticalAlignment = Alignment.CenterVertically) { RoundIcon("Voltar", back) { drawLine(Ink, Offset(size.width * .6f, size.height * .32f), Offset(size.width * .42f, size.height * .5f), 2.5.dp.toPx(), StrokeCap.Round); drawLine(Ink, Offset(size.width * .42f, size.height * .5f), Offset(size.width * .6f, size.height * .68f), 2.5.dp.toPx(), StrokeCap.Round) }; Spacer(Modifier.weight(1f)); action() }
@@ -297,7 +297,7 @@ fun DrawScope.line(p: List<Offset>, color: Color, width: Float, dashed: Boolean 
 
 /** Acertos e erros lado a lado, marca e palavra na mesma linha. */
 @Composable fun Legend(modifier: Modifier = Modifier) = Row(modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.spacedBy(44.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-    for ((m, t) in listOf(true to "Acertos", false to "Erros")) Row(Modifier.height(18.dp), verticalAlignment = Alignment.CenterVertically) {
-        Canvas(Modifier.size(12.dp)) { mark(m, center, 5.dp.toPx()) }; Text(t, Modifier.padding(start = 6.dp), fontSize = 13.sp, lineHeight = 13.sp, color = Soft)
+    for ((m, t) in listOf(true to "Acertos", false to "Erros")) Row(Modifier.heightIn(min = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.size(12.dp)) { mark(m, center, 5.dp.toPx()) }; Text(t, Modifier.padding(start = 6.dp), fontSize = 13.sp, lineHeight = 17.sp, color = Soft)
     }
 }

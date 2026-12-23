@@ -46,7 +46,7 @@ private fun n(v: Int, one: String, many: String) = "$v ${if (v == 1) one else ma
 private val CoachPlan.known get() = drills.filter { Drills.byIdOrNull(it) != null }
 
 /** Onde a lista de treinos parou, para voltar de um exercício ao mesmo ponto. */
-class PlanSpot { var shown by mutableStateOf<Long?>(null); var unfolded by mutableStateOf(false); val scroll = androidx.compose.foundation.ScrollState(0); val heights = mutableStateMapOf<Long, Int>() }
+class PlanSpot { var shown by mutableStateOf<Long?>(null); var unfolded by mutableStateOf(false); /** O treino que estava escolhido: mudou em outra tela, a lista volta recolhida. */ var last: Long? = null; val scroll = androidx.compose.foundation.ScrollState(0); val heights = mutableStateMapOf<Long, Int>() }
 
 /**
  * Na tela de treinar: os treinos que o técnico mandou, numa caixa que começa recolhida. Aberta, mostra dois e rola para
@@ -54,28 +54,18 @@ class PlanSpot { var shown by mutableStateOf<Long?>(null); var unfolded by mutab
  * Fora do prazo que o técnico definiu, o treino diz quando libera. [create] só para o técnico: montar um treino.
  * [full]: a página com todos os treinos, sem recolher nem esconder.
  */
-@Composable fun CoachPlansCard(account: Account, store: Store, player: Player, open: (Drill, CoachPlan) -> Unit, create: (() -> Unit)?, modifier: Modifier = Modifier, all: (() -> Unit)? = null, full: Boolean = false, edit: ((Planning) -> Unit)? = null, spot: PlanSpot = remember { PlanSpot() }) {
+@Composable fun CoachPlansCard(account: Account, store: Store, player: Player, open: (Drill, CoachPlan) -> Unit, create: (() -> Unit)?, modifier: Modifier = Modifier, all: (() -> Unit)? = null, full: Boolean = false, edit: ((Planning) -> Unit)? = null, spot: PlanSpot = remember { PlanSpot() }, picked: () -> Unit = {}) {
     val scope = rememberCoroutineScope(); var apagar by remember { mutableStateOf<CoachPlan?>(null) }; var erro by remember { mutableStateOf<String?>(null) }
     val every = account.plansFor(player)
     if (every.isEmpty() && create == null && !full) return
     val turns = every.associate { plan -> plan.id to remember(store.version, plan, player.id) { account.turn(plan, player) } }
     // Feito: com prazo, até liberar; sem prazo, até amanhã.
     fun done(plan: CoachPlan) = turns.getValue(plan.id).let { t -> t.round == null && (t.next != null || t.done.isNotEmpty()) }
-    val list = if (full) every else every.filterNot(::done)
+    if (!full) { val pick = every.firstOrNull { it.id == store.chosenPlan(player.id) }
+        PlanPicker(account, store, player, every, turns, pick, every.sortedBy { done(it) }, ::done, create, all, spot, modifier); return }
+    val list = every
     var shown by spot::shown; var unfolded by spot::unfolded; val openList = full || unfolded; val coach = account.admin && player == NOBODY
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Card).border(1.dp, Rule, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 10.dp)) {
-        if (!full) Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = if (unfolded) "Recolher os treinos" else "Mostrar os treinos") { unfolded = !unfolded }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(if (coach) "Treinos do time" else if (account.admin) "Treinos de ${shortName(player.name)}" else "Treinos", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text(when { coach -> if (account.plans.isEmpty()) "Toque em + para montar um treino do time." else n(account.plans.size, "treino montado", "treinos montados"); every.isEmpty() && create != null -> if (account.admin) "Toque em + para montar um treino só de ${shortName(player.name)}." else "Toque em + para montar um treino seu."; every.isEmpty() -> "Nenhum treino para ${shortName(player.name)}."; list.isEmpty() -> "Tudo feito por hoje"; else -> n(list.size, "treino para fazer", "treinos para fazer") },
-                        color = Soft, fontSize = 13.sp, maxLines = 2)
-                }
-                if (list.isNotEmpty()) Glyph(if (unfolded) Ic.DOWN else Ic.NEXT, Soft, 20, Modifier.padding(horizontal = 6.dp))
-            }
-            if (all != null && (every.isNotEmpty() || create != null)) { IconBtn(Ic.ALL, "Ver todos os treinos", box = 38, click = all); Spacer(Modifier.width(8.dp)) }
-            if (create != null) AddIcon(if (coach) "Criar treino do time" else if (account.admin) "Criar treino de ${player.name}" else "Criar meu treino", create)
-        }
         erro?.let { Text(it, Modifier.padding(vertical = 6.dp), color = Miss, fontSize = 14.sp) }
         if (!openList || list.isEmpty()) { if (full && list.isEmpty()) Text("Nenhum treino ainda.", Modifier.padding(vertical = 8.dp), color = Soft, fontSize = 15.sp); return@Column }
         // Dois à vista; os outros, rolando dentro da caixa.
@@ -95,12 +85,10 @@ class PlanSpot { var shown by mutableStateOf<Long?>(null); var unfolded by mutab
                     // Só quem criou muda ou apaga: o jogador, os treinos dele; os do técnico, não.
                     if (plan.mine && edit != null) { IconBtn(Ic.EDIT, "Editar ${plan.title}", box = 36) { edit(Planning(plan, own = true)) }; Spacer(Modifier.width(6.dp)); IconBtn(Ic.TRASH, "Apagar ${plan.title}", box = 36, color = Miss) { apagar = plan } }
                 }
+                if (player != NOBODY) { val mark = store.chosenPlan(player.id) == plan.id
+                    Row(Modifier.padding(top = 4.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) { Tool(if (mark) Ic.CLOSE else Ic.PLAY, if (mark) "Deixar de seguir" else "Escolher este treino", if (mark) Ink else Ball) { store.choosePlan(player.id, if (mark) null else plan.id); if (!mark) picked() } } }
                 // Gravar: cada exercício deste treino começa gravando (vale neste celular).
-                if (player != NOBODY) { val rec = plan.id in store.recPlans
-                    Row(Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(12.dp)).background(Raised).clickable(onClickLabel = if (rec) "Desligar a gravação de ${plan.title}" else "Gravar ${plan.title}") { store.recPlan(plan.id, !rec) }.padding(start = 10.dp, end = 6.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Glyph(Ic.CAMERA, if (rec) Ball else Soft, 20)
-                        Column(Modifier.weight(1f).padding(start = 10.dp)) { Text("Gravar os exercícios", fontSize = 15.sp, fontWeight = FontWeight.Medium); Text(if (rec) "Cada exercício começa gravando; dá para parar na tela." else "Os vídeos vão para a galeria.", color = Soft, fontSize = 12.sp, lineHeight = 15.sp) }
-                        Switch(rec, { store.recPlan(plan.id, it) }, colors = SwitchDefaults.colors(checkedTrackColor = Ball, checkedThumbColor = Color.White)) } }
+                if (player != NOBODY) RecRow(store, plan)
                 for (id in all) { val d = plan.drill(id); val free = t.free(id)
                     Row(Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(Raised).clickable(onClickLabel = "Abrir ${d.name}") { open(d, plan) }.padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                         Check(id in t.done)
@@ -120,6 +108,50 @@ class PlanSpot { var shown by mutableStateOf<Long?>(null); var unfolded by mutab
         title = { Text("Apagar “${plan.title}”?") }, text = { Text("O que você já fez continua no histórico.") }) }
 }
 
+/** Cada exercício do treino começa gravando. Vale neste celular. */
+@Composable private fun RecRow(store: Store, plan: CoachPlan) { val rec = plan.id in store.recPlans
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(Raised).clickable(onClickLabel = if (rec) "Desligar a gravação de ${plan.title}" else "Gravar ${plan.title}") { store.recPlan(plan.id, !rec) }.padding(start = 10.dp, end = 6.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Glyph(Ic.CAMERA, if (rec) Ball else Soft, 20)
+        Column(Modifier.weight(1f).padding(start = 10.dp)) { Text("Gravar os exercícios", fontSize = 15.sp, fontWeight = FontWeight.Medium); Text(if (rec) "Cada exercício começa gravando; dá para parar na tela." else "Os vídeos vão para a galeria.", color = Soft, fontSize = 12.sp, lineHeight = 15.sp) }
+        Switch(rec, { store.recPlan(plan.id, it) }, Modifier.semantics { contentDescription = "Gravar os exercícios" }, colors = SwitchDefaults.colors(checkedTrackColor = Ball, checkedThumbColor = Color.White)) } }
+
+/** Botão de ação com nome, para as listas de treinos. */
+@Composable private fun Tool(icon: Ic, text: String, color: Color = Ink, click: () -> Unit) = Row(Modifier.clip(RoundedCornerShape(10.dp)).background(Raised).clickable(onClick = click).heightIn(min = 44.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Glyph(icon, color, 18); Text(text, Modifier.padding(start = 8.dp), color = color, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+
+/**
+ * Na tela de treinar: escolher um treino. Escolhido, a página mostra só os exercícios dele; "Mostrar todos os exercícios" desfaz.
+ * Os já feitos vão para o fim da lista, marcados, e continuam abrindo.
+ * Os exercícios ficam na página, então aqui não há lista deles: só o andamento e se é para gravar.
+ */
+@Composable private fun PlanPicker(account: Account, store: Store, player: Player, every: List<CoachPlan>, turns: Map<Long, Turn>, pick: CoachPlan?, list: List<CoachPlan>, done: (CoachPlan) -> Boolean, create: (() -> Unit)?, all: (() -> Unit)?, spot: PlanSpot, modifier: Modifier) {
+    val coach = account.admin && player == NOBODY; var open by spot::unfolded; val scope = rememberCoroutineScope(); val sc = spot.scroll
+    LaunchedEffect(pick?.id) { if (spot.last != pick?.id) { spot.last = pick?.id; open = false } }
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Card).border(if (pick != null) 1.5.dp else 1.dp, if (pick != null) Ball else Rule, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+            val can = list.isNotEmpty()
+            Row(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).then(if (can) Modifier.clickable(onClickLabel = if (open) "Fechar a lista de treinos" else if (pick != null) "Trocar de treino" else "Escolher um treino") { open = !open } else Modifier).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    if (pick != null) { val t = turns.getValue(pick.id); val ids = pick.known; val n = ids.count { it in t.done }
+                        Text("Treino escolhido", color = Ball, fontSize = 13.sp, fontWeight = FontWeight.SemiBold); Text(pick.title, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, lineHeight = 22.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text("$n de ${n(ids.size, "exercício feito", "exercícios feitos")}", color = Soft, fontSize = 13.sp) }
+                    else { Text(if (coach) "Treinos do time" else if (account.admin) "Treinos de ${shortName(player.name)}" else "Escolher treino", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(when { coach -> if (account.plans.isEmpty()) "Toque em + para montar um treino do time." else n(account.plans.size, "treino montado", "treinos montados"); every.isEmpty() && create != null -> if (account.admin) "Toque em + para montar um treino só de ${shortName(player.name)}." else "Toque em + para montar um treino seu."; every.isEmpty() -> "Nenhum treino para ${shortName(player.name)}."; list.all(done) -> "Tudo feito por hoje"; else -> n(list.count { !done(it) }, "treino para fazer", "treinos para fazer") }, color = Soft, fontSize = 13.sp, maxLines = 2) } }
+                if (can) Glyph(if (open) Ic.DOWN else Ic.NEXT, Soft, 20, Modifier.padding(horizontal = 6.dp)) }
+            if (all != null && (every.isNotEmpty() || create != null)) { IconBtn(Ic.ALL, "Ver todos os treinos", box = 40, click = all); Spacer(Modifier.width(8.dp)) }
+            if (create != null) AddIcon(if (coach) "Criar treino do time" else if (account.admin) "Criar treino de ${player.name}" else "Criar meu treino", create) }
+        if (pick != null) { val ids = pick.known; val f = if (ids.isEmpty()) 0f else ids.count { it in turns.getValue(pick.id).done } / ids.size.toFloat()
+            Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Raised)) { Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(Make)) } }
+        if (open && list.isNotEmpty()) Column(Modifier.padding(top = 10.dp).fillMaxWidth().heightIn(max = 300.dp).scrollBar(sc, sc.maxValue > 0).verticalScroll(sc).padding(end = if (sc.maxValue > 0) 8.dp else 0.dp), Arrangement.spacedBy(8.dp)) {
+            for (plan in list) { val on = plan === pick; val t = turns.getValue(plan.id); val ids = plan.known; val n = ids.count { it in t.done }
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Raised).then(if (on) Modifier.border(1.5.dp, Ball, RoundedCornerShape(12.dp)) else Modifier).clickable(onClickLabel = "Escolher ${plan.title}") { store.choosePlan(player.id, plan.id); open = false }.padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text(plan.title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text((if (plan.owner != null) "Próprio" else if (plan.mine) "Seu" else "Do técnico") + ", " + if (done(plan)) t.next?.let { "feito, libera de novo ${it.near()}" } ?: "feito hoje" else if (n > 0) "$n de ${ids.size} feitos" else n(ids.size, "exercício", "exercícios"), color = if (done(plan)) Make else Soft, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    if (on) Glyph(Ic.CHECK, Ball, 20) } } }
+        if (pick != null) { RecRow(store, pick)
+            Row(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { store.choosePlan(player.id, null); open = false; scope.launch { sc.scrollTo(0) } }.heightIn(min = 44.dp), Arrangement.Center, Alignment.CenterVertically) { Glyph(Ic.CLOSE, Ball, 16); Text("Mostrar todos os exercícios", Modifier.padding(start = 8.dp), color = Ball, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) } } }
+}
+
 /** Linha de um treino, igual na página inicial, na página de todos os treinos e em Ajustes. */
 @Composable private fun RowScope.PlanLine(title: String, sub: String, done: Boolean, on: Boolean, hot: Boolean = false, dim: Boolean = false) {
     Check(done)
@@ -137,6 +169,12 @@ private fun Modifier.scrollBar(s: androidx.compose.foundation.ScrollState, on: B
     drawRoundRect(Soft.copy(alpha = .55f), Offset(size.width - 3.dp.toPx(), y), androidx.compose.ui.geometry.Size(3.dp.toPx(), bar), androidx.compose.ui.geometry.CornerRadius(1.5f.dp.toPx()))
 }
 
+/** O que o servidor contou sobre os avisos deste treino, em frases. Nulo: ninguém novo para avisar. */
+private fun notices(r: Reply): String? { val a = r.obj?.optJSONObject("avisos") ?: return null
+    fun who(k: String) = a.optJSONArray(k)?.let { l -> (0 until l.length()).map { shortName(l.getString(it)) } }.orEmpty().let { l -> if (l.size < 2) l.firstOrNull() else l.dropLast(1).joinToString(", ") + " e " + l.last() }
+    return listOfNotNull(who("enviados")?.let { "Mensagem enviada para $it." }, who("sem_conta")?.let { "Sem conta no app, não recebe mensagem: $it. Mostre o treino neste celular: escolha o atleta no alto da tela inicial." },
+        who("convite")?.let { "Ainda não aceitou o convite: $it. A mensagem vai assim que aceitar." }, who("inativos")?.let { "Inativo no time: $it. A mensagem vai quando voltar a ficar ativo." }).joinToString("\n\n").ifEmpty { null } }
+
 /** O que o editor abre: um treino novo ([plan] nulo) ou um que já existe, já no ponto que se quer mudar. */
 data class Planning(val plan: CoachPlan? = null, val preselect: Long? = null, /** 0 = nome e frequência, 1 = atletas, 2 = exercícios. */ val at: Int = 0,
     /** Treino do próprio jogador: sem atletas, só para ele. */ val own: Boolean = plan?.mine == true, /** No aparelho do técnico: o atleta escolhido, dono do treino. */ val owner: Long? = plan?.owner)
@@ -146,36 +184,38 @@ data class Planning(val plan: CoachPlan? = null, val preselect: Long? = null, /*
     val scope = rememberCoroutineScope(); var apagar by remember { mutableStateOf<CoachPlan?>(null) }; var erro by remember { mutableStateOf<String?>(null) }; var shown by rememberSaveable { mutableStateOf<Long?>(null) }
     erro?.let { Text(it, Modifier.padding(bottom = 10.dp), color = Miss, fontSize = 14.sp) }
     if (account.plans.isEmpty()) Text("Nenhum treino ainda. Toque em + para montar o primeiro.", color = Soft)
-    if (account.plans.isNotEmpty()) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Card).border(1.dp, Rule, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 4.dp)) {
-    account.plans.forEachIndexed { i, plan -> key(plan.id) { val on = shown == plan.id; val all = plan.known
-        Column(Modifier.fillMaxWidth()) {
-            if (i > 0) HorizontalDivider(Modifier.padding(top = 2.dp), color = Rule)
-            Row(Modifier.fillMaxWidth().clickable(onClickLabel = if (on) "Fechar ${plan.title}" else "Abrir ${plan.title}") { shown = if (on) null else plan.id }.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                PlanLine(plan.title, (if (plan.active) "" else "Desativado · ") + "${n(all.size, "exercício", "exercícios")} · ${n(plan.members.size, "atleta", "atletas")} · ${paceText(plan.times, plan.days)}", false, on, dim = !plan.active)
-            }
-            if (on) Column(Modifier.padding(bottom = 10.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text("Frequência", color = Soft, fontSize = 13.sp); Text(paceText(plan.times, plan.days), fontSize = 15.sp, fontWeight = FontWeight.Medium) }
-                    IconBtn(Ic.EDIT, "Editar ${plan.title}") { edit(Planning(plan)) }; Spacer(Modifier.width(8.dp))
-                    IconBtn(Ic.POWER, if (plan.active) "Desativar ${plan.title}" else "Ativar ${plan.title}", color = if (plan.active) Make else Soft) { scope.launch { val r = account.setPlanActive(plan, !plan.active); erro = if (r.ok) null else r.message } }; Spacer(Modifier.width(8.dp))
-                    IconBtn(Ic.TRASH, "Apagar ${plan.title}", color = Miss) { apagar = plan }
-                }
-                if (!plan.active) Text("Os atletas não veem este treino enquanto ele estiver desativado.", Modifier.padding(top = 6.dp), color = Soft, fontSize = 13.sp)
-                Sub("Exercícios", "Adicionar exercícios") { edit(Planning(plan, at = 2)) }
-                all.forEachIndexed { i, id -> val d = plan.drill(id); Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) { Text("${i + 1}", Modifier.width(24.dp), color = Soft, fontSize = 15.sp); Text(d.name, Modifier.weight(1f), fontSize = 15.sp, lineHeight = 19.sp); Text(d.length, color = Soft, fontSize = 13.sp) } }
-                Sub("Atletas", "Adicionar atletas") { edit(Planning(plan, at = 1)) }
-                for (mid in plan.members) { val m = account.members.firstOrNull { it.id == mid }; val p = account.playerOf(mid); val r = remember(store.version, p?.id) { p?.let { store.rounds(it.id, plan.id) }.orEmpty() }
-                    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) { Text(m?.name ?: p?.name ?: "Atleta removido", Modifier.weight(1f).padding(end = 8.dp), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (m?.active == false) Soft else Ink)
-                        Text(if (r.isEmpty()) "Ainda não fez" else "${n(r.size, "vez", "vezes")}, última ${r[0].day.near()}", color = Soft, fontSize = 13.sp) } }
-            }
-        }
-    } }
-    }
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { for (plan in account.plans) key(plan.id) { val on = shown == plan.id; val ids = plan.known
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Card)) {
+            Row(Modifier.fillMaxWidth().clickable(onClickLabel = if (on) "Fechar ${plan.title}" else "Abrir ${plan.title}") { shown = if (on) null else plan.id }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(plan.title, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, lineHeight = 23.sp, color = if (plan.active) Ink else Soft)
+                    Text(paceText(plan.times, plan.days) + if (plan.active) "" else ", desativado", Modifier.padding(top = 3.dp), color = Soft, fontSize = 14.sp) }
+                Glyph(if (on) Ic.DOWN else Ic.NEXT, Soft, 20, Modifier.padding(start = 10.dp)) }
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), Arrangement.spacedBy(28.dp)) { Figure("${ids.size}", if (ids.size == 1) "exercício" else "exercícios"); Figure("${plan.members.size}", if (plan.members.size == 1) "atleta" else "atletas")
+                val today = plan.members.count { mid -> account.playerOf(mid)?.let { account.turn(plan, it).let { t -> ids.isNotEmpty() && t.done.containsAll(ids) } } == true }; Figure("$today", "em dia") }
+            if (on) Column(Modifier.fillMaxWidth()) { HorizontalDivider(color = Rule)
+                Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+                    if (!plan.active) Text("Os atletas não veem este treino enquanto ele estiver desativado.", Modifier.padding(top = 14.dp), color = Soft, fontSize = 14.sp, lineHeight = 19.sp)
+                    Sub("Exercícios", "Mudar os exercícios") { edit(Planning(plan, at = 2)) }
+                    for ((g, l) in ids.map { plan.drill(it) }.groupBy { it.group }) { Text(g.title, Modifier.padding(top = 10.dp, bottom = 2.dp), color = Soft, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        for (d in l) Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) { Text(d.name, Modifier.weight(1f).padding(end = 12.dp), fontSize = 16.sp, lineHeight = 20.sp); Text(d.length, color = Soft, fontSize = 14.sp) } }
+                    HorizontalDivider(Modifier.padding(top = 16.dp), color = Rule)
+                    Sub("Atletas", "Mudar os atletas") { edit(Planning(plan, at = 1)) }
+                    for (mid in plan.members) { val m = account.members.firstOrNull { it.id == mid }; val p = account.playerOf(mid); val r = remember(store.version, p?.id, plan) { p?.let { store.rounds(it.id, plan.id) }.orEmpty() }; val full = r.filter { it.drills.containsAll(ids) }; val now = r.firstOrNull()?.takeIf { it.day == java.time.LocalDate.now() && it !in full }
+                        Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) { Text((m?.name ?: p?.name ?: "Atleta removido") + if (m?.active == false) " (inativo)" else "", fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (m?.active == false) Soft else Ink)
+                            Text(if (now != null) "Fazendo hoje: ${ids.count { it in now.drills }} de ${ids.size}" else if (full.isEmpty()) (if (r.isEmpty()) "Ainda não fez" else "Começou ${r[0].day.near()}, não terminou") else "Completou ${n(full.size, "vez", "vezes")}, a última ${full[0].day.near()}", Modifier.padding(top = 1.dp), color = if (now != null) Ball else Soft, fontSize = 14.sp) } }
+                    HorizontalDivider(Modifier.padding(top = 12.dp, bottom = 14.dp), color = Rule)
+                    @OptIn(ExperimentalLayoutApi::class) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Tool(Ic.EDIT, "Editar") { edit(Planning(plan)) }
+                        Tool(Ic.POWER, if (plan.active) "Desativar" else "Ativar") { scope.launch { val r = account.setPlanActive(plan, !plan.active); erro = if (r.ok) null else r.message } }
+                        Tool(Ic.TRASH, "Apagar", Miss) { apagar = plan } } } } } } }
     apagar?.let { plan -> AlertDialog({ apagar = null }, { TextButton({ apagar = null; scope.launch { val r = account.deletePlan(plan); erro = if (r.ok) null else r.message } }) { Text("Apagar", color = Miss) } }, dismissButton = { TextButton({ apagar = null }) { Text("Cancelar") } },
         title = { Text("Apagar “${plan.title}”?") }, text = { Text("O treino some da lista dos atletas. O que eles já fizeram continua no histórico.") }) }
 }
+/** Um número com o nome embaixo. */
+@Composable private fun Figure(v: String, name: String) = Column(Modifier.semantics(mergeDescendants = true) {}) { Text(v, fontSize = 20.sp, fontWeight = FontWeight.SemiBold); Text(name, color = Soft, fontSize = 13.sp) }
 @Composable private fun Sub(title: String, label: String, add: () -> Unit) = Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text(title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 15.sp); IconBtn(Ic.PLUS, label, box = 36, click = add) }
+    Text(title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 17.sp); IconBtn(Ic.EDIT, label, box = 40, click = add) }
 
 @Composable private fun Count(label: String, v: Int, range: IntRange, text: String, set: (Int) -> Unit) = Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
     Text(label, Modifier.weight(1f), fontSize = 15.sp)
@@ -185,30 +225,38 @@ data class Planning(val plan: CoachPlan? = null, val preselect: Long? = null, /*
 
 /** Tela inteira para montar ou corrigir um treino: nome, frequência, atletas e exercícios. */
 @OptIn(ExperimentalLayoutApi::class)
-@Composable fun PlanEditor(account: Account, what: Planning, close: () -> Unit) = Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
+@Composable fun PlanEditor(account: Account, what: Planning, close: () -> Unit) { var leave by remember { mutableStateOf({ close() }) }; Dialog({ leave() }, DialogProperties(usePlatformDefaultWidth = false)) {
     val scope = rememberCoroutineScope(); val old = what.plan
     val own = what.own
     var title by remember { mutableStateOf(old?.title.orEmpty()) }; var times by remember { mutableIntStateOf(old?.times ?: 0) }; var days by remember { mutableIntStateOf(old?.days?.takeIf { it > 0 } ?: 7) }
     val drills = remember { mutableStateListOf<String>().apply { old?.let { addAll(it.known) } } }
     val team = account.members.filter { it.invite == "aceito" }
     val athletes = remember { mutableStateListOf<Long>().apply { old?.let { p -> addAll(p.members.filter { id -> team.any { it.id == id } }) } ?: what.preselect?.let { add(it) } } }
-    var group by remember { mutableStateOf<Group?>(null) }
+    // Uma área aberta de cada vez, para a lista ficar curta. Todas começam fechadas.
+    var group by rememberSaveable { mutableStateOf<Group?>(null) }; var told by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }; var erro by remember { mutableStateOf<String?>(null) }
     val at = rememberLazyListState(what.at); val clock = remember { mutableStateMapOf<String, Int>().apply { old?.let { putAll(it.clock) } } }; var timing by remember { mutableStateOf<Drill?>(null) }; var counting by remember { mutableStateOf<Drill?>(null) }
+    // Voltar com mudanças não salvas pergunta antes.
+    fun now() = listOf(title, times, days, drills.toList(), athletes.toSet(), clock.toMap())
+    val first = remember { now() }; var quit by remember { mutableStateOf(false) }
+    val back: () -> Unit = { if (now() != first) quit = true else close() }
+    SideEffect { leave = back }
     val whose = what.owner?.let { id -> account.members.firstOrNull { it.id == id }?.name }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(close) { Text("Cancelar") }; Spacer(Modifier.weight(1f))
-                Text(if (old == null) (if (whose != null) "Criar treino" else if (own) "Criar meu treino" else "Criar treino do time") else "Editar treino", fontWeight = FontWeight.SemiBold, fontSize = 17.sp); Spacer(Modifier.weight(1f))
-                TextButton({ busy = true; erro = null; scope.launch { val d = if (times == 0) 0 else days
+                TextButton(back) { Text("Cancelar", maxLines = 1, softWrap = false) }
+                Fit(if (old == null) (if (whose != null) "Criar treino" else if (own) "Criar meu treino" else "Criar treino do time") else "Editar treino", 17f, Modifier.weight(1f).padding(horizontal = 4.dp), Ink, FontWeight.SemiBold, 9f, align = androidx.compose.ui.text.style.TextAlign.Center)
+                TextButton({ erro = when { drills.isEmpty() -> "Escolha pelo menos um exercício."; !own && athletes.isEmpty() -> "Escolha quem vai receber o treino."; else -> null }
+                    if (erro != null) scope.launch { at.scrollToItem(0) } else { busy = true; scope.launch { val d = if (times == 0) 0 else days
                         val r = if (own) account.saveOwnPlan(old?.id, title.trim().ifBlank { "Meu treino" }, drills.toList(), times, d, clock.filterKeys { it.removeSuffix(":rep") in drills }, what.owner) else account.savePlan(old?.id, title.trim().ifBlank { "Treino do técnico" }, drills.toList(), athletes.toList(), times, d, clock.filterKeys { it.removeSuffix(":rep") in drills })
-                        busy = false; if (r.ok) close() else { erro = r.message; at.scrollToItem(0) } } },
-                    enabled = !busy && drills.isNotEmpty() && (own || athletes.isNotEmpty())) { Text(if (busy) "Salvando" else "Salvar") }
+                        busy = false; if (r.ok) { told = if (own) null else notices(r); if (told == null) close() } else { erro = r.message; at.scrollToItem(0) } } } },
+                    enabled = !busy) { Text(if (busy) "Salvando" else "Salvar", maxLines = 1, softWrap = false) }
             }
             LazyColumn(Modifier.weight(1f), at, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp)) {
                 item {
-                    OutlinedTextField(title, { title = it.take(60) }, Modifier.fillMaxWidth(), label = { Text("Nome do treino") }, placeholder = { Text("Ex.: Treino de segunda") }, singleLine = true)
+                    OutlinedTextField(title, { title = it.take(60) }, Modifier.fillMaxWidth(), label = { Text("Nome do treino") }, placeholder = { Text("Ex.: Treino de segunda") }, singleLine = true,
+                        supportingText = if (title.isBlank()) ({ Text(if (own) "Sem nome, fica Meu treino." else "Sem nome, fica Treino do técnico.") }) else if (title.length >= 50) ({ Text("${title.length} de 60 letras") }) else null)
                     erro?.let { Text(it, Modifier.padding(top = 8.dp), color = Miss, fontSize = 14.sp) }
                     Text("Com que frequência", Modifier.padding(top = 18.dp, bottom = 8.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -234,6 +282,27 @@ data class Planning(val plan: CoachPlan? = null, val preselect: Long? = null, /*
                         Text("Exercícios", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(if (drills.isEmpty()) "nenhum escolhido" else n(drills.size, "escolhido", "escolhidos"), color = if (drills.isEmpty()) Soft else Ball, fontSize = 13.sp)
                     }
+                    Text("Toque numa área para ver os exercícios dela.", Modifier.padding(top = 6.dp, bottom = 6.dp), color = Soft, fontSize = 14.sp)
+                }
+                for (g in Group.entries) { val inside = Drills.all.filter { it.group == g }; val up = group == g; val picked = inside.count { it.id in drills }
+                    item("g${g.name}") { Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(14.dp)).background(if (up) Raised else Card).clickable(onClickLabel = if (up) "Recolher ${g.title}" else "Abrir ${g.title}") { group = if (up) null else g }.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) { Text(g.title, fontWeight = FontWeight.SemiBold, fontSize = 17.sp); Text(n(inside.size, "exercício", "exercícios"), color = Soft, fontSize = 13.sp) }
+                        if (picked > 0) Text(n(picked, "escolhido", "escolhidos"), Modifier.padding(end = 10.dp), color = Ball, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Glyph(if (up) Ic.DOWN else Ic.NEXT, Soft, 20) } }
+                    if (up) for ((set, l) in inside.groupBy { it.warm?.set.orEmpty() }) { if (set.isNotEmpty()) item("s${g.name}$set") { Text(set, Modifier.padding(start = 4.dp, top = 14.dp, bottom = 4.dp), color = Soft, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
+                items(l, { it.id }) { d -> val on = d.id in drills
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(Card).border(if (on) 2.dp else 1.dp, if (on) Ball else Rule, RoundedCornerShape(12.dp))
+                        .clickable { if (on) { drills.remove(d.id); clock.remove(d.id); clock.remove("${d.id}:rep") } else if (drills.size < 30) drills.add(d.id) }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(24.dp).clip(CircleShape).background(if (on) Ball else Color.Transparent).border(1.5.dp, if (on) Ball else Soft, CircleShape), Alignment.Center) {
+                            if (on) Fit("${drills.indexOf(d.id) + 1}", 12f, color = Color.White, weight = FontWeight.Bold, min = 7f) }
+                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                            Text(d.name, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 19.sp)
+                            Text("${d.length}, ${d.level.lowercase()}", color = Soft, fontSize = 13.sp, maxLines = 1)
+                        }
+                    }
+                } } }
+                // A lista do que já foi escolhido fica depois das áreas: assim marcar um exercício não empurra os outros debaixo do dedo.
+                if (drills.isNotEmpty()) item("escolhidos") { Text("Escolhidos, na ordem do treino", Modifier.padding(top = 22.dp, bottom = 8.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     if (drills.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(14.dp)).background(Card).padding(horizontal = 12.dp, vertical = 2.dp)) { drills.forEachIndexed { i, id -> val d = Drills.byId(id).at(clock[id]).reps(clock["$id:rep"])
                         if (i > 0) HorizontalDivider(color = Rule)
                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -244,28 +313,15 @@ data class Planning(val plan: CoachPlan? = null, val preselect: Long? = null, /*
                             else if (!d.counted) Text(d.length, color = Soft, fontSize = 13.sp)
                             if (d.counted) Row(Modifier.padding(start = 6.dp).clip(RoundedCornerShape(10.dp)).background(Raised).clickable(onClickLabel = "Mudar as repetições de ${d.name}") { counting = Drills.byId(id) }.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text("${d.baseReps}×", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (d.chosenReps != null) Ball else Ink, maxLines = 1) }
-                            IconBtn(Ic.CLOSE, "Tirar ${d.name}", box = 34, color = Soft, fill = Color.Transparent) { drills.remove(id); clock.remove(id); clock.remove("$id:rep") } } } }
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), Arrangement.spacedBy(8.dp)) {
-                        Chip("Todos", group == null) { group = null }; for (g in Group.entries) Chip(g.title, group == g) { group = g }
-                    }
-                }
-                items(Drills.all.filter { group == null || it.group == group }, { it.id }) { d -> val on = d.id in drills
-                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(12.dp)).background(Card).border(if (on) 2.dp else 1.dp, if (on) Ball else Rule, RoundedCornerShape(12.dp))
-                        .clickable { if (on) { drills.remove(d.id); clock.remove(d.id); clock.remove("${d.id}:rep") } else if (drills.size < 30) drills.add(d.id) }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(24.dp).clip(CircleShape).background(if (on) Ball else Color.Transparent).border(1.5.dp, if (on) Ball else Soft, CircleShape), Alignment.Center) {
-                            if (on) Text("${drills.indexOf(d.id) + 1}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                            Text(d.name, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 19.sp)
-                            Text("${d.group.title} · ${d.length}", color = Soft, fontSize = 12.sp, maxLines = 1)
-                        }
-                    }
-                }
+                            IconBtn(Ic.CLOSE, "Tirar ${d.name}", box = 34, color = Soft, fill = Color.Transparent) { drills.remove(id); clock.remove(id); clock.remove("$id:rep") } } } } }
             }
         }
     }
+    if (quit) AlertDialog({ quit = false }, { TextButton({ quit = false; close() }) { Text("Sair sem salvar", color = Miss) } }, dismissButton = { TextButton({ quit = false }) { Text("Continuar") } }, title = { Text("Sair sem salvar?") }, text = { Text("O que você mudou neste treino se perde.") })
+    told?.let { AlertDialog({ told = null; close() }, { TextButton({ told = null; close() }) { Text("Entendi") } }, title = { Text("Treino salvo") }, text = { Text(it, fontSize = 15.sp, lineHeight = 21.sp) }) }
     timing?.let { d -> TimeDialog(d, clock[d.id], { timing = null }) { v -> if (v == null) clock.remove(d.id) else clock[d.id] = v; timing = null } }
     counting?.let { d -> RepsDialog(d, clock["${d.id}:rep"], { counting = null }) { v -> if (v == null) clock.remove("${d.id}:rep") else clock["${d.id}:rep"] = v; counting = null } }
-}
+} }
 
 /** Quantas repetições o atleta faz neste exercício, só neste treino. [now] nulo: as normais. */
 @OptIn(ExperimentalLayoutApi::class)

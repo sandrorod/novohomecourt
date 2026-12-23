@@ -1,5 +1,7 @@
 package app.chua
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -58,8 +60,8 @@ private fun entries(l: List<Session>): List<Entry> = l.groupBy { s -> s.work?.le
                 if (w == null) { val s = e.last; val (v, u) = s.result()
                     LogRow(day, Drills.byId(s.drill).name, by(s) + s.hour, v, u, if (s.total > 0) s.made / s.total.toFloat() else null, marked = p?.let { s.id in it }, first = i == 0, hold = { hold(e.ids) }) { tap(s) } }
                 else { val on = e.key in shown; val did = e.list.map { it.drill }.distinct().size; val turn = { shown = if (on) shown - e.key else shown + e.key }
-                    LogRow(day, w.title, by(e.last) + e.list[0].hour + ", treino do técnico", "$did/${maxOf(w.total, did)}", "exercícios", tone = if (did >= w.total) Make else Ink, marked = p?.containsAll(e.ids), first = i == 0, label = if (p != null) "Selecionar" else if (on) "Fechar" else "Abrir", hold = { hold(e.ids) },
-                        end = { Glyph(if (on) Ic.DOWN else Ic.NEXT, Soft, 20, Modifier.padding(start = 8.dp).clickable(onClickLabel = if (on) "Fechar" else "Abrir", onClick = turn)) }) { if (p != null) mark(e.ids) else turn() }
+                    LogRow(day, w.title, by(e.last) + e.list[0].hour, "$did/${maxOf(w.total, did)}", "exercícios", tone = if (did >= w.total) Make else Ink, marked = p?.containsAll(e.ids), first = i == 0, label = if (p != null) "Selecionar" else if (on) "Fechar" else "Abrir", hold = { hold(e.ids) },
+                        end = { Glyph(if (on) Ic.DOWN else Ic.NEXT, Soft, 20, Modifier.padding(start = 8.dp).clickable(onClickLabel = if (on) "Fechar" else "Abrir", onClick = turn).semantics { contentDescription = if (on) "Fechar ${w.title}" else "Abrir ${w.title}" }) }) { if (p != null) mark(e.ids) else turn() }
                     if (on) Column(Modifier.padding(bottom = 10.dp)) { for (s in e.list) LogChild(s, p?.let { s.id in it }, { hold(setOf(s.id)) }) { tap(s) } } } }
         }
         if (keep.more < list.size) item { Text("Carregando mais treinos…", Modifier.fillMaxWidth().padding(vertical = 18.dp), Soft, fontSize = 14.sp, textAlign = TextAlign.Center) }

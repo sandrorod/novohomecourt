@@ -79,6 +79,8 @@ private fun long(ms: Long, today: LocalDate = LocalDate.now()): String { val t =
     LaunchedEffect(Unit) { account.loadMessages() }
     val l = account.messages; val today = LocalDate.now()
     if (l.isEmpty()) { Text("Nada por aqui ainda.", Modifier.padding(top = 28.dp), fontWeight = FontWeight.SemiBold, fontSize = 18.sp); Text("Novidades do app e avisos da sua conta aparecem nesta tela.", Modifier.padding(top = 4.dp), color = Soft, lineHeight = 21.sp) }
+    val fresh = l.filter { !it.opened }; val scope = rememberCoroutineScope()
+    if (fresh.size > 1) Text("Marcar todas como lidas", Modifier.clip(RoundedCornerShape(10.dp)).clickable { scope.launch { account.markAll(fresh) } }.padding(horizontal = 4.dp, vertical = 12.dp), color = Ball, fontSize = 15.sp, fontWeight = FontWeight.Medium)
     l.groupBy { val d = at(it.at).toLocalDate(); when { d >= today -> "Hoje"; d > today.minusDays(7) -> "Últimos 7 dias"; else -> "Antes" } }.forEach { (day, list) ->
         Pack(day) { list.forEachIndexed { i, m -> if (i > 0) HorizontalDivider(Modifier.padding(start = 14.dp), color = Rule); Entry(account, m) { open(m) } } } }
 }

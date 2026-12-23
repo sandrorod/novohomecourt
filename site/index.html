@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8"><title>Chuá basquete</title>
-<meta name="claude:search" content="Página do Chuá, app Android de treino de basquete que conta cestas e erros pela câmera do celular. Mostra fotos de atletas arremessando, driblando e fazendo cardio, como o app acompanha a bola, um mapa de quadra de exemplo para filtrar por região, os 91 treinos com voz guiando, incluindo 15 aquecimentos e 13 exercícios de controle de bola, o OnFire (dois jogadores arremessando ao mesmo tempo, cada um com o seu placar), os duelos entre amigos e o desafio de 3 pontos, a gravação só dos lances, os planos Pro e Time (mensal e anual) e o link para baixar. Visual escuro de ginásio com faixas laranja. Landing page, site de vendas, LP do aplicativo.">
+<html lang="pt-BR"><head><meta charset="utf-8"><title>LABS Mais Basquete</title>
+<meta name="claude:search" content="Página do LABS Mais Basquete, app Android de treino de basquete que conta cestas e erros pela câmera do celular. Mostra fotos de atletas arremessando, driblando e fazendo cardio, como o app acompanha a bola, um mapa de quadra de exemplo para filtrar por região, os 93 treinos com voz guiando, incluindo 15 aquecimentos e 13 exercícios de controle de bola, o OnFire (dois jogadores arremessando ao mesmo tempo, cada um com o seu placar), os duelos entre amigos e o desafio de 3 pontos, a gravação só dos lances, os planos Pro e Time (mensal e anual) e o link para baixar. Visual escuro de ginásio com faixas laranja. Landing page, site de vendas, LP do aplicativo.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="App Android que conta cestas e erros pela câmera, marca de onde saiu cada arremesso e traz 91 treinos com voz guiando. Funciona sem internet.">
+<meta name="description" content="App Android que conta cestas e erros pela câmera, marca de onde saiu cada arremesso e traz 93 treinos com voz guiando. Funciona sem internet.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Barlow:wght@400;500;600&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f5f2ec,#0e0f11);--ink:light-dark(#141414,#efece6);--soft:light-dark(#55524c,#a9a59d);--line:light-dark(#dcd6cb,#2a2b2f);--card:light-dark(#ffffff,#17181b);--or:#ff5a1f;--orD:#e2480f;--blue:#2453d6;--night:#0e0f11}
@@ -27,8 +27,7 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var
 /* topo */
 header{position:sticky;top:0;z-index:5;background:rgb(14 15 17/.88);backdrop-filter:blur(10px);color:#efece6}
 header .in{display:flex;align-items:center;gap:20px;min-height:64px;padding-inline:max(5vw,16px)}
-.logo{font:800 28px "Barlow Condensed",sans-serif;text-decoration:none;display:flex;align-items:center;gap:8px}
-.logo i{width:22px;height:22px;border-radius:50%;background:var(--or);box-shadow:inset -5px -4px 0 rgb(0 0 0/.18)}
+.logo{display:block;color:inherit}.logo svg{display:block;height:37px;width:auto}
 nav{display:flex;gap:22px;margin-left:auto;font-size:15px}
 nav a{text-decoration:none;opacity:.85}nav a:hover{opacity:1}
 header .b{min-height:42px;padding:0 18px;font-size:15px}
@@ -198,7 +197,7 @@ details p{color:var(--soft);margin-top:8px}
 .modos{gap:8px;margin:16px 0}.modos div{padding:10px 12px}.barras{gap:6px}.voz{padding:12px 14px}.passos{gap:14px;margin-top:20px}.passos div{padding-top:10px}
 body{font-size:15.5px}h1{font-size:clamp(32px,9.6vw,40px)}h2{font-size:clamp(25px,7.4vw,30px)}h3{font-size:clamp(19px,5.6vw,22px)}
 .b,.b.grande{font-size:16px;min-height:50px;padding:0 20px}.nums .n{font-size:clamp(40px,13vw,56px)}.nums span{font-size:14px}summary{font-size:16.5px}details p{font-size:15px}
-.logo{font-size:24px}.modos strong{font-size:19px}.tag b{font-size:24px}.tag{padding:8px 12px}.tag span{font-size:12.5px}.hero ul{font-size:14px}.voz p{font-size:14.5px}
+.logo svg{height:31px}.modos strong{font-size:19px}.tag b{font-size:24px}.tag{padding:8px 12px}.tag span{font-size:12.5px}.hero ul{font-size:14px}.voz p{font-size:14.5px}
 .zs{margin-top:10px}.zs button{min-height:58px;padding:7px 9px}.zs button b{font-size:19px}.cel figure{border-width:5px;border-radius:20px}.selo{font-size:16px;padding:8px 10px}}
 .vs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:28px}
 .vs div{background:rgb(14 15 17/.72);border:1px solid rgb(255 255 255/.14);border-top:4px solid var(--or);border-radius:16px;padding:20px;backdrop-filter:blur(4px)}
@@ -266,7 +265,7 @@ header{--or:#ff7c33;--orD:#ec651f}
 @media(min-width:861px){#gravar .duas{align-items:stretch}#gravar .media{height:auto;min-height:0}}
 /* capa no celular e no tablet */
 @media(max-width:860px){.hero figure{height:min(50svh,560px)}.hero figure img{object-position:60% 0}.hero figure::after{background:linear-gradient(0deg,var(--night) 0,rgb(14 15 17/.55) 16%,transparent 38%)}
-.tag{padding:7px 11px;border-radius:12px}.tag b{font-size:22px}.tag span{font-size:12px}.tag.a{left:16px;bottom:16px}.tag.c{right:16px;bottom:16px}
+.tag{padding:7px 11px;border-radius:12px}.tag b{font-size:22px}.tag span{font-size:12.5px}.tag.a{left:16px;bottom:16px}.tag.c{right:16px;bottom:16px}
 .hero .t{padding-top:22px;gap:14px}.hero h1{font-size:clamp(34px,9vw,52px);line-height:1}
 .hero .acoes{flex-wrap:nowrap;gap:10px}.hero .acoes .b{flex:1 1 0;padding:0 12px;min-height:50px;font-size:15.5px;white-space:nowrap}.hero .acoes .b svg{width:18px;height:18px;margin-right:6px}}
 @media(min-width:600px) and (max-width:860px){.hero figure{height:min(56svh,620px)}.hero figure img{object-position:55% 0}.tag b{font-size:28px}.tag span{font-size:13px}.tag.a{left:24px;bottom:24px}.tag.c{right:24px;bottom:24px}.hero .t{padding:26px 24px 34px}.hero p{font-size:17px;max-width:62ch}.hero .acoes .b{flex:0 0 auto;padding:0 26px;font-size:17px;min-height:54px}}
@@ -281,7 +280,7 @@ header{--or:#ff7c33;--orD:#ec651f}
 .passos div{counter-increment:p;position:relative;border:0;background:rgb(255 255 255/.22);border-radius:18px;padding:16px 16px 16px 66px;box-shadow:0 6px 18px rgb(120 40 0/.14)}
 .passos div::before{content:counter(p);position:absolute;left:14px;top:14px;width:38px;height:38px;border-radius:50%;background:#141414;color:#fff;display:grid;place-items:center;font:800 21px/1 "Barlow Condensed",sans-serif}
 .passos h3{font-size:20px;line-height:1.1}.passos p{margin-top:5px;font-size:14.5px;line-height:1.4}
-#planos .cards{gap:16px}#planos .plano{min-height:calc(100svh - 92px);scroll-margin-top:76px;scroll-snap-align:start;justify-content:flex-start}
+#planos{scroll-snap-align:start}#planos .cards{gap:16px}#planos .plano{min-height:calc(100svh - 92px);scroll-margin-top:4px;scroll-snap-align:start;justify-content:flex-start}
 #planos .plano ul{flex:1;align-content:space-evenly;gap:12px;margin-bottom:18px}#planos .plano li{font-size:15.5px}#planos .plano .b{margin-top:0}
 }
 @media(max-width:760px) and (max-height:700px){#planos .plano{padding:18px 18px 16px}#planos .plano ul{margin:12px 0 14px;padding-top:12px;gap:5px}#planos .plano li{font-size:14px;line-height:1.3}}
@@ -291,7 +290,7 @@ header{--or:#ff7c33;--orD:#ec651f}
 .hero figure,.hero figure img{height:auto;max-height:none}.hero figure{align-self:center;width:100%;aspect-ratio:480/315}
 .hero figure img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 0}
 @media(max-width:860px){.hero figure::after{background:linear-gradient(0deg,var(--night) 0,transparent 18%)}}
-@media(max-width:599px){.tag.a,.tag.c{left:auto;bottom:10px}.tag.c{right:10px}.tag.a{right:116px}.tag{padding:6px 9px}.tag b{font-size:19px}.tag span{font-size:11px;white-space:nowrap}}
+@media(max-width:599px){.tag.a,.tag.c{left:auto;bottom:10px}.tag.c{right:10px}.tag.a{right:116px}.tag{padding:6px 9px}.tag b{font-size:19px}.tag span{font-size:12px;white-space:nowrap}}
 .aviso{position:fixed;z-index:30;left:16px;bottom:16px;max-width:420px;display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:14px;background:#17181b;border:1px solid #34363b;color:#efece6;box-shadow:0 10px 30px rgb(0 0 0/.35)}
 .aviso[hidden]{display:none}.aviso p{font-size:14px;line-height:1.4;margin:0}.aviso a{color:#ff8a52}.aviso button{font:600 14px/1 inherit;font-family:inherit;min-height:44px;padding:0 16px;border:0;border-radius:99px;background:#efece6;color:#141414;cursor:pointer;flex:none}
 @media(max-width:860px){.aviso{right:16px;bottom:84px;max-width:none}}
@@ -301,7 +300,7 @@ header{--or:#ff7c33;--orD:#ec651f}
 .hero figure::after{background:linear-gradient(0deg,var(--night) 0,transparent 10%)}}
 </style></head>
 <body>
-<header><div class="in"><a class="logo" href="#topo"><i></i>Chuá</a>
+<header><div class="in"><a class="logo" href="#topo"><svg class="lg" viewBox="0 0 295 52" role="img" aria-label="LABS Mais Basquete"><path d="M15.5 3.5V15L4.3 40.3a6.2 6.2 0 0 0 5.7 8.700h20a6.2 6.2 0 0 0 5.7-8.700L24.5 15V3.5" stroke="currentColor" stroke-width="2.6" fill="none" stroke-linejoin="round"/><path d="M11.8 3.3h16.4" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="20" cy="35.8" r="10.6" fill="#ff6a16"/><path d="M20 25.2v21.2M9.4 35.800h21.2M12.7 28.200c3.8 3.5 3.8 11.7 0 15.200M27.3 28.200c-3.8 3.5-3.8 11.7 0 15.2" stroke="#0d0f12" stroke-width="1.6" fill="none"/><circle cx="18.7" cy="19.6" r="1.7" fill="#ff6a16"/><circle cx="21.5" cy="13.4" r="1.4" fill="#ff6a16"/><path fill="currentColor" d="M75.5,38.6L75.5,46L55.3,46L55.3,38.6ZM58.7,6L58.7,46L49,46L49,6ZM96.4,14.4L86.7,46L76.3,46L91,6L97.6,6ZM104.5,46L94.7,14.4L93.5,6L100.1,6L114.9,46ZM104.1,31.1L104.1,38.5L83.6,38.5L83.6,31.1ZM133.5,29L123.2,29L123.2,22.7L131.5,22.7Q133.8,22.7 135.1,22.2Q136.4,21.7 137.1,20.7Q137.7,19.7 137.7,18.2Q137.7,16.5 137.1,15.4Q136.4,14.4 135.1,13.9Q133.7,13.4 131.6,13.4L126.8,13.4L126.8,46L117.2,46L117.2,6L131.6,6Q135.3,6 138.2,6.7Q141.1,7.3 143.1,8.7Q145.2,10.1 146.3,12.2Q147.3,14.2 147.3,17Q147.3,19.5 146.3,21.6Q145.2,23.8 142.8,25.1Q140.4,26.4 136.2,26.5ZM133.1,46L120.9,46L124.2,38.6L133.1,38.6Q135.1,38.6 136.3,38Q137.5,37.4 138,36.3Q138.6,35.3 138.6,34Q138.6,32.5 138.1,31.4Q137.6,30.2 136.4,29.6Q135.3,29 133.5,29L125.4,29L125.5,22.7L135.2,22.7L137.4,25.2Q141.4,25 143.8,26.3Q146.1,27.6 147.1,29.7Q148.2,31.9 148.2,34.2Q148.2,38.1 146.5,40.7Q144.8,43.4 141.4,44.7Q138.1,46 133.1,46ZM173.5,35.4Q173.5,34.4 173.2,33.7Q173,32.9 172.2,32.3Q171.5,31.6 170.1,30.9Q168.7,30.3 166.4,29.5Q163.8,28.6 161.4,27.5Q158.9,26.4 157,24.9Q155.1,23.4 153.9,21.4Q152.8,19.4 152.8,16.7Q152.8,14.1 154,12Q155.1,10 157.2,8.5Q159.3,7 162.1,6.2Q164.9,5.5 168.2,5.5Q172.6,5.5 176,7Q179.3,8.5 181.2,11.3Q183.2,14.1 183.2,17.9L173.6,17.9Q173.6,16.4 172.9,15.2Q172.3,14.1 171.1,13.4Q169.9,12.7 168,12.7Q166.2,12.7 164.9,13.3Q163.7,13.8 163.1,14.8Q162.4,15.7 162.4,16.8Q162.4,17.7 162.9,18.4Q163.5,19.1 164.4,19.8Q165.3,20.4 166.7,21Q168.1,21.6 169.8,22.1Q173,23.1 175.4,24.4Q177.9,25.6 179.7,27.2Q181.4,28.8 182.3,30.8Q183.2,32.8 183.2,35.3Q183.2,38 182.1,40.1Q181.1,42.2 179.1,43.6Q177.2,45.1 174.4,45.8Q171.7,46.5 168.4,46.5Q165.3,46.5 162.3,45.8Q159.3,45 156.9,43.4Q154.5,41.7 153.1,39.1Q151.6,36.6 151.6,33L161.3,33Q161.3,34.8 161.8,36Q162.2,37.2 163.1,37.9Q164,38.7 165.3,39Q166.7,39.3 168.4,39.3Q170.2,39.3 171.3,38.8Q172.5,38.2 173,37.3Q173.5,36.4 173.5,35.4ZM193.3,6L196.4,6L200.9,18.8L205.3,6L208.4,6L202.1,23.4L199.6,23.4ZM191.7,6L194.7,6L195.3,18.5L195.3,23.4L191.7,23.4ZM207,6L210,6L210,23.4L206.4,23.4L206.4,18.5ZM219.9,20.5L219.9,14.7Q219.9,14.1 219.7,13.7Q219.5,13.2 219.1,13Q218.7,12.7 218,12.7Q217.4,12.7 217,12.9Q216.6,13.1 216.3,13.5Q216.1,13.8 216.1,14.3L212.7,14.3Q212.7,13.5 213.1,12.8Q213.4,12 214.2,11.4Q214.9,10.9 215.9,10.6Q216.9,10.2 218.2,10.2Q219.7,10.2 220.8,10.7Q222,11.2 222.7,12.2Q223.4,13.2 223.4,14.8L223.4,20.3Q223.4,21.4 223.5,22Q223.6,22.7 223.9,23.2L223.9,23.4L220.4,23.4Q220.2,22.9 220,22.1Q219.9,21.3 219.9,20.5ZM220.4,15.5L220.4,17.5L218.4,17.5Q217.8,17.5 217.3,17.6Q216.8,17.8 216.4,18.1Q216.1,18.3 216,18.7Q215.8,19.1 215.8,19.5Q215.8,20 216,20.3Q216.2,20.7 216.6,20.9Q217,21.1 217.5,21.1Q218.3,21.1 218.9,20.8Q219.4,20.4 219.8,20Q220.1,19.5 220.1,19.1L221,20.6Q220.8,21.1 220.5,21.6Q220.1,22.1 219.6,22.6Q219.1,23.1 218.4,23.4Q217.7,23.6 216.8,23.6Q215.5,23.6 214.5,23.1Q213.5,22.6 212.9,21.8Q212.4,20.9 212.4,19.8Q212.4,18.8 212.8,18Q213.1,17.2 213.9,16.6Q214.6,16.1 215.8,15.8Q216.9,15.5 218.3,15.5ZM229.7,10.5L229.7,23.4L226.2,23.4L226.2,10.5ZM226,7.1Q226,6.3 226.5,5.9Q227,5.4 227.9,5.4Q228.8,5.4 229.3,5.9Q229.9,6.3 229.9,7.1Q229.9,7.8 229.3,8.3Q228.8,8.8 227.9,8.8Q227,8.8 226.5,8.3Q226,7.8 226,7.1ZM239.5,19.8Q239.5,19.4 239.3,19.1Q239.1,18.9 238.5,18.6Q237.9,18.4 236.8,18.1Q235.8,17.9 235,17.6Q234.1,17.3 233.5,16.8Q232.9,16.3 232.6,15.7Q232.2,15.1 232.2,14.2Q232.2,13.4 232.6,12.7Q232.9,12 233.6,11.4Q234.3,10.9 235.2,10.6Q236.2,10.2 237.4,10.2Q239.1,10.2 240.3,10.8Q241.5,11.3 242.2,12.2Q242.8,13.2 242.8,14.4L239.4,14.4Q239.4,13.9 239.2,13.5Q238.9,13.1 238.5,12.8Q238.1,12.6 237.4,12.6Q236.8,12.6 236.4,12.8Q236,13 235.8,13.3Q235.5,13.7 235.5,14.1Q235.5,14.3 235.7,14.6Q235.8,14.8 236.1,15Q236.3,15.2 236.8,15.4Q237.3,15.5 237.9,15.7Q239.3,15.9 240.4,16.4Q241.6,16.9 242.2,17.6Q242.8,18.4 242.8,19.7Q242.8,20.6 242.5,21.3Q242.1,22 241.4,22.5Q240.6,23.1 239.6,23.4Q238.6,23.6 237.4,23.6Q235.6,23.6 234.3,23Q233.1,22.4 232.5,21.4Q231.8,20.4 231.8,19.3L235.1,19.3Q235.1,20 235.4,20.4Q235.8,20.9 236.3,21.1Q236.8,21.2 237.5,21.2Q238.1,21.2 238.6,21.1Q239,20.9 239.3,20.6Q239.5,20.2 239.5,19.8ZM198.5,38.4L194.1,38.4L194,35.9L197.8,35.9Q198.8,35.9 199.4,35.6Q200,35.4 200.4,34.9Q200.7,34.4 200.7,33.7Q200.7,32.9 200.4,32.4Q200.1,31.9 199.4,31.6Q198.8,31.4 197.8,31.4L195.3,31.4L195.3,46L191.7,46L191.7,28.6L197.8,28.6Q199.3,28.6 200.5,28.9Q201.7,29.2 202.5,29.8Q203.4,30.4 203.8,31.2Q204.3,32.1 204.3,33.4Q204.3,34.4 203.8,35.3Q203.3,36.2 202.3,36.8Q201.2,37.4 199.6,37.5ZM198.4,46L193.1,46L194.5,43.2L198.4,43.2Q199.3,43.2 199.9,42.9Q200.5,42.6 200.8,42.1Q201.1,41.5 201.1,40.9Q201.1,40.1 200.8,39.5Q200.6,39 200,38.7Q199.4,38.4 198.5,38.4L195.1,38.4L195.1,35.9L199.4,35.9L200.2,36.9Q201.8,36.9 202.8,37.4Q203.8,38 204.2,38.9Q204.7,39.9 204.7,40.9Q204.7,42.6 203.9,43.7Q203.2,44.9 201.8,45.4Q200.4,46 198.4,46ZM214.1,43.1L214.1,37.3Q214.1,36.7 213.9,36.3Q213.7,35.8 213.3,35.6Q212.8,35.3 212.2,35.3Q211.6,35.3 211.2,35.5Q210.8,35.7 210.5,36.1Q210.3,36.4 210.3,36.9L206.9,36.9Q206.9,36.1 207.2,35.4Q207.6,34.6 208.4,34Q209.1,33.5 210.1,33.1Q211.1,32.8 212.4,32.8Q213.9,32.8 215,33.3Q216.2,33.8 216.9,34.8Q217.6,35.8 217.6,37.4L217.6,42.9Q217.6,44 217.7,44.6Q217.8,45.3 218.1,45.8L218.1,46L214.6,46Q214.3,45.5 214.2,44.7Q214.1,43.9 214.1,43.1ZM214.6,38.1L214.6,40.1L212.7,40.1Q212,40.1 211.5,40.2Q211,40.4 210.6,40.7Q210.3,40.9 210.2,41.3Q210,41.7 210,42.1Q210,42.6 210.2,42.9Q210.4,43.3 210.8,43.5Q211.2,43.7 211.7,43.7Q212.5,43.7 213.1,43.4Q213.6,43 213.9,42.6Q214.3,42.1 214.3,41.7L215.2,43.2Q215,43.7 214.7,44.2Q214.3,44.7 213.8,45.2Q213.3,45.7 212.6,46Q211.9,46.2 210.9,46.2Q209.7,46.2 208.7,45.7Q207.7,45.2 207.2,44.4Q206.6,43.5 206.6,42.4Q206.6,41.4 206.9,40.6Q207.3,39.8 208.1,39.2Q208.8,38.7 209.9,38.4Q211.1,38.1 212.6,38.1ZM227.2,42.4Q227.2,42 227,41.8Q226.8,41.5 226.2,41.2Q225.6,41 224.5,40.7Q223.6,40.5 222.7,40.2Q221.9,39.9 221.2,39.4Q220.6,38.9 220.3,38.3Q219.9,37.6 219.9,36.8Q219.9,36 220.3,35.3Q220.6,34.6 221.3,34Q222,33.5 222.9,33.1Q223.9,32.8 225.1,32.8Q226.8,32.8 228,33.4Q229.2,33.9 229.9,34.8Q230.5,35.8 230.5,37L227.1,37Q227.1,36.5 226.9,36.1Q226.7,35.7 226.2,35.5Q225.8,35.2 225.1,35.2Q224.5,35.2 224.1,35.4Q223.7,35.6 223.5,35.9Q223.2,36.3 223.2,36.7Q223.2,37 223.4,37.2Q223.5,37.4 223.8,37.6Q224.1,37.8 224.5,38Q225,38.1 225.7,38.3Q227.1,38.5 228.2,39Q229.3,39.5 229.9,40.2Q230.6,41 230.6,42.3Q230.6,43.1 230.2,43.9Q229.8,44.6 229.1,45.1Q228.4,45.6 227.4,46Q226.4,46.2 225.1,46.2Q223.3,46.2 222.1,45.6Q220.8,45 220.2,44Q219.5,43 219.5,41.9L222.8,41.9Q222.8,42.6 223.2,43Q223.5,43.5 224,43.6Q224.6,43.9 225.2,43.9Q225.8,43.9 226.3,43.7Q226.7,43.5 227,43.2Q227.2,42.9 227.2,42.4ZM240.4,51L240.4,35.7L240.9,33.1L243.9,33.1L243.9,51ZM232.2,39.7L232.2,39.4Q232.2,37.9 232.6,36.7Q232.9,35.5 233.6,34.6Q234.2,33.8 235.1,33.3Q236.1,32.8 237.3,32.8Q238.5,32.8 239.3,33.3Q240.2,33.8 240.8,34.7Q241.4,35.5 241.8,36.7Q242.1,37.9 242.3,39.3L242.3,39.9Q242.1,41.2 241.8,42.4Q241.4,43.5 240.8,44.4Q240.2,45.3 239.3,45.8Q238.5,46.2 237.3,46.2Q236.1,46.2 235.1,45.8Q234.2,45.2 233.6,44.4Q232.9,43.5 232.6,42.3Q232.2,41.1 232.2,39.7ZM235.7,39.4L235.7,39.7Q235.7,40.5 235.8,41.2Q236,41.9 236.2,42.4Q236.6,42.9 237,43.2Q237.5,43.5 238.2,43.5Q239.1,43.5 239.7,43.1Q240.3,42.7 240.5,42Q240.8,41.3 240.9,40.4L240.9,38.8Q240.8,38.1 240.7,37.5Q240.5,36.9 240.2,36.4Q239.9,36 239.4,35.8Q238.9,35.5 238.2,35.5Q237.5,35.5 237,35.8Q236.6,36.1 236.3,36.6Q236,37.2 235.8,37.9Q235.7,38.6 235.7,39.4ZM254.2,42.9L254.2,33.1L257.7,33.1L257.7,46L254.4,46ZM254.6,40.2L255.6,40.2Q255.6,41.5 255.3,42.6Q255.1,43.7 254.4,44.5Q253.8,45.3 252.9,45.8Q252,46.2 250.8,46.2Q249.9,46.2 249.1,46Q248.3,45.7 247.7,45.1Q247.1,44.5 246.8,43.6Q246.5,42.7 246.5,41.4L246.5,33.1L249.9,33.1L249.9,41.5Q249.9,42 250.1,42.4Q250.2,42.8 250.5,43.1Q250.7,43.3 251.1,43.4Q251.4,43.5 251.8,43.5Q252.9,43.5 253.5,43.1Q254.1,42.7 254.4,41.9Q254.6,41.2 254.6,40.2ZM266.3,46.2Q264.8,46.2 263.6,45.8Q262.4,45.3 261.5,44.4Q260.7,43.5 260.3,42.4Q259.8,41.3 259.8,40L259.8,39.5Q259.8,38 260.2,36.8Q260.7,35.6 261.4,34.7Q262.2,33.8 263.4,33.3Q264.5,32.8 265.9,32.8Q267.2,32.8 268.3,33.3Q269.4,33.7 270.1,34.6Q270.8,35.4 271.2,36.6Q271.6,37.7 271.6,39.2L271.6,40.6L261.3,40.6L261.3,38.3L268.2,38.3L268.2,38Q268.2,37.3 267.9,36.8Q267.7,36.2 267.1,35.9Q266.6,35.5 265.9,35.5Q265.2,35.5 264.7,35.8Q264.2,36.1 263.9,36.6Q263.6,37.2 263.4,37.9Q263.3,38.6 263.3,39.5L263.3,40Q263.3,40.8 263.5,41.4Q263.7,42.1 264.1,42.5Q264.5,43 265.1,43.3Q265.7,43.5 266.5,43.5Q267.4,43.5 268.2,43.2Q269,42.8 269.6,42.1L271.3,43.9Q270.9,44.5 270.2,45Q269.5,45.6 268.5,45.9Q267.5,46.2 266.3,46.2ZM279.9,33.1L279.9,35.5L272.3,35.5L272.3,33.1ZM274.2,29.9L277.6,29.9L277.6,42.1Q277.6,42.7 277.8,43Q277.9,43.3 278.2,43.4Q278.5,43.5 279,43.5Q279.3,43.5 279.6,43.5Q279.8,43.4 280,43.4L280,45.9Q279.6,46.1 279.1,46.1Q278.6,46.2 277.9,46.2Q276.8,46.2 275.9,45.9Q275.1,45.5 274.7,44.6Q274.2,43.8 274.2,42.5ZM287.8,46.2Q286.3,46.2 285.1,45.8Q283.9,45.3 283,44.4Q282.2,43.5 281.8,42.4Q281.3,41.3 281.3,40L281.3,39.5Q281.3,38 281.7,36.8Q282.2,35.6 282.9,34.7Q283.7,33.8 284.9,33.3Q286,32.8 287.4,32.8Q288.8,32.8 289.8,33.3Q290.9,33.7 291.6,34.6Q292.3,35.4 292.7,36.6Q293.1,37.7 293.1,39.2L293.1,40.6L282.8,40.6L282.8,38.3L289.7,38.3L289.7,38Q289.7,37.3 289.4,36.8Q289.2,36.2 288.7,35.9Q288.1,35.5 287.4,35.5Q286.7,35.5 286.2,35.8Q285.7,36.1 285.4,36.6Q285.1,37.2 284.9,37.9Q284.8,38.6 284.8,39.5L284.8,40Q284.8,40.8 285,41.4Q285.2,42.1 285.6,42.5Q286,43 286.6,43.3Q287.2,43.5 288,43.5Q288.9,43.5 289.7,43.2Q290.5,42.8 291.1,42.1L292.8,43.9Q292.4,44.5 291.7,45Q291,45.6 290,45.9Q289,46.2 287.8,46.2Z"/></svg></a>
 <nav id="nav"></nav>
 <a class="b" href="#baixar">Baixar</a>
 <button class="ham" id="ham" type="button" aria-label="Abrir menu" aria-expanded="false" aria-controls="nav"><i></i><i></i><i></i></button></div></header>
@@ -309,7 +308,7 @@ header{--or:#ff7c33;--orD:#ec651f}
 <section class="hero" id="topo">
 <div class="t">
 <h1>Pare de contar no dedo. Arremesse.</h1>
-<p>Apoie o celular na beira da quadra e jogue. O Chuá vê a bola, marca cada cesta e cada erro, mostra de onde você acerta e corta o vídeo só com os lances. Você só tem um trabalho: acertar.</p>
+<p>Apoie o celular na beira da quadra e jogue. O LABS Mais Basquete vê a bola, marca cada cesta e cada erro, mostra de onde você acerta e corta o vídeo só com os lances. Você só tem um trabalho: acertar.</p>
 <div class="acoes"><a class="b grande" href="#baixar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 21h14"/></svg>Baixar o app</a><a class="b o grande" href="#como">Ver como funciona</a></div>
 </div>
 <figure><img src="fotos/capa.webp" srcset="fotos/capa-480.webp 480w, fotos/capa-960.webp 960w, fotos/capa-1440.webp 1440w, fotos/capa.webp 1664w" sizes="(max-width:860px) 100vw, 52vw" alt="Jogador de costas num ginásio de tijolos, braço estendido depois do arremesso, com a bola indo para a cesta" width="1664" height="2158" fetchpriority="high">
@@ -319,7 +318,7 @@ header{--or:#ff7c33;--orD:#ec651f}
 <section class="band or"><div class="in">
 <h2>Do bolso à quadra em um minuto</h2>
 <div class="passos">
-<div><h3>Apoie o celular</h3><p>Um tripé, a mochila ou uma garrafa servem. Em pé ou deitado, com o aro e você na imagem.</p></div>
+<div><h3>Apoie o celular</h3><p>Um tripé, a mochila ou uma garrafa servem. De preferência na horizontal, com o aro e você na imagem.</p></div>
 <div><h3>Espere o aro aparecer</h3><p>O app acha a cesta sozinho. Se preferir, toque nela na tela.</p></div>
 <div><h3>Arremesse</h3><p>O placar sobe a cada bola, a bola pega fogo em três seguidas e o treino fica salvo no aparelho.</p></div>
 </div></div></section>
@@ -327,7 +326,7 @@ header{--or:#ff7c33;--orD:#ec651f}
 <section class="band" id="app" data-menu="O app"><div class="in">
 <h2>Veja como é por dentro</h2>
 <ul class="telas" tabindex="0" aria-label="Telas do app">
-<li><img src="img/app/app-inicio.webp" width="540" height="1146" alt="Tela inicial do app" loading="lazy"><h3>Tela inicial</h3><p>Arremesso livre, treinos do dia e avisos.</p></li>
+<li><img src="img/app/app-inicio.webp" width="540" height="1146" alt="Tela inicial do app" loading="lazy"><h3>Tela inicial</h3><p>Escolha um treino e siga a lista: o que já foi feito fica marcado.</p></li>
 <li><img src="img/app/app-exercicio.webp" width="540" height="1146" alt="Apresentação do Duelo de reação, com os dois jogadores" loading="lazy"><h3>Cada exercício</h3><p>O boneco mostra o movimento antes de começar.</p></li>
 <li><img src="img/app/app-onfire.webp" width="540" height="1146" alt="Apresentação do desafio OnFire" loading="lazy"><h3>Duelo ao vivo</h3><p>Dois jogadores, duas bolas, a mesma cesta.</p></li>
 <li><img src="img/app/app-aquecimento.webp" width="540" height="1146" alt="Aquecimento guiado pelo boneco" loading="lazy"><h3>Aquecimento</h3><p>A voz conta junto com o movimento.</p></li>
@@ -336,8 +335,8 @@ header{--or:#ff7c33;--orD:#ec651f}
 <li><img src="img/app/app-historico.webp" width="540" height="1146" alt="Histórico de treinos" loading="lazy"><h3>Histórico</h3><p>Tudo o que já foi treinado, por data.</p></li>
 <li><img src="img/app/app-evolucao.webp" width="540" height="1146" alt="Tela de evolução" loading="lazy"><h3>Evolução</h3><p>Nível, notas e medalhas.</p></li>
 <li><img src="img/app/app-story.webp" width="540" height="1146" alt="Criação de story com o resultado do treino" loading="lazy"><h3>Story</h3><p>Um cartaz do treino, pronto para postar.</p></li>
-<li><img src="img/app/app-tecnico.webp" width="540" height="1146" alt="Montagem de um treino pelo técnico" loading="lazy"><h3>Treino do técnico</h3><p>Exercícios, repetições, frequência e tempo de cada um.</p></li>
-<li><img src="img/app/app-personagem.webp" width="540" height="1146" alt="Escolha do visual do personagem" loading="lazy"><h3>Seu personagem</h3><p>Pele, cabelo, uniforme e número, com cores criadas por você e guardadas para o time.</p></li>
+<li><img src="img/app/app-tecnico.webp" width="540" height="1146" alt="Montagem de um treino pelo técnico" loading="lazy"><h3>Treino do técnico</h3><p>Exercícios por área, frequência e tempo de cada um.</p></li>
+<li><img src="img/app/app-personagem.webp" width="540" height="1146" alt="Escolha do visual do personagem" loading="lazy"><h3>Seu personagem</h3><p>Pele, cabelo, uniforme e número, com cores criadas por você ou o uniforme do time em um toque.</p></li>
 </ul><div class="trilho" aria-hidden="true"><i><b></b></i></div></div></section>
 <section class="band gibi" id="treino"><div class="in">
 <h2>Meia hora de quadra, do começo ao fim</h2>
@@ -371,16 +370,16 @@ header{--or:#ff7c33;--orD:#ec651f}
 <figure class="foto"><img src="fotos/agilidade.webp" srcset="fotos/agilidade-480.webp 480w, fotos/agilidade-960.webp 960w, fotos/agilidade-1440.webp 1440w, fotos/agilidade.webp 2496w" sizes="(max-width:860px) 45vw, 26vw" alt="Homem fazendo exercício de agilidade numa escada no chão, ao ar livre" width="2496" height="1662" loading="lazy" style="object-position:35% 50%"></figure>
 <figure class="foto"><img src="fotos/pesado.webp" srcset="fotos/pesado-480.webp 480w, fotos/pesado-960.webp 960w, fotos/pesado-1440.webp 1440w, fotos/pesado.webp 1662w" sizes="(max-width:860px) 45vw, 26vw" alt="Atleta driblando baixo e com força numa praça, em preto e branco" width="1662" height="2496" loading="lazy" style="object-position:55% 28%"></figure>
 </div>
-<div><h2>91 treinos. Nenhuma desculpa.</h2>
-<p class="soft" style="margin-top:14px">Drible, agilidade, cardio, abdominal, flexão e reação. A câmera confere o corpo inteiro, então mexer só os braços não pontua. Antes de cada treino, uma animação mostra o movimento. E 15 aquecimentos guiados, do pescoço ao drible, preparam o corpo: o boneco faz e conta junto com você. No controle de bola, são 13 exercícios, da bola na cintura às duas bolas ao mesmo tempo.</p>
+<div><h2>93 treinos. Nenhuma desculpa.</h2>
+<p class="soft" style="margin-top:14px">Drible, agilidade, cardio, abdominal, flexão e reação. A câmera confere o corpo inteiro, então mexer só os braços não pontua. Antes de cada treino, uma animação mostra o movimento. E 15 aquecimentos guiados, do pescoço ao drible, preparam o corpo: o boneco faz e conta junto com você. No controle de bola, são 13 exercícios, da bola na cintura às duas bolas ao mesmo tempo. No Ritmo em três alturas, a batida vai do joelho até acima da cintura, com uma mão e depois com a outra. Durante o exercício, uma miniatura do boneco fica no canto da tela para você não se perder.</p>
 <div class="barras" id="br"></div>
 <div class="voz"><div class="ondas" aria-hidden="true"><i style="height:14px"></i><i style="height:30px"></i><i style="height:20px"></i><i style="height:36px"></i><i style="height:12px"></i></div>
-<p>Uma voz acompanha o ritmo: “sobe”, “desce”, “salta”. Escolha a voz em Ajustes: as do seu celular ou as vozes naturais do Chuá, sem custo. Voz e sons têm chaves separadas para silenciar.</p></div>
+<p>Uma voz acompanha o ritmo: “sobe”, “desce”, “salta”. Escolha a voz em Ajustes: as do seu celular ou as vozes naturais do LABS Mais Basquete, sem custo. Voz e sons têm chaves separadas para silenciar.</p></div>
 </div></div></section>
 
 <section class="band desafio"><img src="fotos/quadra.webp" srcset="fotos/quadra-480.webp 480w, fotos/quadra-960.webp 960w, fotos/quadra.webp 1200w" sizes="100vw" alt="" loading="lazy"><div class="in">
 <h2>Chame a galera. O celular é o juiz.</h2>
-<p style="margin-top:12px;color:#d6d2ca">Sem discussão sobre quem acertou mais: o Chuá conta, marca e mostra quem ganhou.</p>
+<p style="margin-top:12px;color:#d6d2ca">Sem discussão sobre quem acertou mais: o LABS Mais Basquete conta, marca e mostra quem ganhou.</p>
 <div class="vs">
 <div><b>OnFire</b><span>Dois jogadores, duas bolas, a mesma cesta, 90 segundos. O app reconhece cada um pelo uniforme e conta os dois ao mesmo tempo.</span></div>
 <div><b>Duelo de arremessos</b><span>Dois jogadores, um arremesso de cada vez, 10 para cada. Placar na tela o tempo todo.</span></div>
@@ -401,8 +400,8 @@ header{--or:#ff7c33;--orD:#ec651f}
 <div class="modos"><div><b>1</b><strong>Sobre a sua foto</strong><span>Escolha uma foto da galeria e os números vão por cima.</span></div><div><b>2</b><strong>Sem fundo</strong><span>Cole o resultado em cima de qualquer imagem ou vídeo.</span></div><div><b>3</b><strong>Arte do app</strong><span>Pronta, com a quadra e o seu arco.</span></div></div>
 <a class="b" href="#baixar">Quero o meu story</a>
 <p style="margin-top:14px;font-size:14px;color:#a9a59d">Imagens geradas pelo próprio app, com resultados de exemplo.</p></div>
-<div class="cel"><figure class="f1"><img src="img/story4.webp" alt="Story de arremesso livre: 25 de 40 cestas, 62% de aproveitamento" width="540" height="960" loading="lazy"></figure><figure class="f2"><img src="img/story2.webp" alt="Story do desafio de 3 pontos: 24 de 30 pontos" width="540" height="960" loading="lazy"></figure>
-<div class="selo s1">62% de acerto</div><div class="selo s2">Postar no story</div></div>
+<div class="cel"><figure class="f1"><img src="img/story4.webp" alt="Story de arremesso livre: 25 de 40 cestas, 63% de aproveitamento" width="540" height="960" loading="lazy"></figure><figure class="f2"><img src="img/story2.webp" alt="Story do desafio de 3 pontos: 24 de 30 pontos" width="540" height="960" loading="lazy"></figure>
+<div class="selo s1">63% de acerto</div><div class="selo s2">Postar no story</div></div>
 </div></section>
 
 <section class="band noite planos" id="planos" data-menu="Planos"><div class="in">
@@ -414,7 +413,7 @@ header{--or:#ff7c33;--orD:#ec651f}
 <div class="preco"><small>R$</small><b>19,90</b><span>/mês</span></div>
 <p class="conta">Por mês, com cobrança mensal. Cancele quando quiser.</p>
 <ul>
-<li><span><b>91 treinos guiados por voz</b>: aquecimento, arremesso, drible, agilidade e condicionamento</span></li>
+<li><span><b>93 treinos guiados por voz</b>: aquecimento, arremesso, drible, agilidade e condicionamento</span></li>
 <li><span><b>Mapa da quadra</b> com o seu aproveitamento por região</span></li>
 <li><span><b>Gravação só dos lances</b>, com cortes e som de torcida</span></li>
 <li><span><b>OnFire, duelos com amigos</b> e desafio de 3 pontos</span></li>
@@ -446,7 +445,7 @@ header{--or:#ff7c33;--orD:#ec651f}
 <ul>
 <li><span><b>Pro completo para cada jogador</b>, no celular de cada um</span></li>
 <li><span><b>Painel do técnico</b> com cestas, erros e aproveitamento de todos</span></li>
-<li><span><b>Treinos criados por você</b>: escolha exercícios e atletas, e o treino aparece no celular de cada um</span></li>
+<li><span><b>Treinos criados por você</b>: escolha exercícios por área e atletas, e cada um recebe um aviso no celular</span></li>
 <li><span><b>Você define o ritmo</b>: uma vez a cada 2 dias, 1 por semana. Antes do prazo, o app não deixa repetir o treino</span></li>
 <li><span><b>Quem já fez e quem falta</b>, com o histórico de cada treino</span></li>
 <li><span><b>Duelos entre jogadores</b> do mesmo time</span></li>
@@ -476,7 +475,7 @@ header{--or:#ff7c33;--orD:#ec651f}
 <div class="qs">
 <details><summary>Precisa de internet?</summary><p>Só para criar a conta ou entrar, na primeira vez. Depois você treina sem internet: a análise acontece no celular, e os números dos treinos sobem sozinhos quando ele se conecta. Vídeos e imagens não saem do aparelho, a não ser que você os compartilhe.</p></details>
 <details><summary>Posso usar em outro celular?</summary><p>Sim. Ao entrar com o seu e-mail num celular novo, todo o histórico vem junto. A conta fica aberta em um celular por vez: entrar em outro fecha a do anterior. No plano de time, cada atleta treina no próprio celular e o técnico vê o treino assim que ele termina.</p></details>
-<details><summary>Funciona no iPhone?</summary><p>Ainda não. O Chuá existe só para Android 8 ou mais novo.</p></details>
+<details><summary>Funciona no iPhone?</summary><p>Ainda não. O LABS Mais Basquete existe só para Android 8 ou mais novo.</p></details>
 <details><summary>Preciso de sensor ou bola especial?</summary><p>Não. Bastam a bola que você já tem, uma cesta e a câmera do celular.</p></details>
 <details><summary>E se ele contar errado?</summary><p>Quem conta é uma inteligência artificial, e ela pode errar, principalmente com pouca luz, com o aro cortado na imagem ou em celulares mais lentos. No fim do treino, toque na marca do arremesso para trocar cesta por erro.</p></details>
 <details><summary>Posso analisar um vídeo que já gravei?</summary><p>Sim. Escolha o vídeo da galeria: há uma contagem de 3 segundos e a análise acompanha a velocidade normal.</p></details>
@@ -488,8 +487,8 @@ header{--or:#ff7c33;--orD:#ec651f}
 <section class="band or" id="baixar"><div class="in baixar">
 <div><h2>Seu próximo treino já começa contando.</h2>
 <p style="margin-top:14px;font-size:19px">Baixe agora, apoie o celular e faça o primeiro arremesso em um minuto. Depois de entrar na conta, dá para treinar sem internet.</p>
-<div class="acoes"><a class="b grande" href="https://github.com/sandrorod/novohomecourt/raw/main/apk/Chua-arm64.apk">Baixar para Android</a></div>
-<p style="margin-top:16px">Versão 0.32, 103 MB, Android 8 ou mais novo.</p></div>
+<div class="acoes"><a class="b grande" href="https://github.com/sandrorod/novohomecourt/raw/main/apk/LABS-Mais-Basquete-arm64.apk">Baixar para Android</a></div>
+<p style="margin-top:16px">Versão 0.33, 105 MB, Android 8 ou mais novo.</p></div>
 <figure class="foto"><img src="fotos/final.webp" srcset="fotos/final-480.webp 480w, fotos/final-960.webp 960w, fotos/final-1440.webp 1440w, fotos/final.webp 2496w" sizes="(max-width:860px) 160vw, 45vw" alt="Jogador driblando num ginásio de tijolos com luz de fim de tarde, de fone de ouvido" width="2496" height="1664" loading="lazy" style="object-position:52% 40%"></figure>
 </div></section>
 </main>
@@ -507,16 +506,16 @@ addEventListener("scroll",cheio,{passive:true});ham.addEventListener("click",che
 
 
 
-<a class="b fixa grande" href="https://github.com/sandrorod/novohomecourt/raw/main/apk/Chua-arm64.apk">Baixar o Chuá</a>
+<a class="b fixa grande" href="https://github.com/sandrorod/novohomecourt/raw/main/apk/LABS-Mais-Basquete-arm64.apk">Baixar o LABS Mais Basquete</a>
 <div class="aviso" id="aviso" role="region" aria-label="Aviso de cookies" hidden><p>Esta página não usa cookies nem rastreadores. <a href="privacidade.html#cookies">Saiba mais</a></p><button type="button">Entendi</button></div>
-<footer class="band" style="padding-block:32px"><div class="in"><span>© <span id="ano">2026</span> Chuá. Todos os direitos reservados.</span>
+<footer class="band" style="padding-block:32px"><div class="in"><span>© <span id="ano">2026</span> LABS Mais Basquete. Todos os direitos reservados.</span>
 <span><a href="termos.html">Termos de uso</a> · <a href="privacidade.html">Privacidade</a> · <a href="termos.html#cancelar">Cancelamento e reembolso</a> · <a href="/excluir-conta">Excluir conta</a></span>
 <span id="fornecedor" style="flex-basis:100%" hidden></span>
 <span style="flex-basis:100%">Algumas fotos desta página foram criadas com inteligência artificial. Os números mostrados são exemplos.</span>
 </div></footer>
 <script>
 {const $=i=>document.getElementById(i);
-const CAT=[["Intenso e abdominal",18],["Aquecimento guiado",15],["Controle de bola",13],["Drible",11],["Mente rápida",9],["Arremesso",8],["Agilidade",8],["Bolas no ar",6],["Desafios",3]];
+const CAT=[["Intenso e abdominal",18],["Aquecimento guiado",16],["Controle de bola",13],["Drible",12],["Mente rápida",9],["Arremesso",8],["Agilidade",8],["Bolas no ar",6],["Desafios",3]];
 $('br').innerHTML=CAT.map(([n,k])=>`<div><span style="background:none;height:auto;overflow:visible">${n}</span><span><i style="width:${k/18*100}%"></i></span><b>${k}</b></div>`).join('');
 // mapa: meia quadra (aro em 750,157), pontos de exemplo
 const Z=[['Garrafão',14,11],['Meia distância',16,9],['Zona morta',10,4],['Ala',12,7],['Topo',8,3]];let sd=7;const r=()=>(sd=sd*16807%2147483647)/2147483647;

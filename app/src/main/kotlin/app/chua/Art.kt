@@ -98,11 +98,10 @@ object Athlete {
     var look by mutableStateOf(Look())
     /** Técnico escolhido: onde houver a versão de terno do clipe (pasta "<clipe>_tecnico"), ela entra no lugar. */
     var coach by mutableStateOf(false)
-    private var suits: Set<String>? = null
-    private fun suit(ctx: android.content.Context, clip: String, on: Boolean): String {
-        if (!on) return clip
-        val all = suits ?: (runCatching { ctx.assets.list("atleta")?.filter { it.endsWith("_tecnico") }?.toSet() }.getOrNull() ?: emptySet()).also { suits = it }
-        return if ("${clip}_tecnico" in all) "${clip}_tecnico" else clip }
+    private val suits = HashMap<String, String>()
+    /** Abre só o meta.json do clipe: listar a pasta inteira passa por milhares de arquivos e prende a tela por segundos. */
+    private fun suit(ctx: android.content.Context, clip: String, on: Boolean): String = if (!on) clip else synchronized(suits) { suits.getOrPut(clip) {
+        if (runCatching { ctx.assets.open("atleta/${clip}_tecnico/meta.json").close() }.isSuccess) "${clip}_tecnico" else clip } }
     /** [coach]: de terno, quando o escolhido é o técnico; quem passa o visual de um jogador (editor, dupla) não passa isto. */
     fun frame(ctx: android.content.Context, clip0: String, i: Int, px: Int, look: Look = this.look, coach: Boolean = false): ImageBitmap? {
         val clip = suit(ctx, clip0, coach)

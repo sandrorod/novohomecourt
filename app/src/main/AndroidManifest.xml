@@ -11,7 +11,7 @@
     <!-- O aviso na hora (Firebase) precisa saber se há internet. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <queries><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries>
-    <application android:name=".ChuaApp" android:label="Chuá" android:icon="@mipmap/ic_launcher" android:theme="@style/Chua"
+    <application android:name=".ChuaApp" android:label="LABS Mais Basquete" android:icon="@mipmap/ic_launcher" android:theme="@style/Chua"
         android:allowBackup="false" android:supportsRtl="true" android:networkSecurityConfig="@xml/${rede}">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode"

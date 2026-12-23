@@ -17,7 +17,7 @@ import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.unit.dp
 
 /** Os ícones do app, todos no mesmo traço e numa grade de 24. */
-enum class Ic { BELL, HISTORY, EDIT, TRASH, POWER, PLUS, PEOPLE, LIST, TUNE, CAMERA, THEME, CARD, USER, SHIELD, HELP, INFO, GRIP, NEXT, DOWN, RESEND, CLOSE, CHECK, FILE, OUT, KEY, SEND, BACK, ARC, ARCS, BODY, VOICE, MUTE, NET, FIRE, WHISTLE, SIDE, DOWN_FILE, PHOTO, MAIL, GOOGLE, APPLE, CHIP, TRIPOD, FRAME, SUN, PLAY, BAG, ALL, SEARCH, CLOCK }
+enum class Ic { BELL, HISTORY, EDIT, TRASH, POWER, PLUS, PEOPLE, LIST, TUNE, CAMERA, THEME, CARD, USER, SHIELD, HELP, INFO, GRIP, NEXT, DOWN, RESEND, CLOSE, CHECK, FILE, OUT, KEY, SEND, BACK, ARC, ARCS, BODY, VOICE, MUTE, NET, FIRE, WHISTLE, SIDE, DOWN_FILE, PHOTO, MAIL, GOOGLE, APPLE, CHIP, TRIPOD, FRAME, SUN, PLAY, BAG, ALL, SEARCH, CLOCK, SHIRT }
 
 fun DrawScope.glyph(i: Ic, c: Color) {
     val u = size.minDimension / 24f; val st = Stroke(1.8f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -31,6 +31,7 @@ fun DrawScope.glyph(i: Ic, c: Color) {
         Ic.HISTORY -> { arc(12.5f, 12f, 8f, -150f, 300f); l(4.6f, 4.6f, 5.2f, 8.4f, 9f, 7.8f); l(12.5f, 7.6f, 12.5f, 12.4f, 15.8f, 14.2f) }
         Ic.EDIT -> { l(4.5f, 19.5f, 5.6f, 15.2f, 16.4f, 4.4f, 19.6f, 7.6f, 8.8f, 18.4f, close = true); l(14f, 6.8f, 17.2f, 10f) }
         Ic.TRASH -> { l(4.5f, 7f, 19.5f, 7f); l(9.2f, 6.6f, 9.8f, 4.2f, 14.2f, 4.2f, 14.8f, 6.6f); l(6.2f, 7.4f, 7.2f, 20f, 16.8f, 20f, 17.8f, 7.4f); l(10.2f, 11f, 10.5f, 16.4f); l(13.8f, 11f, 13.5f, 16.4f) }
+        Ic.SHIRT -> { l(8.4f, 4f, 6.2f, 6f, 6.2f, 9.6f, 4.6f, 11f, 4.6f, 20f, 19.4f, 20f, 19.4f, 11f, 17.8f, 9.6f, 17.8f, 6f, 15.6f, 4f); arc(12f, 4f, 3.6f, 0f, 180f) }
         Ic.POWER -> { arc(12f, 12.8f, 7.4f, -52f, 284f); l(12f, 3.8f, 12f, 11.4f) }
         Ic.PLUS -> { l(12f, 5.5f, 12f, 18.5f); l(5.5f, 12f, 18.5f, 12f) }
         Ic.PEOPLE -> { o(9f, 8.4f, 3.3f); arc(9f, 19.6f, 6f, 190f, 160f); arc(15.6f, 8.4f, 3.1f, -90f, 180f); arc(15.4f, 19.6f, 5.8f, -72f, 62f) }

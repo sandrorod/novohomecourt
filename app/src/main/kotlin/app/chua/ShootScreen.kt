@@ -337,7 +337,10 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
     LaunchedEffect(over) { if (over) { delay(900)
         if (video != null && game!!.shots.isEmpty()) { error = "Nenhum arremesso encontrado. Confira se a mira estava bem em cima do aro e se a bola aparece indo até ele."; return@LaunchedEffect }
         if (drill.both && game!!.shots.isNotEmpty()) { final = true; return@LaunchedEffect }
+        if (game!!.shots.isEmpty()) android.widget.Toast.makeText(ctx, "Acabou sem nenhum arremesso contado. Confira se o aro aparece inteiro na imagem.", android.widget.Toast.LENGTH_LONG).show()
         done(game!!.takeIf { it.shots.isNotEmpty() }?.firstSession) } }
+    // Virou o celular com a foto do aro parada: a marcação não vale mais, procura o aro de novo.
+    LaunchedEffect(wide) { if (stage == Stage.MARK && video == null) { manual = false; stage = Stage.SETUP } }
     BackHandler { if (stage == Stage.LIVE && !over) askEnd = true else if (stage == Stage.MARK) { if (video == null) manual = false; stage = Stage.SETUP } else done(null) }
 
     Box(Modifier.fillMaxSize().background(Color.Black), Alignment.Center) {
@@ -400,7 +403,7 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
                         else if (drill.both && rimOk && !known) Note("Um de cada lado da cesta", if (slow) "Fiquem separados, um à esquerda e outro à direita do aro, de corpo inteiro na imagem." else "Decorando o uniforme de cada um. Fiquem separados, de corpo inteiro na imagem.")
                         else if (drill.both && rimOk && people.twins) Note("Uniformes parecidos", "Cada um fica do seu lado do aro, senão o app pode trocar os jogadores.")
                         else if (rimOk) Note("Aro encontrado", "Segure firme. A contagem começa sozinha.")
-                        else Note("Procurando o aro", if (video != null) "Olhando o vídeo em %d:%02d.".format((at / 60000).toInt(), (at / 1000).toInt() % 60) else if (slow) "Chegue mais perto, use o zoom ou toque no aro para marcar à mão." else "Aponte para a tabela, com espaço em cima para o arco.")
+                        else Note("Procurando o aro", if (video != null) "Olhando o vídeo em %d:%02d.".format((at / 60000).toInt(), (at / 1000).toInt() % 60) else if (slow) "Chegue mais perto, use o zoom ou toque no aro para marcar à mão." else (if (wide) "" else "Vire o celular na horizontal: cabe mais da quadra. ") + "Aponte para a tabela, com espaço em cima para o arco.")
                         if (!manual && !eyes.broken) Scene3(eyes.sight, eyes.court != null)
                     }
                     Column(Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -430,15 +433,15 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
                 else -> {}
             }
             // Antes do play o menu já está ali; no treino ele faz parte do placar (Hud).
-            if (stage != Stage.LIVE) Box(Modifier.align(Alignment.BottomStart).padding(bottom = if (stage == Stage.SETUP) 72.dp else 0.dp)) {
+            if (stage != Stage.LIVE) Box(Modifier.align(Alignment.BottomStart).padding(bottom = if (stage == Stage.SETUP) 72.dp else if (stage == Stage.MARK && !wide) 128.dp else 0.dp)) {
                 ShootMenu(store, recording, "Sair", before = true, rec = ::toggleRec, end = { done(null) }) }
-            if (video == null && (stage == Stage.LIVE || stage == Stage.SETUP || stage == Stage.COUNT)) RecButton(recording, if (stage == Stage.LIVE) recSec else null, Modifier.align(Alignment.CenterEnd), ::toggleRec)
+            if (video == null && (stage == Stage.LIVE || stage == Stage.SETUP || stage == Stage.COUNT)) RecButton(recording, if (stage == Stage.LIVE) recSec else null, Modifier.align(if (stage == Stage.LIVE && wide) Alignment.BottomCenter else Alignment.CenterEnd), ::toggleRec) // deitado e valendo, o mapa da quadra ocupa a direita
             when (stage) {
-                Stage.LIVE -> game?.let { g -> Hud(g, store, drill, left.takeIf { drill.seconds != null && video == null }, wide, recording, ::toggleRec) { askEnd = true }
+                Stage.LIVE -> game?.let { g -> Hud(g, store, drill, video == null, left.takeIf { drill.seconds != null && video == null }, wide, recording, ::toggleRec) { askEnd = true }
                     if (recording && video != null) Row(Modifier.align(if (wide) Alignment.TopCenter else Alignment.BottomCenter).padding(bottom = if (wide) 0.dp else 64.dp).background(Glass, Round).padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                         Canvas(Modifier.size(10.dp)) { drawCircle(Color(0xFFFF3B30)) }; Text("Gravando %d:%02d".format(recSec / 60, recSec % 60), Modifier.padding(start = 8.dp), Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
-                    if (live?.hoopSeen != true) Text(if (video != null) "Aro fora da imagem" else "Procurando o aro. Aponte para a tabela.", Modifier.align(if (wide) Alignment.TopCenter else Alignment.BottomCenter).padding(bottom = if (wide) 0.dp else 120.dp).background(Glass, Round).padding(horizontal = 16.dp, vertical = 9.dp), Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    else if (fps < 18 && video == null) Text("Câmera lenta: $fps quadros por segundo. Mais luz melhora a contagem.", Modifier.align(Alignment.Center).background(Glass, Round).padding(12.dp), Color(0xFFFFC23D))
+                    if (live?.hoopSeen != true) Text(if (video != null) "Aro fora da imagem" else "Procurando o aro. Aponte para a tabela.", Modifier.align(if (wide) Alignment.TopCenter else Alignment.BottomCenter).padding(bottom = if (wide) 0.dp else if (store.mini) 190.dp else 120.dp).background(Glass, Round).padding(horizontal = 16.dp, vertical = 9.dp), Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    else if (fps < 18 && video == null) Text("Câmera lenta: $fps quadros por segundo. Mais luz melhora a contagem.", Modifier.align(Alignment.Center).padding(horizontal = 76.dp).background(Glass, Round).padding(12.dp), Color(0xFFFFC23D))
                     flash?.let { m -> Column(Modifier.align(Alignment.TopCenter).padding(top = if (wide) 14.dp else if (drill.both) 150.dp else 84.dp).background(if (m) Lime else Glass, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Num(if (m) "CESTA!" else "ERROU", Big.FLASH, if (m) Dark else Color.White)
                         if (drill.both) g.shots.lastOrNull()?.let { Text(g.name(it.who), color = if (m) Dark else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
@@ -604,7 +607,7 @@ fun DrawScope.onFire(c: Offset, r: Float, d: Offset) {
     if (recording && !open) Canvas(Modifier.align(Alignment.TopEnd).padding(9.dp).size(9.dp)) { drawCircle(Color(0xFFFF3B30)) }
 }
 
-@Composable private fun BoxScope.Hud(g: ShootGame, store: Store, drill: Drill, left: Int?, wide: Boolean, recording: Boolean, rec: () -> Unit, end: () -> Unit) {
+@Composable private fun BoxScope.Hud(g: ShootGame, store: Store, drill: Drill, camera: Boolean, left: Int?, wide: Boolean, recording: Boolean, rec: () -> Unit, end: () -> Unit) {
     var fix by remember { mutableStateOf(false) }; var place by remember { mutableStateOf(false) }
     if (drill.both) Row(Modifier.align(Alignment.TopStart).background(Glass, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 6.dp), Arrangement.spacedBy(20.dp)) { for (i in 0..1) { val l = g.of(i); val m = l.count { it.shot.made }; val c = if (i == 0) Lime else Cyan
         Column { Row(verticalAlignment = Alignment.CenterVertically) { Num("$m", Big.SCORE, c); if (g.run(i) >= Fire.STREAK) FlameIcon(Modifier.padding(start = 6.dp).size(18.dp, 24.dp)) }
@@ -623,6 +626,7 @@ fun DrawScope.onFire(c: Offset, r: Float, d: Offset) {
     }
     var open by remember { mutableStateOf(false) }
     Column(Modifier.align(Alignment.BottomStart), Arrangement.spacedBy(8.dp)) {
+        if (camera && store.mini && !drill.duel && !fix) Mini(drill)
         if (fix) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
             if (drill.both) { for (i in 0..1) { GlassButton("+ Cesta ${g.name(i)}") { g.add(true, by = i) }; GlassButton("+ Erro ${g.name(i)}") { g.add(false, by = i) } }; if (g.shots.isNotEmpty()) GlassButton("Era do outro") { g.swapLast() } }
             else { GlassButton("+ Cesta") { g.add(true) }; GlassButton("+ Erro") { g.add(false) } }

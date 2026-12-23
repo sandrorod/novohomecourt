@@ -90,6 +90,7 @@ export const EXERCICIOS = {
     misto: 'Tudo misturado',
     drible_basico: 'Drible básico',
     ritmo: 'Ritmo máximo',
+    ritmo_alturas: 'Ritmo em três alturas',
   },
   'Objetos em movimento': {
     chuva: 'Chuva de bolas',

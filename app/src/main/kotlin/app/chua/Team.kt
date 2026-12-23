@@ -1,5 +1,7 @@
 package app.chua
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,7 +32,7 @@ import java.time.format.DateTimeFormatter
 
 private fun meters(cm: Int) = "%d,%02d m".format(cm / 100, cm % 100)
 private val dia = DateTimeFormatter.ofPattern("dd/MM/yyyy")
-private fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().format(dia)
+internal fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().format(dia)
 
 /** "#9 - Rui Silva". */
 val Player.tag: String get() = "#${look.number} - $name"
@@ -161,7 +163,7 @@ val LocalScroll = compositionLocalOf<androidx.compose.foundation.ScrollState?> {
     val free = plan.tierAt() == Tier.FREE; val cancel = !free && account.payments.isNotEmpty() // só quem compra cancela: atleta de time não vê
     Pack("Plano") {
         Line(Ic.CARD, if (free) "Grátis" else plan.name, if (plan.tierAt() == Tier.TEAM) "${plan.seats} vagas" else null, note = when { free -> "Um treino de arremesso e um exercício de cada categoria a cada 7 dias."
-            plan.late() -> "Venceu em ${day(plan.until)}. Ainda vale até ${day(plan.graceUntil)}."; plan.until > 0 -> "Vale até ${day(plan.until)}."; else -> null }, end = {}, click = null)
+            plan.late() -> "Venceu em ${day(plan.until)}. Ainda vale até ${day(plan.graceUntil)}."; plan.forever -> "Vitalício."; plan.until > 0 -> "Vale até ${day(plan.until)}."; else -> null }, end = {}, click = null)
         Line(Ic.TUNE, if (free) "Assinar um plano" else "Trocar de plano", last = !cancel, color = if (free) Ball else Ink, click = offers)
         if (cancel) Line(Ic.OUT, "Cancelar a assinatura", last = true, note = "Abre a Greenn. Entre com o e-mail da compra, em Minhas Compras. O plano vale até o fim do período pago.") { runCatching { uri.openUri("https://adm.greenn.com.br") } } }
     Pack("Acesso") {
@@ -188,7 +190,7 @@ val LocalScroll = compositionLocalOf<androidx.compose.foundation.ScrollState?> {
     if (rename) RenameTeam(account) { rename = false }
     fun choose() = pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Card).padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(96.dp).clickable(onClickLabel = if (team) "Trocar a foto do time" else "Trocar a foto") { if (busy) return@clickable; if (account.photo != null) menu = true else choose() }) {
+        Box(Modifier.size(96.dp).semantics { contentDescription = if (team) "Foto do time" else "Sua foto" }.clickable(onClickLabel = if (team) "Trocar a foto do time" else "Trocar a foto") { if (busy) return@clickable; if (account.photo != null) menu = true else choose() }) {
             val p = account.photo; if (p != null) androidx.compose.foundation.Image(p, if (team) "Foto do time" else "Sua foto", Modifier.fillMaxSize().clip(androidx.compose.foundation.shape.CircleShape), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
             else Box(Modifier.fillMaxSize().background(Raised, androidx.compose.foundation.shape.CircleShape), Alignment.Center) { Glyph(if (team) Ic.PEOPLE else Ic.USER, Soft, 44) }
             Box(Modifier.align(Alignment.BottomEnd).size(34.dp).background(Card, androidx.compose.foundation.shape.CircleShape).padding(3.dp).background(Ball, androidx.compose.foundation.shape.CircleShape), Alignment.Center) { Glyph(Ic.PHOTO, androidx.compose.ui.graphics.Color.White, 17) }
@@ -247,7 +249,7 @@ const val SITE = "https://chua.maisbasquete.com.br"
     val uri = androidx.compose.ui.platform.LocalUriHandler.current
     Pack("Documentos") { Line(Ic.FILE, "Termos de uso") { runCatching { uri.openUri("$SITE/termos.html") } }; Line(Ic.SHIELD, "Política de privacidade", last = true) { runCatching { uri.openUri("$SITE/privacidade.html") } } }
     if (account.signedIn) Pack("Seus dados") {
-        Line(Ic.DOWN_FILE, "Baixar uma cópia", note = note ?: "Tudo o que a sua conta guarda, com as suas autorizações.") { save.launch("meus-dados-chua.json") }
+        Line(Ic.DOWN_FILE, "Baixar uma cópia", note = note ?: "Tudo o que a sua conta guarda, com as suas autorizações.") { save.launch("meus-dados-labs.json") }
         Line(Ic.TRASH, "Excluir minha conta", last = true, color = Miss) { del = true } }
     if (del) { var pass by remember { mutableStateOf("") }; var err by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }
         AlertDialog({ del = false }, { TextButton({ busy = true; scope.launch { val r = account.deleteAccount(pass); busy = false; if (r.ok) del = false else err = r.message } }, enabled = pass.isNotEmpty() && !busy) { Text("Excluir para sempre", color = Miss) } },

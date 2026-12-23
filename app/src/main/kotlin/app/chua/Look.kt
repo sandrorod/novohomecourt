@@ -12,6 +12,10 @@ import kotlin.math.pow
  * material ele é e quanta luz recebe; aqui as cores são trocadas mantendo a luz e o número é colado na camisa.
  */
 data class Look(val skin: Int = SKINS[1], val hair: Int = HAIRS[1], val shirt: Int = SHIRTS[0], val trim: Int = TRIMS[0], val shoe: Int = SHOES[0], val number: Int = 9) {
+    /** O uniforme: camisa, detalhes e tênis. */
+    val kit: String get() = listOf(shirt, trim, shoe).joinToString(",") { "%06x".format(it and 0xFFFFFF) }
+    /** O mesmo atleta com o uniforme do time; pele, cabelo e número não mudam. */
+    fun wear(kit: String?): Look = kit(kit)?.let { (a, b, c) -> copy(shirt = a, trim = b, shoe = c) } ?: this
     fun code() = listOf(skin, hair, shirt, trim, shoe).joinToString(",") { "%06x".format(it and 0xFFFFFF) } + ",$number"
 
     companion object {
@@ -21,6 +25,8 @@ data class Look(val skin: Int = SKINS[1], val hair: Int = HAIRS[1], val shirt: I
         val SHIRTS = intArrayOf(0x1E1F26, 0xF0F0EC, 0x1F4FD1, 0xC8202E, 0x1E8C4A, 0x6B2FB8, 0xF2B518, 0x0E7C86)
         val TRIMS = intArrayOf(0xFF6A16, 0xF0F0EC, 0x1E1F26, 0xF2B518, 0x2BB3F0, 0xC8202E, 0x84D930, 0xE84CA0)
         val SHOES = intArrayOf(0x1E1F26, 0xF0F0EC, 0xC8202E, 0x1F4FD1, 0xF2B518, 0x84D930)
+        /** Lê "camisa,detalhe,tênis"; nulo se não for um uniforme. */
+        fun kit(code: String?): List<Int>? = code?.split(",")?.map { it.trim().toIntOrNull(16) ?: return null }?.takeIf { l -> l.size == 3 && l.all { it in 0..0xFFFFFF } }
         fun of(code: String?): Look = runCatching {
             val p = code!!.split(","); fun c(i: Int) = p[i].toInt(16)
             Look(c(0), c(1), c(2), c(3), c(4), p[5].toInt().coerceIn(0, 99))

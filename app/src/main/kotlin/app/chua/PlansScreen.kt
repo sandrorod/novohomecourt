@@ -48,7 +48,7 @@ private val FOR_TEAM = listOf("Plano Pro para cada jogador, no celular de cada u
     val n = if (team) players else 1; val month = offers.firstOrNull { it.team == team && it.per == "mês" }; val year = offers.firstOrNull { it.team == team && it.per == "ano" }
     val pick = (if (per == "ano") year else month) ?: year ?: month
     Head("Planos", back)
-    Text(if (paid) "Hoje você usa o ${plan.name}${if (plan.tierAt() == Tier.TEAM) ", com ${plan.seats} vagas" else ""}." else "Hoje você usa o plano grátis: um treino de arremesso e um exercício de cada categoria a cada 7 dias.", color = Soft, fontSize = 15.sp, lineHeight = 21.sp)
+    Text(if (paid) "Hoje você usa o ${plan.name}${if (plan.tierAt() == Tier.TEAM) ", com ${plan.seats} vagas" else ""}" + (if (plan.forever) ", para sempre." else if (plan.until > 0) ", até ${day(plan.until)}." else ".") else "Hoje você usa o plano grátis: um treino de arremesso e um exercício de cada categoria a cada 7 dias.", color = Soft, fontSize = 15.sp, lineHeight = 21.sp)
     Segments(listOf("Individual", "Time"), if (team) 1 else 0, Modifier.padding(top = 18.dp)) { team = it == 1 }
     if (team) { Label("Jogadores"); Segments(sizes.map { "$it" }, sizes.indexOf(players), says = { "$it jogadores" }) { players = sizes[it] } }
     Label("Pagamento")

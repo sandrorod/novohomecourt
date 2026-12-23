@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,23 +36,24 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Ajustes > Jogadores > Personagem: cores e número do boneco que aparece nos exercícios. */
-@Composable fun LookEditor(p: Player, save: (Look) -> Unit, store: Store? = (androidx.compose.ui.platform.LocalContext.current.applicationContext as? ChuaApp)?.store, close: () -> Unit) = Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
+@Composable fun LookEditor(p: Player, uniform: String?, save: (Look) -> Unit, store: Store? = (androidx.compose.ui.platform.LocalContext.current.applicationContext as? ChuaApp)?.store, close: () -> Unit) = Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
     var d by remember { mutableStateOf(p.look) }; var num by remember { mutableStateOf("${p.look.number}") }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(close) { Text("Cancelar") }
-                Text("Personagem de ${p.name}", Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Text(shortName(p.name), Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 TextButton({ save(d) }) { Text("Salvar") } }
             Preview(d, Modifier.fillMaxWidth().height(260.dp))
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
                 val mine = store?.teamColors.orEmpty()
+                if (uniform != null) KitCard(uniform, d.kit == uniform) { d = d.wear(uniform) }
                 Swatches("Pele", Look.SKINS, d.skin, mine, store) { d = d.copy(skin = it) }
                 Swatches("Cabelo", Look.HAIRS, d.hair, mine, store) { d = d.copy(hair = it) }
                 Swatches("Camisa e calção", Look.SHIRTS, d.shirt, mine, store) { d = d.copy(shirt = it) }
                 Swatches("Detalhes e contorno do número", Look.TRIMS, d.trim, mine, store) { d = d.copy(trim = it) }
                 Swatches("Tênis", Look.SHOES, d.shoe, mine, store) { d = d.copy(shoe = it) }
-                if (store != null) Text(if (mine.isEmpty()) "Toque em + para criar uma cor. Ela pode ficar guardada nas cores do time, para usar em qualquer jogador." else "As cores com um ponto são as do time: valem para qualquer jogador. Toque e segure numa delas para tirar.",
+                if (store != null) Text(if (mine.isEmpty()) "Toque em + para criar uma cor. Ela pode ficar guardada, para usar de novo em qualquer jogador." else "As cores com um ponto são as que você guardou: valem para qualquer jogador. Toque e segure numa delas para tirar.",
                     Modifier.padding(top = 14.dp), color = Soft, fontSize = 13.sp, lineHeight = 18.sp)
                 Text("Número", Modifier.padding(top = 18.dp, bottom = 6.dp), fontWeight = FontWeight.SemiBold)
                 OutlinedTextField(num, { v -> num = v.filter(Char::isDigit).take(2); num.toIntOrNull()?.let { d = d.copy(number = it) } }, singleLine = true,
@@ -62,13 +64,37 @@ import kotlinx.coroutines.withContext
     }
 }
 
+/** Veste o uniforme que o técnico guardou, com um toque. */
+@Composable private fun KitCard(kit: String, on: Boolean, wear: () -> Unit) = Row(Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Raised).then(if (on) Modifier else Modifier.clickable(onClickLabel = "Usar uniforme do time", onClick = wear)).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) { for (c in Look.kit(kit).orEmpty()) Box(Modifier.size(28.dp).clip(CircleShape).background(Color(0xFF000000 or c.toLong())).border(2.dp, Raised, CircleShape)) }
+    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text(if (on) "Com o uniforme do time" else "Usar uniforme do time", fontWeight = FontWeight.SemiBold, fontSize = 16.sp); Text(if (on) "Para mudar, escolha outras cores abaixo." else "Troca camisa, detalhes e tênis de uma vez.", color = Soft, fontSize = 13.sp, lineHeight = 17.sp) }
+    if (on) Glyph(Ic.CHECK, Make, 22) else Text("Usar", color = Ball, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+
+/** Ajustes > Uniforme do time: as cores ficam guardadas na conta do técnico e aparecem para vestir qualquer atleta. */
+@Composable fun UniformEditor(team: String, now: String?, store: Store, save: suspend (String) -> String?, close: () -> Unit) = Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
+    var d by remember { mutableStateOf(Look().wear(now)) }; var busy by remember { mutableStateOf(false) }; var err by remember { mutableStateOf<String?>(null) }; val scope = rememberCoroutineScope()
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { Column(Modifier.fillMaxSize().systemBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(close) { Text("Cancelar") }
+            Text(team, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            TextButton({ busy = true; err = null; scope.launch { err = save(d.kit); busy = false; if (err == null) close() } }, enabled = !busy) { Text(if (busy) "Salvando" else "Salvar") } }
+        Preview(d, Modifier.fillMaxWidth().height(260.dp))
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) { val mine = store.teamColors
+            err?.let { Text(it, Modifier.padding(top = 12.dp), color = Miss, fontSize = 14.sp) }
+            Swatches("Camisa e calção", Look.SHIRTS, d.shirt, mine, store) { d = d.copy(shirt = it) }
+            Swatches("Detalhes e contorno do número", Look.TRIMS, d.trim, mine, store) { d = d.copy(trim = it) }
+            Swatches("Tênis", Look.SHOES, d.shoe, mine, store) { d = d.copy(shoe = it) }
+            Text("Depois de salvar, abra o personagem de um atleta e toque em “Usar uniforme do time”. Pele, cabelo e número continuam os dele.", Modifier.padding(top = 18.dp), color = Soft, fontSize = 13.sp, lineHeight = 18.sp) } } }
+}
+
 @OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable private fun Swatches(title: String, colors: IntArray, on: Int, mine: List<Int>, store: Store?, pick: (Int) -> Unit) {
     var making by remember { mutableStateOf(false) }; var drop by remember { mutableStateOf<Int?>(null) }
     Text(title, Modifier.padding(top = 18.dp, bottom = 8.dp), fontWeight = FontWeight.SemiBold)
     // Uma linha só, rolando para o lado; o + fica no começo, sempre à vista.
     val all = colors.toList() + mine.filter { it !in colors }; val custom = on !in all; val list = (if (custom) listOf(on) else emptyList()) + all
-    val sc = rememberScrollState(); LaunchedEffect(Unit) { val k = list.indexOf(on); if (k > 4) sc.scrollTo(k * 150) }
+    val sc = rememberScrollState(); val step = with(androidx.compose.ui.platform.LocalDensity.current) { 52.dp.roundToPx() }
+    LaunchedEffect(on, list.size) { val k = list.indexOf(on); val x = (k + 1) * step; if (x < sc.value || x + step > sc.value + sc.viewportSize) sc.animateScrollTo(((k - 2) * step).coerceAtLeast(0)) } // a cor escolhida fica à vista
     Row(Modifier.fillMaxWidth().horizontalScroll(sc).padding(vertical = 3.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Box(Modifier.size(42.dp).clip(CircleShape).background(Raised).border(1.5.dp, Soft.copy(alpha = .6f), CircleShape).clickable(onClickLabel = "Criar cor") { making = true }.semantics { contentDescription = "$title: criar uma cor" }, Alignment.Center) {
             Text("+", color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Medium) }
@@ -79,14 +105,14 @@ import kotlinx.coroutines.withContext
                 .background(Color(0xFF000000 or c.toLong())).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color.White.copy(alpha = .22f), Color.Transparent, Color.Black.copy(alpha = .18f))))
                 .border(1.dp, Color.White.copy(alpha = .14f), CircleShape)
                 .then(Modifier.combinedClickable(onLongClick = if (team) ({ drop = c }) else null) { pick(c) })
-                .semantics { contentDescription = "$title, ${if (team) "cor do time" else if (c !in colors) "cor própria" else "cor ${i + 1}"}${if (sel) ", escolhida" else ""}" }, Alignment.Center) {
+                .semantics { contentDescription = "$title, ${if (team) "cor guardada" else if (c !in colors) "cor própria" else "cor ${i + 1}"}${if (sel) ", escolhida" else ""}" }, Alignment.Center) {
                 if (sel) Glyph(Ic.CHECK, if (dark) Color(0xFF1B1D21) else Color.White, 18)
                 else if (team) Box(Modifier.size(7.dp).clip(CircleShape).background(if (dark) Color(0xFF1B1D21) else Color.White)) }
         }
     }
     if (making) ColorMaker(title, on, store != null, { making = false }) { c, keep -> pick(c); if (keep) store?.keepColor(c); making = false }
     drop?.let { c -> AlertDialog({ drop = null }, { TextButton({ store?.dropColor(c); drop = null }) { Text("Tirar") } }, dismissButton = { TextButton({ drop = null }) { Text("Cancelar") } },
-        title = { Text("Tirar das cores do time?") }, text = { Text("Os jogadores que já usam esta cor continuam com ela.") }) }
+        title = { Text("Tirar das cores guardadas?") }, text = { Text("Os jogadores que já usam esta cor continuam com ela.") }) }
 }
 
 private fun luma(c: Int) = (.2126f * (c shr 16 and 255) + .7152f * (c shr 8 and 255) + .0722f * (c and 255)) / 255f
@@ -114,7 +140,7 @@ private fun luma(c: Int) = (.2126f * (c shr 16 and 255) + .7152f * (c shr 8 and 
             Bar("Intensidade", s, 1f, androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.hsv(h, 0f, v), Color.hsv(h, 1f, v)))) { s = it }
             Bar("Brilho", v, 1f, androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Black, Color.hsv(h, s, 1f)))) { v = it }
             if (team) Row(Modifier.padding(top = 12.dp).clickable { keep = !keep }, verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(keep, { keep = it }); Text("Guardar nas cores do time", fontSize = 15.sp) }
+                Checkbox(keep, { keep = it }); Text("Guardar esta cor para usar de novo", fontSize = 15.sp) }
         } })
 }
 

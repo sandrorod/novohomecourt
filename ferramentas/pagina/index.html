@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
-<title>Chuá ao vivo</title>
-<meta name="claude:search" content="Página de acompanhamento da criação do app de basquete Chuá. Mostra a versão em andamento, o que já ficou pronto, o que está sendo feito agora, um diário com horários e as versões entregues, e se atualiza sozinha. Visual de placar de ginásio, laranja e grafite. Também: painel de progresso, status do projeto, changelog.">
+<title>LABS Mais Basquete ao vivo</title>
+<meta name="claude:search" content="Página de acompanhamento da criação do app de basquete LABS Mais Basquete. Mostra a versão em andamento, o que já ficou pronto, o que está sendo feito agora, um diário com horários e as versões entregues, e se atualiza sozinha. Visual de placar de ginásio, laranja e grafite. Também: painel de progresso, status do projeto, changelog.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
 <style>
@@ -34,7 +34,7 @@ a{color:var(--deep);font-weight:600;display:inline-block;padding:8px 14px 8px 0}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
 <header><svg viewBox="0 0 200 200" aria-hidden="true"><defs><radialGradient id="g" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#ffa25c"/><stop offset=".6" stop-color="#e5590f"/><stop offset="1" stop-color="#a83a06"/></radialGradient><clipPath id="c"><circle cx="100" cy="100" r="96"/></clipPath></defs><circle cx="100" cy="100" r="96" fill="url(#g)"/><g clip-path="url(#c)" fill="none" stroke="#1b0d04" stroke-width="5" transform="rotate(-24 100 100)"><path d="M0 100h200M100 0v200"/><circle cx="-28" cy="100" r="92"/><circle cx="228" cy="100" r="92"/></g></svg>
-<div class="in"><div id="vivo" role="status"><b></b><span>Conectando</span></div><h1 id="titulo">Criação do app Chuá</h1>
+<div class="in"><div id="vivo" role="status"><b></b><span>Conectando</span></div><h1 id="titulo">Criação do app LABS Mais Basquete</h1>
 <div class="placar"><span class="n" id="pct">–</span><p id="feito"></p></div><div class="bar"><i id="barra"></i></div><p id="nota"></p></div></header>
 <main class="in"><section><h2>O que está sendo feito</h2><ol id="etapas"><li><span></span><span>As etapas aparecem aqui quando a atualização começar.</span></li></ol></section>
 <div class="duas"><section><h2>Diário</h2><ul id="diario"></ul></section><section><h2>Versões entregues</h2><ul id="versoes"></ul></section></div></main>
@@ -45,7 +45,7 @@ const ic={pronto:'<circle cx="13" cy="13" r="12" fill="var(--ok)"/><path d="M7 1
 let st={},ts=[];
 const vivo=(t,on)=>{$('vivo').className=on?'on':'';$('vivo').lastElementChild.textContent=t};
 function topo(){const l=ts.filter(t=>t.versao===st.versao),ok=l.filter(t=>t.estado==='pronto').length,p=l.length?Math.round(ok*100/l.length):0;
- $('titulo').textContent=st.titulo||'Criação do app Chuá';$('nota').textContent=st.nota||'';$('pct').textContent=l.length?p+'%':'–';$('barra').style.width=p+'%';$('feito').textContent=l.length?`${ok} de ${l.length} etapas prontas`:'';
+ $('titulo').textContent=st.titulo||'Criação do app LABS Mais Basquete';$('nota').textContent=st.nota||'';$('pct').textContent=l.length?p+'%':'–';$('barra').style.width=p+'%';$('feito').textContent=l.length?`${ok} de ${l.length} etapas prontas`:'';
  if(st.em)vivo((st.ativo?'Trabalhando agora':'Parado no momento')+', atualizado '+dia(st.em)+' às '+hora(st.em),!!st.ativo);
  if(l.length)$('etapas').replaceChildren(...l.sort((a,b)=>a.ordem-b.ordem).map(t=>{const e=ic[t.estado]?t.estado:'espera',li=el('li',e),i=el('span'),m=el('div');i.innerHTML='<svg viewBox="0 0 26 26" role="img" aria-label="'+({pronto:'Pronto',agora:'Fazendo agora',espera:'Na fila'})[e]+'">'+ic[e]+'</svg>';m.append(el('strong','',t.nome),el('small','',t.nota||''));li.append(i,m,el('span','q',e==='pronto'?hora(t.em):e==='agora'?'agora':''));return li}))}
 (async()=>{const tm=setTimeout(()=>vivo('Sem conexão com os dados. Entre na sua conta Claude e abra de novo.'),12000);

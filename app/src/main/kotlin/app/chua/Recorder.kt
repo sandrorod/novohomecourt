@@ -72,10 +72,10 @@ class Recorder(private val ctx: Context, fw: Int, fh: Int, private val cut: Bool
         codec.configure(fmt, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         surface = codec.createInputSurface(); codec.start()
         audio = runCatching { Sound() }.getOrNull()
-        val name = "Chua_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".mp4"
+        val name = "LABS_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".mp4"
         if (Build.VERSION.SDK_INT >= 29) {
             val v = ContentValues().apply { put(MediaStore.Video.Media.DISPLAY_NAME, name); put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/Chuá"); put(MediaStore.Video.Media.IS_PENDING, 1) }
+                put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/LABS Mais Basquete"); put(MediaStore.Video.Media.IS_PENDING, 1) }
             uri = ctx.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, v) ?: error("sem galeria")
             pfd = ctx.contentResolver.openFileDescriptor(uri!!, "rw") ?: error("sem galeria")
             muxer = MediaMuxer(pfd!!.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
@@ -86,7 +86,7 @@ class Recorder(private val ctx: Context, fw: Int, fh: Int, private val cut: Bool
     }
 
     /** Onde o vídeo foi parar, para avisar a pessoa. */
-    val place get() = if (file != null) file!!.path else "Galeria, pasta Filmes/Chuá"
+    val place get() = if (file != null) file!!.path else "Galeria, pasta Filmes/LABS Mais Basquete"
 
     // Desenhar e codificar roda numa linha própria, para não atrasar a contagem. Uma espera curta absorve os soluços do celular sem perder quadros.
     private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()

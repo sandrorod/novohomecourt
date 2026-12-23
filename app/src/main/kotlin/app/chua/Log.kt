@@ -75,10 +75,10 @@ private val RAIL = 54.dp
         Text(u, Modifier.padding(end = 8.dp), color = Soft, fontSize = 13.sp); Num(v, 20) } }
 
 /** O resumo de qualquer histórico, de um exercício ou de um treino: o número principal à esquerda e, à direita, o resto em linhas alinhadas. */
-@Composable fun PastSummary(best: String, bestLabel: String, bestNote: String, facts: List<Pair<String, String>>, tone: Color = Gold) = Row(Modifier.fillMaxWidth().padding(top = 14.dp).height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+@Composable fun PastSummary(best: String, bestLabel: String, bestNote: String, facts: List<Pair<String, String>>, tone: Color = Gold) = Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f).padding(end = 16.dp)) { Text(bestLabel, color = Soft, fontSize = 14.sp); Fit(best, 52f, Modifier.padding(vertical = 2.dp), tone, FontWeight.Bold, 24f, Board); Text(bestNote, color = Soft, fontSize = 13.sp, lineHeight = 17.sp) }
-    Box(Modifier.width(1.dp).fillMaxHeight().background(Rule))
-    Column(Modifier.weight(1.15f).padding(start = 16.dp)) { facts.forEachIndexed { i, (k, v) -> if (i > 0) HorizontalDivider(color = Rule)
+    // O traço acompanha a coluna da direita: medir a altura pela letra que encolhe cortava o texto da esquerda.
+    val rule = Rule; Column(Modifier.weight(1.15f).drawBehind { drawRect(rule, Offset.Zero, Size(1.dp.toPx(), size.height)) }.padding(start = 16.dp)) { facts.forEachIndexed { i, (k, v) -> if (i > 0) HorizontalDivider(color = Rule)
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { Text(k, Modifier.weight(1f).padding(end = 8.dp), color = Soft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // Número grande; palavra (grupo, nível) em texto comum, que pode quebrar em duas linhas.
             if (v.any { it.isDigit() } && v.length <= 9) Num(v, 21) else Text(v, Modifier.widthIn(max = 112.dp), fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 2) } } } }

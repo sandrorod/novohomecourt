@@ -72,7 +72,7 @@ private fun plain(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD).repl
         for (row in l.chunked(cols)) Row(Modifier.fillMaxWidth().padding(bottom = 18.dp).height(IntrinsicSize.Max), Arrangement.spacedBy(12.dp)) {
             for (i in row) Product(account, i, Modifier.weight(1f).fillMaxHeight()); repeat(cols - row.size) { Spacer(Modifier.weight(1f)) } } }
     if (!any) Text("Nada encontrado para \"${find.trim()}\".", Modifier.padding(top = 20.dp), color = Soft, fontSize = 16.sp)
-    Text("Links de parceiros: o Chuá pode ganhar uma comissão nas compras, sem custo a mais para você. Preço, estoque e entrega são da loja e podem mudar.", Modifier.padding(top = 18.dp), color = Soft, fontSize = 13.sp, lineHeight = 18.sp)
+    Text("Links de parceiros: o LABS Mais Basquete pode ganhar uma comissão nas compras, sem custo a mais para você. Preço, estoque e entrega são da loja e podem mudar.", Modifier.padding(top = 18.dp), color = Soft, fontSize = 13.sp, lineHeight = 18.sp)
 }
 
 @Composable private fun Product(account: Account, i: ShopItem, modifier: Modifier) { val ctx = LocalContext.current; val uri = LocalUriHandler.current

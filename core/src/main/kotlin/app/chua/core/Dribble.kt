@@ -31,7 +31,7 @@ enum class Hand { L, R; val other get() = if (this == L) R else L; val sign get(
  * Conta dribles pelo vai e vem da mão que empurra a bola: abaixo do peito, descendo e subindo
  * num ritmo de drible. [ball] diz se algo se mexeu embaixo da mão; sem isso, mão no ar não conta.
  */
-class DribbleCounter {
+class DribbleCounter(/** Até onde a mão pode subir, em troncos abaixo dos ombros. */ private val roof: Float = .45f) {
     private class Side { var y = Float.NaN; var top = 0f; var low = 0f; var down = false; var last = -1000L }
     private val sides = mapOf(Hand.L to Side(), Hand.R to Side())
     private var lastMs = -1000L; private var ballMs = -10_000L
@@ -39,6 +39,8 @@ class DribbleCounter {
     var total = 0; private set
     /** Mão do último drible. */
     var hand: Hand? = null; private set
+    /** Altura mais alta da mão no último drible, em troncos a partir do quadril: negativo é acima dele. */
+    var peak = 0f; private set
     fun since(t: Long) = t - lastMs
     /** Dribles por minuto nos últimos 4 segundos. */
     fun pace(t: Long): Int { while (times.isNotEmpty() && t - times.first() > 4000) times.removeFirst(); return if (times.size < 3) 0 else (60_000f * (times.size - 1) / max(1L, times.last() - times.first())).toInt() }
@@ -47,7 +49,7 @@ class DribbleCounter {
     fun step(t: Long, b: Pose, ball: Boolean): Hand? {
         if (!b.ok) return null
         if (ball) ballMs = t
-        val chest = b.shoulders!!.y + .45f * b.torso; var got: Hand? = null
+        val chest = b.shoulders!!.y + roof * b.torso; var got: Hand? = null
         for ((h, s) in sides) {
             val w = b[if (h == Hand.L) 15 else 16]
             if (w == null || w.y < chest) { s.y = Float.NaN; continue }
@@ -56,7 +58,7 @@ class DribbleCounter {
             if (s.y.isNaN()) { s.y = y; s.top = y; s.low = y; s.down = true; continue }
             s.y = y
             if (s.down) { if (y > s.low) s.low = y
-                if (y < s.low - REV) { if (s.low - s.top > SWING && t - s.last > 160 && t - lastMs > 110 && t - ballMs < 450) { s.last = t; if (got == null) got = h }
+                if (y < s.low - REV) { if (s.low - s.top > SWING && t - s.last > 160 && t - lastMs > 110 && t - ballMs < 450) { s.last = t; if (got == null) { got = h; peak = s.top } }
                     s.down = false; s.top = y } }
             else { if (y < s.top) s.top = y; if (y > s.top + REV) { s.down = true; s.low = y } }
         }

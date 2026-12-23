@@ -4,7 +4,7 @@ import crypto from 'node:crypto'
 import { newDb } from 'pg-mem'
 import { criarApp } from '../src/app.js'
 import { migrate, SCHEMA } from '../src/db.js'
-import { DIA, LIMITES, vagasPeloValor, vitrine } from '../src/regras.js'
+import { DIA, LIMITES, vagasPeloValor, vitrine, fimDoVip, VITALICIO, vigente } from '../src/regras.js'
 import { codigoTotp, passoTotp, senhaVazada, limitador, rede } from '../src/seguranca.js'
 import { criarPush } from '../src/push.js'
 import { medidas, semRastro, pdfPerigoso, ladoDoVideo } from '../src/midia.js'
@@ -769,6 +769,70 @@ test('treino do técnico avisa o jogador ao criar, mudar e pausar', async () => 
   } finally { S.fechar() }
 })
 
+test('VIP: validade por dia, mês, ano ou para sempre', () => {
+  const d = (y, m, x) => Date.UTC(y, m - 1, x, 12)
+  assert.equal(fimDoVip(d(2027, 1, 31), 1, 'mes'), d(2027, 2, 28)); assert.equal(fimDoVip(d(2028, 2, 29), 1, 'ano'), d(2029, 2, 28))
+  assert.equal(fimDoVip(d(2027, 1, 1), 10, 'dia'), d(2027, 1, 11)); assert.equal(fimDoVip(0, null, 'vitalicio'), VITALICIO)
+  for (const [n, u] of [[0, 'dia'], [-1, 'mes'], [1.5, 'ano'], ['x', 'dia'], [1, 'semana'], [99999, 'ano'], [undefined, 'mes']]) assert.equal(fimDoVip(0, n, u), null)
+  assert.ok(!vitrine({}).some(p => /vip/.test(p.id))) // nunca à venda
+})
+
+test('VIP individual e de time: guarda o plano antigo, limita jogadores e devolve ao acabar', async () => {
+  const S = await servidor()
+  try {
+    const entraM = async () => (await S.chamar('POST', '/master/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json.token
+    const eu = async t => (await S.chamar('GET', '/eu', undefined, t)).json, vip = async (id, corpo, t) => S.chamar('PUT', `/master/contas/${id}/plano`, corpo, t ?? await entraM())
+    // Individual por cima de um plano pago: o pago volta quando o VIP acaba.
+    const ana = (await conta(S, 'ana@exemplo.com')).token, idA = (await eu(ana)).conta.id; await S.compra('ana@exemplo.com', 'plano-pro-m', 'assA', 'paid', S.relogio.t + 40 * DIA)
+    assert.equal((await vip(idA, { plano: 'vip', quantidade: 10, unidade: 'dia' })).status, 200)
+    let p = (await eu(ana)).plano; assert.deepEqual([p.tipo, p.nome, p.vip, p.vitalicio], ['PRO', 'VIP', true, false])
+    S.relogio.t += 11 * DIA; p = (await eu(ana)).plano; assert.deepEqual([p.nome, p.vip], ['Pro Mensal', false])
+    // Validade errada é recusada, e quem não é master não consegue.
+    assert.equal((await vip(idA, { plano: 'vip', quantidade: 0, unidade: 'dia' })).status, 400); assert.equal((await vip(idA, { plano: 'vip' })).status, 400); assert.equal((await vip(idA, { plano: 'vip', unidade: 'vitalicio' }, ana)).status, 401)
+    // Time vitalício com 2 jogadores.
+    const tec = (await conta(S, 'tec@exemplo.com')).token, idT = (await eu(tec)).conta.id
+    await vip(idT, { plano: 'vip_time', vagas: 2, unidade: 'vitalicio' }); p = (await eu(tec)).plano; assert.deepEqual([p.tipo, p.nome, p.vagas, p.vitalicio], ['TEAM', 'VIP Time', 2, true])
+    const novo = async n => S.chamar('POST', '/time/membros', { nome: n, email: `${n}@exemplo.com`, senha: 'segredo1' }, tec), bia = (await novo('bia')).json.id
+    assert.equal((await novo('caio')).status, 201); assert.equal((await novo('duda')).status, 409)
+    const b = (await S.chamar('POST', '/entrar', { email: 'bia@exemplo.com', senha: 'segredo1' })).json.token; assert.equal((await eu(b)).plano.tipo, 'PRO')
+    await S.chamar('DELETE', `/time/membros/${bia}`, undefined, tec); assert.equal((await eu(b)).plano.tipo, 'FREE') // saiu do time: grátis
+    S.relogio.t += 3000 * DIA; assert.equal((await S.chamar('GET', `/master/contas/${idT}`, undefined, await entraM())).json.plano.nome, 'VIP Time')
+    const m2 = await entraM()
+    assert.equal((await S.chamar('DELETE', `/master/contas/${idT}/vip`, undefined, m2)).json.plano.tipo, 'FREE')
+  } finally { S.fechar() }
+})
+
+test('uniforme do time fica salvo e chega aos atletas', async () => {
+  const S = await servidor()
+  try {
+    const tec = (await conta(S, 'tec@exemplo.com')).token; await S.compra('tec@exemplo.com', 'plano-time-10', 'assT')
+    await S.chamar('POST', '/time/membros', { nome: 'bia', email: 'bia@exemplo.com', senha: 'segredo1' }, tec)
+    assert.equal((await S.chamar('PATCH', '/time', { uniforme: '1F4FD1,f0f0ec,1e1f26' }, tec)).json.time.uniforme, '1f4fd1,f0f0ec,1e1f26')
+    assert.equal((await S.chamar('PATCH', '/time', { nome: 'Leões' }, tec)).json.time.uniforme, '1f4fd1,f0f0ec,1e1f26')
+    for (const u of ['', 'x', '<b>', '1f4fd1,f0f0ec', null]) assert.equal((await S.chamar('PATCH', '/time', { uniforme: u }, tec)).status, 400)
+    const b = (await S.chamar('POST', '/entrar', { email: 'bia@exemplo.com', senha: 'segredo1' })).json.token
+    const t = (await S.chamar('GET', '/eu', undefined, b)).json.times[0]; assert.deepEqual([t.nome, t.uniforme], ['Leões', '1f4fd1,f0f0ec,1e1f26'])
+    assert.equal((await S.chamar('PATCH', '/time', { uniforme: '1f4fd1,f0f0ec,1e1f26' }, b)).status, 403)
+  } finally { S.fechar() }
+})
+
+test('aviso de treino chega a quem aceita depois e o técnico sabe quem não recebe', async () => {
+  const S = await servidor()
+  try {
+    const tec = (await conta(S, 'tec@exemplo.com')).token; await S.compra('tec@exemplo.com', 'plano-time-10', 'assT')
+    const leo = (await S.chamar('POST', '/time/membros', { nome: 'Leo' }, tec)).json.id
+    const ana = (await conta(S, 'ana@exemplo.com')).token; await S.chamar('POST', '/time/convites', { email: 'ana@exemplo.com' }, tec)
+    const caixa = async () => (await S.chamar('GET', '/mensagens', undefined, ana)).json.mensagens.map(m => m.titulo)
+    assert.deepEqual(await caixa(), ['Convite: Meu time'])
+    const conv = (await S.chamar('GET', '/eu', undefined, ana)).json.convites[0].id
+    const r = (await S.chamar('POST', '/time/planos', { titulo: 'Base', exercicios: ['livre'], membros: [leo, conv] }, tec)).json
+    assert.deepEqual([r.avisos.enviados, r.avisos.sem_conta, r.avisos.convite.length], [[], ['Leo'], 1]); assert.equal((await caixa()).length, 1)
+    S.relogio.t += 1000; await S.chamar('POST', `/convites/${conv}/aceitar`, undefined, ana); assert.equal((await caixa())[0], 'Treino novo: Base')
+    const r2 = (await S.chamar('PATCH', `/time/planos/${r.id}`, { exercicios: ['livre'], membros: [leo] }, tec)).json; assert.equal(r2.avisos, undefined)
+    S.relogio.t += 1000; const r3 = (await S.chamar('PATCH', `/time/planos/${r.id}`, { exercicios: ['livre'], membros: [leo, conv] }, tec)).json; assert.equal(r3.avisos.enviados.length, 1); assert.equal((await caixa()).filter(x => x === 'Treino novo: Base').length, 2)
+  } finally { S.fechar() }
+})
+
 test('os exercícios do servidor são os mesmos do app', () => {
   const le = f => readFileSync(new URL(`../../app/src/main/kotlin/app/chua/${f}`, import.meta.url), 'utf8'), d = le('Drills.kt'), w = le('Warm.kt') + le('Control.kt')
   const doApp = [...[...d.matchAll(/(?:Drill|move)\("(\w+)", "([^"]+)", "(?:[^"\\]|\\.)*", Group/g)], ...w.matchAll(/(?:one|Drill)\("((?:aq|cb)_\w+)", "([^"]+)"/g)].map(x => [x[1], x[2]]).sort()
@@ -1144,4 +1208,42 @@ test('histórico em partes: vem tudo, sem repetir, para o atleta e para o técni
     LIMITES.espacoTreinos = 50_000; const r = (await S.chamar('POST', '/treinos', treinos(3, 'w', pesado), mia.token)).json; assert.equal(r.salvos.length, 1); assert.deepEqual(r.recusados.map(x => x.erro), ['historico_cheio', 'historico_cheio'])
     assert.equal((await S.chamar('POST', '/treinos', treinos(1, 'v'), mia.token)).json.salvos.length, 1)
   } finally { Object.assign(LIMITES, antes); S.fechar() }
+})
+
+test('correções do teste com usuários simulados', async () => {
+  const S = await servidor()
+  try {
+    const mestre = (await S.chamar('POST', '/master/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json.token
+    const eu = async t => (await S.chamar('GET', '/eu', undefined, t)).json
+    const tec = (await conta(S, 'tec@exemplo.com')).token, id = (await eu(tec)).conta.id
+    // Dois planos de time: vale o de mais vagas, seja VIP ou pago.
+    const T = 'pago', vence = S.relogio.t + 30 * DIA
+    assert.equal(vigente([{ plano: 'vip_time', vagas: 1, vence_em: vence }, { plano: 'time_mensal', vagas: 50, vence_em: vence, id: T }], S.relogio.t).id, T)
+    await S.chamar('PUT', `/master/contas/${id}/plano`, { plano: 'vip_time', vagas: 5, unidade: 'dia', quantidade: 10 }, mestre)
+    // Atleta com e-mail e sem nome: recusa sem criar a conta.
+    const semNome = { nome: ' ', email: 'gil@exemplo.com', senha: 'segredo1' }; assert.equal((await S.chamar('POST', '/time/membros', semNome, tec)).status, 400)
+    const gil = (await S.chamar('POST', '/time/membros', { ...semNome, nome: 'Gil\0' }, tec)); assert.equal(gil.status, 201); assert.equal(gil.json.time.membros[0].nome, 'Gil')
+    // Código que não é número, enorme ou malformado: nunca é erro do servidor.
+    for (const x of ['abc', '1.5', '99999999999999', '%E0%A4%A']) for (const [m, c] of [['PATCH', '/time/membros/'], ['DELETE', '/times/'], ['PATCH', '/time/planos/']]) { const r = await S.chamar(m, c + x, {}, tec); assert.ok([400, 404].includes(r.status), `${m} ${c}${x} ${r.status}`) }
+    assert.equal((await S.chamar('GET', '/master/contas/abc', undefined, mestre)).status, 404)
+    // Uniforme certo com nome vazio: não grava pela metade. Nome vazio não apaga o do atleta.
+    assert.equal((await S.chamar('PATCH', '/time', { uniforme: '112233,445566,778899', nome: '' }, tec)).status, 400); assert.equal((await eu(tec)).time.uniforme, null)
+    await S.chamar('PATCH', `/time/membros/${gil.json.id}`, { nome: '  ' }, tec); assert.equal((await eu(tec)).time.membros[0].nome, 'Gil')
+    // Mudar só o título ou a frequência do treino vale, e mantém exercícios e atletas.
+    const p = (await S.chamar('POST', '/time/planos', { titulo: 'Base', exercicios: ['livre'], membros: [gil.json.id], vezes: 0, dias: 0 }, tec)).json.id
+    const q = (await S.chamar('PATCH', `/time/planos/${p}`, { titulo: 'Base 2' }, tec)).json.time.planos[0]; assert.deepEqual([q.titulo, q.exercicios, q.membros], ['Base 2', ['livre'], [gil.json.id]])
+    // Atleta inativo não vê o treino; reativado, volta a ver.
+    const g = (await S.chamar('POST', '/entrar', { email: 'gil@exemplo.com', senha: 'segredo1' })).json.token; assert.equal((await eu(g)).treinos_do_tecnico.length, 1)
+    await S.chamar('PATCH', `/time/membros/${gil.json.id}`, { ativo: false }, tec); assert.equal((await eu(g)).treinos_do_tecnico.length, 0)
+    await S.chamar('PATCH', `/time/membros/${gil.json.id}`, { ativo: true }, tec); assert.equal((await eu(g)).treinos_do_tecnico.length, 1)
+    // Convite: só aceitar ou recusar.
+    const lia = (await conta(S, 'lia@exemplo.com')).token; await S.chamar('POST', '/time/convites', { email: 'lia@exemplo.com' }, tec); const cv = (await eu(lia)).convites[0].id
+    assert.equal((await S.chamar('POST', `/convites/${cv}/talvez`, {}, lia)).status, 400); assert.equal((await eu(lia)).convites.length, 1)
+    // Treinos de atleta sem conta saem com a conta do técnico, mesmo de quem já tinha deixado o time.
+    const rui = (await S.chamar('POST', '/time/membros', { nome: 'Rui' }, tec)).json.id; await S.chamar('POST', '/treinos', [{ id: 'rui-1', exercicio: 'livre', inicio: S.relogio.t, membro_id: rui, cestas: 1, total: 2 }], tec)
+    await S.chamar('DELETE', `/time/membros/${rui}`, undefined, tec); assert.equal((await S.db.query("SELECT id FROM chua_treinos WHERE id='rui-1'")).rows.length, 1)
+    await S.chamar('POST', '/eu/excluir', { senha: 'segredo1' }, tec); assert.equal((await S.db.query("SELECT id FROM chua_treinos WHERE id='rui-1'")).rows.length, 0)
+    // VIP dado pelo master acaba com a conta: quem cadastrar o mesmo e-mail depois começa no grátis.
+    assert.equal((await eu((await conta(S, 'tec@exemplo.com')).token)).plano.tipo, 'FREE')
+  } finally { S.fechar() }
 })

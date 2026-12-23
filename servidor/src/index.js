@@ -30,4 +30,4 @@ limpar(); setInterval(limpar, 86_400_000).unref()
 // Preços da lojinha: relidos na página de cada produto a cada 6 horas.
 setTimeout(app.relerLoja, 60_000).unref(); setInterval(app.relerLoja, 6 * 3600_000).unref()
 const porta = Number(process.env.PORT || 3000)
-app.listen(porta, () => console.log(`Chuá servidor na porta ${porta}`))
+app.listen(porta, () => console.log(`LABS Mais Basquete servidor na porta ${porta}`))
