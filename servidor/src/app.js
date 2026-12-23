@@ -2,7 +2,7 @@ import express from 'express'
 import crypto from 'node:crypto'
 import { promisify } from 'node:util'
 import { readFileSync } from 'node:fs'
-import { limitador, novoSegredo, passoTotp, ipDe } from './seguranca.js'
+import { limitador, novoSegredo, passoTotp, ipDe, rede, redeDe } from './seguranca.js'
 import { medidas, cabeNaTela, ladoDoVideo, semRastro, pdfPerigoso } from './midia.js'
 import { criarIdentidade, DESAFIO } from './identidade.js'
 import { resumoDoTreino } from './exercicios.js'
@@ -62,28 +62,29 @@ export function criarApp(db, opcoes = {}) {
   })
   const limite = limitador(agora)
   const barra = (chave, max, janela) => { if (!limite(chave, max, janela)) throw new Erro(429, 'muitas_tentativas', 'Muitas tentativas. Espere alguns minutos e tente de novo.') }
-  app.use((req, _res, next) => { try { barra(`geral:${ipDe(req)}`, 600, 60_000); next() } catch (e) { next(e) } })
-  // IPs que tentaram criar conta com e-mail temporário. Ficam bloqueados até o master liberar.
-  // Continuam abertos o painel, o aviso de pagamento da Greenn e a exclusão da conta.
+  app.use((req, _res, next) => { try { barra(`geral:${redeDe(req)}`, 600, 60_000); next() } catch (e) { next(e) } })
+  // IPs que tentaram criar conta com e-mail temporário: por 24 horas não criam conta nova. Quem já tem conta entra e treina
+  // normalmente, porque muita gente divide o mesmo IP (internet do celular, escola, ginásio).
   let ipsBloqueados = null, dominiosExtras = new Set()
   const carregarBloqueios = async () => {
-    ipsBloqueados = new Set((await q('SELECT ip FROM chua_ips_bloqueados WHERE liberado_em IS NULL')).map(r => r.ip))
+    ipsBloqueados = new Map((await q('SELECT ip, em FROM chua_ips_bloqueados WHERE liberado_em IS NULL AND em>$1 ORDER BY em', [agora() - DIA])).map(r => [rede(r.ip), Number(r.em)]))
     dominiosExtras = new Set((await q('SELECT dominio FROM chua_emails_bloqueados')).map(r => r.dominio))
   }
-  app.use((req, _res, next) => (async () => {
-    if (req.path === '/' || /^\/(lps|master|greenn|excluir-conta|eu\/excluir)(\/|$)/.test(req.path)) return
+  async function podeCriarConta(req) {
     if (!ipsBloqueados) await carregarBloqueios()
-    if (ipsBloqueados.has(ipDe(req))) throw new Erro(403, 'ip_bloqueado', 'Este acesso foi bloqueado. Se foi engano, escreva para o suporte do Chuá.')
-  })().then(() => next(), next))
-  /** E-mail temporário: recusa e, se [bloquear], bloqueia o IP de quem tentou. */
+    const r = redeDe(req), em = ipsBloqueados.get(r); if (em === undefined) return
+    if (em <= agora() - DIA) { ipsBloqueados.delete(r); return }
+    throw new Erro(403, 'ip_bloqueado', 'Não dá para criar conta nova nesta internet por 24 horas. Tente em outra rede ou escreva para o suporte do Chuá.')
+  }
+  /** E-mail temporário: recusa e, se [bloquear], o IP de quem tentou fica 24 horas sem criar conta. */
   async function semTemporario(req, email, bloquear = true) {
     if (!ipsBloqueados) await carregarBloqueios()
     email = String(email ?? '').trim().toLowerCase()
     // Primeiro a lista e o nome; depois, os servidores de entrada do domínio (pega os domínios novos dos serviços temporários).
     if (!descartavel(email, dominiosExtras) && !(await descartavelPeloMx(email, dominiosExtras, resolverMx))) return
     const ip = ipDe(req)
-    if (bloquear && ip && !ipsBloqueados.has(ip)) {
-      await q('INSERT INTO chua_ips_bloqueados(ip, email, motivo, em) VALUES($1,$2,$3,$4)', [ip, email.slice(0, 200), 'email_temporario', agora()]); ipsBloqueados.add(ip)
+    if (bloquear && ip) {
+      await q('INSERT INTO chua_ips_bloqueados(ip, email, motivo, em) VALUES($1,$2,$3,$4)', [ip, email.slice(0, 200), 'email_temporario', agora()]); ipsBloqueados.set(rede(ip), agora())
     }
     await q('INSERT INTO chua_acessos(conta_id, acao, ip, aparelho, em) VALUES(NULL,$1,$2,NULL,$3)', ['email_temporario', ip, agora()])
     throw new Erro(bloquear ? 403 : 400, 'email_temporario', 'Não aceitamos e-mail temporário. Use o seu e-mail de sempre.')
@@ -116,13 +117,23 @@ export function criarApp(db, opcoes = {}) {
     for (const m of await q("SELECT id FROM chua_mensagens WHERE (origem='treino' AND criada_em<$1) OR (oculta=true AND criada_em<$2)", [t - 180 * DIA, t - 365 * DIA])) { await q('DELETE FROM chua_midias WHERE mensagem_id=$1', [m.id]); await q('DELETE FROM chua_mensagens_contas WHERE mensagem_id=$1', [m.id]); await q('DELETE FROM chua_mensagens WHERE id=$1', [m.id]) }
     await q('DELETE FROM chua_logins WHERE ativo=false AND criado_em<$1', [new Date(t - 183 * DIA)])
   }
+  /** Esta conta já entrou por esta rede nos últimos 90 dias, no app ou no painel? */
+  async function redeConhecida(id, de) {
+    const desde = agora() - 90 * DIA
+    return [...await q("SELECT ip FROM chua_acessos WHERE conta_id=$1 AND acao IN ('entrou','conta_criada') AND em>$2 ORDER BY id DESC LIMIT 200", [id, desde]),
+      ...await q("SELECT ip FROM chua_master_acoes WHERE master_id=$1 AND acao='entrou' AND em>$2 ORDER BY id DESC LIMIT 200", [id, desde])].some(r => r.ip && rede(r.ip) === de)
+  }
   /** Confere e-mail e senha com limite de tentativas por pessoa e por endereço. */
   async function conferirSenha(req, email, senha) {
-    const ip = ipDe(req)
-    barra(`senha:${ip}:${email}`, 8, 15 * 60_000); barra(`senha:${email}`, 40, 15 * 60_000); barra(`senha:${ip}`, 60, 15 * 60_000)
+    const de = redeDe(req)
+    barra(`senha:${de}`, 60, 15 * 60_000); if (email.length > 200) return null
+    barra(`senha:${de}:${email}`, 8, 15 * 60_000)
     const c = await um('SELECT id, senha FROM chua_contas WHERE email=$1', [email])
+    // Muitas tentativas no mesmo e-mail, de vários lugares: aperta para rede desconhecida, mas não tranca o dono.
+    // De onde ele já entrou antes, vale só o limite de cima. De rede nova, ainda tem 3 tentativas por hora.
+    if (!limite(`senha:${email}`, 40, 15 * 60_000) && !(c && await redeConhecida(c.id, de))) { barra(`poucas:${de}:${email}`, 3, 3600_000); barra(`teto:${email}`, 300, 3600_000) }
     const ok = await confere(String(senha ?? ''), c?.senha ?? FALSA)
-    if (c && ok) { limite.zerar(`senha:${ip}:${email}`); return c.id }
+    if (c && ok) { limite.zerar(`senha:${de}:${email}`); limite.zerar(`poucas:${de}:${email}`); return c.id }
     await registrar(req, 'senha_errada', c?.id)
     return null
   }
@@ -182,8 +193,8 @@ export function criarApp(db, opcoes = {}) {
   const alturaOk = a => Math.min(250, Math.max(80, parseInt(a) || 170))
 
   app.post('/contas', rota(async (req, res) => {
-    barra(`contas:${ipDe(req)}`, 30, 3600_000); await semTemporario(req, req.body?.email); responsavelDe(req.body)
-    const id = await criarConta(req.body ?? {}).catch(e => { if (e.codigo === 'email_em_uso') barra(`existe:${ipDe(req)}`, 10, 3600_000); throw e })
+    barra(`contas:${redeDe(req)}`, 30, 3600_000); await podeCriarConta(req); await semTemporario(req, req.body?.email); responsavelDe(req.body)
+    const id = await criarConta(req.body ?? {}).catch(e => { if (e.codigo === 'email_em_uso') barra(`existe:${redeDe(req)}`, 10, 3600_000); throw e })
     if (req.body.aceite === true) await aceitar(req, id)
     await registrar(req, 'conta_criada', id, String(req.body.aparelho ?? '').slice(0, 80))
     res.status(201).json({ token: await novoLogin(id, req.body.aparelho), conta: await eu(id) })
@@ -207,13 +218,13 @@ export function criarApp(db, opcoes = {}) {
       .send(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chuá</title><style>body{margin:0;min-height:100vh;display:grid;place-content:center;justify-items:center;gap:20px;background:#0d0e10;color:#f2f3f5;font:17px system-ui,sans-serif}a{background:#ff6a1a;color:#14161a;font-weight:650;text-decoration:none;padding:15px 26px;border-radius:12px}</style><p>Voltando para o Chuá…</p><a href="${link}">Abrir o Chuá</a><script nonce="${nonce}">location.href=${JSON.stringify(link)}</script></html>`) }
   app.get('/entrar/opcoes', (_req, res) => res.json(identidade.opcoes()))
   app.get('/entrar/:provedor/ir', rota(async (req, res) => {
-    barra(`ir:${ipDe(req)}`, 60, 15 * 60_000)
+    barra(`ir:${redeDe(req)}`, 60, 15 * 60_000)
     if (!identidade.ligado(req.params.provedor)) throw new Erro(404, 'nao_ligado', 'Essa forma de entrar não está ligada')
     const d = String(req.query.desafio ?? ''); if (!DESAFIO.test(d)) throw new Erro(400, 'desafio_invalido', 'Abra pelo app')
     res.redirect(302, identidade.ir(req.params.provedor, d))
   }))
   app.post('/entrar/:provedor/volta', express.urlencoded({ extended: false, limit: '20kb', parameterLimit: 20 }), rota(async (req, res) => {
-    const p = req.params.provedor, d = String(req.body?.state ?? ''); barra(`volta:${ipDe(req)}`, 60, 15 * 60_000)
+    const p = req.params.provedor, d = String(req.body?.state ?? ''); barra(`volta:${redeDe(req)}`, 60, 15 * 60_000)
     if (!identidade.ligado(p) || !DESAFIO.test(d) || req.body.error) return voltarAoApp(res, { erro: req.body?.error ? 'cancelado' : 'invalido' })
     const quem = await identidade.conferir(p, req.body.id_token, d).catch(e => { console.error(`entrar com ${p}:`, e.message); return null })
     if (!quem) return voltarAoApp(res, { erro: 'invalido' })
@@ -223,7 +234,7 @@ export function criarApp(db, opcoes = {}) {
   }))
   // O app troca o código pelo login. Só o celular que começou tem o segredo do desafio.
   app.post('/entrar/conta', rota(async (req, res) => {
-    barra(`trocar:${ipDe(req)}`, 60, 15 * 60_000); const b = req.body ?? {}, codigo = String(b.codigo ?? ''), x = bilhetes.get(codigo)
+    barra(`trocar:${redeDe(req)}`, 60, 15 * 60_000); const b = req.body ?? {}, codigo = String(b.codigo ?? ''), x = bilhetes.get(codigo)
     if (!x || x.ate < agora() || crypto.createHash('sha256').update(String(b.segredo ?? '')).digest('base64url') !== x.desafio) throw new Erro(401, 'bilhete_vencido', 'O tempo para entrar acabou. Tente de novo.')
     const { provedor, sub, email, nome } = x.quem, chave = `${provedor}:${sub}`, aparelho = String(b.aparelho ?? '').slice(0, 80)
     let id = (await um('SELECT conta_id FROM chua_identidades WHERE chave=$1', [chave]))?.conta_id, novo = false
@@ -236,7 +247,7 @@ export function criarApp(db, opcoes = {}) {
       } else {
         if (b.aceite !== true) return res.json({ conta_nova: true, email, nome })
         if (masters.has(email)) throw new Erro(400, 'conta_master', 'A conta master é criada no painel')
-        barra(`contas:${ipDe(req)}`, 30, 3600_000); await semTemporario(req, email); responsavelDe(b)
+        barra(`contas:${redeDe(req)}`, 30, 3600_000); await podeCriarConta(req); await semTemporario(req, email); responsavelDe(b)
         id = await criarConta({ email, nome: b.nome || nome, altura: b.altura }, true); await aceitar(req, id); novo = true
       }
       await q('INSERT INTO chua_identidades(chave, conta_id, em) VALUES($1,$2,$3)', [chave, id, agora()])
@@ -479,9 +490,9 @@ export function criarApp(db, opcoes = {}) {
   // A página Registros: 20 por página, com busca e tipo. parte = autorizacoes, painel (o que o master fez) ou greenn.
   const GRUPOS = { conta: ['editou_conta', 'trocou_senha', 'desconectou', 'apagou_conta', 'tirou_foto', 'criou_conta'], plano: ['definiu_plano', 'deu_plano', 'tirou_plano'], pagamento: ['incluiu_pagamento', 'editou_pagamento', 'apagou_pagamento'], mensagem: ['enviou_mensagem', 'reenviou_mensagem', 'apagou_mensagem'], acesso: ['entrou', 'ligou_2fa'] }
   // ---------- bloqueios: IPs que tentaram e-mail temporário e domínios a mais que o master bloqueou
-  const bloqueio = r => ({ id: r.id, ip: r.ip, email: r.email, motivo: r.motivo, em: Number(r.em), liberado_em: r.liberado_em == null ? null : Number(r.liberado_em), liberado_por: r.liberado_por })
+  const bloqueio = r => ({ id: r.id, ip: r.ip, email: r.email, motivo: r.motivo, em: Number(r.em), liberado_em: r.liberado_em == null ? null : Number(r.liberado_em), liberado_por: r.liberado_por, ativo: r.liberado_em == null && Number(r.em) > agora() - DIA })
   painel.get('/bloqueios', master(async (_req, res) => {
-    res.json({ ips: (await q('SELECT * FROM chua_ips_bloqueados ORDER BY (liberado_em IS NULL) DESC, em DESC LIMIT 300')).map(bloqueio),
+    res.json({ ips: (await q('SELECT * FROM chua_ips_bloqueados ORDER BY em DESC LIMIT 300')).map(bloqueio).sort((a, b) => b.ativo - a.ativo),
       dominios: (await q('SELECT dominio, em FROM chua_emails_bloqueados ORDER BY dominio')).map(r => ({ dominio: r.dominio, em: Number(r.em) })) })
   }))
   painel.post('/bloqueios/:id/liberar', master(async (req, res) => {
@@ -489,7 +500,7 @@ export function criarApp(db, opcoes = {}) {
     if (!b) throw new Erro(404, 'sem_bloqueio', 'Esse bloqueio já foi liberado')
     const por = (await um('SELECT email FROM chua_contas WHERE id=$1', [req.master]))?.email ?? null
     await q('UPDATE chua_ips_bloqueados SET liberado_em=$2, liberado_por=$3 WHERE ip=$1 AND liberado_em IS NULL', [b.ip, agora(), por])
-    ipsBloqueados?.delete(b.ip); await anotar(req, `liberou_ip ${b.ip}`); res.json({ ok: true })
+    ipsBloqueados?.delete(rede(b.ip)); await anotar(req, `liberou_ip ${b.ip}`); res.json({ ok: true })
   }))
   painel.post('/bloqueios/dominios', master(async (req, res) => {
     const d = dominioDe(String(req.body?.dominio ?? '').replace(/^https?:\/\//i, '').split('/')[0])
@@ -772,14 +783,22 @@ export function criarApp(db, opcoes = {}) {
   app.get('/eu/dados', rota(async (req, res) => {
     barra(`dados:${req.conta}`, 10, 3600_000)
     const id = req.conta
-    res.json({ gerado_em: new Date(agora()).toISOString(), ...(await eu(id)),
-      treinos: (await q('SELECT * FROM chua_treinos WHERE conta_id=$1 ORDER BY inicio', [id])).map(treinoPublico),
+    const resto = { gerado_em: new Date(agora()).toISOString(), ...(await eu(id)),
       mudancas_de_plano: await mudancasDe(id),
       foto_jpeg_base64: (await um('SELECT dados FROM chua_fotos WHERE conta_id=$1', [id]))?.dados ?? null,
       entra_com: (await q('SELECT chave, em FROM chua_identidades WHERE conta_id=$1', [id])).map(r => ({ com: r.chave.split(':')[0], desde: Number(r.em) })),
       mensagens: await q('SELECT m.titulo, m.texto, mc.enviada_em, mc.aberta_em, mc.lida_em FROM chua_mensagens_contas mc JOIN chua_mensagens m ON m.id=mc.mensagem_id WHERE mc.conta_id=$1 ORDER BY mc.enviada_em', [id]),
       autorizacoes: await autorizacoesDe('conta_id=$1', [id]),
-      acessos: await q('SELECT acao, ip, aparelho, em FROM chua_acessos WHERE conta_id=$1 ORDER BY id', [id]) })
+      acessos: await q('SELECT acao, ip, aparelho, em FROM chua_acessos WHERE conta_id=$1 ORDER BY id', [id]) }
+    // Os treinos vão aos poucos, para um histórico grande não ocupar a memória do servidor.
+    res.type('json').write(`${JSON.stringify(resto).slice(0, -1)},"treinos":[`)
+    try {
+      for (let desde = 0, l, antes = ''; !res.destroyed && (l = await parteDaConta(id, desde)).length; antes = ',') {
+        desde = l.at(-1).recebido_em
+        if (!res.write(antes + JSON.stringify(l).slice(1, -1))) await new Promise(ok => { const segue = () => { res.off('drain', segue); res.off('close', segue); ok() }; res.on('drain', segue); res.on('close', segue) })
+      }
+      res.end(']}')
+    } catch (e) { console.error('cópia dos dados:', e.message); res.destroy() } // já começou a responder: corta, em vez de entregar pela metade
   }))
   // Sair de um time: o técnico deixa de ver os treinos, que continuam com o atleta.
   app.delete('/times/:id', rota(async (req, res) => {
@@ -972,7 +991,8 @@ export function criarApp(db, opcoes = {}) {
     if (req.params.resposta === 'aceitar') {
       const t = await um('SELECT * FROM chua_times WHERE id=$1', [m.time_id]); const vagas = await vagasDoAdmin(t.admin_id)
       const paga = (await planoProprio(req.conta)) !== null
-      await q("UPDATE chua_membros SET convite='aceito', ativo=$2, aceito_em=$3 WHERE id=$1", [m.id, vagas > 0 && await temVaga(t, vagas, paga), agora()])
+      await q("UPDATE chua_membros SET convite='aceito', ativo=$2 WHERE id=$1", [m.id, vagas > 0 && await temVaga(t, vagas, paga)])
+      await recarimbar(req.conta)
       await autorizar(req, req.conta, 'time', `Mostrar nome, altura, e-mail e treinos ao técnico do time ${t.nome}.`)
     } else await q("UPDATE chua_membros SET convite='recusado' WHERE id=$1", [m.id])
     res.json(await eu(req.conta))
@@ -1109,6 +1129,36 @@ export function criarApp(db, opcoes = {}) {
     const perto = await q('SELECT exercicio FROM chua_treinos WHERE conta_id=$1 AND id<>$2 AND inicio>$3 AND inicio<$4', [conta, String(x.id), inicio - 6.9 * DIA, inicio + 6.9 * DIA])
     return perto.length >= 7 || perto.some(r => r.exercicio === x.exercicio)
   }
+  /**
+   * Hora em que o treino chegou, sempre maior que a do anterior. O celular pede "o que chegou depois de X" e recebe em partes:
+   * se duas chegadas tivessem a mesma hora, uma podia ficar para trás.
+   */
+  let ultimoCarimbo = null
+  async function carimbo() {
+    if (ultimoCarimbo === null) { const r = await um('SELECT MAX(recebido_em) AS m FROM chua_treinos'); ultimoCarimbo ??= Number(r?.m) || 0 }
+    return ultimoCarimbo = Math.max(agora(), ultimoCarimbo + 1)
+  }
+  /** O atleta aceitou o convite: o histórico dele conta como chegado agora, para o celular do técnico baixar. Em grupos pequenos. */
+  async function recarimbar(conta) {
+    let grupo = [], bytes = 0
+    const gravar = async () => { if (grupo.length) await q(`UPDATE chua_treinos SET recebido_em=$1 WHERE id IN (${grupo.map((_, i) => `$${i + 2}`).join(',')})`, [await carimbo(), ...grupo]); grupo = []; bytes = 0 }
+    for (const r of await q('SELECT id, octet_length(arremessos) AS tam FROM chua_treinos WHERE conta_id=$1 ORDER BY recebido_em, id', [conta])) {
+      if (grupo.length >= 100 || (grupo.length && bytes + r.tam > 1024 * 1024)) await gravar()
+      grupo.push(r.id); bytes += r.tam ?? 0
+    }
+    await gravar()
+  }
+  /** Até onde vai esta parte do histórico: no máximo LIMITES.pagina treinos ou LIMITES.paginaBytes, sem separar os de mesma hora. */
+  function corteDa(linhas) {
+    let n = 0, bytes = 0, ate = null
+    for (const r of linhas) { const em = Number(r.recebido_em), tam = r.tam ?? 0; if (em !== ate && n && (n >= LIMITES.pagina || bytes + tam > LIMITES.paginaBytes)) break; n++; bytes += tam; ate = em }
+    return ate
+  }
+  /** Uma parte do histórico da conta. A próxima começa no maior recebido_em desta. */
+  async function parteDaConta(conta, desde) {
+    const ate = corteDa(await q(`SELECT recebido_em, octet_length(arremessos) AS tam FROM chua_treinos WHERE conta_id=$1 AND recebido_em>$2 ORDER BY recebido_em LIMIT ${LIMITES.pagina + 1}`, [conta, desde]))
+    return ate === null ? [] : (await q('SELECT * FROM chua_treinos WHERE conta_id=$1 AND recebido_em>$2 AND recebido_em<=$3 ORDER BY recebido_em', [conta, desde, ate])).map(treinoPublico)
+  }
   /** Arremessos em JSON, com teto. Passou do tamanho, saem os arcos, que são só o desenho: cortar o texto no meio estragaria o treino. */
   function arremessosOk(v) {
     const l = (Array.isArray(v) ? v : []).slice(0, LIMITES.arremessos), t = JSON.stringify(l); if (t.length <= 200_000) return t
@@ -1119,7 +1169,7 @@ export function criarApp(db, opcoes = {}) {
     barra(`treinos:${req.conta}`, 240, 3600_000)
     const gratis = (await planoDaConta(req.conta)).tipo === 'FREE'
     const lista = Array.isArray(req.body) ? req.body : [req.body]
-    const salvos = [], recusados = []; let quantos = null
+    const salvos = [], recusados = []; let uso = null
     for (const x of lista.slice(0, 200)) {
       if (!x?.id || !x.exercicio || !x.inicio) { recusados.push({ id: x?.id, erro: 'incompleto' }); continue }
       try {
@@ -1127,18 +1177,21 @@ export function criarApp(db, opcoes = {}) {
         // O código do treino vem do celular: quem souber o de outra conta não mexe nele.
         const ja = await um('SELECT conta_id, enviado_por FROM chua_treinos WHERE id=$1', [String(x.id).slice(0, 64)])
         if (ja && ja.enviado_por !== req.conta && ja.conta_id !== req.conta) throw new Erro(403, 'de_outra_conta')
-        if (!ja && (quantos ??= (await um('SELECT COUNT(*)::int AS n FROM chua_treinos WHERE enviado_por=$1', [req.conta])).n) >= LIMITES.treinos) throw new Erro(409, 'historico_cheio')
+        if (!uso) { const u = await um('SELECT COUNT(*)::int AS n, SUM(octet_length(arremessos)) AS bytes FROM chua_treinos WHERE enviado_por=$1', [req.conta]); uso = { n: u.n, bytes: Number(u.bytes) || 0 } }
+        if (!ja && uso.n >= LIMITES.treinos) throw new Erro(409, 'historico_cheio')
         const dono = await podeLancar(req, x.membro_id ?? null, x.inicio)
         if (gratis && dono.membro == null && !ja && await passouDoGratis(req.conta, x)) throw new Erro(403, 'limite_gratis')
         let membro = dono.membro
         if (membro == null) membro = (await um("SELECT id FROM chua_membros WHERE conta_id=$1 AND convite='aceito' AND ativo=true ORDER BY id LIMIT 1", [req.conta]))?.id ?? null
+        const arremessos = arremessosOk(x.arremessos), peso = Buffer.byteLength(arremessos)
+        if (peso > 2 && uso.bytes + peso > LIMITES.espacoTreinos) throw new Erro(409, 'historico_cheio')
         await q(`INSERT INTO chua_treinos(id, conta_id, membro_id, exercicio, inicio, segundos, pontos, cestas, total, detalhe, arremessos, enviado_por, recebido_em, plano_id, plano_titulo, plano_total, rodada)
                  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
                  ON CONFLICT (id) DO UPDATE SET segundos=EXCLUDED.segundos, pontos=EXCLUDED.pontos, cestas=EXCLUDED.cestas, total=EXCLUDED.total, detalhe=EXCLUDED.detalhe, arremessos=EXCLUDED.arremessos`,
           [String(x.id).slice(0, 64), dono.conta, membro, String(x.exercicio).slice(0, 40), Math.round(inicio), inteiro(x.segundos, 86_400), x.pontos == null || !Number.isFinite(Number(x.pontos)) ? null : Math.min(100_000, Math.max(0, Number(x.pontos))), Math.min(inteiro(x.cestas, 5000), inteiro(x.total, 5000)), inteiro(x.total, 5000),
-            String(x.detalhe ?? '').slice(0, 2000), arremessosOk(x.arremessos), req.conta, agora(),
+            String(x.detalhe ?? '').slice(0, 2000), arremessos, req.conta, await carimbo(),
             parseInt(x.plano_id) || null, x.plano_id ? String(x.plano_titulo ?? '').slice(0, 60) : null, x.plano_id ? Math.min(99, parseInt(x.plano_total) || 0) : null, x.plano_id ? String(x.rodada ?? '').slice(0, 64) : null])
-        salvos.push(x.id)
+        salvos.push(x.id); uso.bytes += peso; if (!ja) uso.n++
       } catch (e) { recusados.push({ id: x.id, erro: e.codigo ?? 'erro' }) }
     }
     res.json({ salvos, recusados })
@@ -1154,19 +1207,19 @@ export function criarApp(db, opcoes = {}) {
   }))
   const treinoPublico = r => ({ ...r, inicio: Number(r.inicio), recebido_em: Number(r.recebido_em), arremessos: lerLista(r.arremessos) })
   const lerLista = t => { try { return JSON.parse(t || '[]') } catch { return [] } } // treino antigo que foi cortado no meio
-  // Histórico da própria conta: ao entrar num celular novo, vem tudo.
+  const aPartirDe = req => { const n = Number(req.query.desde); return Number.isSafeInteger(n) ? n : 0 }
+  // Histórico da própria conta, em partes: ao entrar num celular novo, vem tudo, uma parte a cada sincronização.
   app.get('/treinos', rota(async (req, res) => {
-    const desde = Number(req.query.desde ?? 0)
-    res.json((await q('SELECT * FROM chua_treinos WHERE conta_id=$1 AND recebido_em>$2 ORDER BY recebido_em', [req.conta, desde])).map(treinoPublico))
+    res.json(await parteDaConta(req.conta, aPartirDe(req)))
   }))
   // O admin vê os treinos dos atletas assim que chegam, só de quem aceitou o convite.
-  // O app pede o que chegou depois da última vez: o histórico de quem acabou de aceitar conta como chegado na hora do aceite.
   app.get('/time/treinos', rota(async (req, res) => {
-    const { t } = await admin(req); const desde = Number(req.query.desde ?? 0)
-    const rows = await q(`SELECT tr.*, m.id AS do_membro, m.aceito_em FROM chua_treinos tr JOIN chua_membros m ON (m.id=tr.membro_id OR (m.conta_id IS NOT NULL AND m.conta_id=tr.conta_id))
-                          WHERE m.time_id=$1 AND m.convite='aceito' AND (tr.recebido_em>$2 OR m.aceito_em>$2) ORDER BY tr.recebido_em`, [t.id, desde])
+    const { t } = await admin(req); const desde = aPartirDe(req)
+    const de = `FROM chua_treinos tr JOIN chua_membros m ON (m.id=tr.membro_id OR (m.conta_id IS NOT NULL AND m.conta_id=tr.conta_id)) WHERE m.time_id=$1 AND m.convite='aceito' AND tr.recebido_em>$2`
+    const ate = corteDa(await q(`SELECT tr.recebido_em, octet_length(tr.arremessos) AS tam ${de} ORDER BY tr.recebido_em LIMIT ${LIMITES.pagina + 1}`, [t.id, desde])); if (ate === null) return res.json([])
+    const rows = await q(`SELECT tr.*, m.id AS do_membro ${de} AND tr.recebido_em<=$3 ORDER BY tr.recebido_em`, [t.id, desde, ate])
     const vistos = new Set()
-    res.json(rows.filter(r => !vistos.has(r.id) && vistos.add(r.id)).map(({ aceito_em, do_membro, ...r }) => ({ ...treinoPublico(r), do_membro, membro_id: do_membro, recebido_em: Math.max(Number(r.recebido_em), Number(aceito_em) || 0) })))
+    res.json(rows.filter(r => !vistos.has(r.id) && vistos.add(r.id)).map(r => ({ ...treinoPublico(r), membro_id: r.do_membro })))
   }))
 
   // ---------- Greenn
@@ -1174,7 +1227,7 @@ export function criarApp(db, opcoes = {}) {
   async function greenn(req, res) {
     const segredo = opcoes.greennSegredo ?? ''
     if (segredo.length < 16 || !crypto.timingSafeEqual(Buffer.from(sha(req.params.segredo)), Buffer.from(sha(segredo)))) {
-      barra(`greenn:${ipDe(req)}`, 20, 15 * 60_000)
+      barra(`greenn:${redeDe(req)}`, 20, 15 * 60_000)
       return res.status(401).json({ erro: 'chave_invalida' })
     }
     const b = req.body ?? {}

@@ -3,17 +3,31 @@ import crypto from 'node:crypto'
 /** Endereço de quem chamou, já contando o proxy do Easypanel. */
 export const ipDe = req => String(req.ip ?? req.socket?.remoteAddress ?? '').replace(/^::ffff:/, '').slice(0, 45)
 
-/** Conta chamadas por chave numa janela de tempo. Fica na memória: zera quando o servidor reinicia. */
-export function limitador(agora = Date.now) {
-  const m = new Map()
+/** A rede de um endereço: o próprio IPv4, ou o bloco /64 do IPv6 (uma casa só tem milhões de endereços IPv6). */
+export function rede(ip) {
+  ip = String(ip).split('%')[0]; if (!ip.includes(':')) return ip
+  const [a, b] = ip.split('::'), ini = a ? a.split(':') : [], fim = b ? b.split(':') : []
+  const g = b === undefined ? ini : [...ini, ...Array(Math.max(0, 8 - ini.length - fim.length)).fill('0'), ...fim]
+  return `${g.slice(0, 4).map(x => x.toLowerCase().replace(/^0+(?=.)/, '')).join(':')}::/64`
+}
+export const redeDe = req => rede(ipDe(req))
+
+/**
+ * Conta chamadas por chave numa janela de tempo. Fica na memória: zera quando o servidor reinicia.
+ * A memória tem teto: chave comprida vira resumo e, com [teto] chaves, sai a mais antiga.
+ */
+export function limitador(agora = Date.now, teto = 50_000) {
+  const m = new Map(), curta = c => c.length > 80 ? crypto.createHash('sha256').update(c).digest('base64') : c
+  let varrido = 0
   const pode = (chave, max, janela) => {
-    const t = agora()
-    if (m.size > 20_000) for (const [k, v] of m) if (v.ate <= t) m.delete(k)
+    const t = agora(); chave = curta(chave)
+    if (m.size > teto / 2 && t - varrido > 10_000) { varrido = t; for (const [k, v] of m) if (v.ate <= t) m.delete(k) }
     let v = m.get(chave)
-    if (!v || v.ate <= t) m.set(chave, v = { n: 0, ate: t + janela })
+    if (!v || v.ate <= t) { m.delete(chave); if (m.size >= teto) m.delete(m.keys().next().value); m.set(chave, v = { n: 0, ate: t + janela }) }
     return ++v.n <= max
   }
-  pode.zerar = chave => m.delete(chave)
+  pode.zerar = chave => m.delete(curta(chave))
+  pode.total = () => m.size
   return pode
 }
 

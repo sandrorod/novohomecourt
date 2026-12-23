@@ -36,6 +36,8 @@ No Easypanel, serviço do Postgres, aba de backups: agende uma cópia diária pa
 - Anexos do master: o conteúdo tem de bater com o tipo, SVG e executável não entram, PDF com script ou ação automática é recusado, localização da foto e do vídeo é removida.
 - O técnico só vê e só lança treinos de quem aceitou o convite. Pendente, recusado ou fora do time: nada.
 - E-mail de `MASTER_EMAILS` não pode ser cadastrado pelo app, pelo técnico nem na entrada do painel; a conta nasce só de `MASTER_SENHA`.
+- Muitas senhas erradas no mesmo e-mail apertam só as redes desconhecidas (3 tentativas por hora); de onde o dono já entrou, ele continua entrando.
+- O histórico sai em partes (até 500 treinos ou 3 MB) e cada conta guarda até 300 MB. O contador de tentativas tem teto de memória.
 - Erros do banco não aparecem para quem usa; só no log.
 
 ## Depende de você

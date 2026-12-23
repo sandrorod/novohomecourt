@@ -92,7 +92,7 @@ Link de vídeo da Shopee (`br.shp.ee` que abre `sv.shopee.com.br/share-video/…
 
 Além da lista, o servidor olha o MX do domínio (DNS, sem custo): se o e-mail é entregue num serviço de caixa temporária conhecido, vale a mesma regra, mesmo para um domínio novo. Gmail, Outlook e outros comuns não são consultados; domínio sem MX ou DNS lento (3 s) não bloqueia. O resultado fica guardado por domínio enquanto o servidor roda.
 
-Criar conta com e-mail de caixa temporária (lista em `src/descartaveis.js`, mais os domínios que o master coloca em Segurança, tabela `chua_emails_bloqueados`) é recusado e o IP de quem tentou fica bloqueado (`chua_ips_bloqueados`): o app para de responder naquele IP. Continuam abertos o painel (`/lps`), o aviso da Greenn e a exclusão de conta. O master vê IP, e-mail e data em Segurança e libera com um clique; a liberação fica registrada. Atleta cadastrado pelo técnico com e-mail temporário é recusado sem bloquear o técnico.
+Criar conta com e-mail de caixa temporária (lista em `src/descartaveis.js`, mais os domínios que o master coloca em Segurança, tabela `chua_emails_bloqueados`) é recusado e o IP de quem tentou fica 24 horas sem criar conta nova (`chua_ips_bloqueados`). Quem já tem conta não é afetado. O master vê IP, e-mail e data em Segurança e libera com um clique; a liberação fica registrada. Atleta cadastrado pelo técnico com e-mail temporário é recusado sem bloquear o técnico.
 
 ## Greenn
 

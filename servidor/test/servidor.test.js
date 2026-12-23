@@ -4,8 +4,8 @@ import crypto from 'node:crypto'
 import { newDb } from 'pg-mem'
 import { criarApp } from '../src/app.js'
 import { migrate, SCHEMA } from '../src/db.js'
-import { DIA, vagasPeloValor, vitrine } from '../src/regras.js'
-import { codigoTotp, passoTotp, senhaVazada } from '../src/seguranca.js'
+import { DIA, LIMITES, vagasPeloValor, vitrine } from '../src/regras.js'
+import { codigoTotp, passoTotp, senhaVazada, limitador, rede } from '../src/seguranca.js'
 import { criarPush } from '../src/push.js'
 import { medidas, semRastro, pdfPerigoso, ladoDoVideo } from '../src/midia.js'
 import { criarIdentidade } from '../src/identidade.js'
@@ -18,14 +18,15 @@ const TOKEN = 'chave-secreta-de-teste'
 const PLANOS = { 'plano-pro-m': { plano: 'pro_mensal' }, 'plano-time-10': { plano: 'time_mensal', vagas: 10 }, 'plano-time-2': { plano: 'time_mensal', vagas: 2 }, 'plano-time-1': { plano: 'time_mensal', vagas: 1 } }
 
 async function servidor(mais = {}, opcoes = {}) {
-  const mem = newDb(); const { Pool } = mem.adapters.createPg(); const db = new Pool()
+  const mem = newDb(); mem.public.registerFunction({ name: 'octet_length', args: ['text'], returns: 'integer', implementation: s => Buffer.byteLength(s) })
+  const { Pool } = mem.adapters.createPg(); const db = new Pool()
   await migrate(db)
   const relogio = { t: Date.parse('2026-12-18T12:00:00Z') }
   const app = criarApp(db, { greennSegredo: TOKEN, greennPlanos: { ...PLANOS, ...mais }, masters: ['chefe@exemplo.com'], agora: () => relogio.t, mx: async () => [], ...opcoes })
   if (opcoes.semMaster !== true) await app.prepararMaster('segredo1')
   const s = app.listen(0); const base = `http://127.0.0.1:${s.address().port}`
-  const chamar = async (metodo, caminho, corpo, token) => {
-    const r = await fetch(base + caminho, { method: metodo, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: corpo === undefined ? undefined : JSON.stringify(corpo) })
+  const chamar = async (metodo, caminho, corpo, token, ip) => {
+    const r = await fetch(base + caminho, { method: metodo, headers: { 'content-type': 'application/json', ...(ip ? { 'x-forwarded-for': ip } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: corpo === undefined ? undefined : JSON.stringify(corpo) })
     const txt = await r.text(); let json = null; try { json = JSON.parse(txt) } catch { json = { texto: txt } }
     return { status: r.status, json, tipo: r.headers.get("content-type") }
   }
@@ -987,7 +988,7 @@ test('e-mail temporário de domínio novo: o MX entrega num serviço temporário
   } finally { S.fechar() }
 })
 
-test('e-mail temporário bloqueia o IP até o master liberar; domínio a mais no painel', async () => {
+test('e-mail temporário: 24 horas sem criar conta naquele IP, sem afetar quem já tem conta; domínio a mais no painel', async () => {
   const S = await servidor()
   try {
     const m = (await S.chamar('POST', '/lps/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json.token
@@ -998,13 +999,17 @@ test('e-mail temporário bloqueia o IP até o master liberar; domínio a mais no
     assert.equal((await S.chamar('GET', '/planos')).status, 200)
     const r = await S.chamar('POST', '/contas', { email: 'rob@mailinator.com', senha: 'segredo1', nome: 'Rob' })
     assert.equal(r.status, 403); assert.equal(r.json.erro, 'email_temporario')
-    const p = await S.chamar('GET', '/planos'); assert.equal(p.status, 403); assert.equal(p.json.erro, 'ip_bloqueado')
-    assert.equal((await S.chamar('POST', '/entrar', { email: 'tec@exemplo.com', senha: 'segredo1' })).status, 403)
+    const nova = (ip, email = 'boa@exemplo.com') => S.chamar('POST', '/contas', { email, senha: 'segredo1', nome: 'Boa' }, undefined, ip)
+    const p = await nova(); assert.equal(p.status, 403); assert.equal(p.json.erro, 'ip_bloqueado')
+    // Quem já tem conta, no mesmo IP, entra e usa normalmente. Outra rede cria conta.
+    assert.equal((await S.chamar('GET', '/planos')).status, 200)
+    const t2 = await S.chamar('POST', '/entrar', { email: 'tec@exemplo.com', senha: 'segredo1' }); assert.equal(t2.status, 200)
+    assert.equal((await S.chamar('GET', '/eu', undefined, t2.json.token)).status, 200); assert.equal((await nova('200.1.1.1', 'outra@exemplo.com')).status, 201)
     // O painel continua aberto e mostra o bloqueio com e-mail e IP.
     const l = (await S.chamar('GET', '/lps/bloqueios', undefined, m)).json
-    assert.equal(l.ips.length, 1); assert.equal(l.ips[0].email, 'rob@mailinator.com'); assert.ok(l.ips[0].ip); assert.equal(l.ips[0].liberado_em, null)
+    assert.equal(l.ips.length, 1); assert.equal(l.ips[0].email, 'rob@mailinator.com'); assert.ok(l.ips[0].ip); assert.equal(l.ips[0].liberado_em, null); assert.equal(l.ips[0].ativo, true)
     assert.equal((await S.chamar('POST', `/lps/bloqueios/${l.ips[0].id}/liberar`, {}, m)).status, 200)
-    assert.equal((await S.chamar('GET', '/planos')).status, 200)
+    assert.equal((await nova()).status, 201)
     assert.equal((await S.chamar('POST', `/lps/bloqueios/${l.ips[0].id}/liberar`, {}, m)).status, 404)
     const l2 = (await S.chamar('GET', '/lps/bloqueios', undefined, m)).json; assert.ok(l2.ips[0].liberado_em); assert.equal(l2.ips[0].liberado_por, 'chefe@exemplo.com')
     // Domínio a mais: e-mail comum não pode; depois de bloquear, quem usa é recusado.
@@ -1012,7 +1017,12 @@ test('e-mail temporário bloqueia o IP até o master liberar; domínio a mais no
     assert.equal((await S.chamar('POST', '/lps/bloqueios/dominios', { dominio: 'https://Caixa-Nova.net/' }, m)).status, 201)
     assert.deepEqual((await S.chamar('GET', '/lps/bloqueios', undefined, m)).json.dominios.map(d => d.dominio), ['caixa-nova.net'])
     assert.equal((await S.chamar('POST', '/contas', { email: 'x@caixa-nova.net', senha: 'segredo1', nome: 'X' })).status, 403)
-    assert.equal((await S.chamar('GET', '/lps/bloqueios', undefined, m)).json.ips.filter(b => !b.liberado_em).length, 1)
+    assert.equal((await S.chamar('GET', '/lps/bloqueios', undefined, m)).json.ips.filter(b => b.ativo).length, 1)
+    // Sem ninguém liberar, o prazo acaba em 24 horas.
+    S.relogio.t += 23 * 3600_000; assert.equal((await nova(undefined, 'depois@exemplo.com')).status, 403)
+    S.relogio.t += 2 * 3600_000; assert.equal((await nova(undefined, 'depois@exemplo.com')).status, 201)
+    const m3 = (await S.chamar('POST', '/lps/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json.token
+    assert.ok((await S.chamar('GET', '/lps/bloqueios', undefined, m3)).json.ips.every(b => !b.ativo))
     assert.equal((await S.chamar('GET', '/lps/bloqueios')).status, 401)
   } finally { S.fechar() }
 })
@@ -1069,4 +1079,69 @@ test('lojinha: foto que vem no link da Shopee', async () => {
   assert.equal(fotoDoLink('https://shopee.com.br/Lum-i.4998.2129'), null)
   assert.equal(fotoDoLink('https://loja.x.com/p?image_ids=br-11134207-820ln-msjuqi1s07447a'), null)
   assert.equal(fotoDoLink('https://shopee.com.br/x?image_ids=../../etc'), null)
+})
+
+test('limitador: chave comprida e muitas chaves não enchem a memória; IPv6 conta por rede', async () => {
+  let t = 0; const l = limitador(() => t, 100), longa = 'x'.repeat(50_000)
+  assert.equal(l(longa, 1, 1000), true); assert.equal(l(longa, 1, 1000), false); l.zerar(longa); assert.equal(l(longa, 1, 1000), true)
+  for (let i = 0; i < 1000; i++) l(`k${i}`, 1, 1000)
+  assert.ok(l.total() <= 100); assert.equal(l('k999', 1, 1000), false); t = 1000; assert.equal(l('k999', 1, 1000), true)
+  assert.equal(rede('200.1.2.3'), '200.1.2.3'); assert.equal(rede('2001:0db8:0:1::5'), rede('2001:db8:0:1:ffff:1:2:3')); assert.notEqual(rede('2001:db8:0:1::5'), rede('2001:db8:0:2::5'))
+  const S = await servidor()
+  try { const r = await S.chamar('POST', '/entrar', { email: `${'a'.repeat(50_000)}@x.com`, senha: 'segredo1' }); assert.equal(r.status, 401)
+    assert.equal((await S.db.query('SELECT id FROM chua_acessos')).rows.length, 0) } finally { S.fechar() }
+})
+
+test('senha errada de vários lugares não tranca a dona da conta', async () => {
+  const S = await servidor()
+  try {
+    const entrar = (ip, senha = 'segredo1', email = 'ana@x.com') => S.chamar('POST', '/entrar', { email, senha }, undefined, ip).then(r => r.status)
+    assert.equal((await S.chamar('POST', '/contas', { email: 'ana@x.com', senha: 'segredo1', nome: 'Ana' }, undefined, '200.0.0.1')).status, 201)
+    for (let i = 0; i < 48; i++) assert.equal(await entrar(`10.0.${i % 8}.1`, 'errada00'), 401)
+    assert.equal(await entrar('200.0.0.1'), 200) // de onde ela já entrou
+    assert.equal(await entrar('200.9.9.9'), 200) // de uma rede nova
+    // Quem ataca de rede desconhecida tem 3 tentativas por hora, mesmo passando os 15 minutos do outro limite.
+    for (const s of [401, 401, 401, 429]) assert.equal(await entrar('10.9.9.9', 'errada00'), s)
+    // Da rede conhecida também não dá para tentar sem fim.
+    for (let i = 0; i < 8; i++) assert.equal(await entrar('200.0.0.1', 'errada00'), 401)
+    assert.equal(await entrar('200.0.0.1', 'errada00'), 429)
+    // E-mail sem conta responde igual, para não contar quem tem conta.
+    for (let i = 0; i < 48; i++) assert.equal(await entrar(`10.1.${i % 8}.1`, 'errada00', 'ninguem@x.com'), 401)
+    for (const s of [401, 401, 401, 429]) assert.equal(await entrar('10.8.8.8', 'errada00', 'ninguem@x.com'), s)
+  } finally { S.fechar() }
+})
+
+test('histórico em partes: vem tudo, sem repetir, para o atleta e para o técnico; teto de espaço', async () => {
+  const S = await servidor(), antes = { ...LIMITES }
+  try {
+    LIMITES.pagina = 10; LIMITES.paginaBytes = 20_000
+    // O mesmo que o app faz: pede de novo a partir do maior recebido_em.
+    const baixar = async (caminho, token, desde = 0) => { const ids = [], partes = []; for (;;) { const l = (await S.chamar('GET', `${caminho}?desde=${desde}`, undefined, token)).json; if (!l.length) return { ids, partes, desde }
+      ids.push(...l.map(t => t.id)); partes.push(l.length); desde = Math.max(...l.map(t => t.recebido_em)) } }
+    const treinos = (n, p, extra = {}) => Array.from({ length: n }, (_, i) => ({ id: `${p}${String(i).padStart(3, '0')}`, exercicio: 'livre', inicio: S.relogio.t - i * 60_000, ...extra }))
+    const tec = await conta(S, 'tec@x.com'); await S.compra('tec@x.com', 'plano-time-10', 'c1')
+    const mia = await conta(S, 'mia@x.com'); await S.compra('mia@x.com', 'plano-pro-m', 'c2')
+    // O relógio do teste fica parado: os 35 chegam "na mesma hora" e mesmo assim nenhum se perde.
+    assert.equal((await S.chamar('POST', '/treinos', treinos(35, 'm'), mia.token)).json.salvos.length, 35)
+    const a = await baixar('/treinos', mia.token); assert.deepEqual(a.partes, [10, 10, 10, 5]); assert.equal(new Set(a.ids).size, 35); assert.equal(a.ids.length, 35)
+    // Treinos pesados: a parte é cortada pelo tamanho.
+    const pesado = { arremessos: [{ arc: 'x'.repeat(8000) }] }; await S.chamar('POST', '/treinos', treinos(5, 'p', pesado), mia.token)
+    const b = await baixar('/treinos', mia.token, a.desde); assert.deepEqual(b.partes, [2, 2, 1])
+    // Treinos antigos com a mesma hora gravada não são separados.
+    await S.db.query("UPDATE chua_treinos SET recebido_em=5 WHERE id LIKE 'm%'"); const c = await baixar('/treinos', mia.token); assert.equal(new Set(c.ids).size, 40)
+    // O técnico já está adiante quando a Mia aceita: recebe o histórico inteiro dela, em partes.
+    const rui = (await S.chamar('POST', '/time/membros', { nome: 'Rui' }, tec.token)).json.id
+    await S.chamar('POST', '/treinos', treinos(3, 'r', { membro_id: rui }), tec.token); const d = await baixar('/time/treinos', tec.token); assert.equal(d.ids.length, 3)
+    await S.chamar('POST', '/time/convites', { email: 'mia@x.com' }, tec.token); const k = (await S.chamar('GET', '/eu', undefined, mia.token)).json.convites[0].id
+    await S.chamar('POST', `/convites/${k}/aceitar`, {}, mia.token)
+    const e = await baixar('/time/treinos', tec.token, d.desde); assert.equal(new Set(e.ids).size, 40); assert.equal(e.ids.length, 40); assert.ok(e.ids.every(i => /^[mp]/.test(i)))
+    await S.chamar('POST', '/treinos', treinos(1, 'z'), mia.token); assert.deepEqual((await baixar('/time/treinos', tec.token, e.desde)).ids, ['z000'])
+    assert.equal((await S.chamar('GET', '/treinos?desde=abc', undefined, mia.token)).status, 200)
+    // A cópia dos dados continua completa, com JSON válido, também sem nenhum treino.
+    const dados = (await S.chamar('GET', '/eu/dados', undefined, mia.token)).json; assert.equal(dados.treinos.length, 41); assert.equal(dados.conta.email, 'mia@x.com'); assert.ok(Array.isArray(dados.acessos))
+    assert.deepEqual((await S.chamar('GET', '/eu/dados', undefined, (await conta(S, 'novo@x.com')).token)).json.treinos, [])
+    // Espaço: o que passa do teto é recusado; sem desenho dos arremessos ainda entra.
+    LIMITES.espacoTreinos = 50_000; const r = (await S.chamar('POST', '/treinos', treinos(3, 'w', pesado), mia.token)).json; assert.equal(r.salvos.length, 1); assert.deepEqual(r.recusados.map(x => x.erro), ['historico_cheio', 'historico_cheio'])
+    assert.equal((await S.chamar('POST', '/treinos', treinos(1, 'v'), mia.token)).json.salvos.length, 1)
+  } finally { Object.assign(LIMITES, antes); S.fechar() }
 })

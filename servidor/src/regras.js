@@ -119,6 +119,7 @@ export const LIMITES = {
   anexo: { imagem: 1.5 * MB, video: 10 * MB, arquivo: 3 * MB }, anexos: 3, lado: 1600, ladoVideo: 1920, espaco: 500 * MB,
   foto: 150 * 1024, ladoFoto: 512,
   titulo: 80, texto: 2000, exercicios: 30, planos: 60, atletas: 600, treinos: 20_000, arremessos: 1000,
+  espacoTreinos: 300 * MB, pagina: 500, paginaBytes: 3 * MB, // histórico: teto por conta e tamanho de cada parte
 }
 export const ANEXOS = { 'image/jpeg': 'imagem', 'image/png': 'imagem', 'image/webp': 'imagem', 'image/gif': 'imagem', 'video/mp4': 'video', 'video/webm': 'video', 'application/pdf': 'arquivo' }
 /** Confere os primeiros bytes: o conteúdo precisa ser mesmo do tipo dito. */

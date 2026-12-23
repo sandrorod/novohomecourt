@@ -166,7 +166,7 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
       <div class="folha"><table class="tab" id="rgTab"><thead></thead><tbody></tbody></table><nav class="paginas" id="rgPag" aria-label="Páginas" hidden></nav></div></section>
     <section data-painel="seguranca" hidden><div class="topo"><h1>Segurança</h1></div><div class="folha">
       <div class="ajuste" id="etapas"></div><div class="ajuste" id="naHora"></div><div class="ajuste"><div><h2>Senhas erradas</h2><p>Nas últimas 24 horas, em todas as contas. Depois de 8 erros, a pessoa espera 15 minutos.</p></div><span class="estado" id="erradas"></span></div></div>
-      <div class="folha" style="margin-top:18px"><div class="ajuste"><div><h2>IPs bloqueados</h2><p>Quem tenta criar conta com e-mail temporário tem o IP bloqueado na hora: o app para de funcionar naquele acesso. Confira e libere se foi engano. Às vezes muita gente divide o mesmo IP (internet do celular, Wi-Fi público).</p></div><span class="estado" id="bqN"></span></div>
+      <div class="folha" style="margin-top:18px"><div class="ajuste"><div><h2>IPs bloqueados</h2><p>Quem tenta criar conta com e-mail temporário fica 24 horas sem poder criar conta naquele IP. Quem já tem conta continua entrando e treinando normalmente. Se foi engano, libere antes.</p></div><span class="estado" id="bqN"></span></div>
         <div class="bq-lista" id="bqIps"></div>
         <div class="ajuste"><div><h2>Domínios bloqueados a mais</h2><p>O servidor já conhece os e-mails temporários mais usados. Apareceu outro? Coloque o domínio aqui, como exemplo.com.</p>
           <form class="bq-dom" id="bqForm"><input id="bqDom" placeholder="dominio.com" aria-label="Domínio de e-mail temporário" autocomplete="off" spellcheck="false"><button class="bt">Bloquear</button></form><div class="bq-chips" id="bqDoms"></div></div></div></div></section>
@@ -272,14 +272,14 @@ $('#sair').onclick = async () => { try { await api('POST', '/sair') } catch {} t
 const ACOES = { apagou_mensagem_do_painel: 'Apagou mensagem do painel', incluiu_pagamento: 'Incluiu pagamento', editou_pagamento: 'Alterou pagamento', apagou_pagamento: 'Apagou pagamento', editou_conta: 'Alterou os dados', definiu_plano: 'Mudou o plano', tirou_foto: 'Tirou a foto', deu_plano: 'Deu plano', tirou_plano: 'Tirou o plano', enviou_mensagem: 'Enviou a mensagem', reenviou_mensagem: 'Reenviou a mensagem', apagou_mensagem: 'Apagou a mensagem', trocou_senha: 'Trocou a senha', entrou: 'Entrou no painel', liberou_ip: 'Liberou o IP', bloqueou_dominio: 'Bloqueou o domínio', desbloqueou_dominio: 'Desbloqueou o domínio' }
 const acao = t => { const [k, ...r] = String(t).replace(/^(\w*mensagem\w*) (\d+)/, '$1 nº $2').split(' '); return esc((ACOES[k] || (k[0] || '').toUpperCase() + k.slice(1).replace(/_/g, ' ')) + (r.length ? ': ' + r.join(' ').replace(/(pro|time)_(mensal|anual)/g, m => PLANOS[m]) : '')).replace(': nº', ' nº') }
 async function listarBloqueios() {
-  const r = await api('GET', '/bloqueios'), ativos = r.ips.filter(b => !b.liberado_em)
+  const r = await api('GET', '/bloqueios'), ativos = r.ips.filter(b => b.ativo)
   $('#bqN').textContent = ativos.length ? `${ativos.length} bloqueado${ativos.length === 1 ? '' : 's'}` : 'Nenhum'
-  $('#bqIps').innerHTML = r.ips.map(b => `<div class="bq${b.liberado_em ? ' livre' : ''}"><b>${esc(b.ip)}</b><small>${esc(b.email || '—')} · ${b.motivo === 'email_temporario' ? 'e-mail temporário' : esc(b.motivo)} · ${quando(b.em)}${b.liberado_em ? ` · liberado ${quando(b.liberado_em)}${b.liberado_por ? ' por ' + esc(b.liberado_por) : ''}` : ''}</small>${b.liberado_em ? '' : `<button class="bt leve" data-liberar="${b.id}">Liberar</button>`}</div>`).join('')
+  $('#bqIps').innerHTML = r.ips.map(b => `<div class="bq${b.ativo ? '' : ' livre'}"><b>${esc(b.ip)}</b><small>${esc(b.email || '—')} · ${b.motivo === 'email_temporario' ? 'e-mail temporário' : esc(b.motivo)} · ${quando(b.em)}${b.liberado_em ? ` · liberado ${quando(b.liberado_em)}${b.liberado_por ? ' por ' + esc(b.liberado_por) : ''}` : b.ativo ? '' : ' · prazo encerrado'}</small>${!b.ativo ? '' : `<button class="bt leve" data-liberar="${b.id}">Liberar</button>`}</div>`).join('')
   $('#bqDoms').innerHTML = r.dominios.map(d => `<span>${esc(d.dominio)}<button type="button" data-dom="${esc(d.dominio)}" aria-label="Desbloquear ${esc(d.dominio)}">×</button></span>`).join('')
 }
 $('#bqIps').onclick = async e => { const b = e.target.closest('[data-liberar]'); if (!b) return
   const ip = b.closest('.bq').querySelector('b').textContent
-  if (!(await confirmar('Liberar este IP?', `O app volta a funcionar para quem usa ${ip}.`, 'Liberar'))) return
+  if (!(await confirmar('Liberar este IP?', `Quem usa ${ip} volta a poder criar conta.`, 'Liberar'))) return
   try { await api('POST', `/bloqueios/${b.dataset.liberar}/liberar`); aviso('IP liberado'); await listarBloqueios() } catch (err) { aviso(err.message) } }
 $('#bqDoms').onclick = async e => { const b = e.target.closest('[data-dom]'); if (!b) return
   try { await api('DELETE', `/bloqueios/dominios/${encodeURIComponent(b.dataset.dom)}`); await listarBloqueios() } catch (err) { aviso(err.message) } }

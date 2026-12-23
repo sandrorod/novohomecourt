@@ -113,8 +113,7 @@ CREATE TABLE IF NOT EXISTS chua_membros (
   visual TEXT,
   ativo BOOLEAN NOT NULL DEFAULT true,
   convite TEXT NOT NULL DEFAULT 'aceito',
-  criado_em BIGINT NOT NULL,
-  aceito_em BIGINT
+  criado_em BIGINT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS chua_treinos (
   id TEXT PRIMARY KEY,
@@ -240,6 +239,10 @@ CREATE TABLE IF NOT EXISTS chua_ips_bloqueados (
   liberado_em BIGINT,
   liberado_por TEXT
 );
+CREATE INDEX IF NOT EXISTS chua_treinos_conta ON chua_treinos (conta_id);
+CREATE INDEX IF NOT EXISTS chua_treinos_membro ON chua_treinos (membro_id);
+CREATE INDEX IF NOT EXISTS chua_treinos_enviado ON chua_treinos (enviado_por);
+CREATE INDEX IF NOT EXISTS chua_acessos_conta ON chua_acessos (conta_id);
 CREATE INDEX IF NOT EXISTS chua_ips_bloqueados_ip ON chua_ips_bloqueados (ip);
 CREATE TABLE IF NOT EXISTS chua_vozes (chave TEXT PRIMARY KEY, voz TEXT NOT NULL, letras INTEGER NOT NULL, audio TEXT NOT NULL, em BIGINT NOT NULL);
 CREATE TABLE IF NOT EXISTS chua_vozes_uso (conta_id INTEGER NOT NULL, dia TEXT NOT NULL, letras INTEGER NOT NULL, PRIMARY KEY (conta_id, dia));
@@ -271,7 +274,7 @@ export async function migrate(db) {
     ['chua_contas', 'sem_senha', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_mensagens', 'origem', "TEXT NOT NULL DEFAULT 'master'"], ['chua_mensagens', 'oculta', 'BOOLEAN NOT NULL DEFAULT false'],
     ['chua_consentimentos', 'responsavel', 'TEXT'], ['chua_consentimentos', 'tipo', "TEXT NOT NULL DEFAULT 'termos'"], ['chua_consentimentos', 'texto', "TEXT NOT NULL DEFAULT ''"], ['chua_consentimentos', 'permitiu', 'BOOLEAN NOT NULL DEFAULT true'],
     ['chua_consentimentos', 'menor', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_consentimentos', 'email', 'TEXT'], ['chua_consentimentos', 'nome', 'TEXT'], ['chua_consentimentos', 'aparelho', 'TEXT'], ['chua_consentimentos', 'por', 'TEXT'], ['chua_consentimentos', 'apagada_em', 'BIGINT'],
-    ['chua_membros', 'aceito_em', 'BIGINT'], ['chua_treinos', 'plano_id', 'INTEGER'], ['chua_treinos', 'plano_titulo', 'TEXT'], ['chua_treinos', 'plano_total', 'INTEGER'], ['chua_treinos', 'rodada', 'TEXT']]) {
+    ['chua_treinos', 'plano_id', 'INTEGER'], ['chua_treinos', 'plano_titulo', 'TEXT'], ['chua_treinos', 'plano_total', 'INTEGER'], ['chua_treinos', 'rodada', 'TEXT']]) {
     const tem = (await db.query('SELECT column_name FROM information_schema.columns WHERE table_name=$1', [tabela])).rows.map(r => r.column_name)
     if (tem.length && !tem.includes(coluna)) await db.query(`ALTER TABLE ${tabela} ADD COLUMN ${coluna} ${tipo}`)
   }
