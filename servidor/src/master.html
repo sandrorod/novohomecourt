@@ -168,7 +168,7 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
       <div class="barra"><input class="busca" id="rgBusca" type="search" aria-label="Buscar nos registros"><select id="rgTipo" aria-label="Tipo" style="flex:0 1 230px"></select></div>
       <div class="folha"><div class="rola"><table class="tab" id="rgTab"><thead></thead><tbody></tbody></table></div><nav class="paginas" id="rgPag" aria-label="Páginas" hidden></nav></div></section>
     <section data-painel="seguranca" hidden><div class="topo"><h1>Segurança</h1></div><div class="folha">
-      <div class="ajuste" id="etapas"></div><div class="ajuste" id="naHora"></div><div class="ajuste"><div><h2>Senhas erradas</h2><p>Nas últimas 24 horas, em todas as contas. Depois de 8 erros, a pessoa espera 15 minutos.</p></div><span class="estado" id="erradas"></span></div></div>
+      <div class="ajuste" id="etapas"></div><div class="ajuste" id="correio"></div><div class="ajuste" id="naHora"></div><div class="ajuste"><div><h2>Senhas erradas</h2><p>Nas últimas 24 horas, em todas as contas. Depois de 8 erros, a pessoa espera 15 minutos.</p></div><span class="estado" id="erradas"></span></div></div>
       <div class="folha" style="margin-top:18px"><div class="ajuste"><div><h2>IPs bloqueados</h2><p>Quem tenta criar conta com e-mail temporário fica 24 horas sem poder criar conta naquele IP. Quem já tem conta continua entrando e treinando normalmente. Se foi engano, libere antes.</p></div><span class="estado" id="bqN"></span></div>
         <div class="bq-lista" id="bqIps"></div>
         <div class="ajuste"><div><h2>Domínios bloqueados a mais</h2><p>O servidor já conhece os e-mails temporários mais usados. Apareceu outro? Coloque o domínio aqui, como exemplo.com.</p>
@@ -297,6 +297,7 @@ async function carregar() {
     $('#recebido').textContent = `${reais(r.recebido_centavos)} recebidos pela Greenn`
     $('#pagamentos').innerHTML = linhasPagamento(r.pagamentos, true) || '<tr><td colspan="6" class="suave">Nenhum pagamento ainda</td></tr>'
     $('#erradas').textContent = r.senhas_erradas_24h || 'Nenhuma'
+    $('#correio').innerHTML = `<div><h2>Envio de e-mail</h2><p>${r.correio ? `O app confirma o e-mail das contas e tem "Esqueci a senha".${r.correio_erro ? ` O último erro foi em ${quando(r.correio_erro.em)}: ${esc(r.correio_erro.texto)}.` : ''}` : 'Sem ele, quem esquece a senha depende de você, e o app não confere se o e-mail é da pessoa. Coloque SMTP_SERVIDOR, SMTP_USUARIO e SMTP_SENHA no Easypanel.'}</p></div><span class="estado ${r.correio ? 'sim' : 'nao'}">${r.correio ? 'Ligado' : 'Desligado'}</span>`
     $('#naHora').innerHTML = `<div><h2>Aviso na hora no celular</h2><p>${r.avisos_na_hora ? `Com o app fechado, a mensagem chega em segundos. ${r.celulares} celular${r.celulares === 1 ? '' : 'es'} pronto${r.celulares === 1 ? '' : 's'} para receber.` : 'Com o app aberto, a mensagem já chega na hora. Com ele fechado, pode levar alguns minutos até você ligar o Firebase: coloque FIREBASE_CONTA e FIREBASE_APP no Easypanel.'}</p></div><span class="estado ${r.avisos_na_hora ? 'sim' : 'nao'}">${r.avisos_na_hora ? 'Ligado' : 'Desligado'}</span>`
     etapas(r.duas_etapas)
     await listar(); await listarMsgs()

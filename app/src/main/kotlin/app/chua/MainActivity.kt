@@ -348,9 +348,9 @@ fun shortName(n: String): String { val w = n.trim().split(Regex("\\s+")).filter 
                 l.forEach { (i, id) -> val d = plan.drill(id); Poster(d, p.stars(d), Modifier.weight(1f), i + 1, id in t.done) { work(d, plan) } }; repeat(cols - l.size) { Spacer(Modifier.weight(1f)) } } } } } } }
     if (side) Row(Modifier.fillMaxSize().padding(start = 14.dp)) {
         Column(Modifier.width(300.dp).fillMaxHeight().padding(vertical = 10.dp)) { greet(Modifier.padding(bottom = 10.dp)); if (chosen == null) hero(Modifier.fillMaxWidth().weight(1f)) else coach(Modifier) }
-        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(keep.trainSide).padding(top = 10.dp, bottom = 20.dp)) { InviteCards(account, Modifier.padding(horizontal = 18.dp)); if (chosen == null) coach(Modifier.padding(horizontal = 18.dp).padding(bottom = 6.dp)); if (chosen != null) own(18.dp) else lists(18.dp) }
+        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(keep.trainSide).padding(top = 10.dp, bottom = 20.dp)) { InviteCards(account, Modifier.padding(horizontal = 18.dp)); MailCard(account, Modifier.padding(horizontal = 18.dp)); if (chosen == null) coach(Modifier.padding(horizontal = 18.dp).padding(bottom = 6.dp)); if (chosen != null) own(18.dp) else lists(18.dp) }
     } else Column(Modifier.fillMaxSize().verticalScroll(keep.train).padding(bottom = 24.dp)) {
-        greet(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)); InviteCards(account, Modifier.padding(horizontal = 18.dp)); if (chosen == null) hero(Modifier.padding(horizontal = 18.dp).fillMaxWidth()); coach(Modifier.padding(horizontal = 18.dp).padding(top = if (chosen == null) 16.dp else 0.dp)); if (chosen != null) own(18.dp) else lists(18.dp)
+        greet(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)); InviteCards(account, Modifier.padding(horizontal = 18.dp)); MailCard(account, Modifier.padding(horizontal = 18.dp)); if (chosen == null) hero(Modifier.padding(horizontal = 18.dp).fillMaxWidth()); coach(Modifier.padding(horizontal = 18.dp).padding(top = if (chosen == null) 16.dp else 0.dp)); if (chosen != null) own(18.dp) else lists(18.dp)
     }
 }
 

@@ -3,6 +3,8 @@ import { criarApp } from './app.js'
 import { migrate } from './db.js'
 import { criarPush } from './push.js'
 import { criarIdentidade } from './identidade.js'
+import { criarCorreio } from './correio.js'
+import { configurarGreenn } from './greenn.js'
 import { senhaVazada } from './seguranca.js'
 
 // Aceita aspas, ponto e vírgula e espaços que costumam vir junto ao colar no painel.
@@ -13,13 +15,17 @@ let greennPlanos = {}
 try { greennPlanos = JSON.parse(semAspas(process.env.GREENN_PLANOS) || '{}') } catch { console.error('GREENN_PLANOS não é um JSON válido') }
 let greennLinks = {}
 try { greennLinks = JSON.parse(semAspas(process.env.GREENN_LINKS) || '{}') } catch { console.error('GREENN_LINKS não é um JSON válido') }
-const greennSegredo = semAspas(process.env.GREENN_SEGREDO)
+const greennSegredo = semAspas(process.env.GREENN_SEGREDO);
+({ greennPlanos, greennLinks } = configurarGreenn({ segredo: greennSegredo, planos: greennPlanos, links: greennLinks }))
 const masters = String(process.env.MASTER_EMAILS ?? '').split(/[,;\s]+/).map(semAspas).filter(Boolean)
 const json = nome => { const t = String(process.env[nome] ?? '').trim().replace(/^'+|'+$/g, ''); if (!t) return null; try { return JSON.parse(t) } catch { console.error(`${nome} não é um JSON válido`); return null } }
 const firebase = [json('FIREBASE_CONTA'), json('FIREBASE_APP')], push = criarPush(...firebase)
 console.log(push ? 'Avisos na hora: ligados (Firebase)' : firebase.some(Boolean) ? 'Avisos na hora: desligados. Confira FIREBASE_CONTA e FIREBASE_APP: os dois precisam ser do mesmo projeto, com o app app.chua.basquete' : 'Avisos na hora: desligados (faltam FIREBASE_CONTA e FIREBASE_APP)')
 const identidade = criarIdentidade({ clientes: { google: semAspas(process.env.GOOGLE_CLIENT_ID), apple: semAspas(process.env.APPLE_SERVICE_ID) }, url: semAspas(process.env.URL_PUBLICA) || 'https://dominios-chua-api.ijtffp.easypanel.host' })
-const app = criarApp(db, { greennSegredo, greennPlanos, greennLinks, masters, push, senhaVazada, identidade })
+const correio = criarCorreio({ servidor: semAspas(process.env.SMTP_SERVIDOR), porta: semAspas(process.env.SMTP_PORTA), usuario: semAspas(process.env.SMTP_USUARIO), senha: semAspas(process.env.SMTP_SENHA), remetente: semAspas(process.env.SMTP_REMETENTE) })
+if (correio) correio.conferir().then(() => console.log('E-mail: ligado e a senha funciona'), e => console.error('E-mail: configurado, mas não funcionou.', e.message))
+else console.log('E-mail: desligado (faltam SMTP_SERVIDOR, SMTP_USUARIO e SMTP_SENHA). Sem ele não há confirmação de e-mail nem "Esqueci a senha"')
+const app = criarApp(db, { greennSegredo, greennPlanos, greennLinks, masters, push, senhaVazada, identidade, correio })
 console.log(`Entrar com Google: ${identidade.ligado('google') ? 'ligado' : 'desligado (GOOGLE_CLIENT_ID)'}. Com Apple: ${identidade.ligado('apple') ? 'ligado' : 'desligado (APPLE_SERVICE_ID)'}`)
 console.log(masters.length ? `Master: ${masters.map(e => e.replace(/^(.).*(@.*)$/, '$1***$2')).join(', ')}` : 'Master: nenhum e-mail em MASTER_EMAILS')
 console.log(greennSegredo.length >= 16 ? `Greenn: ligada, ${Object.keys(greennPlanos).length} produto(s)` : 'Greenn: desligada (GREENN_SEGREDO precisa de 16 caracteres ou mais)')

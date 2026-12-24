@@ -113,12 +113,13 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
     /** Quais estão ligados no servidor. */
     var google by mutableStateOf(store.text("entra_google") == "1"); private set
     var apple by mutableStateOf(store.text("entra_apple") == "1"); private set
+    /** O servidor manda e-mail: há "Esqueci a senha" e confirmação. */ var mail by mutableStateOf(store.text("tem_email") == "1"); private set
     var social by mutableStateOf<Social?>(null)
     /** Esperando a resposta do servidor depois de voltar do navegador. */ var entering by mutableStateOf(false); private set
     var socialError by mutableStateOf<String?>(null)
     /** Como foi a última entrada: google, apple ou email. */ val lastWay get() = store.text("entrou_com")
     private fun came(way: String) = store.putText("entrou_com", way)
-    suspend fun ways() { if (!enabled) return; call("GET", "/entrar/opcoes", auth = false).let { r -> if (r.ok) r.obj?.let { google = it.optBoolean("google"); apple = it.optBoolean("apple"); store.putText("entra_google", if (google) "1" else null); store.putText("entra_apple", if (apple) "1" else null) } } }
+    suspend fun ways() { if (!enabled) return; call("GET", "/entrar/opcoes", auth = false).let { r -> if (r.ok) r.obj?.let { google = it.optBoolean("google"); apple = it.optBoolean("apple"); mail = it.optBoolean("correio"); store.putText("tem_email", if (mail) "1" else null); store.putText("entra_google", if (google) "1" else null); store.putText("entra_apple", if (apple) "1" else null) } } }
     private fun b64(b: ByteArray) = android.util.Base64.encodeToString(b, android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP)
     /** O endereço que abre no navegador. O segredo fica só neste celular: sem ele, o código da volta não serve para ninguém. */
     fun socialUrl(way: String): String { val secret = b64(ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }); store.putText("entrar_segredo", "$way:$secret"); social = null; socialError = null
@@ -175,6 +176,18 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
     /** Times de que esta conta participa como atleta: id e nome. */
     var joined by mutableStateOf<List<Pair<Long, String>>>(emptyList()); private set
     suspend fun leaveTeam(id: Long): Reply = call("DELETE", "/times/$id").also { if (it.ok) it.obj?.let(::apply) }
+    // ---- e-mail da conta: senha esquecida e confirmação
+    /** Falta provar que o e-mail é da pessoa. */ var unconfirmed by mutableStateOf(false); private set
+    /** Pagou com este e-mail e o plano espera a confirmação. */ var boughtWaiting by mutableStateOf(false); private set
+    private var laterFor by mutableStateOf(store.text("email_depois")); val mailLater get() = email != null && laterFor == email
+    fun later() { store.putText("email_depois", email); laterFor = email }
+    suspend fun forgot(email: String): Reply = call("POST", "/senha/esqueci", JSONObject().put("email", email), auth = false)
+    suspend fun newPassword(ask: String, code: String, new: String): Reply = call("POST", "/senha/nova", JSONObject().put("pedido", ask).put("codigo", code).put("nova", new).put("aparelho", aparelho()), auth = false).also { if (it.ok) { keep(it); came("email"); social = null; store.putText("entrar_segredo", null); sync() } }
+    suspend fun sendCode(): Reply = call("POST", "/eu/email/codigo", JSONObject(), wait = 30000)
+    suspend fun confirmCode(ask: String, code: String): Reply = call("POST", "/eu/email/confirmar", JSONObject().put("pedido", ask).put("codigo", code)).also { if (it.ok) it.obj?.let(::apply) }
+    /** O e-mail foi digitado errado ao criar a conta: a mesma conta passa para o endereço certo. */
+    suspend fun fixEmail(new: String, password: String): Reply = call("POST", "/eu/email", JSONObject().put("email", new).put("senha", password)).also { r -> if (r.ok) r.obj?.let { o ->
+        o.optJSONObject("conta")?.optString("email")?.takeIf { it.isNotEmpty() }?.let { email = it; store.putText("conta_email", it) }; apply(o) } }
     suspend fun changePassword(old: String, new: String): Reply = call("POST", "/eu/senha", JSONObject().put("nova", new).apply { if (!noPassword) put("atual", old) }).also { if (it.ok) noPassword = false }
     private fun pending(on: Boolean) { mustAccept = on; store.putText("aceite_pendente", if (on) "1" else null) }
     suspend fun accept(guardian: String?): Reply = call("POST", "/eu/aceite", JSONObject().age(guardian)).also { if (it.ok) it.obj?.let(::apply) }
@@ -192,7 +205,7 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
 
     /** O que as telas mostram da conta. Fica guardado no aparelho: abre na hora, mesmo sem internet ou depois de atualizar o app. */
     private fun show(eu: JSONObject) {
-        eu.optJSONObject("conta")?.let { noPassword = it.optBoolean("sem_senha"); photoAt = if (it.isNull("foto")) 0L else it.optLong("foto") }
+        eu.optJSONObject("conta")?.let { noPassword = it.optBoolean("sem_senha"); unconfirmed = it.optBoolean("confirmar_email"); boughtWaiting = it.optBoolean("compra_esperando"); photoAt = if (it.isNull("foto")) 0L else it.optLong("foto") }
         invites = eu.optJSONArray("convites")?.let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o -> Invite(o.getLong("id"), o.getString("time")) } } }.orEmpty()
         joined = eu.optJSONArray("times")?.let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o -> o.getLong("id") to o.optString("nome") } } }.orEmpty()
         fun pays(k: String) = eu.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o ->

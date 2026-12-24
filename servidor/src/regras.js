@@ -91,11 +91,15 @@ export function vitrine(links = {}) {
     return { ...base, preco_centavos: plano, pacotes, por_jogador_centavos: pacotes[5] / 5, links: Object.fromEntries(por) }
   })
 }
+/** Tarifa da Greenn no cartão parcelado, por mês. Quem paga é o cliente, e o valor do aviso pode vir com ela. */
+const TARIFA = 0.0339
+const comTarifa = (v, n) => n * Math.round(v * TARIFA / (1 - (1 + TARIFA) ** -n))
 /** Quantos jogadores esse valor paga. null se não bate com nenhum número (cupom, por exemplo). */
-export function vagasPeloValor(plano, centavos) {
+export function vagasPeloValor(plano, centavos, parcelas = 1) {
   const p = PRECO_TIME[plano]; if (!p || centavos == null) return null
   const pacote = Object.entries(p.pacotes).find(([, v]) => p.base + v === centavos)
   if (pacote) return Number(pacote[0])
+  if (parcelas > 1 && parcelas <= 12) { const x = Object.entries(p.pacotes).find(([, v]) => Math.abs(comTarifa(p.base + v, parcelas) - centavos) <= (p.base + v) * 0.005); if (x) return Number(x[0]) }
   const [base, cada] = PRECO_ANTIGO[plano], n = (centavos - base) / cada
   return Number.isInteger(n) && n >= 1 && n <= 500 ? n : null
 }

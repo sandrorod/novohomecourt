@@ -27,8 +27,8 @@ Node 22 + Postgres. **Toda tabela do banco começa com `chua_`.**
      ```
      DATABASE_URL=<a Internal Connection URL do passo 1>
      GREENN_SEGREDO=<uma chave sua, com 16 letras e números ou mais, sem espaço>
-     GREENN_PLANOS=<o JSON do passo 5>
-     GREENN_LINKS=<o JSON dos links de pagamento, passo 8>
+     GREENN_PLANOS=<opcional: os produtos já estão em src/greenn.js>
+     GREENN_LINKS=<opcional: os links já estão em src/greenn.js>
      MASTER_EMAILS=<seu e-mail de master; vários separados por vírgula>
      URL_PUBLICA=<o endereço deste servidor, com https://>
      GOOGLE_CLIENT_ID=<opcional: botão Entrar com Google>
@@ -40,6 +40,11 @@ Node 22 + Postgres. **Toda tabela do banco começa com `chua_`.**
      SHOPEE_SECRET=<opcional>
      VOZ_URL=<opcional: endereço do app de voz Kokoro, ver "Vozes">
      FIREBASE_APP=<opcional: idem>
+     SMTP_SERVIDOR=<opcional: envio de e-mail, ver "E-mail">
+     SMTP_PORTA=<465 ou 587>
+     SMTP_USUARIO=<opcional>
+     SMTP_SENHA=<opcional>
+     SMTP_REMETENTE=<opcional: o endereço que aparece para quem recebe>
      MASTER_SENHA=<só para criar ou recuperar a senha do primeiro master; apague depois de entrar>
      ```
    - **Domains:** adicione um domínio (ex.: `api-chua.ijtffp.easypanel.host`), porta **3000**, HTTPS ligado.
@@ -63,6 +68,24 @@ Com o app aberto, a mensagem já chega na hora. Para chegar também com o app fe
 5. Confira em `/lps`, Segurança: "Aviso na hora no celular" deve mostrar **Ligado**. Os celulares entram na conta de prontos quando abrem o app.
 
 Pelo Google passa só o número da mensagem; título, texto e anexos o app busca direto neste servidor.
+
+## E-mail (confirmação e "Esqueci a senha")
+
+Sem isto configurado, o app funciona como antes: não há "Esqueci a senha" e ninguém confirma o e-mail. Serve qualquer e-mail com SMTP; o servidor só manda com criptografia.
+
+**Com um e-mail do seu domínio** (por exemplo `app@maisbasquete.com.br`), no Easypanel, `chua-api` > **Environment**:
+```
+SMTP_SERVIDOR=<servidor de saída que a hospedagem do e-mail informa>
+SMTP_PORTA=465
+SMTP_USUARIO=app@maisbasquete.com.br
+SMTP_SENHA=<a senha desse e-mail>
+```
+
+**Com o Brevo (plano grátis, 300 e-mails por dia):** crie a conta em brevo.com, confirme o remetente e gere uma chave SMTP. Use `SMTP_PORTA=587`, o servidor, o usuário e a chave que o Brevo mostrar, e `SMTP_REMETENTE` com o e-mail confirmado lá.
+
+Salve, clique em **Deploy** e confira o registro do servidor: "E-mail: ligado e a senha funciona". Em `/lps`, Segurança, aparece **Ligado** e o último erro, se houver.
+
+Depois de ligado: compra feita com o e-mail de uma conta só entra nela quando a pessoa confirma o e-mail pelo código. Quem já tinha plano continua com ele. A senha do master não muda por e-mail, só por `MASTER_SENHA`.
 
 ## Entrar com Google e Apple
 
@@ -108,7 +131,7 @@ Criar conta com e-mail de caixa temporária (lista em `src/descartaveis.js`, mai
    | 50 | R$ 534,90 | R$ 5.349,00 |
 
    Pro Mensal: R$ 19,90. Pro Anual: R$ 199,00. Quem assinou pelo preço antigo (por jogador) renova no mesmo valor e fica com as mesmas vagas.
-   O aviso da Greenn não diz qual oferta foi comprada, então o servidor conta as vagas pelo valor pago. Se o valor não bater (cupom, por exemplo), o time entra com 1 vaga e o painel mostra "confira as vagas".
+   O aviso da Greenn não diz qual oferta foi comprada, então o servidor conta as vagas pelo valor pago, à vista ou parcelado (a Greenn soma 3,39% ao mês no parcelado; se a tarifa mudar, ajuste `TARIFA` em `src/regras.js`). Se o valor não bater (cupom, por exemplo), o time entra com 1 vaga e o painel mostra "confira as vagas".
 5. **`GREENN_PLANOS`:** o ID de cada produto, numa linha só:
    ```json
    {"111":{"plano":"pro_mensal"},"222":{"plano":"pro_anual"},"333":{"plano":"time_mensal"},"444":{"plano":"time_anual"}}
@@ -119,7 +142,7 @@ Criar conta com e-mail de caixa temporária (lista em `src/descartaveis.js`, mai
    - Enviar para a URL: `https://<seu domínio>/greenn/<GREENN_SEGREDO>`. Não mostre esse endereço a ninguém: a Greenn não documenta assinatura nos avisos, e é a chave que prova que o aviso é dela.
    - Todas as ofertas > **Criar Liberação**.
 7. **Teste:** mande o webhook de teste e veja em `/lps`, "Avisos recebidos da Greenn". `plano_nao_configurado` quer dizer que falta o ID do produto em `GREENN_PLANOS`. O cliente é ligado à conta pelo **e-mail da compra**.
-8. **`GREENN_LINKS`:** os links de checkout, numa linha só. Valem para os botões do app e da página. Nos planos de time, um link por pacote (5, 10, 20, 30, 40 ou 50; outros números são ignorados):
+8. **Os produtos 217130 a 217133 e os 14 links já estão em `src/greenn.js`**, então os passos 5 e 8 só servem para trocar. Os botões de compra só aparecem com `GREENN_SEGREDO` preenchido. **`GREENN_LINKS`:** os links de checkout, numa linha só. Valem para os botões do app e da página. Nos planos de time, um link por pacote (5, 10, 20, 30, 40 ou 50; outros números são ignorados):
    ```json
    {"pro_mensal":"https://...","pro_anual":"https://...","time_mensal":{"5":"https://...","10":"https://..."},"time_anual":{"10":"https://..."}}
    ```
@@ -159,6 +182,8 @@ DATABASE_URL=postgres://... GREENN_SEGREDO=... npm start
 | `/lps/...` (= `/master/...`) | painel master: `entrar`, `contas`, `contas/:id`, `plano`, `senha`, `desconectar`, `pagamentos`, `membros/:id`, `resumo`, `mensagens?pagina=`, `registro?parte=&tipo=&busca=&pagina=` |
 | `GET /loja` · `GET /loja/imagens/:id` · `GET /loja/ir/:id` | lojinha no app: categorias e produtos à mostra, imagem, e o toque (conta o clique e manda para o link de parceiro) |
 | `/lps/loja/...` | painel: `categorias`, `produtos` (com imagem em base64), `ler` (lê nome, preço e imagem do link sem salvar), `produtos/:id/atualizar` |
+| `POST /senha/esqueci`, `POST /senha/nova` | código por e-mail e senha nova |
+| `POST /eu/email/codigo`, `POST /eu/email/confirmar`, `POST /eu/email` | confirmar o e-mail e corrigir o endereço |
 | `POST /greenn/:segredo` | avisos de pagamento da Greenn |
 | `POST /eu/aceite` · `GET /eu/dados` · `POST /eu/excluir` · `POST /eu/senha` · `DELETE /times/:id` | aceite dos termos, cópia dos dados, exclusão da conta, troca de senha e saída do time |
 

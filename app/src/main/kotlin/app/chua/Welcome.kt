@@ -34,7 +34,7 @@ private val Night = Color(0xFF0B0D11)
 /** Abertura do app sem conta: a foto enche a tela e os jeitos de entrar ficam embaixo, ao alcance do polegar. */
 @Composable fun WelcomeScreen(store: Store, account: Account) {
     var way by rememberSaveable { mutableStateOf(Way.HOME) }; var login by rememberSaveable { mutableStateOf(false) }; val uri = LocalUriHandler.current; val social = account.social
-    LaunchedEffect(Unit) { account.ways() }
+    LaunchedEffect(login) { account.ways() } // de novo ao abrir o login: na abertura a internet pode não estar pronta
     BackHandler(way != Way.HOME || social != null) { way = Way.HOME; account.social = null }
     if (social != null) { Form(when (social.step) { Social.Step.NEW -> "Falta pouco"; else -> "Esta conta já existe" }, { account.social = null }) { if (social.step == Social.Step.NEW) NewAccount(store, account, social) else Link(account, social) }; return }
     if (way == Way.CREATE) { Form("Criar conta", { way = Way.HOME }) { NewAccount(store, account, null) { way = Way.HOME; login = true } }; return }
@@ -68,22 +68,24 @@ private val Night = Color(0xFF0B0D11)
 /** "Já tenho conta": o login num popup, por cima da abertura. */
 @Composable private fun LoginDialog(account: Account, close: () -> Unit, create: () -> Unit) =
     androidx.compose.ui.window.Dialog(close, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        var forgot by rememberSaveable { mutableStateOf<String?>(null) }
         Box(Modifier.fillMaxSize().imePadding().padding(horizontal = 20.dp), Alignment.Center) {
             Column(Modifier.widthIn(max = 440.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Ground).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 10.dp, bottom = 16.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text("Entrar", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold); IconBtn(Ic.CLOSE, "Fechar", box = 44, fill = Color.Transparent, click = close) }
-                Spacer(Modifier.height(10.dp)); SignIn(account, create) } } }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text(if (forgot != null) "Esqueci a senha" else "Entrar", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold); IconBtn(Ic.CLOSE, "Fechar", box = 44, fill = Color.Transparent, click = close) }
+                Spacer(Modifier.height(10.dp)); forgot?.let { Forgot(account, it) { forgot = null } } ?: SignIn(account, create) { forgot = it } } } }
 
 /** Uma página simples de formulário, com a volta no alto. */
 @Composable private fun Form(title: String, back: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize().background(Ground).safeDrawingPadding().imePadding(), Alignment.TopCenter) {
     Column(Modifier.widthIn(max = 480.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).padding(bottom = 24.dp)) { Head(title, back); content() } }
 @Composable private fun Wrong(t: String?) { if (t != null) Text(t, Modifier.padding(top = 10.dp), color = Miss, fontSize = 15.sp, lineHeight = 20.sp) }
 
-@Composable private fun SignIn(account: Account, create: () -> Unit) { val scope = rememberCoroutineScope()
+@Composable private fun SignIn(account: Account, create: () -> Unit, forgot: (String) -> Unit) { val scope = rememberCoroutineScope()
     var email by rememberSaveable { mutableStateOf(account.email.orEmpty()) }; var pass by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }; var err by remember { mutableStateOf<String?>(null) }
     fun go() { if (busy) return; err = if (email.isBlank() || pass.isBlank()) "Preencha o e-mail e a senha." else null; if (err == null) { busy = true; scope.launch { val r = account.signIn(email.trim(), pass); busy = false; if (!r.ok) err = r.message } } }
     OutlinedTextField(email, { email = it.take(80) }, Modifier.fillMaxWidth(), label = { Text("E-mail") }, singleLine = true, shape = RoundedCornerShape(14.dp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next))
     PasswordField(pass, { pass = it }, "Senha", Modifier.fillMaxWidth().padding(top = 10.dp), done = ::go); Wrong(err); LaunchedEffect(email, pass) { err = null }
     BigButton(if (busy) "Entrando…" else "Entrar", Modifier.fillMaxWidth().padding(top = 18.dp), click = ::go)
+    if (account.mail) TextButton({ forgot(email.trim()) }, Modifier.fillMaxWidth().padding(top = 6.dp)) { Text("Esqueci a senha") }
     TextButton(create, Modifier.fillMaxWidth().padding(top = 6.dp)) { Text("Ainda não tenho conta", color = Ink) } }
 
 /** Já havia conta com senha neste e-mail: a senha, uma vez, prova que é a mesma pessoa. */
@@ -91,7 +93,8 @@ private val Night = Color(0xFF0B0D11)
     fun go() { if (busy || pass.isEmpty()) return; busy = true; scope.launch { val r = account.finish(s.code, password = pass); busy = false; if (!r.ok) err = r.message } }
     Text("Digite a senha do LABS Mais Basquete de ${s.email}. É só desta vez.", color = Soft, fontSize = 16.sp, lineHeight = 22.sp)
     PasswordField(pass, { pass = it }, "Senha", Modifier.fillMaxWidth().padding(top = 14.dp), done = ::go); Wrong(err)
-    BigButton(if (busy) "Entrando…" else "Entrar", Modifier.fillMaxWidth().padding(top = 18.dp), click = ::go) }
+    BigButton(if (busy) "Entrando…" else "Entrar", Modifier.fillMaxWidth().padding(top = 18.dp), click = ::go)
+    if (account.mail) { var lost by rememberSaveable { mutableStateOf(false) }; TextButton({ lost = true }, Modifier.fillMaxWidth().padding(top = 6.dp)) { Text("Esqueci a senha") }; if (lost) Sheet("Esqueci a senha", { lost = false }) { Forgot(account, s.email) { lost = false } } } }
 
 /** Conta nova. Com Google ou Apple ([s]), o e-mail já vem e não há senha. */
 @Composable private fun NewAccount(store: Store, account: Account, s: Social?, have: (() -> Unit)? = null) { val scope = rememberCoroutineScope()

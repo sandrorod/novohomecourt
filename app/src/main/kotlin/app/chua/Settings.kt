@@ -60,7 +60,7 @@ enum class Page(val title: String, val icon: Ic) {
             when (at) {
                 Page.PLAYERS -> PlayersSection(store, account, adding, { adding = false }, { dress = it }) { edit = it }
                 Page.PLANS -> PlansSection(account, store, plan)
-                Page.ACCOUNT -> { InviteCards(account); AccountSection(store, account, offers) }
+                Page.ACCOUNT -> { InviteCards(account); MailCard(account, home = false); AccountSection(store, account, offers) }
                 Page.PAYMENTS -> PaymentsPage(account)
                 Page.DATA -> { Pack("Câmera e treinos") {
                         Line(Ic.CAMERA, "Imagens", note = "São analisadas no celular e não vão para lugar nenhum.", end = {}, click = null)

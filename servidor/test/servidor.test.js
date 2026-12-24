@@ -11,7 +11,14 @@ import { medidas, semRastro, pdfPerigoso, ladoDoVideo } from '../src/midia.js'
 import { criarIdentidade } from '../src/identidade.js'
 import { EXERCICIOS, resumoDoTreino } from '../src/exercicios.js'
 import { enderecoInterno, linkOk, centavos, lerPagina, buscar, semSite, proximoLink, acharLink, dadosDoTexto, direto, nomeDoLink, resumo } from '../src/loja.js'
-import { readFileSync } from 'node:fs'
+import { readFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { execFileSync } from 'node:child_process'
+import net from 'node:net'
+import tls from 'node:tls'
+import { criarCorreio, CARTAS } from '../src/correio.js'
+import { configurarGreenn, PLANOS_GREENN, LINKS_GREENN } from '../src/greenn.js'
+import { vagasPeloValor as vagasDe, vitrine as vitrineDe, PRECO_TIME as TIME } from '../src/regras.js'
 
 const semFotos = ({ imagens, ...r }) => r
 const TOKEN = 'chave-secreta-de-teste'
@@ -867,7 +874,7 @@ test('entrar com Google e Apple: bilhete conferido, conta nova, conta que já ex
   const volta = async (p, c, ...r) => { const t = await (await fetch(`${S.base}/entrar/${p}/volta`, { method: 'POST', body: new URLSearchParams({ state: desafio, id_token: bilhete({ nonce: desafio, ...c }, ...r) }) })).text(); return Object.fromEntries(new URLSearchParams(t.match(/chua:\/\/entrar\?([^"]+)/)[1])) }
   const troca = (corpo) => S.chamar('POST', '/entrar/conta', { segredo, aparelho: 'x', ...corpo })
   try {
-    assert.deepEqual((await S.chamar('GET', '/entrar/opcoes')).json, { google: true, apple: true })
+    assert.deepEqual((await S.chamar('GET', '/entrar/opcoes')).json, { google: true, apple: true, correio: false })
     const ir = new URL((await fetch(`${S.base}/entrar/google/ir?desafio=${desafio}`, { redirect: 'manual' })).headers.get('location')); assert.equal(ir.host, 'accounts.google.com'); assert.equal(ir.searchParams.get('redirect_uri'), 'https://api.exemplo.com/entrar/google/volta'); assert.equal(ir.searchParams.get('nonce'), desafio)
     assert.equal((await fetch(`${S.base}/entrar/google/ir?desafio=curto`)).status, 400); assert.equal((await fetch(`${S.base}/entrar/outro/ir?desafio=${desafio}`)).status, 404)
     // Bilhetes que não valem
@@ -888,7 +895,7 @@ test('entrar com Google e Apple: bilhete conferido, conta nova, conta que já ex
     assert.equal((await S.chamar('POST', '/eu/excluir', { confirmar: 'ana@exemplo.com' }, g)).status, 403); assert.equal((await S.chamar('POST', '/eu/excluir', { confirmar: 'ana@exemplo.com' }, t)).status, 403)
     assert.equal((await S.chamar('POST', '/eu/senha', { nova: 'cesta-azul-9' }, g)).status, 200); assert.equal((await S.chamar('POST', '/eu/senha', { nova: 'cesta-azul-8' }, g)).status, 403)
     assert.equal((await S.chamar('POST', '/eu/excluir', { senha: 'cesta-azul-9' }, g)).status, 200); assert.equal((await S.db.query("SELECT chave FROM chua_identidades WHERE chave='google:77'")).rows.length, 0)
-    assert.deepEqual((await (await servidorSem()).json), { google: false, apple: false })
+    assert.deepEqual((await (await servidorSem()).json), { google: false, apple: false, correio: false })
   } finally { S.fechar() }
   async function servidorSem() { const X = await servidor(); try { return await X.chamar('GET', '/entrar/opcoes') } finally { X.fechar() } }
 })
@@ -1245,5 +1252,164 @@ test('correções do teste com usuários simulados', async () => {
     await S.chamar('POST', '/eu/excluir', { senha: 'segredo1' }, tec); assert.equal((await S.db.query("SELECT id FROM chua_treinos WHERE id='rui-1'")).rows.length, 0)
     // VIP dado pelo master acaba com a conta: quem cadastrar o mesmo e-mail depois começa no grátis.
     assert.equal((await eu((await conta(S, 'tec@exemplo.com')).token)).plano.tipo, 'FREE')
+  } finally { S.fechar() }
+})
+
+// ---------- e-mail
+const caixa = () => { const cartas = []; return { cartas, correio: { enviar: async c => { cartas.push(c) } }, codigo: async (para, n = 1) => { for (let i = 0; i < 100; i++) { const l = cartas.filter(c => c.para === para && /\d{6}/.test(c.texto)); if (l.length >= n) return l.at(-1).texto.match(/\d{6}/)[0]; await new Promise(r => setTimeout(r, 5)) } } } }
+const outro = c => c === '000000' ? '111111' : '000000'
+
+test('compra só é liberada depois de confirmar o e-mail', async () => {
+  const C = caixa(), S = await servidor({}, { correio: C.correio })
+  try {
+    // Alguém cria a conta com o e-mail de outra pessoa; a dona do e-mail compra.
+    const intruso = await conta(S, 'dona@exemplo.com')
+    assert.equal(intruso.conta.conta.confirmar_email, true); assert.equal(intruso.conta.conta.compra_esperando, false)
+    await S.compra('dona@exemplo.com', 'plano-pro-m', 'c1')
+    let eu = (await S.chamar('GET', '/eu', undefined, intruso.token)).json
+    assert.equal(eu.plano.tipo, 'FREE'); assert.equal(eu.conta.compra_esperando, true); assert.equal(eu.pagamentos.length, 0)
+    // A dona usa "Esqueci a senha": fica com a conta e o plano, e o intruso cai.
+    const { pedido } = (await S.chamar('POST', '/senha/esqueci', { email: 'Dona@exemplo.com' })).json
+    const codigo = await C.codigo('dona@exemplo.com')
+    assert.equal((await S.chamar('POST', '/senha/nova', { pedido, codigo, nova: 'curta' })).json.erro, 'senha_curta')
+    assert.equal((await S.chamar('POST', '/senha/nova', { pedido, codigo: outro(codigo), nova: 'nova-senha-9' })).json.erro, 'codigo_errado')
+    const r = await S.chamar('POST', '/senha/nova', { pedido, codigo, nova: 'nova-senha-9' })
+    assert.equal(r.status, 200); assert.equal(r.json.conta.plano.tipo, 'PRO'); assert.equal(r.json.conta.conta.confirmar_email, false); assert.equal(r.json.conta.pagamentos.length, 1)
+    assert.equal((await S.chamar('GET', '/eu', undefined, intruso.token)).status, 401)
+    assert.equal((await S.chamar('POST', '/entrar', { email: 'dona@exemplo.com', senha: 'segredo1' })).status, 401)
+    assert.equal((await S.chamar('POST', '/senha/nova', { pedido, codigo, nova: 'outra-senha-9' })).json.erro, 'codigo_errado') // código usado não serve de novo
+    // Renovação continua ligada, e compra nova de conta confirmada entra na hora.
+    await S.compra('dona@exemplo.com', 'plano-time-2', 'c2')
+    assert.equal((await S.chamar('GET', '/eu', undefined, r.json.token)).json.plano.tipo, 'TEAM')
+  } finally { S.fechar() }
+})
+
+test('confirmar o e-mail da conta e corrigir o endereço', async () => {
+  const C = caixa(), S = await servidor({}, { correio: C.correio })
+  try {
+    await S.compra('certo@exemplo.com', 'plano-pro-m', 'c1')
+    const a = await conta(S, 'errado@exemplo.com'), b = await conta(S, 'bia@exemplo.com')
+    assert.equal((await S.chamar('POST', '/eu/email', { email: 'certo@exemplo.com', senha: 'errada00' }, a.token)).status, 403)
+    assert.equal((await S.chamar('POST', '/eu/email', { email: 'bia@exemplo.com', senha: 'segredo1' }, a.token)).status, 409)
+    assert.equal((await S.chamar('POST', '/eu/email', { email: 'chefe@exemplo.com', senha: 'segredo1' }, a.token)).status, 409)
+    const velho = (await S.chamar('POST', '/eu/email/codigo', {}, a.token)).json.pedido, cv = await C.codigo('errado@exemplo.com')
+    assert.equal((await S.chamar('POST', '/eu/email', { email: 'certo@exemplo.com', senha: 'segredo1' }, a.token)).json.conta.compra_esperando, true)
+    assert.equal((await S.chamar('POST', '/eu/email/confirmar', { pedido: velho, codigo: cv }, a.token)).status, 400) // código do endereço antigo
+    const { pedido } = (await S.chamar('POST', '/eu/email/codigo', {}, a.token)).json, codigo = await C.codigo('certo@exemplo.com')
+    assert.equal((await S.chamar('POST', '/eu/email/confirmar', { pedido, codigo }, b.token)).status, 400) // de outra conta
+    assert.equal((await S.chamar('POST', '/senha/nova', { pedido, codigo, nova: 'nova-senha-9' })).status, 400) // código de confirmar não troca senha
+    const r = await S.chamar('POST', '/eu/email/confirmar', { pedido, codigo: ` ${codigo.slice(0, 3)} ${codigo.slice(3)}` }, a.token)
+    assert.equal(r.status, 200); assert.equal(r.json.plano.tipo, 'PRO'); assert.equal(r.json.conta.confirmar_email, false)
+    assert.equal((await S.chamar('POST', '/eu/email/codigo', {}, a.token)).json.confirmado, true)
+    assert.equal((await S.chamar('POST', '/eu/email', { email: 'x@exemplo.com', senha: 'segredo1' }, a.token)).json.erro, 'ja_confirmado')
+    // O master corrige o e-mail: precisa confirmar de novo.
+    const m = (await S.chamar('POST', '/lps/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json.token
+    await S.chamar('PATCH', `/lps/contas/${r.json.conta.id}`, { email: 'novo@exemplo.com' }, m)
+    assert.equal((await S.chamar('GET', '/eu', undefined, a.token)).json.conta.confirmar_email, true)
+  } finally { S.fechar() }
+})
+
+test('esqueci a senha: erros, prazo, limites e master', async () => {
+  const C = caixa(), S = await servidor({}, { correio: C.correio })
+  try {
+    await conta(S, 'ana@exemplo.com')
+    const pedir = async (email, ip) => S.chamar('POST', '/senha/esqueci', { email }, null, ip)
+    // Com conta, sem conta e master: a mesma resposta.
+    for (const e of ['ana@exemplo.com', 'ninguem@exemplo.com', 'chefe@exemplo.com']) { const r = await pedir(e); assert.equal(r.status, 200); assert.deepEqual(Object.keys(r.json), ['pedido']) }
+    const c0 = await C.codigo('ana@exemplo.com'); assert.deepEqual(C.cartas.map(c => c.para), ['ana@exemplo.com'])
+    // 5 erros acabam com o código; e o pedido de outra pessoa não serve.
+    const p1 = (await pedir('ana@exemplo.com')).json.pedido, c1 = await C.codigo('ana@exemplo.com', 2)
+    assert.equal((await S.chamar('POST', '/senha/nova', { pedido: 'x'.repeat(43), codigo: c1, nova: 'nova-senha-9' })).status, 400)
+    for (let i = 0; i < 5; i++) assert.equal((await S.chamar('POST', '/senha/nova', { pedido: p1, codigo: outro(c1), nova: 'nova-senha-9' })).status, 400)
+    assert.equal((await S.chamar('POST', '/senha/nova', { pedido: p1, codigo: c1, nova: 'nova-senha-9' })).status, 400)
+    // Vence em 15 minutos.
+    const p2 = (await pedir('ana@exemplo.com')).json.pedido, c2 = await C.codigo('ana@exemplo.com', 3); S.relogio.t += 15 * 60_000 + 1
+    assert.equal((await S.chamar('POST', '/senha/nova', { pedido: p2, codigo: c2, nova: 'nova-senha-9' })).status, 400)
+    // No máximo 5 por hora para o mesmo e-mail, de qualquer rede.
+    await pedir('ana@exemplo.com'); await pedir('ana@exemplo.com'); assert.equal((await pedir('ana@exemplo.com', '203.0.113.9')).status, 429)
+    // Dois pedidos iguais ao mesmo tempo: só um usa o código.
+    S.relogio.t += 3600_000
+    const n = C.cartas.length, p3 = (await pedir('ana@exemplo.com')).json.pedido, c3 = await C.codigo('ana@exemplo.com', n + 1)
+    const dois = await Promise.all([1, 2].map(i => S.chamar('POST', '/senha/nova', { pedido: p3, codigo: c3, nova: `nova-senha-${i}` })))
+    assert.deepEqual(dois.map(r => r.status).sort(), [200, 400]); assert.ok(c0)
+    assert.equal((await S.db.query('SELECT * FROM chua_codigos')).rows.length, 0)
+  } finally { S.fechar() }
+})
+
+test('sem envio de e-mail tudo segue como antes', async () => {
+  const S = await servidor()
+  try {
+    await S.compra('ana@exemplo.com', 'plano-pro-m', 'c1'); const a = await conta(S, 'ana@exemplo.com')
+    assert.equal(a.conta.plano.tipo, 'PRO'); assert.equal(a.conta.conta.confirmar_email, false)
+    assert.equal((await S.chamar('GET', '/entrar/opcoes')).json.correio, false)
+    assert.equal((await S.chamar('POST', '/senha/esqueci', { email: 'ana@exemplo.com' })).status, 503)
+    assert.equal((await S.chamar('POST', '/eu/email/codigo', {}, a.token)).status, 503)
+  } finally { S.fechar() }
+})
+
+test('falha no envio avisa a pessoa e o master', async () => {
+  const S = await servidor({}, { correio: { enviar: async () => { throw new Error('usuário e senha: o servidor de e-mail respondeu 535') } } })
+  try {
+    const a = await conta(S, 'ana@exemplo.com'); assert.equal((await S.chamar('POST', '/eu/email/codigo', {}, a.token)).json.erro, 'email_nao_saiu')
+    assert.equal((await S.chamar('POST', '/senha/esqueci', { email: 'ana@exemplo.com' })).status, 200)
+  } finally { S.fechar() }
+})
+
+/** Servidor SMTP de mentira. [tlsDe]: { key, cert } para o STARTTLS. */
+async function smtp({ tlsDe, oferece = true, senhaOk = true } = {}) {
+  const visto = []
+  const atender = s => { let dados = null, resto = ''; s.on('error', () => {}); s.setEncoding('utf8')
+    s.on('data', d => { resto += d; for (let i; (i = resto.indexOf('\r\n')) >= 0;) { const l = resto.slice(0, i); resto = resto.slice(i + 2)
+      if (dados) { if (l === '.') { visto.push(['carta', dados.join('\n')]); dados = null; s.write('250 ok\r\n') } else dados.push(l); continue }
+      visto.push([s.encrypted ? 'tls' : 'aberto', l])
+      if (/^EHLO/.test(l)) s.write(s.encrypted ? '250-oi\r\n250 AUTH LOGIN PLAIN\r\n' : `250-oi\r\n250 ${oferece ? 'STARTTLS' : 'SIZE'}\r\n`)
+      else if (l === 'STARTTLS') { s.write('220 vai\r\n'); s.removeAllListeners('data'); const t = new tls.TLSSocket(s, { isServer: true, ...tlsDe }); atender(t); return }
+      else if (/^AUTH/.test(l)) s.write(senhaOk ? '235 ok\r\n' : '535 nao\r\n')
+      else if (l === 'DATA') { dados = []; s.write('354 manda\r\n') } else if (l === 'QUIT') s.end('221 tchau\r\n'); else s.write('250 ok\r\n') } }) }
+  const srv = net.createServer(s => { s.write('220 pronto\r\n'); atender(s) }); await new Promise(ok => srv.listen(0, '127.0.0.1', ok))
+  return { porta: srv.address().port, visto, fechar: () => srv.close() }
+}
+test('SMTP: só fala com criptografia e monta a mensagem certa', async () => {
+  const dir = mkdtempSync(`${tmpdir()}/smtp-`); execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', `${dir}/k`, '-out', `${dir}/c`, '-days', '1', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost'], { stdio: 'ignore' })
+  const tlsDe = { key: readFileSync(`${dir}/k`), cert: readFileSync(`${dir}/c`) }; rmSync(dir, { recursive: true })
+  const cfg = { servidor: 'localhost', usuario: 'app@exemplo.com', senha: 'segredissimo', prazo: 4000, tlsExtra: { ca: tlsDe.cert } }
+  const A = await smtp({ tlsDe }), B = await smtp({ oferece: false }), D = await smtp({ tlsDe, senhaOk: false })
+  try {
+    const c = criarCorreio({ ...cfg, porta: A.porta }); await c.enviar({ para: 'ana@exemplo.com', ...CARTAS.senha('123456') })
+    const carta = A.visto.find(v => v[0] === 'carta')[1]; assert.match(carta, /^To: <ana@exemplo.com>$/m); assert.match(carta, /multipart\/alternative/)
+    assert.ok(carta.split('\n\n').some(p => Buffer.from(p.replace(/\n--.*/s, ''), 'base64').toString().includes('123456')))
+    assert.ok(A.visto.filter(v => v[0] === 'aberto').every(v => /^(EHLO|STARTTLS)/.test(v[1]))) // nada de senha antes da criptografia
+    await assert.rejects(c.enviar({ para: 'a@b.com>\r\nRCPT TO:<x@y.com', ...CARTAS.senha('1') }), /recusado/)
+    await assert.rejects(criarCorreio({ ...cfg, porta: B.porta }).conferir(), /criptografia/); assert.ok(!B.visto.some(v => /AUTH/.test(v[1])))
+    await assert.rejects(criarCorreio({ ...cfg, porta: D.porta }).conferir(), e => /535/.test(e.message) && !e.message.includes('segredissimo'))
+    await assert.rejects(criarCorreio({ ...cfg, porta: A.porta, tlsExtra: {} }).conferir()) // certificado desconhecido
+    assert.equal(criarCorreio({ servidor: 'x' }), null)
+  } finally { A.fechar(); B.fechar(); D.fechar() }
+})
+
+test('links da Greenn: um por plano e pacote, escondidos sem a chave', () => {
+  assert.deepEqual(configurarGreenn({ segredo: '' }).greennLinks, {}); assert.equal(configurarGreenn({}).greennPlanos, PLANOS_GREENN)
+  assert.deepEqual(configurarGreenn({ segredo: 'x'.repeat(16), links: { pro_mensal: 'https://a.b/c' }, planos: { 9: { plano: 'pro_anual' } } }), { greennPlanos: { 9: { plano: 'pro_anual' } }, greennLinks: { pro_mensal: 'https://a.b/c' } })
+  const v = vitrineDe(configurarGreenn({ segredo: 'x'.repeat(16) }).greennLinks), todos = []
+  for (const p of v) {
+    const produto = Object.keys(PLANOS_GREENN).find(k => PLANOS_GREENN[k].plano === p.id)
+    if (p.tipo === 'TEAM') assert.deepEqual(Object.keys(p.links), Object.keys(p.pacotes))
+    for (const l of p.tipo === 'TEAM' ? Object.values(p.links) : [p.link]) { assert.match(l, new RegExp(`^https://payfast\\.greenn\\.com\\.br/${produto}/offer/\\w{6}$`)); todos.push(l) }
+  }
+  assert.equal(new Set(todos).size, 14); assert.ok(LINKS_GREENN)
+})
+
+test('vagas do time no cartão parcelado, com ou sem a tarifa no valor', async () => {
+  // Parcelas mostradas no checkout do time anual de 50 (R$ 5.349,00).
+  for (const [n, v] of [[1, 534900], [2, 281126], [3, 190523], [6, 100021], [9, 69954], [12, 54996]]) assert.equal(vagasDe('time_anual', n * v, n), 50, `${n}x`)
+  for (const plano of ['time_mensal', 'time_anual']) for (const [vagas, v] of Object.entries(TIME[plano].pacotes)) for (let n = 1; n <= 12; n++) {
+    const total = TIME[plano].base + v, i = 0.0339
+    assert.equal(vagasDe(plano, total, n), Number(vagas))
+    assert.equal(vagasDe(plano, Math.round(n === 1 ? total : n * total * i / (1 - (1 + i) ** -n)), n), Number(vagas), `${plano} ${vagas} em ${n}x`)
+  }
+  const S = await servidor({ 217133: { plano: 'time_anual' } })
+  try {
+    const a = await conta(S, 'tec@exemplo.com'); await S.compra('tec@exemplo.com', '217133', 'c9', 'paid', S.relogio.t + 365 * DIA, { amount: 6599.52, installments: 12 })
+    const eu = (await S.chamar('GET', '/eu', undefined, a.token)).json; assert.equal(eu.plano.tipo, 'TEAM'); assert.equal(eu.plano.vagas, 50)
   } finally { S.fechar() }
 })

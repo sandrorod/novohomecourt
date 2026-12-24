@@ -8,6 +8,7 @@ import { criarIdentidade, DESAFIO } from './identidade.js'
 import { resumoDoTreino } from './exercicios.js'
 import { rotasLoja } from './loja.js'
 import { rotasVozes } from './vozes.js'
+import { CARTAS } from './correio.js'
 import { descartavel, descartavelPeloMx, dominioDe } from './descartaveis.js'
 import { promises as dnsP } from 'node:dns'
 import { LIMITES, situacaoDe, ANEXOS, anexoConfere, frequencia, FORMAS, formaDe, pagaSozinho, DIA, PLANOS, vigente, resumo, excedentes, vagasLivres, proximoVencimento, vagasPeloValor, vitrine, fimDoVip, VITALICIO } from './regras.js'
@@ -45,12 +46,14 @@ class Erro extends Error { constructor(status, codigo, msg) { super(msg ?? codig
  * Servidor do LABS Mais Basquete.
  * db: objeto com query(sql, params) -> { rows } (pg.Pool ou pg-mem).
  * opcoes: { greennSegredo, greennPlanos: { [id do produto]: { plano, vagas } }, masters: [e-mails], agora: () => ms,
- *   identidade: de criarIdentidade (Google e Apple), push: de criarPush ou null, senhaVazada: async senha => bool, espera: ms que o app fica esperando mensagem nova }
+ *   identidade: de criarIdentidade (Google e Apple), push: de criarPush ou null, correio: de criarCorreio ou null, senhaVazada: async senha => bool, espera: ms que o app fica esperando mensagem nova }
  */
 export function criarApp(db, opcoes = {}) {
   const agora = opcoes.agora ?? (() => Date.now())
   const planosGreenn = opcoes.greennPlanos ?? {}
   const identidade = opcoes.identidade ?? criarIdentidade()
+  /** Envio de e-mail. Sem ele, não há confirmação nem "Esqueci a senha", e a compra liga pelo e-mail da conta, como antes. */
+  const correio = opcoes.correio ?? null
   /** Para onde cada domínio entrega e-mail (DNS). Nos testes vem de fora; false desliga. */
   const resolverMx = opcoes.mx === false ? null : (opcoes.mx ?? (d => dnsP.resolveMx(d)))
   const masters = new Set((opcoes.masters ?? []).map(e => String(e).trim().toLowerCase()).filter(Boolean))
@@ -115,6 +118,7 @@ export function criarApp(db, opcoes = {}) {
     await q('DELETE FROM chua_acessos WHERE em<$1', [t - 183 * DIA])
     await q('DELETE FROM chua_master_acoes WHERE em<$1', [t - 366 * DIA])
     await q('DELETE FROM chua_master_sessoes WHERE expira_em<$1', [t])
+    await q('DELETE FROM chua_codigos WHERE expira_em<$1', [t])
     await q('DELETE FROM chua_greenn_eventos WHERE recebido_em<$1', [t - 5 * 366 * DIA])
     await q('DELETE FROM chua_pagamentos WHERE pago_em<$1', [t - 5 * 366 * DIA])
     await q('DELETE FROM chua_consentimentos WHERE apagada_em<$1', [t - 5 * 366 * DIA])
@@ -190,12 +194,57 @@ export function criarApp(db, opcoes = {}) {
     if (semSenha) senha = crypto.randomBytes(32).toString('hex'); else await senhaOk(senha)
     // E-mail de master só vira conta por prepararMaster. A resposta é a mesma de um e-mail já usado, para não contar quem é master.
     if ((masters.has(email) && !master) || await um('SELECT id FROM chua_contas WHERE email=$1', [email])) throw new Erro(409, 'email_em_uso', 'Já existe uma conta com esse e-mail')
-    const c = await um('INSERT INTO chua_contas(email, senha, nome, altura, sem_senha) VALUES($1,$2,$3,$4,$5) RETURNING id', [email, await hashSenha(senha), corta(nome, 40), alturaOk(altura), semSenha])
-    await q('UPDATE chua_assinaturas SET conta_id=$1 WHERE email=$2', [c.id, email]) // comprou antes de criar a conta
-    await q('UPDATE chua_pagamentos SET conta_id=$1 WHERE email=$2 AND conta_id IS NULL', [c.id, email])
-    await anotarPlano(c.id, 'cliente', resumo(null), 'assinou antes de criar a conta')
+    // Google e Apple já conferiram o e-mail; o do master vem do Easypanel.
+    const provado = semSenha || master
+    const c = await um('INSERT INTO chua_contas(email, senha, nome, altura, sem_senha, email_confirmado_em) VALUES($1,$2,$3,$4,$5,$6) RETURNING id', [email, await hashSenha(senha), corta(nome, 40), alturaOk(altura), semSenha, provado ? agora() : null])
+    if (provado || !correio) await ligarCompras(c.id, email, 'assinou antes de criar a conta')
     return c.id
   }
+  /** Compras feitas com este e-mail que ainda não são de nenhuma conta passam para [id]. Só depois de a pessoa provar que o e-mail é dela. */
+  async function ligarCompras(id, email, oQue = 'assinou antes de confirmar o e-mail') {
+    const antes = await planoAgora(id)
+    await q('UPDATE chua_assinaturas SET conta_id=$1 WHERE email=$2 AND conta_id IS NULL', [id, email])
+    await q('UPDATE chua_pagamentos SET conta_id=$1 WHERE email=$2 AND conta_id IS NULL', [id, email])
+    await anotarPlano(id, 'cliente', antes, oQue)
+    await ajustarTime(id)
+    for (const x of await q("SELECT t.admin_id FROM chua_membros m JOIN chua_times t ON t.id=m.time_id WHERE m.conta_id=$1 AND m.convite='aceito'", [id])) await ajustarTime(x.admin_id, id)
+  }
+  async function confirmarEmail(id, email) {
+    if (!(await um('UPDATE chua_contas SET email_confirmado_em=$2 WHERE id=$1 AND email=$3 AND email_confirmado_em IS NULL RETURNING id', [id, agora(), email]))) return
+    await ligarCompras(id, email)
+  }
+
+  // ---------- códigos por e-mail: confirmar o e-mail e criar senha nova
+  // O código tem 6 números, vale 15 minutos e aguenta 5 erros. Só serve junto do [pedido], que fica no celular de quem pediu:
+  // outra pessoa não consegue nem tentar adivinhar nem gastar as tentativas do dono.
+  const CODIGO = { minutos: 15, erros: 5 }
+  const semCorreio = () => { if (!correio) throw new Erro(503, 'sem_correio', 'O envio de e-mail ainda não está ligado. Escreva para o suporte do LABS Mais Basquete.') }
+  const limiteCodigo = (req, email) => { barra(`codigo:${redeDe(req)}`, 20, 3600_000); barra(`codigo:${email}`, 5, 3600_000); barra(`codigos:${email}`, 15, DIA) }
+  const resumoCodigo = (pedido, codigo) => sha(`${pedido}:${codigo}`)
+  async function mandarCodigo(pedido, tipo, id, email) {
+    const codigo = String(crypto.randomInt(1_000_000)).padStart(6, '0')
+    await q('DELETE FROM chua_codigos WHERE expira_em<$1', [agora()])
+    await q('INSERT INTO chua_codigos(pedido, conta_id, tipo, email, codigo, expira_em) VALUES($1,$2,$3,$4,$5,$6)', [sha(pedido), id, tipo, email, resumoCodigo(pedido, codigo), agora() + CODIGO.minutos * 60_000])
+    await correio.enviar({ para: email, ...CARTAS[tipo](codigo) })
+  }
+  /** Confere o código e o gasta. [conta]: só vale para ela. */
+  async function usarCodigo(req, tipo, b, conta = null) {
+    barra(`digitar:${redeDe(req)}`, 60, 15 * 60_000)
+    const pedido = String(b?.pedido ?? ''), errado = () => new Erro(400, 'codigo_errado', 'Código errado ou vencido. Confira ou peça outro.')
+    if (!/^[\w-]{43}$/.test(pedido)) throw errado()
+    // Conta a tentativa antes de comparar, num passo só: pedidos ao mesmo tempo não ganham chances a mais.
+    const x = await um('UPDATE chua_codigos SET tentativas=tentativas+1 WHERE pedido=$1 AND tipo=$2 AND tentativas<$3 AND expira_em>$4 RETURNING *', [sha(pedido), tipo, CODIGO.erros, agora()])
+    if (!x || (conta && x.conta_id !== conta) || !crypto.timingSafeEqual(Buffer.from(x.codigo), Buffer.from(resumoCodigo(pedido, String(b?.codigo ?? '').replace(/\D/g, ''))))) throw errado()
+    const c = await um('SELECT id, email FROM chua_contas WHERE id=$1', [x.conta_id])
+    if (!c || c.email !== x.email) throw errado()
+    if (!(await um('DELETE FROM chua_codigos WHERE pedido=$1 RETURNING pedido', [sha(pedido)]))) throw errado()
+    return c
+  }
+  const novoPedido = () => crypto.randomBytes(32).toString('base64url')
+  const avisarTroca = email => { correio?.enviar({ para: email, ...CARTAS.trocada() }).catch(e => falhaCorreio(e)) }
+  /** O que deu errado no último envio, para o master ver no painel. Sem o endereço de quem ia receber. */
+  let correioErro = null
+  const falhaCorreio = e => { correioErro = { em: agora(), texto: String(e.message).slice(0, 200) }; console.error('e-mail:', e.message) }
   const visualOk = v => v == null ? null : String(v).slice(0, 500)
   const alturaOk = a => Math.min(250, Math.max(80, parseInt(a) || 170))
 
@@ -213,6 +262,30 @@ export function criarApp(db, opcoes = {}) {
     res.json({ token: await novoLogin(id, req.body.aparelho), conta: await eu(id) })
   }))
 
+  // ---------- esqueci a senha
+  app.post('/senha/esqueci', rota(async (req, res) => {
+    semCorreio(); const email = limpa(req.body?.email)
+    if (!emailOk(email) || email.length > 200) throw new Erro(400, 'email_invalido', 'E-mail inválido')
+    limiteCodigo(req, email); const pedido = novoPedido()
+    // A resposta sai antes de procurar a conta: é igual, e no mesmo tempo, para e-mail com e sem conta.
+    res.json({ pedido })
+    // A senha do master só muda no Easypanel.
+    if (masters.has(email)) return
+    const c = await um('SELECT id FROM chua_contas WHERE email=$1', [email]).catch(() => null)
+    if (c) await mandarCodigo(pedido, 'senha', c.id, email).catch(falhaCorreio)
+  }))
+  app.post('/senha/nova', rota(async (req, res) => {
+    semCorreio(); const b = req.body ?? {}
+    await senhaOk(b.nova) // antes de gastar o código
+    const c = await usarCodigo(req, 'senha', b), aparelho = String(b.aparelho ?? '').slice(0, 80)
+    await q('UPDATE chua_contas SET senha=$2, sem_senha=false WHERE id=$1', [c.id, await hashSenha(String(b.nova))])
+    await q('DELETE FROM chua_codigos WHERE conta_id=$1', [c.id])
+    await q('DELETE FROM chua_master_sessoes WHERE conta_id=$1', [c.id])
+    await confirmarEmail(c.id, c.email) // o código chegou no e-mail: ele é da pessoa
+    await registrar(req, 'recuperou_senha', c.id, aparelho); avisarTroca(c.email)
+    res.json({ token: await novoLogin(c.id, aparelho), conta: await eu(c.id) })
+  }))
+
   // ---------- entrar com Google ou Apple
   /** Bilhetes já conferidos, esperando o app buscar: código → quem é, com o desafio do app que pediu. Valem 10 minutos. */
   const bilhetes = new Map()
@@ -223,7 +296,7 @@ export function criarApp(db, opcoes = {}) {
   const voltarAoApp = (res, consulta) => { const nonce = crypto.randomBytes(16).toString('base64'), link = `chua://entrar?${new URLSearchParams(consulta)}`
     res.type('html').set('Content-Security-Policy', `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`)
       .send(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LABS Mais Basquete</title><style>body{margin:0;min-height:100vh;display:grid;place-content:center;justify-items:center;gap:20px;background:#0d0e10;color:#f2f3f5;font:17px system-ui,sans-serif}a{background:#ff6a1a;color:#14161a;font-weight:650;text-decoration:none;padding:15px 26px;border-radius:12px}</style><p>Voltando para o LABS Mais Basquete…</p><a href="${link}">Abrir o LABS Mais Basquete</a><script nonce="${nonce}">location.href=${JSON.stringify(link)}</script></html>`) }
-  app.get('/entrar/opcoes', (_req, res) => res.json(identidade.opcoes()))
+  app.get('/entrar/opcoes', (_req, res) => res.json({ ...identidade.opcoes(), correio: !!correio }))
   app.get('/entrar/:provedor/ir', rota(async (req, res) => {
     barra(`ir:${redeDe(req)}`, 60, 15 * 60_000)
     if (!identidade.ligado(req.params.provedor)) throw new Erro(404, 'nao_ligado', 'Essa forma de entrar não está ligada')
@@ -260,7 +333,7 @@ export function criarApp(db, opcoes = {}) {
       await q('INSERT INTO chua_identidades(chave, conta_id, em) VALUES($1,$2,$3)', [chave, id, agora()])
       const marca = provedor === 'google' ? 'Google' : 'Apple'; await autorizar(req, id, provedor, `Entrar no LABS Mais Basquete com a conta ${marca}: a ${marca} informa o nome e o e-mail.`)
     }
-    bilhetes.delete(codigo)
+    bilhetes.delete(codigo); await confirmarEmail(id, email) // só marca se o e-mail da conta for o que o Google ou a Apple conferiu
     await registrar(req, novo ? 'conta_criada' : 'entrou', id, aparelho)
     res.status(novo ? 201 : 200).json({ token: await novoLogin(id, aparelho), conta: await eu(id) })
   }))
@@ -298,7 +371,7 @@ export function criarApp(db, opcoes = {}) {
     await q('DELETE FROM chua_treinos WHERE enviado_por=$1 AND conta_id IS NULL', [id])
     for (const m of await q('SELECT id FROM chua_membros WHERE conta_id=$1', [id])) await q('DELETE FROM chua_planos_treino_atletas WHERE membro_id=$1', [m.id])
     await q('DELETE FROM chua_planos_treino WHERE dono_id=$1', [id])
-    for (const tabela of ['chua_fotos', 'chua_vozes_uso', 'chua_identidades', 'chua_aparelhos', 'chua_mensagens_contas', 'chua_mudancas_plano', 'chua_membros', 'chua_treinos', 'chua_logins', 'chua_master_sessoes', 'chua_master_2fa']) await q(`DELETE FROM ${tabela} WHERE conta_id=$1`, [id])
+    for (const tabela of ['chua_codigos', 'chua_fotos', 'chua_vozes_uso', 'chua_identidades', 'chua_aparelhos', 'chua_mensagens_contas', 'chua_mudancas_plano', 'chua_membros', 'chua_treinos', 'chua_logins', 'chua_master_sessoes', 'chua_master_2fa']) await q(`DELETE FROM ${tabela} WHERE conta_id=$1`, [id])
     await q('UPDATE chua_consentimentos SET conta_id=NULL, apagada_em=$2 WHERE conta_id=$1', [id, agora()])
     // Plano dado pelo master é da pessoa: acaba com a conta. O comprado fica pelo e-mail, para quem pagou poder voltar.
     await q("DELETE FROM chua_assinaturas WHERE conta_id=$1 AND (codigo LIKE 'vip:%' OR codigo LIKE 'manual:%')", [id])
@@ -435,6 +508,7 @@ export function criarApp(db, opcoes = {}) {
       if (await um('SELECT id FROM chua_contas WHERE email=$1', [email])) throw new Erro(409, 'email_em_uso', 'Já existe uma conta com esse e-mail')
     }
     await q('UPDATE chua_contas SET email=$2, nome=$3 WHERE id=$1', [c.id, email, corta(b.nome, 40).trim() || c.nome])
+    if (email !== c.email) { await q('UPDATE chua_contas SET email_confirmado_em=NULL WHERE id=$1', [c.id]); await q('DELETE FROM chua_codigos WHERE conta_id=$1', [c.id]) }
     await anotar(req, 'editou_conta', c.id); res.json(await contaMaster(await contaOu404(c.id)))
   }))
   // Define o plano que vale: troca qualquer outro. plano 'gratis' encerra todos. Não muda a cobrança na Greenn.
@@ -594,7 +668,7 @@ export function criarApp(db, opcoes = {}) {
     res.json({ contas: cs.length, por_plano: por, treinos, eventos, pagamentos, recebido_centavos: recebido,
       senhas_erradas_24h: (await um("SELECT COUNT(*)::int AS n FROM chua_acessos WHERE acao='senha_errada' AND em>$1", [agora() - DIA])).n,
       acoes: (await q('SELECT a.acao, a.alvo, a.ip, a.em, c.email FROM chua_master_acoes a LEFT JOIN chua_contas c ON c.id=a.master_id ORDER BY a.id DESC LIMIT 30')).map(r => ({ ...r, em: Number(r.em) })),
-      avisos_na_hora: !!opcoes.push, celulares: (await um('SELECT COUNT(*)::int AS n FROM chua_aparelhos')).n,
+      correio: !!correio, correio_erro: correioErro, avisos_na_hora: !!opcoes.push, celulares: (await um('SELECT COUNT(*)::int AS n FROM chua_aparelhos')).n,
       duas_etapas: !!(await um('SELECT conta_id FROM chua_master_2fa WHERE conta_id=$1 AND ativo=true', [req.master])) })
   }))
 
@@ -845,8 +919,34 @@ export function criarApp(db, opcoes = {}) {
     await senhaOk(req.body?.nova)
     await q('UPDATE chua_contas SET senha=$2, sem_senha=false WHERE id=$1', [req.conta, await hashSenha(String(req.body.nova))])
     await q('DELETE FROM chua_master_sessoes WHERE conta_id=$1', [req.conta])
-    await registrar(req, 'trocou_senha', req.conta)
+    await q('DELETE FROM chua_codigos WHERE conta_id=$1', [req.conta])
+    await registrar(req, 'trocou_senha', req.conta); avisarTroca(c.email)
     res.json({ ok: true })
+  }))
+  // Confirmar o e-mail da conta: manda o código e confere.
+  app.post('/eu/email/codigo', rota(async (req, res) => {
+    semCorreio(); const c = await um('SELECT email, email_confirmado_em FROM chua_contas WHERE id=$1', [req.conta])
+    if (c.email_confirmado_em != null) return res.json({ confirmado: true })
+    limiteCodigo(req, c.email); const pedido = novoPedido()
+    try { await mandarCodigo(pedido, 'email', req.conta, c.email) } catch (e) { falhaCorreio(e); throw new Erro(503, 'email_nao_saiu', 'Não deu para enviar o e-mail agora. Confira o endereço e tente de novo.') }
+    res.json({ pedido })
+  }))
+  app.post('/eu/email/confirmar', rota(async (req, res) => {
+    semCorreio(); const c = await usarCodigo(req, 'email', req.body, req.conta)
+    await confirmarEmail(c.id, c.email); await registrar(req, 'confirmou_email', c.id)
+    res.json(await eu(c.id))
+  }))
+  // Errou o e-mail ao criar a conta: troca enquanto ele não foi confirmado.
+  app.post('/eu/email', rota(async (req, res) => {
+    semCorreio(); const c = await um('SELECT email, email_confirmado_em FROM chua_contas WHERE id=$1', [req.conta]), email = limpa(req.body?.email)
+    if (c.email_confirmado_em != null) throw new Erro(400, 'ja_confirmado', 'O e-mail desta conta já foi confirmado. Para trocar, escreva para o suporte.')
+    if (await conferirSenha(req, c.email, req.body?.senha) !== req.conta) throw new Erro(403, 'senha_errada', 'Senha errada')
+    if (!emailOk(email) || email.length > 200) throw new Erro(400, 'email_invalido', 'E-mail inválido')
+    await semTemporario(req, email, false)
+    if (email !== c.email && (masters.has(email) || await um('SELECT id FROM chua_contas WHERE email=$1', [email]))) { barra(`existe:${redeDe(req)}`, 10, 3600_000); throw new Erro(409, 'email_em_uso', 'Já existe uma conta com esse e-mail') }
+    await q('UPDATE chua_contas SET email=$2 WHERE id=$1', [req.conta, email]); await q('DELETE FROM chua_codigos WHERE conta_id=$1', [req.conta])
+    await registrar(req, 'trocou_email', req.conta)
+    res.json(await eu(req.conta))
   }))
   app.post('/eu/excluir', rota(async (req, res) => {
     const c = await um('SELECT email, sem_senha FROM chua_contas WHERE id=$1', [req.conta])
@@ -907,8 +1007,11 @@ export function criarApp(db, opcoes = {}) {
   const pagamentosDe = async contaId => (await q('SELECT * FROM chua_pagamentos WHERE conta_id=$1 ORDER BY pago_em DESC, id DESC LIMIT 100', [contaId])).map(r => pagamentoPublico(r))
 
   async function eu(id) {
-    const c = await um('SELECT id, email, nome, altura, visual, criada_em, sem_senha FROM chua_contas WHERE id=$1', [id]); c.foto = await fotoDe(id)
+    const c = await um('SELECT id, email, nome, altura, visual, criada_em, sem_senha, email_confirmado_em FROM chua_contas WHERE id=$1', [id]); c.foto = await fotoDe(id)
     c.criada_em = new Date(c.criada_em).getTime()
+    // Sem envio de e-mail não há o que confirmar. Compra esperando: foi paga com este e-mail e só é liberada depois da confirmação.
+    c.confirmar_email = !!correio && c.email_confirmado_em == null; delete c.email_confirmado_em
+    c.compra_esperando = c.confirmar_email && !!vigente(await q('SELECT * FROM chua_assinaturas WHERE email=$1 AND conta_id IS NULL', [c.email]), agora())
     const plano = await planoDaConta(id)
     let time = null
     if (plano.tipo === 'TEAM') {
@@ -1282,7 +1385,7 @@ export function criarApp(db, opcoes = {}) {
     const venda = b.currentSale ?? b.sale ?? {}
     // Guardamos só o que o plano precisa: o aviso também traz CPF, telefone e endereço, que não usamos.
     const r = { evento: String(b.event ?? b.type ?? 'desconhecido').slice(0, 40), status: String(b.currentStatus ?? '').toLowerCase().slice(0, 40), produto: String(b.product?.id ?? ''), tipo: String(b.product?.type ?? ''),
-      contrato: b.contract?.id ? String(b.contract.id) : null, venda: venda.id ? String(venda.id) : null, status_venda: String(venda.status ?? '').toLowerCase(), valor: venda.amount ?? null, forma: formaDe(venda.method ?? venda.payment_method),
+      contrato: b.contract?.id ? String(b.contract.id) : null, venda: venda.id ? String(venda.id) : null, status_venda: String(venda.status ?? '').toLowerCase(), valor: venda.amount ?? null, parcelas: Math.trunc(Number(venda.installments)) || 1, forma: formaDe(venda.method ?? venda.payment_method),
       vence: b.contract?.current_period_end || null, pago_em: venda.created_at || null, email: limpa(b.client?.email) }
     const chave = [r.evento, r.contrato, r.produto, r.venda, r.status, r.status_venda, r.vence].join(':')
     if (await um('SELECT id FROM chua_greenn_eventos WHERE chave=$1', [chave])) return res.json({ ok: true, repetido: true })
@@ -1323,7 +1426,7 @@ export function criarApp(db, opcoes = {}) {
     // Vagas: as do produto, ou contadas pelo valor pago (R$ 39,90 + o pacote de jogadores).
     let vagas = 1, conferir = false
     if (PLANOS[mapa.plano].tipo === 'TEAM') {
-      vagas = parseInt(mapa.vagas) || vagasPeloValor(mapa.plano, valor) || conhecida?.vagas || 0
+      vagas = parseInt(mapa.vagas) || vagasPeloValor(mapa.plano, valor, r.parcelas) || conhecida?.vagas || 0
       if (!vagas) { vagas = 1; conferir = true }
     }
     const fim = quando(r.vence), pagoEm = Math.min(quando(r.pago_em) ?? t, t)
@@ -1340,7 +1443,7 @@ export function criarApp(db, opcoes = {}) {
     }
     if (status === 'atrasada' && !conhecida) return 'ainda_nao_paga' // primeira cobrança em aberto não libera nada
     // Assinatura já ligada a uma conta continua nela, mesmo que o e-mail da conta tenha mudado.
-    const conta = (conhecida?.conta_id && await um('SELECT id FROM chua_contas WHERE id=$1', [conhecida.conta_id])) || await um('SELECT id FROM chua_contas WHERE email=$1', [email])
+    const conta = (conhecida?.conta_id && await um('SELECT id FROM chua_contas WHERE id=$1', [conhecida.conta_id])) || await um(`SELECT id FROM chua_contas WHERE email=$1${correio ? ' AND email_confirmado_em IS NOT NULL' : ''}`, [email])
     const planoAntes = conta ? await planoAgora(conta.id) : null
     await q(`INSERT INTO chua_assinaturas(codigo, email, conta_id, plano, vagas, status, vence_em, produto)
              VALUES($1,$2,$3,$4,$5,$6,$7,$8)

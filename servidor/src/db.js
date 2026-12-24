@@ -8,7 +8,17 @@ CREATE TABLE IF NOT EXISTS chua_contas (
   altura INTEGER NOT NULL DEFAULT 170,
   visual TEXT,
   criada_em TIMESTAMPTZ NOT NULL DEFAULT now(),
-  sem_senha BOOLEAN NOT NULL DEFAULT false
+  sem_senha BOOLEAN NOT NULL DEFAULT false,
+  email_confirmado_em BIGINT
+);
+CREATE TABLE IF NOT EXISTS chua_codigos (
+  pedido TEXT PRIMARY KEY,
+  conta_id INTEGER NOT NULL,
+  tipo TEXT NOT NULL,
+  email TEXT NOT NULL,
+  codigo TEXT NOT NULL,
+  tentativas INTEGER NOT NULL DEFAULT 0,
+  expira_em BIGINT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS chua_identidades (
   chave TEXT PRIMARY KEY,
@@ -272,7 +282,7 @@ export async function migrate(db) {
   // Treinos do técnico de antes da 0.20: sem limite de vezes, ativos; os feitos não diziam de qual treino eram.
   for (const [tabela, coluna, tipo] of [['chua_times', 'uniforme', 'TEXT'], ['chua_planos_treino', 'vezes', 'INTEGER NOT NULL DEFAULT 0'], ['chua_planos_treino', 'autor_id', 'INTEGER'], ['chua_planos_treino', 'dono_id', 'INTEGER'], ['chua_planos_treino', 'dono_membro', 'INTEGER'], ['chua_planos_treino', 'tempos', "TEXT NOT NULL DEFAULT '{}'"], ['chua_planos_treino', 'dias', 'INTEGER NOT NULL DEFAULT 0'], ['chua_planos_treino', 'ativo', 'BOOLEAN NOT NULL DEFAULT true'],
     ['chua_loja_produtos', 'descricao', 'TEXT'], ['chua_loja_produtos', 'mostra_nome', 'BOOLEAN NOT NULL DEFAULT true'], ['chua_loja_produtos', 'mostra_preco', 'BOOLEAN NOT NULL DEFAULT true'], ['chua_loja_produtos', 'mostra_descricao', 'BOOLEAN NOT NULL DEFAULT true'],
-    ['chua_contas', 'sem_senha', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_mensagens', 'origem', "TEXT NOT NULL DEFAULT 'master'"], ['chua_mensagens', 'oculta', 'BOOLEAN NOT NULL DEFAULT false'],
+    ['chua_contas', 'sem_senha', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_contas', 'email_confirmado_em', 'BIGINT'], ['chua_mensagens', 'origem', "TEXT NOT NULL DEFAULT 'master'"], ['chua_mensagens', 'oculta', 'BOOLEAN NOT NULL DEFAULT false'],
     ['chua_consentimentos', 'responsavel', 'TEXT'], ['chua_consentimentos', 'tipo', "TEXT NOT NULL DEFAULT 'termos'"], ['chua_consentimentos', 'texto', "TEXT NOT NULL DEFAULT ''"], ['chua_consentimentos', 'permitiu', 'BOOLEAN NOT NULL DEFAULT true'],
     ['chua_consentimentos', 'menor', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_consentimentos', 'email', 'TEXT'], ['chua_consentimentos', 'nome', 'TEXT'], ['chua_consentimentos', 'aparelho', 'TEXT'], ['chua_consentimentos', 'por', 'TEXT'], ['chua_consentimentos', 'apagada_em', 'BIGINT'],
     ['chua_treinos', 'plano_id', 'INTEGER'], ['chua_treinos', 'plano_titulo', 'TEXT'], ['chua_treinos', 'plano_total', 'INTEGER'], ['chua_treinos', 'rodada', 'TEXT']]) {
@@ -280,6 +290,8 @@ export async function migrate(db) {
     if (tem.length && !tem.includes(coluna)) await db.query(`ALTER TABLE ${tabela} ADD COLUMN ${coluna} ${tipo}`)
   }
   for (const sql of SCHEMA.split(';').map(s => s.trim()).filter(Boolean)) await db.query(sql)
+  // Conta que nasceu com Google ou Apple: o e-mail já foi conferido lá.
+  await db.query('UPDATE chua_contas SET email_confirmado_em=0 WHERE sem_senha=true AND email_confirmado_em IS NULL')
   // A autorização continua guardada depois que a conta é excluída.
   await db.query('ALTER TABLE chua_consentimentos ALTER COLUMN conta_id DROP NOT NULL')
   // Autorizações de antes da 0.22 não guardavam de quem eram: completa pela conta, enquanto ela existe.

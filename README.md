@@ -6,6 +6,14 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.34
+
+- "Esqueci a senha": código de 6 números por e-mail, na entrada do app (`Mail.kt`, `servidor/src/correio.js`). Vale 15 minutos, aguenta 5 erros e só serve no celular que pediu.
+- Confirmação de e-mail: a compra feita com o e-mail de uma conta só entra nela depois que a pessoa confirma o endereço. Quem errou o e-mail ao criar a conta corrige na mesma tela.
+- Assinaturas na Greenn: 4 produtos e 14 links em `servidor/src/greenn.js`. Os botões de compra aparecem quando `GREENN_SEGREDO` está preenchido.
+- Vagas do time reconhecidas também no cartão parcelado com juros.
+- Os dois só aparecem depois de configurar o e-mail no Easypanel (`servidor/README.md`, "E-mail").
+
 ## Novidades da 0.33
 
 - O app se chama **LABS Mais Basquete**. Marca nova: a bola dentro de um frasco de laboratório e LABS na altura das duas linhas de "Mais Basquete" (`Logo.kt`, `ic_fg.xml`, `site/index.html`, `master.html`; as letras são Roboto, Apache 2.0, já em desenho). Continuam com o nome antigo só as partes técnicas: pacote `app.chua.basquete`, tabelas `chua_`, endereços e este repositório.
