@@ -6,6 +6,14 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.36
+
+- Mapa da Evolução: embaixo da porcentagem, as cestas e os arremessos de cada região (`HeatCourt.kt`).
+- Celular deitado: menu lateral na altura toda, mapas limitados pela altura da tela com os números ao lado, páginas mais largas e listas em duas colunas (`Duo`, `Grid` e `artWidth` em `Ui.kt`); ficha e editor de treino com a capa fixa à esquerda (`SheetBody`).
+- Imagens dos treinos sem corte: `ferramentas/boneco/mede.py` mede cada animação e o app enquadra por essas medidas (`fit` em `Scene`). Rodar depois de gerar animações novas.
+- Texto sobre os exercícios num padrão só, a etiqueta de `words` (`BodyScreen.kt`) e `Tag` (`Warm.kt`). Exercício novo escreve sempre por elas; letra dentro de alvo usa `inside`.
+- Conta de time: em "Quem vai treinar?", o atleta se escolhe num select (`PickPlayer`).
+
 ## Novidades da 0.35
 
 - Treinos do time (Ajustes), refeitos: uma linha por treino com a capa, a duração e os atletas; o toque abre a ficha em tela inteira, com os exercícios na ordem e como cada atleta está (`PlanSheet.kt`).

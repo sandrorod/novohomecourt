@@ -357,7 +357,7 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
                 // O nome em cima da cabeça mostra que o app sabe quem é quem.
                 if (drill.both && stage != Stage.MARK && fw > 0) for (q in people.now) { val hot = game?.let { it.run(q.who) >= Fire.STREAK } == true
                     val at = Offset(q.box.cx * size.width / fw, (q.box.y0 * size.height / fh - 18.dp.toPx()).coerceAtLeast(14.dp.toPx())); val s = order.getOrNull(q.who)?.name ?: continue; val c = if (hot) Color(0xFFFF7A1A) else if (q.who == 0) Lime else Cyan
-                    val half = names.measure(s, androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Bold, fontSize = 14.sp)).size.width / 2 + 9.dp.toPx(); drawRoundRect(c, at - Offset(half, 11.dp.toPx()), Size(half * 2, 22.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(7.dp.toPx())); words(names, s, at, 14f, Color.White) }
+                    words(names, s, at, 15f, c) }
                 if (stage == Stage.LIVE && st != null && fw > 0) {
                     val kx = size.width / fw; val ky = size.height / fh; val h = st.hoop; val hot = game?.let { g -> (if (drill.both) g.run(people.side(-1, h)) else g.run) >= Fire.STREAK } == true
                     // Os arcos ficam parados: só acompanham o aro se a câmera de fato mudou de lugar ou de aproximação.

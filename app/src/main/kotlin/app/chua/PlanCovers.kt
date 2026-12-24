@@ -40,7 +40,7 @@ internal fun courtIndex(p: CoachPlan) = p.color?.takeIf { it in Courts.indices }
 @Composable private fun Cover(d: Drill?, court: Color, title: String, sub: String, steps: List<Boolean>, modifier: Modifier, big: Boolean = false, on: Boolean = false, run: Boolean = false, corner: @Composable BoxScope.() -> Unit = {}) =
     Box(modifier.clip(RoundedCornerShape(12.dp)).background(court).background(Color.Black.copy(alpha = .22f)).then(if (on) Modifier.border(3.dp, Ink, RoundedCornerShape(12.dp)) else Modifier)) {
         Column(Modifier.fillMaxSize()) {
-            CompositionLocalProvider(LocalCourt provides court) { if (d != null) Scene(d, Modifier.fillMaxWidth().weight(1f), run = run, scale = if (big) 1f else 1.04f, foot = .95f) else Spacer(Modifier.weight(1f)) }
+            CompositionLocalProvider(LocalCourt provides court) { if (d != null) Scene(d, Modifier.fillMaxWidth().weight(1f), run = run, foot = .95f, fit = if (big) 14.dp else 10.dp) else Spacer(Modifier.weight(1f)) }
             Column(Modifier.fillMaxWidth().padding(horizontal = if (big) 16.dp else 12.dp).padding(top = if (big) 12.dp else 8.dp, bottom = if (big) 16.dp else 12.dp)) {
                 Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (big) 24.sp else 17.sp, lineHeight = if (big) 28.sp else 21.sp, letterSpacing = (-.3).sp, maxLines = if (big) 2 else 1, overflow = TextOverflow.Ellipsis)
                 Text(sub, Modifier.padding(top = 1.dp, bottom = if (steps.isEmpty()) 0.dp else if (big) 12.dp else 8.dp), color = Color.White.copy(alpha = .86f), fontSize = if (big) 15.sp else 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -68,11 +68,11 @@ internal fun courtIndex(p: CoachPlan) = p.color?.takeIf { it in Courts.indices }
     var had by remember { mutableIntStateOf(shown.size) }; LaunchedEffect(shown.size) { if (shown.size > had) spot.row.scrollToItem(0); had = shown.size }
     fun ids(p: CoachPlan) = p.drills.filter { Drills.byIdOrNull(it) != null }
     fun count(k: Int) = "$k ${if (k == 1) "exercício" else "exercícios"}"
-    val row = @Composable { LazyRow(state = spot.row, contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    val row = @Composable { val only = shown.size == 1 /* um só ocupa a linha inteira */; LazyRow(state = spot.row, contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items(shown, { it.id }) { plan -> val l = ids(plan); val t = turns[plan.id]; val on = plan === pick; val n = l.count { t != null && it in t.done }
             val sub = when { coach -> count(l.size) + if (plan.active) "" else ", desativado"; done(plan) -> t?.next?.let { "Feito. Libera ${it.near()}" } ?: "Feito hoje"; n > 0 -> "$n de ${l.size} feitos"
                 else -> (if (plan.owner != null || plan.mine) "" else "Do técnico, ") + count(l.size) }
-            Cover(l.firstOrNull()?.let { plan.drill(it) }, courtOf(plan), plan.title, sub, if (coach) emptyList() else l.map { t != null && it in t.done }, Modifier.size(if (side) 190.dp else 210.dp, if (side) 146.dp else 186.dp)
+            Cover(l.firstOrNull()?.let { plan.drill(it) }, courtOf(plan), plan.title, sub, if (coach) emptyList() else l.map { t != null && it in t.done }, (if (only) Modifier.fillParentMaxWidth() else Modifier.width(if (side) 196.dp else 210.dp)).height( if (side) 172.dp else 204.dp)
                 .clickable(onClickLabel = if (coach) "Ver ${plan.title}" else "Escolher ${plan.title}") { if (coach) all?.invoke() else { store.choosePlan(player.id, plan.id); more = false } }, on = on) } } }
     Column(modifier.fillMaxWidth()) {
         if (pick == null) {

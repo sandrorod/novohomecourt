@@ -1,5 +1,7 @@
 package app.chua
 
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -57,8 +59,7 @@ private fun Spot.seat() = when (this) { Spot.PAINT -> 0f to 3.45f; Spot.FREE -> 
     var pick by remember(stats) { mutableStateOf(best ?: stats.maxByOrNull { it.value.second }?.key) }; var img by remember { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(stats, pick) { img = withContext(Dispatchers.Default) { val fill = Spot.entries.map { tone(stats[it]).toArgb() }; val z = zones; val on = pick?.ordinal; val white = Color.White.toArgb(); val gap = Gap.toArgb()
         android.graphics.Bitmap.createBitmap(IntArray(MW * MH) { i -> val v = z[i].toInt(); if (v < 16) fill[v] else if (v - 16 == on) white else gap }, MW, MH, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap() } }
-    Column(Modifier.widthIn(max = 440.dp).fillMaxWidth()) {
-        BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(15f / DEEP).clip(RoundedCornerShape(10.dp)).background(None).pointerInput(Unit) { detectTapGestures { o -> pick = Spot.entries[zoneAt((o.x / size.width).coerceIn(0f, .999f), (o.y / size.height).coerceIn(0f, .999f))] } }
+    val court = @Composable { m: Modifier -> BoxWithConstraints(m.aspectRatio(15f / DEEP).clip(RoundedCornerShape(10.dp)).background(None).pointerInput(Unit) { detectTapGestures { o -> pick = Spot.entries[zoneAt((o.x / size.width).coerceIn(0f, .999f), (o.y / size.height).coerceIn(0f, .999f))] } }
             .semantics { contentDescription = "Quadra. " + stats.entries.joinToString { "${it.key.label}: ${pct(it.value.first, it.value.second)}%, ${it.value.first} de ${it.value.second}" } }) {
             Canvas(Modifier.fillMaxSize()) { img?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt()), filterQuality = FilterQuality.High) }
                 val m = size.width / 15; val c = Color.White.copy(alpha = .5f); val t = 1.5.dp.toPx(); fun p(x: Float, y: Float) = Offset((7.5f + squeeze(x)) * m, y * m)
@@ -66,15 +67,23 @@ private fun Spot.seat() = when (this) { Spot.PAINT -> 0f to 3.45f; Spot.FREE -> 
                 drawPath(Path().apply { p(-2.45f, 0f).let { moveTo(it.x, it.y) }; p(-2.45f, 5.8f).let { lineTo(it.x, it.y) }; p(2.45f, 5.8f).let { lineTo(it.x, it.y) }; p(2.45f, 0f).let { lineTo(it.x, it.y) }
                     for (k in 0..24) { val a = Math.PI * k / 24; val q = p((1.8 * cos(a)).toFloat(), 5.8f + (1.8 * sin(a)).toFloat()); if (k == 0) moveTo(q.x, q.y) else lineTo(q.x, q.y) } }, c.copy(alpha = .28f), style = Stroke(t))
                 drawLine(Color.White, p(-1.1f, 1.15f), p(1.1f, 1.15f), t * 1.6f); drawCircle(Color.White, .3f * m, p(0f, HOOP), style = Stroke(t)) }
-            for ((s, v) in stats) if (v.second > 0) { val (x, y) = s.seat(); val slim = s == Spot.CORNER_L || s == Spot.CORNER_R; val w = if (slim) 46.dp else 80.dp
-                Box(Modifier.offset(maxWidth * ((7.5f - squeeze(x)) / 15f) - w / 2, maxHeight * (y / DEEP) - 15.dp).size(w, 30.dp).clearAndSetSemantics { }, Alignment.Center) {
-                    Text("${pct(v.first, v.second)}%", color = Color.White, fontSize = if (slim) 15.sp else 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.3).sp, maxLines = 1, softWrap = false, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")) } } }
-        pick?.let { s -> val v = stats[s]
+            for ((s, v) in stats) if (v.second > 0) { val (x, y) = s.seat(); val slim = s == Spot.CORNER_L || s == Spot.CORNER_R; val k = (maxWidth / 350.dp).coerceIn(.7f, 1.15f); val w = maxWidth * if (slim) .15f else .24f; val h = 44.dp * k
+                Box(Modifier.offset(maxWidth * ((7.5f - squeeze(x)) / 15f) - w / 2, maxHeight * (y / DEEP) - h / 2).size(w, h).clearAndSetSemantics { }, Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    // A porcentagem e, embaixo, as cestas e os arremessos. A letra segue o tamanho da quadra, para caber sempre na região.
+                    val big = with(LocalDensity.current) { ((if (slim) 15.dp else 21.dp) * k).toSp() }; val low = with(LocalDensity.current) { ((if (slim) 11.5.dp else 13.5.dp) * k).toSp() }; val tnum = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
+                    Text("${pct(v.first, v.second)}%", color = Color.White, fontSize = big, lineHeight = big * 1.15f, fontWeight = FontWeight.Bold, letterSpacing = (-.3).sp, maxLines = 1, softWrap = false, style = tnum)
+                    Text(if (slim) "${v.first}/${v.second}" else "${v.first} de ${v.second}", color = Color.White.copy(alpha = .92f), fontSize = low, lineHeight = low * 1.2f, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, style = tnum) } } } } }
+    val told = @Composable { pick?.let { s -> val v = stats[s]
             Row(Modifier.fillMaxWidth().padding(top = 14.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(end = 12.dp)) { Text(s.label, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
                     Text(if (v == null || v.second == 0) "Nenhum arremesso daqui" else "${v.first} ${if (v.first == 1) "cesta" else "cestas"} em ${v.second} ${if (v.second == 1) "arremesso" else "arremessos"}", color = Soft, fontSize = 14.sp, lineHeight = 19.sp) }
-                if (s == best && stats.size > 1) Text("Sua melhor região", color = Make, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) } }
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Text("Cai menos", color = Soft, fontSize = 13.sp)
-            Canvas(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp))) { drawRect(Brush.horizontalGradient(listOf(Low, High))) }; Text("Cai mais", color = Soft, fontSize = 13.sp) }
-    }
+                if (s == best && stats.size > 1) Text("Sua melhor região", color = Make, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) } } }
+    val scale = @Composable { Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Text("Cai menos", color = Soft, fontSize = 13.sp)
+            Canvas(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp))) { drawRect(Brush.horizontalGradient(listOf(Low, High))) }; Text("Cai mais", color = Soft, fontSize = 13.sp) } }
+    // Deitado: a quadra inteira à vista e, ao lado, a região tocada e a lista de todas.
+    if (wide()) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(22.dp), Alignment.CenterVertically) { court(Modifier.width(artWidth(15f / DEEP)))
+        Column(Modifier.weight(1f)) { told(); scale(); Spacer(Modifier.height(10.dp))
+            Grid(stats.entries.filter { it.value.second > 0 }.sortedByDescending { it.value.second }, 2, 18.dp) { _, (s, v) -> Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).clickable { pick = s }.heightIn(min = 30.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(s.label, Modifier.weight(1f), color = if (s == pick) Ink else Soft, fontSize = 14.sp, fontWeight = if (s == pick) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis); Text("${pct(v.first, v.second)}%", Modifier.padding(start = 6.dp), fontSize = 14.sp, fontWeight = FontWeight.SemiBold) } } } }
+    else Column(Modifier.widthIn(max = 440.dp).fillMaxWidth()) { court(Modifier.fillMaxWidth()); told(); scale() }
 }

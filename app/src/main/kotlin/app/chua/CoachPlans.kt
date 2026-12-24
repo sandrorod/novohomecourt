@@ -72,11 +72,12 @@ class PlanSpot { var shown by mutableStateOf<Long?>(null); var unfolded by mutab
         val heights = spot.heights; val sc = spot.scroll; val dens = androidx.compose.ui.platform.LocalDensity.current
         val cap = if (full || list.size <= 2) null else list.take(2).sumOf { heights[it.id] ?: 0 }.takeIf { it > 0 }?.let { with(dens) { it.toDp() } }
         Column(Modifier.fillMaxWidth().then(if (cap != null) Modifier.heightIn(max = cap) else Modifier).scrollBar(sc, cap != null).then(if (cap != null) Modifier.verticalScroll(sc) else Modifier)) {
-        for (plan in list) { val t = turns.getValue(plan.id); val all = plan.known; val on = shown == plan.id; val wait = t.next != null && t.round == null
+        val cols = if (full && wide() && list.size > 1) 2 else 1; val firsts = list.take(cols)
+        val one = @Composable { plan: CoachPlan -> val t = turns.getValue(plan.id); val all = plan.known; val on = shown == plan.id; val wait = t.next != null && t.round == null
           Column(Modifier.fillMaxWidth().onSizeChanged { heights[plan.id] = it.height }) {
-            if (!full || plan !== list.first()) HorizontalDivider(Modifier.padding(top = 2.dp), color = Rule)
+            if (!full || plan !in firsts) HorizontalDivider(Modifier.padding(top = 2.dp), color = Rule)
             Row(Modifier.fillMaxWidth().clickable(onClickLabel = if (on) "Fechar ${plan.title}" else "Abrir ${plan.title}") { shown = if (on) null else plan.id }.padding(vertical = 3.dp).padding(end = if (cap != null) 8.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
-                all.firstOrNull()?.let { CompositionLocalProvider(LocalCourt provides courtOf(plan)) { Scene(plan.drill(it), Modifier.padding(vertical = 6.dp).size(64.dp).clip(RoundedCornerShape(8.dp)), scale = .82f, foot = .92f) }; Spacer(Modifier.width(12.dp)) }
+                all.firstOrNull()?.let { CompositionLocalProvider(LocalCourt provides courtOf(plan)) { Scene(plan.drill(it), Modifier.padding(vertical = 6.dp).size(64.dp).clip(RoundedCornerShape(8.dp)), foot = .94f, fit = 5.dp) }; Spacer(Modifier.width(12.dp)) }
                 PlanLine(plan.title, if (wait) "Feito. Libera de novo ${t.next!!.near()}" else if (t.round != null) "${all.count { it in t.done }} de ${all.size} feitos" + (t.next?.let { ", termine antes de abrir outro" } ?: "") else if (t.done.isNotEmpty()) "Feito hoje" else (if (plan.owner != null) "Próprio · " else if (plan.mine) "Seu · " else if (!account.admin) "Técnico · " else "") + n(all.size, "exercício", "exercícios") + " · " + paceText(plan.times, plan.days),
                     wait || all.isNotEmpty() && t.done.containsAll(all), on, wait)
             }
@@ -103,6 +104,8 @@ class PlanSpot { var shown by mutableStateOf<Long?>(null); var unfolded by mutab
             }
           }
         }
+        // Deitado, duas colunas que abrem cada uma por si.
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp)) { for (c in 0 until cols) Column(Modifier.weight(1f)) { list.forEachIndexed { i, plan -> if (i % cols == c) key(plan.id) { one(plan) } } } }
         }
     }
     apagar?.let { plan -> AlertDialog({ apagar = null }, { TextButton({ apagar = null; scope.launch { val r = account.deletePlan(plan); erro = if (r.ok) null else r.message } }) { Text("Apagar", color = Miss) } }, dismissButton = { TextButton({ apagar = null }) { Text("Cancelar") } },

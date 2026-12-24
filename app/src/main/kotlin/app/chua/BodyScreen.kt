@@ -241,10 +241,29 @@ private fun facts(d: Drill, g: MoveGame): List<Pair<String, String>> = buildList
 @Composable fun Facts(l: List<Pair<String, String>>, modifier: Modifier = Modifier) = Column(modifier.fillMaxWidth().background(Card, Round).padding(horizontal = 18.dp, vertical = 8.dp)) {
     l.forEach { (n, v) -> Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { Text(n.replaceFirstChar { it.uppercase() }, Modifier.weight(1f), Soft); Num(v, Big.ROW) } } }
 
-internal fun DrawScope.words(m: TextMeasurer, s: String, c: Offset, sp: Float, color: Color, alpha: Float = 1f) {
-    val r = m.measure(s, TextStyle(fontFamily = Board, fontWeight = FontWeight.Bold, fontSize = sp.sp, shadow = Shadow(Color.Black.copy(alpha = .6f), Offset(0f, 2f), 10f)))
-    drawText(r, color, c - Offset(r.size.width / 2f, r.size.height / 2f), alpha)
+/**
+ * O padrão de todo texto que aparece por cima de um exercício, na demonstração e durante o treino: etiqueta escura de cantos redondos e letra do placar.
+ * Exercício novo escreve sempre por aqui; só a letra dentro de um alvo usa [inside]. A etiqueta nunca sai da área: encolhe e se afasta da borda.
+ * [room] = largura da área; [lit] = quantas letras do começo já foram feitas.
+ */
+internal fun DrawScope.words(m: TextMeasurer, s: String, c: Offset, sp: Float, color: Color, alpha: Float = 1f, room: Float = size.width, lit: Int = 0) {
+    val t = buildAnnotatedString { withStyle(SpanStyle(color = Lime)) { append(s.take(lit)) }; append(s.drop(lit)) }; val edge = 4.dp.toPx()
+    fun of(z: Float) = m.measure(t, TextStyle(color = color, fontFamily = Board, fontWeight = FontWeight.Bold, fontSize = z.sp), softWrap = false, maxLines = 1)
+    var z = sp; var r = of(z); val most = room - edge * 2; val full = r.size.width + z.sp.toPx() * .8f; if (full > most) { z *= most / full; r = of(z) }
+    val em = z.sp.toPx(); val w = r.size.width + em * .8f; val h = em * 1.42f
+    val o = Offset((c.x - w / 2).coerceIn(edge, (room - edge - w).coerceAtLeast(edge)), (c.y - h / 2).coerceAtLeast(edge))
+    drawRoundRect(Color(0xFF0D0F12), o, Size(w, h), androidx.compose.ui.geometry.CornerRadius(h * .28f), alpha = .8f * alpha)
+    drawText(r, topLeft = o + Offset((w - r.size.width) / 2, (h - r.size.height) / 2), alpha = alpha)
 }
+/** A letra ou o número dentro de um alvo colorido: escura e sem etiqueta, porque o alvo já é o fundo. */
+internal fun DrawScope.inside(m: TextMeasurer, s: String, c: Offset, sp: Float, color: Color = Dark, /** Largura do alvo: palavra comprida encolhe até caber. */ most: Float = Float.MAX_VALUE) {
+    fun of(z: Float) = m.measure(s, TextStyle(fontFamily = Board, fontWeight = FontWeight.Bold, fontSize = z.sp), softWrap = false, maxLines = 1)
+    val full = of(sp); val r = if (full.size.width > most) of(sp * most / full.size.width) else full
+    drawText(r, color, c - Offset(r.size.width / 2f, r.size.height / 2f))
+}
+/** As letras durante o treino: a ordem ou a pergunta, e o aviso que passa. */
+private const val CALL = 34f
+private const val NOTE = 24f
 
 /** Treinos que dizem o que fazer agora, em letras grandes. */
 private val CALLS = setOf(Mode.SQUATJUMP, Mode.BURPEE, Mode.SHADOW, Mode.LEVELS, Mode.SLIDE, Mode.BURST, Mode.HEIGHTS) + MoveGame.FLOOR
@@ -259,31 +278,27 @@ private fun DrawScope.play(g: MoveGame, s: Seat, w: Float, t: Long, m: TextMeasu
     if (g.mode == Mode.SPLIT && g.side != 0) arrowAt(Offset(if (g.side < 0) w * .22f else w * .78f, h * .42f), unit * .15f, g.side, Lime)
     if (g.mode == Mode.HURDLE && g.floor > 0f) for (x in g.hurdles) hurdleAt(Offset(x * h, g.floor * h + unit * .02f), unit * .2f, unit * .16f, Lime)
     for (o in g.targets.toList()) { val a = o.age(t); val pop = min(1f, (t - o.born) / 140f).coerceAtLeast(.2f); val c = px(o.pos(t)); val r = o.r * h; val spin = ((t - o.born) * .12f + o.id * 50) % 360
-        if (o.tube) { tubeAt(c.x, h * .2f, h * .86f, r * .85f, fill = 1 - a); words(m, "LV${g.level}", Offset(c.x, h * .9f), 18f, Cyan) }
+        if (o.tube) { tubeAt(c.x, h * .2f, h * .86f, r * .85f, fill = 1 - a); words(m, "LV${g.level}", Offset(c.x, h * .9f), 18f, Cyan, room = w) }
         else if (o.thing == Thing.BOMB) bombAt(c, r * .95f) else if (o.thing == Thing.BLOCK) blockAt(c, r) else if (o.thing == Thing.STAR) starAt(c, r * 1.05f)
         else if (o.thing == Thing.BALL) { drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = .35f), Color.Transparent), c, r * 1.6f), r * 1.6f, c); basketball(c, r, spin) }
-        else if (o.moving) { targetAt(c, r * .82f, o.tint.color(), 1f, pop); if (o.label.isNotEmpty()) words(m, o.label, c, r * 1.05f / density / fontScale, Dark) }
-        else { targetAt(c, r * .82f, o.tint.color(), 1 - a, pop); if (o.label.isNotEmpty()) words(m, o.label, c, r * 1.05f / density / fontScale, Dark) } }
+        else if (o.moving) { targetAt(c, r * .82f, o.tint.color(), 1f, pop); if (o.label.isNotEmpty()) inside(m, o.label, c, r * 1.05f / density / fontScale, most = r * 1.45f) }
+        else { targetAt(c, r * .82f, o.tint.color(), 1 - a, pop); if (o.label.isNotEmpty()) inside(m, o.label, c, r * 1.05f / density / fontScale, most = r * 1.45f) } }
     if (g.current == Mode.MEMORY) { for (p in g.spots) drawCircle(Color.White.copy(alpha = .35f), g.spots.size.let { unit * .055f }, px(p), style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx())); g.flash?.let { targetAt(px(it), unit * .07f, Color(0xFFFFC23D), 1f, 1f) } }
     if (g.current in MoveGame.ASK || g.prompt == "CENTRO") if (g.prompt.isNotEmpty()) { val y = h * .1f
-        if (g.mode == Mode.SUMS) drawRoundRect(Glass, Offset(w / 2 - 110.dp.toPx(), y - 36.dp.toPx()), Size(220.dp.toPx(), 72.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(22.dp.toPx()))
-        val txt = if (g.prompt == "CENTRO") "Volte ao centro" else g.prompt; if (g.mode == Mode.SPELL) { val n = g.spelled.coerceAtMost(txt.length)
-            val r = m.measure(buildAnnotatedString { withStyle(SpanStyle(color = Lime)) { append(txt.take(n)) }; append(txt.drop(n)) }, TextStyle(color = Color.White, fontFamily = Board, fontWeight = FontWeight.Bold, fontSize = 40.sp, letterSpacing = 3.sp, shadow = Shadow(Color.Black, Offset(0f, 2f), 12f)))
-            drawText(r, topLeft = Offset((w - r.size.width) / 2f, y - r.size.height / 2f)) }
-        else words(m, txt, Offset(w / 2, y), if (g.prompt == "CENTRO") 26f else if (txt.length > 12) 32f else 40f, g.ink?.color() ?: Color.White) }
+        val txt = if (g.prompt == "CENTRO") "VOLTE AO CENTRO" else g.prompt; words(m, txt, Offset(w / 2, y), CALL, g.ink?.color() ?: Color.White, room = w, lit = if (g.mode == Mode.SPELL) g.spelled.coerceAtMost(txt.length) else 0) }
     g.beam?.let { o -> val y = o.at * h; val hot = t >= o.fire - 120; val k = ((t - o.born).toFloat() / (o.fire - o.born)).coerceIn(0f, 1f); val c = if (o.hit == true) Color(0xFFFF4D4D) else if (o.hit == false) Lime else if (hot) Color.White else Color(0xFFFF4D4D); val q = unit * (.012f + .03f * k)
         if (o.cue == Cue.LEFT || o.cue == Cue.RIGHT) { val x = o.at * h; val z = o.wide * h; drawRect(c.copy(alpha = .16f + .3f * k), Offset(x - z, 0f), Size(z * 2, h)); for (s0 in intArrayOf(-1, 1)) drawLine(c, Offset(x + s0 * z, 0f), Offset(x + s0 * z, h), q * .6f) }
         else { drawLine(c.copy(alpha = .3f), Offset(0f, y), Offset(w, y), q * 3.2f); drawLine(c, Offset(0f, y), Offset(w, y), q) }
-        if (o.hit == null) words(m, when (o.cue) { Cue.UP -> "SALTE"; Cue.DOWN -> "AGACHE"; else -> "SAIA" }, Offset(w / 2, h * .16f), 38f, Color.White) }
+        if (o.hit == null) words(m, when (o.cue) { Cue.UP -> "SALTE"; Cue.DOWN -> "AGACHE"; else -> "SAIA" }, Offset(w / 2, h * .16f), CALL, Color.White, room = w) }
     g.guide?.let { x -> val c = Offset(x * h, g.legs.ground * h); val rw = unit * .2f; val k = if (g.onGuide) Lime else Cyan
         drawRect(Brush.verticalGradient(listOf(Color.Transparent, k.copy(alpha = .35f)), 0f, c.y), Offset(c.x - rw, h * .25f), Size(rw * 2, c.y - h * .25f)); drawOval(k.copy(alpha = .5f), Offset(c.x - rw, c.y - rw * .2f), Size(rw * 2, rw * .4f)); drawOval(Color.White, Offset(c.x - rw, c.y - rw * .2f), Size(rw * 2, rw * .4f), style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx())) }
     if (g.mode == Mode.FOUR) g.cue?.let { q -> val c = Offset(when (q) { Cue.LEFT -> w * .14f; Cue.RIGHT -> w * .86f; else -> w / 2 }, if (q == Cue.DOWN) h * .78f else if (q == Cue.UP) h * .2f else h * .45f); val k = unit * .14f
         if (q == Cue.LEFT || q == Cue.RIGHT) arrowAt(c, k, if (q == Cue.LEFT) -1 else 1, Lime) else rotate(if (q == Cue.UP) -90f else 90f, c) { arrowAt(c, k, 1, Lime) } }
-    if (g.current in CALLS && g.prompt.isNotEmpty() && g.prompt != "CENTRO" && wall - s.bannerAt > 1000) words(m, g.prompt, Offset(w / 2, h * if (g.mode == Mode.HEIGHTS) .38f else .16f), if (g.prompt.length > 12) 26f else 36f, if (g.prompt == "SALTE" || g.prompt == "SUBA") Lime else Color.White)
-    if (g.mode == Mode.RHYTHM) words(m, "${g.dribbles}", Offset(w / 2, h * .18f), 72f, Color.White, .92f)
-    if (g.boost) { words(m, "TROQUE DE MÃO!", Offset(w / 2, h * .16f), 32f, Cyan) }
-    val b = wall - s.bannerAt; if (b < 1300 && s.banner.isNotEmpty() && !g.boost) words(m, s.banner.uppercase(), Offset(w / 2, h * .3f), 34f, Lime, (1.3f - b / 1000f).coerceIn(0f, 1f))
-    for (p in s.pops.toList()) { val a = ((wall - p.born) / 900f).coerceIn(0f, 1f); words(m, p.text, px(p.at) - Offset(0f, unit * .12f * a), if (p.text.startsWith("+")) 34f else 24f, if (p.text.startsWith("+")) Color.White else p.color, 1 - a * a)
+    if (g.current in CALLS && g.prompt.isNotEmpty() && g.prompt != "CENTRO" && wall - s.bannerAt > 1000) words(m, g.prompt, Offset(w / 2, h * if (g.mode == Mode.HEIGHTS) .38f else .16f), CALL, if (g.prompt == "SALTE" || g.prompt == "SUBA") Lime else Color.White, room = w)
+    if (g.mode == Mode.RHYTHM) words(m, "${g.dribbles}", Offset(w / 2, h * .18f), 64f, Color.White, room = w)
+    if (g.boost) { words(m, "TROQUE DE MÃO!", Offset(w / 2, h * .16f), CALL, Cyan, room = w) }
+    val b = wall - s.bannerAt; if (b < 1300 && s.banner.isNotEmpty() && !g.boost) words(m, s.banner.uppercase(), Offset(w / 2, h * .3f), CALL, Lime, (1.3f - b / 1000f).coerceIn(0f, 1f), w)
+    for (p in s.pops.toList()) { val a = ((wall - p.born) / 900f).coerceIn(0f, 1f); words(m, p.text, px(p.at) - Offset(0f, unit * .12f * a), NOTE, if (p.text.startsWith("+")) Color.White else p.color, 1 - a * a, w)
         if (p.text.startsWith("+")) drawCircle(p.color.copy(alpha = .5f * (1 - a)), unit * (.06f + .14f * a), px(p.at), style = androidx.compose.ui.graphics.drawscope.Stroke(unit * .018f * (1 - a) + 1f)) }
 }
 

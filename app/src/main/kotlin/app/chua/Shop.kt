@@ -61,7 +61,7 @@ private fun plain(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD).repl
         Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(22.dp)) {
             Tab("Tudo", only == null) { only = null }; for (c in s.categories) Tab(c.name, only == c.id) { only = c.id } }
         HorizontalDivider(color = Rule) }
-    val q = plain(find.trim()); val cols = if (wide()) 4 else 2 // grade, como nas lojas de aplicativo
+    val q = plain(find.trim()); val cols = if (wide()) 5 else 2 // grade, como nas lojas de aplicativo
     var any = false
     for (c in s.categories) { if (only != null && only != c.id) continue
         val l = s.items.filter { it.category == c.id && (q.isEmpty() || plain(it.name).contains(q) || plain(it.text).contains(q)) }; if (l.isEmpty()) continue; any = true

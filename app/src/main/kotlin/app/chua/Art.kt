@@ -85,7 +85,8 @@ fun DrawScope.backdrop(foot: Float, court: Color? = null) { val y = size.height 
     return s }
 /** Quadros do atleta renderizados no computador (ferramentas/boneco) e guardados em assets/atleta. */
 object Athlete {
-    class Meta(val n: Int, val fps: Int, val floor: Float, val release: Int?, val x: Float, val y: Float, val still: Int, /** Altura da imagem em metros (câmera ortográfica). */ val ortho: Float = 2.75f, /** Largura da imagem em metros, nas imagens largas (percursos). Nula: 4 por 5. */ val span: Float? = null)
+    class Meta(val n: Int, val fps: Int, val floor: Float, val release: Int?, val x: Float, val y: Float, val still: Int, /** Altura da imagem em metros (câmera ortográfica). */ val ortho: Float = 2.75f, /** Largura da imagem em metros, nas imagens largas (percursos). Nula: 4 por 5. */ val span: Float? = null,
+        /** Do chão ao ponto mais alto, em metros: em todo o movimento, e no quadro que aparece parado ([wide0]: a largura dele). Vêm de ferramentas/boneco/mede.py. */ val high: Float = 2.6f, val high0: Float = 2.2f, val wide0: Float = 1.2f)
     private val bones = HashMap<String, Map<String, List<Offset>>>()
     /** Onde cada junta aparece em cada quadro, em metros a partir dos pés (só nos aquecimentos). */
     fun joints(ctx: android.content.Context, clip: String): Map<String, List<Offset>> = synchronized(bones) { bones.getOrPut(clip) { runCatching {
@@ -95,7 +96,7 @@ object Athlete {
     private val cache = object : android.util.LruCache<String, ImageBitmap>(32 * 1024 * 1024) { override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4 }
     fun meta(ctx: android.content.Context, clip: String): Meta = synchronized(metas) { metas.getOrPut(clip) {
         runCatching { val o = org.json.JSONObject(ctx.assets.open("atleta/$clip/meta.json").bufferedReader().readText()); val n = o.getInt("n")
-            Meta(n, o.optInt("fps", 12), o.optDouble("floor", .913).toFloat(), if (o.has("release")) o.getInt("release") else null, o.optDouble("x", .5).toFloat(), o.optDouble("y", .4).toFloat(), o.optInt("still", n / 2), o.optDouble("ortho", 2.75).toFloat(), if (o.has("span")) o.getDouble("span").toFloat() else null) }
+            Meta(n, o.optInt("fps", 12), o.optDouble("floor", .913).toFloat(), if (o.has("release")) o.getInt("release") else null, o.optDouble("x", .5).toFloat(), o.optDouble("y", .4).toFloat(), o.optInt("still", n / 2), o.optDouble("ortho", 2.75).toFloat(), if (o.has("span")) o.getDouble("span").toFloat() else null, o.optDouble("alto", 2.6).toFloat(), o.optDouble("alto0", 2.2).toFloat(), o.optDouble("largo0", 1.2).toFloat()) }
             .getOrElse { Meta(1, 12, .913f, null, .5f, .4f, 0) } } }
     /** Quadro [i] com cerca de [px] de altura (decodificado menor para as miniaturas). */
     /** Visual do jogador escolhido; as telas que mostram o boneco releem quando muda. */

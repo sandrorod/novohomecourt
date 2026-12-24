@@ -75,6 +75,16 @@ private val Sans = FontFamily(Font(DeviceFontFamilyName("sans-serif"), weight = 
 /** Celular deitado. */
 @Composable fun wide(): Boolean = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
 
+/** Largura das páginas: deitado, usam quase a tela toda. */
+@Composable internal fun pageWidth() = if (wide()) 960.dp else 720.dp
+/** Largura de uma quadra ou gráfico de proporção [ratio]: deitado, a altura fica em dois terços da tela, para caber sem rolar. */
+@Composable internal fun artWidth(ratio: Float, most: androidx.compose.ui.unit.Dp = 440.dp) = if (wide()) minOf(most, androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * .64f * ratio) else most
+/** Duas partes: uma embaixo da outra em pé, lado a lado com o celular deitado. */
+@Composable internal fun Duo(a: @Composable ColumnScope.() -> Unit, b: @Composable ColumnScope.() -> Unit) = if (wide()) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(18.dp)) { Column(Modifier.weight(1f), content = a); Column(Modifier.weight(1f), content = b) } else Column(Modifier.fillMaxWidth()) { a(); b() }
+/** Uma lista em [cols] colunas iguais, na ordem de leitura. */
+@Composable internal fun <T> Grid(l: List<T>, cols: Int, gap: androidx.compose.ui.unit.Dp = 0.dp, item: @Composable (Int, T) -> Unit) = Column(Modifier.fillMaxWidth()) { l.withIndex().chunked(cols).forEach { row -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(gap)) {
+    for ((i, x) in row) Box(Modifier.weight(1f)) { item(i, x) }; repeat(cols - row.size) { Spacer(Modifier.weight(1f)) } } } }
+
 /**
  * Escala das letras grandes. Antes cada tela escolhia a sua, até 220; agora são seis tamanhos, e o maior é só da contagem regressiva,
  * que se lê de longe. Ninguém deve usar outro número.
@@ -112,7 +122,7 @@ object Big { const val COUNT = 132; const val RESULT = 68; const val LIVE = 48; 
 @Composable fun SwitchLine(icon: Ic, title: String, on: Boolean, set: (Boolean) -> Unit, note: String? = null, last: Boolean = false) =
     Line(icon, title, last = last, note = note, end = { Switch(on, set, Modifier.semantics { contentDescription = title }, colors = SwitchDefaults.colors(checkedTrackColor = Ball, checkedThumbColor = Color.White)) }) { set(!on) }
 
-@Composable fun Head(title: String, back: (() -> Unit)? = null, action: @Composable () -> Unit = {}) = Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp)) {
+@Composable fun Head(title: String, back: (() -> Unit)? = null, action: @Composable () -> Unit = {}) = if (back != null && wide()) TopBar(title, back, action) else Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp)) {
     if (back != null) Row(verticalAlignment = Alignment.CenterVertically) { RoundIcon("Voltar", back) { drawLine(Ink, Offset(size.width * .6f, size.height * .32f), Offset(size.width * .42f, size.height * .5f), 2.5.dp.toPx(), StrokeCap.Round); drawLine(Ink, Offset(size.width * .42f, size.height * .5f), Offset(size.width * .6f, size.height * .68f), 2.5.dp.toPx(), StrokeCap.Round) }; Spacer(Modifier.weight(1f)); action() }
     Row(Modifier.padding(top = if (back != null) 14.dp else 6.dp), verticalAlignment = Alignment.CenterVertically) { Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineLarge); if (back == null) action() }
 }
@@ -179,7 +189,7 @@ fun DrawScope.courtArt(o: Offset, w: Float, l: List<SavedShot>) = inset(o.x, o.y
 /** Meia quadra vista de cima. [stats] = acertos e total por ponto; [dots] = cada arremesso no seu lugar. */
 @Composable fun CourtMap(stats: Map<Spot, Pair<Int, Int>>, selected: Spot?, modifier: Modifier = Modifier, dots: List<SavedShot> = emptyList(), onPick: ((Spot) -> Unit)? = null) {
     val desc = if (dots.isNotEmpty()) "Quadra com ${dots.size} arremessos" else if (stats.isEmpty()) "Meia quadra" else stats.entries.joinToString { "${it.key.label}: ${it.value.first} de ${it.value.second}" }
-    BoxWithConstraints(modifier.widthIn(max = 440.dp).aspectRatio(1.15f).clip(RoundedCornerShape(12.dp)).background(Court).semantics { contentDescription = desc }
+    BoxWithConstraints(modifier.widthIn(max = artWidth(1.15f)).aspectRatio(1.15f).clip(RoundedCornerShape(12.dp)).background(Court).semantics { contentDescription = desc }
         .then(if (onPick == null) Modifier else Modifier.pointerInput(Unit) {
             detectTapGestures { o -> onPick(Spot.entries.minBy { hypot(it.x * size.width - o.x, it.y * size.height - o.y) }) }
         })) {
@@ -266,7 +276,7 @@ private fun DrawScope.arcEnd(z: Offset, color: Color, width: Float, miss: Boolea
     fun place(w: Float, h: Float, pad: Float): Triple<Float, Float, Float> { val k = minOf((w - 2 * pad) / (r - l), (h - 2 * pad) / (b - t)); return Triple(k, (w - (r - l) * k) / 2 - l * k, (h - (b - t) * k) / 2 - t * k) }
     val page = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height; var seen by remember { mutableStateOf(false) }
     LaunchedEffect(seen, sel == null) { hint(seen && sel == null) }; DisposableEffect(Unit) { onDispose { hint(false) } }
-    Canvas(Modifier.onGloballyPositioned { val r = it.boundsInWindow(); seen = r.height > it.size.height * .5f && r.top < page * .85f }.widthIn(max = 560.dp).fillMaxWidth().aspectRatio(((r - l) / (b - t)).coerceIn(1.1f, 1.8f)).clip(RoundedCornerShape(12.dp)).background(Ground)
+    val ratio = ((r - l) / (b - t)).coerceIn(1.1f, 1.8f); val board = @Composable { Canvas(Modifier.onGloballyPositioned { val r = it.boundsInWindow(); seen = r.height > it.size.height * .5f && r.top < page * .85f }.widthIn(max = artWidth(ratio, 560.dp)).fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(12.dp)).background(Ground)
         .pointerInput(list) { detectTapGestures { o -> val (k, ox, oy) = place(size.width.toFloat(), size.height.toFloat(), 18.dp.toPx())
             val near = list.map { a -> a to a.third.minOf { (x, y) -> kotlin.math.hypot(ox + x * k - o.x, oy + y * k - o.y) } }.minByOrNull { it.second }
             pick = near?.takeIf { it.second < 28.dp.toPx() && it.first.first != pick }?.first?.first } }
@@ -279,13 +289,14 @@ private fun DrawScope.arcEnd(z: Offset, color: Color, width: Float, miss: Boolea
         for (a in list.sortedBy { it.second.made }) if (a !== sel) line(a.third.map(::at), if (a.second.made) green else orange, w, dashed = !a.second.made, alpha = faint)
         drawLine(rim, at(-.5f to 0f), at(.5f to 0f), 4.dp.toPx(), StrokeCap.Round)
         sel?.let { a -> val c = if (a.second.made) green else orange; line(a.third.map(::at), c, 4.dp.toPx()); arcEnd(at(a.third.last()), c, 4.dp.toPx(), !a.second.made); drawCircle(c, 4.dp.toPx(), at(a.third.first())) }
-    }
-    Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    } }
+    val steps = @Composable { Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         val i = list.indexOf(sel); fun go(d: Int) { pick = list[if (i < 0) (if (d > 0) 0 else list.lastIndex) else (i + d + list.size) % list.size].first }
         IconBtn(Ic.BACK, "Arremesso anterior", box = 44) { go(-1) }
         Text(sel?.let { (n, s) -> "Arremesso ${n + 1}: ${if (s.made) "cesta" else "erro"}" + if (s.x != null && s.y != null) ", a %.1f m".format(java.util.Locale("pt", "BR"), kotlin.math.hypot(s.x, s.y)) else "" } ?: if (list.size == 1) "1 arremesso" else "${list.size} arremessos", Modifier.weight(1f), color = if (sel == null) Soft else Ink, fontSize = 14.sp, textAlign = TextAlign.Center)
         IconBtn(Ic.NEXT, "Próximo arremesso", box = 44) { go(1) } }
-    Text((if (all.size < shots.size) "${shots.size - all.size} de ${shots.size} sem arco: a câmera não viu a bola o bastante. " else "") + "Linha cheia é cesta; tracejada é erro.", color = Soft, fontSize = 13.sp, lineHeight = 18.sp)
+    Text((if (all.size < shots.size) "${shots.size - all.size} de ${shots.size} sem arco: a câmera não viu a bola o bastante. " else "") + "Linha cheia é cesta; tracejada é erro.", color = Soft, fontSize = 13.sp, lineHeight = 18.sp) }
+    if (wide()) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) { Box(Modifier.weight(1.4f, fill = false)) { board() }; Column(Modifier.weight(1f)) { steps() } } else { board(); steps() }
 }
 
 fun DrawScope.line(p: List<Offset>, color: Color, width: Float, dashed: Boolean = false, alpha: Float = 1f) {

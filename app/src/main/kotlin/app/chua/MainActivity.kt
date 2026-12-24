@@ -105,6 +105,9 @@ class MainActivity : ComponentActivity() {
                     val sid = store.addShot(ses, SavedShot(0, i * 2600L, m, sp, 50f, 44f, 3.9f, List(15) { k -> val q = k / 14f; (-w * (1 - q) + end * q) to (3.4f * (1 - q) - top * 4 * q * (1 - q)) }, x, y)); store.setPlace(sid, sp, x, y) }
                 store.endSession(ses, if (d.contest) 70 else 372, if (d.contest) app.chua.core.Contest.score(l).toFloat() else null); return ses }
             val c = one("tres_pontos", 25, .64f); val f = one("livre", 40, .6f); val e = store.startSession(store.player.id, "burpee"); store.endSession(e, 60, 132f, "burpees|18;melhor sequência|11"); android.util.Log.i("Chua", "exemplos $c $f $e") }
+        // Conferência das capas paradas, dezesseis por vez: am start ... -e capas 0
+        val covers = if (BuildConfig.TEST) intent.getStringExtra("capas")?.toInt() else null
+        if (covers != null) { setContent { ChuaTheme { Column(Modifier.fillMaxSize().background(Ground).statusBarsPadding().padding(6.dp), Arrangement.spacedBy(4.dp)) { Drills.all.drop(covers * 16).take(16).chunked(4).forEach { l -> Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { l.forEach { d -> Poster(d, 0, Modifier.weight(1f)) {} } } } } } }; return }
         // Conferência das demonstrações, seis por vez: am start ... -e demos 0
         val sheet = if (BuildConfig.TEST) intent.getStringExtra("demos")?.toInt() else null
         if (sheet != null) { setContent { ChuaTheme { Column(Modifier.fillMaxSize()) { Drills.all.drop(sheet * 6).take(6).chunked(2).forEach { l -> Row(Modifier.weight(1f)) { l.forEach { d -> Box(Modifier.weight(1f)) { Scene(d, Modifier.fillMaxSize(), run = true, scale = .74f, foot = .84f, full = true); Text(d.name, Modifier.align(Alignment.BottomStart).padding(6.dp), Color.White, fontSize = 13.sp) } } } } } } }; return }
@@ -195,8 +198,9 @@ class MainActivity : ComponentActivity() {
             if (!side) NavigationBar(containerColor = Card) { listOf("Treinar", "Histórico", "Evolução", "Ajustes").forEachIndexed { i, t ->
                 NavigationBarItem(tab == i, { choose(i) }, { TabIcon(i, tab == i) }, label = { Fit(t, 12f, min = 7f, weight = FontWeight.Medium) }, colors = NavigationBarItemDefaults.colors(indicatorColor = Raised, selectedTextColor = Ink, unselectedTextColor = Soft)) } }
         }) { p -> Row(Modifier.padding(p)) {
-            if (side) NavigationRail(containerColor = Card) { Spacer(Modifier.weight(1f)); listOf("Treinar", "Histórico", "Evolução", "Ajustes").forEachIndexed { i, t ->
-                NavigationRailItem(tab == i, { choose(i) }, { TabIcon(i, tab == i) }, label = { Fit(t, 12f, min = 7f, weight = FontWeight.Medium) }, colors = NavigationRailItemDefaults.colors(indicatorColor = Raised, selectedTextColor = Ink, unselectedTextColor = Soft)) }; Spacer(Modifier.weight(1f)) }
+            if (side) NavigationRail(containerColor = Card) { listOf("Treinar", "Histórico", "Evolução", "Ajustes").forEachIndexed { i, t ->
+                // Cada item com um quarto da altura: o menu ocupa a lateral inteira.
+                Box(Modifier.weight(1f), Alignment.Center) { NavigationRailItem(tab == i, { choose(i) }, { TabIcon(i, tab == i) }, label = { Fit(t, 12f, min = 7f, weight = FontWeight.Medium) }, colors = NavigationRailItemDefaults.colors(indicatorColor = Raised, selectedTextColor = Ink, unselectedTextColor = Soft)) } } }
             when (tab) {
             0 -> TrainTab(store, account, make, keep, ::open, { d, p -> screen = Screen.Intro(d, p) }, { screen = Screen.Messages }, { start(Drills.shooting.first()) }, { screen = Screen.Past(Drills.shooting.first()) }, { screen = Screen.Shop }, { if (account.signedIn && account.admin && store.player == NOBODY) { tab = 3; aba.value = Page.PLANS } else screen = Screen.Workouts }, { planning = it }) { video() }
             1 -> HistoryTab(store, keep) { screen = Screen.Detail(it) }
@@ -224,7 +228,7 @@ class MainActivity : ComponentActivity() {
         var guest by remember { mutableStateOf("") }
         fun play(o: Player) { rival = null; withCamera(Screen.Shoot(d, listOf(store.player, o))) }
         AlertDialog({ rival = null }, { TextButton({ play(Player(GUEST, guest.trim().ifEmpty { "Convidado" }, 170)) }) { Text("Jogar com convidado") } }, dismissButton = { TextButton({ rival = null }) { Text("Cancelar") } }, title = { Text("Contra quem?") }, text = { Column {
-            for (o in others) Surface({ play(o) }, Modifier.fillMaxWidth().padding(bottom = 8.dp), shape = RoundedCornerShape(12.dp), color = Raised) { Text(o.name, Modifier.padding(16.dp, 13.dp), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
+            if (others.isNotEmpty()) { PickPlayer(others, null) { play(it) }; Spacer(Modifier.height(12.dp)) }
             OutlinedTextField(guest, { guest = it.take(20) }, Modifier.fillMaxWidth(), label = { Text("Nome do convidado") }, singleLine = true)
             Text("O placar do convidado aparece no jogo, mas não fica guardado.", Modifier.padding(top = 8.dp), color = Soft, fontSize = 13.sp) } }) }
     } }
@@ -248,9 +252,9 @@ class Keep { val plans = PlanSpot(); val work = PlanSpot(); val workScroll = Scr
 /** Dica que fica parada no centro do rodapé, por cima da página. */
 @Composable private fun BoxScope.Tip(on: Boolean, text: String) = androidx.compose.animation.AnimatedVisibility(on, Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp), enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
     Text(text, Modifier.background(Ink, RoundedCornerShape(22.dp)).padding(horizontal = 18.dp, vertical = 11.dp), color = Ground, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
-@Composable private fun Page(scroll: ScrollState = rememberScrollState(), foot: @Composable BoxScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize().background(Ground).safeDrawingPadding(), Alignment.TopCenter) { Column(Modifier.widthIn(max = 720.dp).fillMaxSize().verticalScroll(scroll).padding(horizontal = 18.dp).padding(bottom = 24.dp), content = content); foot() }
+@Composable private fun Page(scroll: ScrollState = rememberScrollState(), foot: @Composable BoxScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize().background(Ground).safeDrawingPadding(), Alignment.TopCenter) { Column(Modifier.widthIn(max = pageWidth()).fillMaxSize().verticalScroll(scroll).padding(horizontal = 18.dp).padding(bottom = 24.dp), content = content); foot() }
 /** [top]: fica parado no alto; só o resto rola. */
-@Composable internal fun TabPage(top: (@Composable () -> Unit)? = null, scroll: androidx.compose.foundation.ScrollState? = null, content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize(), Alignment.TopCenter) { val sc = scroll ?: rememberScrollState(); CompositionLocalProvider(LocalScroll provides sc) { Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
+@Composable internal fun TabPage(top: (@Composable () -> Unit)? = null, scroll: androidx.compose.foundation.ScrollState? = null, content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize(), Alignment.TopCenter) { val sc = scroll ?: rememberScrollState(); CompositionLocalProvider(LocalScroll provides sc) { Column(Modifier.widthIn(max = pageWidth()).fillMaxSize()) {
     if (top != null) { Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) { top() }; HorizontalDivider(color = if (sc.value > 0) Rule else Color.Transparent) }
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(sc).padding(horizontal = 18.dp).padding(top = if (top != null) 10.dp else 0.dp, bottom = 24.dp), content = content) } } }
 /** Moldura de uma seção dos Ajustes: título, ações à direita na mesma linha e o conteúdo. */
@@ -275,7 +279,7 @@ class Keep { val plans = PlanSpot(); val work = PlanSpot(); val workScroll = Scr
 /** [place]: a ordem dele no treino escolhido; [done]: já feito hoje nesse treino. */
 @Composable private fun Poster(d: Drill, stars: Int, modifier: Modifier = Modifier.width(156.dp), place: Int? = null, done: Boolean = false, go: () -> Unit) = Column(modifier.clickable(onClickLabel = if (done) "Abrir, já feito" else null, onClick = go)) {
     Box(Modifier.fillMaxWidth().height(196.dp).clip(Round).then(if (done) Modifier.border(3.dp, Make, Round) else Modifier)) {
-        Scene(d, Modifier.fillMaxSize(), scale = .82f, foot = .88f)
+        Scene(d, Modifier.fillMaxSize(), foot = .95f, fit = 34.dp) // o alto fica para o selo da duração
         Row(Modifier.align(Alignment.TopStart).padding(8.dp).background(Glass, RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
             if (d.seconds != null) Canvas(Modifier.padding(end = 5.dp).size(12.dp, 14.dp)) { val c = Offset(size.width / 2, size.height * .58f); val r = size.width * .42f; val w = 1.4.dp.toPx(); drawCircle(Lime, r, c, style = androidx.compose.ui.graphics.drawscope.Stroke(w)); drawLine(Lime, c, c + Offset(r * .45f, -r * .45f), w); drawLine(Lime, Offset(c.x, 0f), Offset(c.x, c.y - r), w) }
             Text(if (d.contest) "${d.seconds} s" else d.length, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium) }
@@ -390,7 +394,7 @@ fun shortName(n: String): String { val w = n.trim().split(Regex("\\s+")).filter 
         how.forEachIndexed { i, t -> Row(Modifier.padding(vertical = 8.dp)) { Box(Modifier.size(26.dp).border(1.5.dp, Rule, RoundedCornerShape(13.dp)), Alignment.Center) { Text("${i + 1}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }; Text(t, Modifier.padding(start = 12.dp), fontSize = 16.sp, lineHeight = 22.sp) } } } }
     val out = @Composable { Box(Modifier.safeDrawingPadding().padding(14.dp)) { RoundIcon("Voltar", back, color = Glass) { val w = 2.5.dp.toPx(); drawLine(Color.White, Offset(size.width * .57f, size.height * .33f), Offset(size.width * .41f, size.height * .5f), w); drawLine(Color.White, Offset(size.width * .41f, size.height * .5f), Offset(size.width * .57f, size.height * .67f), w) } } }
     if (side) Row(Modifier.fillMaxSize().background(Ground)) {
-        Box(Modifier.weight(1f).fillMaxHeight()) { Scene(d, Modifier.fillMaxSize(), run = true, scale = .86f, foot = .88f, full = true); LevelStars(d, 15, Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 16.dp)); out() }
+        Box(Modifier.weight(1f).fillMaxHeight()) { Scene(d, Modifier.fillMaxSize(), run = true, scale = .86f, foot = .88f, full = true); LevelStars(d, 15, Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = 14.dp)); out() }
         Column(Modifier.weight(1.08f).fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.End)).padding(horizontal = 22.dp)) {
             Box(Modifier.weight(1f)) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 6.dp, bottom = 24.dp)) { title(Modifier); facts(Modifier) }
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(20.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Ground)))) }
@@ -448,17 +452,17 @@ fun Session.headline() = when { Drills.byId(drill).warm != null -> clock(seconds
     val d = Drills.byId(s.drill)
     PastSummary("${pct(made, shots.size)}%", "Acerto", "$made de ${shots.size} arremessos", listOf("Acertos" to "$made", "Erros" to "${shots.size - made}", "Seguidas" to "$best", "Duração" to clock(s.seconds)), Ink)
     Split(made, shots.size, Modifier.padding(top = 16.dp))
-    if (d.contest) ContestCard(store, shots, s.player)
-    Pack("Arremesso por arremesso", pad = true) {
+    val each = @Composable { Pack("Arremesso por arremesso", pad = true) {
         // Bolinhas juntas: 5 dp entre uma e outra, nas duas direções.
         BoxWithConstraints(Modifier.fillMaxWidth()) { val n = ((maxWidth + 5.dp) / 21.dp).toInt().coerceAtLeast(6)
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) { shots.chunked(n).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { row.forEach { x -> Canvas(Modifier.size(16.dp).clickable(onClickLabel = "Trocar") { store.setMade(x.id, !x.made); if (d.contest) store.rescore(id); tick++ }.semantics { contentDescription = if (x.made) "Acerto" else "Erro" }) { mark(x.made, center, 7.dp.toPx()) } } } } } }
-        Legend(Modifier.padding(top = 8.dp)) }
+        Legend(Modifier.padding(top = 8.dp)) } }
+    if (d.contest) Duo({ ContestCard(store, shots, s.player) }, { each() }) else each()
     PlaceMap(shots)
     if (shots.any { it.arc.size >= 4 }) Pack("Arcos", pad = true) { ArcBoard(shots, hint) }
     val ang = shots.mapNotNull { it.release }; val ent = shots.mapNotNull { it.entry }
     if (ang.size >= 2) { val m = ang.average(); val sd = sqrt(ang.sumOf { (it - m) * (it - m) } / ang.size)
-        Pack("Ângulos", pad = true) { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Stat("%.0f°".format(m), "saída média", Modifier.weight(1f), center = true); Bar(); Stat("±%.1f°".format(sd), "variação", Modifier.weight(1f), center = true); Bar(); Stat(if (ent.isEmpty()) "–" else "%.0f°".format(ent.average()), "entrada média", Modifier.weight(1f), center = true) }
+        Pack("Ângulos", pad = true) { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Stat("%.0f°".format(m), "saída média", Modifier.weight(1f), center = true); Bar(); Stat("±%.1f°".format(Locale("pt", "BR"), sd), "variação", Modifier.weight(1f), center = true); Bar(); Stat(if (ent.isEmpty()) "–" else "%.0f°".format(ent.average()), "entrada média", Modifier.weight(1f), center = true) }
             Text("Medidos na imagem. Só valem com a câmera de lado para o arremesso.", Modifier.padding(top = 12.dp), color = Soft, fontSize = 13.sp, lineHeight = 18.sp) } }
     }
     BigButton("Criar story do resultado", Modifier.padding(top = 20.dp).fillMaxWidth(), click = story)
@@ -482,16 +486,17 @@ fun Session.headline() = when { Drills.byId(drill).warm != null -> clock(seconds
 @Composable private fun PlaceMap(shots: List<SavedShot>) {
     val spots = shots.filter { it.spot != null }.groupBy { it.spot!! }.mapValues { e -> e.value.count { it.made } to e.value.size }
     val dots = shots.filter { it.x != null && it.y != null }
-    if (spots.isNotEmpty() || dots.isNotEmpty()) Pack("Mapa de arremessos", pad = true) { if (dots.isEmpty()) HeatCourt(spots) else CourtMap(emptyMap(), null, dots = dots)
-        if (dots.isNotEmpty()) { Legend(Modifier.padding(top = 6.dp)); Zones(spots) } }
+    if (spots.isNotEmpty() || dots.isNotEmpty()) Pack("Mapa de arremessos", pad = true) { if (dots.isEmpty()) HeatCourt(spots)
+        else if (wide()) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) { CourtMap(emptyMap(), null, Modifier.width(artWidth(1.15f)), dots = dots); Column(Modifier.weight(1f)) { Legend(); Zones(spots) } }
+        else { CourtMap(emptyMap(), null, dots = dots); Legend(Modifier.padding(top = 6.dp)); Zones(spots) } }
 }
 
-/** Cada região da quadra num anel que se fecha: a parte verde são os acertos (a mesma cor do mapa). Três por linha. */
+/** Cada região da quadra num anel que se fecha: a parte verde são os acertos (a mesma cor do mapa). Três por linha, ou mais se couber. */
 @Composable private fun Zones(spots: Map<Spot, Pair<Int, Int>>) {
     val l = spots.entries.sortedByDescending { it.value.second }; if (l.isEmpty()) return
-    val top = l.filter { it.value.second >= 3 && it.value.first > 0 }.maxByOrNull { it.value.first.toFloat() / it.value.second }?.key
-    BoxWithConstraints(Modifier.padding(top = 20.dp).fillMaxWidth()) { val gap = 8.dp; val ring = ((maxWidth - gap * 2) / 3 * .72f).coerceIn(56.dp, 84.dp)
-        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) { l.chunked(3).forEach { row -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(gap)) { row.forEach { (p, v) -> Ring(p.label, v.first, v.second, p == top, ring, Modifier.weight(1f)) }; repeat(3 - row.size) { Spacer(Modifier.weight(1f)) } } } } }
+    val top = l.filter { it.value.second >= 3 && it.value.first > 0 }.maxWithOrNull(compareBy({ it.value.first.toFloat() / it.value.second }, { it.value.second }))?.key
+    BoxWithConstraints(Modifier.padding(top = 20.dp).fillMaxWidth()) { val gap = 8.dp; val n = (maxWidth / 104.dp).toInt().coerceIn(3, 5); val ring = ((maxWidth - gap * (n - 1)) / n * .72f).coerceIn(56.dp, 84.dp)
+        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) { l.chunked(n).forEach { row -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(gap)) { row.forEach { (p, v) -> Ring(p.label, v.first, v.second, p == top, ring, Modifier.weight(1f)) }; repeat(n - row.size) { Spacer(Modifier.weight(1f)) } } } } }
 }
 /** Anel de progresso: verde é o que entrou, cinza o que faltou. No meio, a porcentagem; embaixo, a região e os acertos. */
 @Composable private fun Ring(name: String, made: Int, total: Int, best: Boolean, ring: androidx.compose.ui.unit.Dp, modifier: Modifier) = Column(modifier.semantics(mergeDescendants = true) { contentDescription = "$name: $made acertos em $total arremessos, ${pct(made, total)}%${if (best) ", a melhor região" else ""}" }, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -512,20 +517,20 @@ fun Session.headline() = when { Drills.byId(drill).warm != null -> clock(seconds
     TabPage {
         Head("Evolução"); if (store.team) Who(store)
         if (store.team && pl.id == NOBODY.id) { Text("Escolha um atleta para ver a evolução dele.", Modifier.padding(top = 10.dp), color = Soft, fontSize = 16.sp, lineHeight = 22.sp); return@TabPage }
-        Column(Modifier.fillMaxWidth().clip(Round).background(Card).padding(horizontal = 20.dp, vertical = 18.dp)) {
+        Duo({ Column(Modifier.fillMaxWidth().then(if (wide()) Modifier.padding(top = 16.dp) else Modifier).clip(Round).background(Card).padding(horizontal = 20.dp, vertical = 18.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Stat(thousands(p.total), "arremessos", Modifier.weight(1f), center = true); Bar(); Stat(if (p.total == 0) "–" else "${pct(p.made, p.total)}%", "acerto geral", Modifier.weight(1f), center = true); Bar(); Stat("${p.bestRun}", "melhor sequência", Modifier.weight(1f), center = true) }
             if (p.total > 0) Split(p.made, p.total, Modifier.padding(top = 18.dp)) }
-        Pack("Últimos 14 dias", pad = true) { DaysChart(p) }
+        Pack("Últimos 14 dias", pad = true) { DaysChart(p) } }, {
         Pack("Notas", "de 0 a 99") { p.ratings.forEachIndexed { i, (n, v) -> if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = Rule)
             Row(Modifier.fillMaxWidth().height(42.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Fit(n, 15f, Modifier.width(136.dp), if (v == null) Soft else Ink, min = 7f)
                 Box(Modifier.weight(1f).height(4.2.dp).clip(RoundedCornerShape(3.dp)).background(Rule)) { if (v != null) Box(Modifier.fillMaxWidth(v / 100f).fillMaxHeight().background(Ball, RoundedCornerShape(3.dp))) }
                 Box(Modifier.width(40.dp), Alignment.CenterEnd) { Num(v?.toString() ?: "–", 18, if (v == null) Soft else Ink) } } } }
-        if (p.ratings.any { it.second == null }) Text("Sem nota ainda: falta treinar esse tipo de exercício.", Modifier.padding(start = 4.dp, top = 8.dp), color = Soft, fontSize = 13.sp)
+        if (p.ratings.any { it.second == null }) Text("Sem nota ainda: falta treinar esse tipo de exercício.", Modifier.padding(start = 4.dp, top = 8.dp), color = Soft, fontSize = 13.sp) })
         val spots = p.recent.filter { it.spot != null }.groupBy { it.spot!! }.mapValues { e -> e.value.count { it.made } to e.value.size }
         if (spots.isNotEmpty()) Pack("De onde você acerta", spots.values.sumOf { it.second }.let { if (it >= 200) "últimos 200" else "$it ${if (it == 1) "arremesso" else "arremessos"}" }, pad = true) { HeatCourt(spots) }
         val won = p.medals.count { it.won }
-        Pack("Medalhas", "$won de ${p.medals.size}", pad = true) { BoxWithConstraints(Modifier.fillMaxWidth()) { val n = if (maxWidth < 560.dp) 3 else (maxWidth / 130.dp).toInt().coerceIn(4, 6) // celular: sempre 3 por linha
+        Pack("Medalhas", "$won de ${p.medals.size}", pad = true) { BoxWithConstraints(Modifier.fillMaxWidth()) { val n = if (maxWidth < 560.dp) 3 else (maxWidth / 130.dp).toInt().coerceIn(4, 7) // em pé: sempre 3 por linha
             val side = ((maxWidth - 8.dp * (n - 1)) / n * .8f).coerceIn(56.dp, 76.dp)
             // As ganhas primeiro; depois, as que estão mais perto.
             Column(verticalArrangement = Arrangement.spacedBy(22.dp)) { p.medals.sortedWith(compareByDescending<Medal> { it.won }.thenByDescending { it.part }).chunked(n).forEach { row -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { row.forEach { m -> MedalCell(m, Modifier.weight(1f), side) }; repeat(n - row.size) { Spacer(Modifier.weight(1f)) } } } } } }
@@ -554,7 +559,7 @@ private fun thousands(n: Int) = java.text.NumberFormat.getIntegerInstance(Locale
     val top = v.maxOf { it.first + it.second }; var sel by remember { mutableIntStateOf(13) }
     if (top == 0) { Text("Nenhum arremesso nesse período.", color = Soft); return }
     Text("${if (sel == 13) "Hoje" else days[sel].format(DAY)}: ${v[sel].first} ${if (v[sel].first == 1) "acerto" else "acertos"}, ${v[sel].second} ${if (v[sel].second == 1) "erro" else "erros"}", color = Soft)
-    Row(Modifier.fillMaxWidth().height(150.dp).padding(top = 8.dp)) { v.forEachIndexed { i, (a, b) ->
+    Row(Modifier.fillMaxWidth().height(if (wide()) 104.dp else 150.dp).padding(top = 8.dp)) { v.forEachIndexed { i, (a, b) ->
         Canvas(Modifier.weight(1f).fillMaxHeight().background(if (i == sel) Raised else Color.Transparent, RoundedCornerShape(6.dp)).clickable { sel = i }.semantics { contentDescription = "${days[i].format(DAY)}: $a acertos, $b erros" }) {
             val w = minOf(size.width * .62f, 24.dp.toPx()); val x = (size.width - w) / 2; val k = (size.height - 6.dp.toPx()) / top; val rr = CornerRadius(4.dp.toPx()); val gap = 2.dp.toPx()
             val ha = a * k; val hb = b * k

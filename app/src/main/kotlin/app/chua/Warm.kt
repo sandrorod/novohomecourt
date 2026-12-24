@@ -160,7 +160,7 @@ object Warms {
 fun clock(s: Int) = "%d:%02d".format(s / 60, s % 60)
 
 /** O boneco num trecho do aquecimento, [t] segundos depois de começar, com as setas e os destaques nas juntas certas. */
-@Composable fun WarmScene(part: Part, t: () -> Float, modifier: Modifier = Modifier, still: Boolean = false, scale: Float = .9f, foot: Float = .9f, marks: Boolean = true) {
+@Composable fun WarmScene(part: Part, t: () -> Float, modifier: Modifier = Modifier, still: Boolean = false, scale: Float = .9f, foot: Float = .9f, marks: Boolean = true, fit: androidx.compose.ui.unit.Dp? = null) {
     val ctx = LocalContext.current; val m = remember(part.clip) { Athlete.meta(ctx, part.clip) }; val j = remember(part.clip) { Athlete.joints(ctx, part.clip) }
     fun at(s: Float): Int { val i = if (part.rest) 0 else if (still) m.still else (s * m.fps).toInt() % m.n; return if (part.back) (m.n - i) % m.n else i }
     var px by remember { mutableIntStateOf(0) }; var img by remember(part.clip) { mutableStateOf<ImageBitmap?>(null) }; var seen by remember(part.clip) { mutableIntStateOf(0) }; val look = Athlete.look; val suit = Athlete.coach; val now by rememberUpdatedState(t)
@@ -173,7 +173,7 @@ fun clock(s: Int) = "%d:%02d".format(s / 60, s % 60)
         // O chão fica parado e o jogador, sempre de corpo inteiro no mesmo nível: nada de aproximar nem de correr o piso.
         val i = seen; val fx = size.width / 2; val fy = size.height * foot
         // Percurso com cones: a imagem é larga e cabe inteira de um lado ao outro; na miniatura, só o meio dela.
-        val tall = size.height * .72f * scale / 1.9f; val u = m.span?.let { minOf(tall, size.width / (if (still) it * .5f else it)) } ?: tall
+        val tall = if (fit != null) fitted(if (still) m.high0 else maxOf(m.high, 2.05f), if (m.span != null) .5f else maxOf(m.wide0 / 2, .5f), foot, fit.toPx()) * size.height * .72f / 1.9f else size.height * .72f * scale / 1.9f; val u = m.span?.let { minOf(tall, size.width / (if (still) it * .5f else it)) } ?: tall
         backdrop(foot, court)
         val hh = u * m.ortho; val ww = m.span?.let { it * u } ?: (hh * .8f); val want = hh.toInt().coerceIn(120, 900); if (want != px && (px == 0 || kotlin.math.abs(want - px) > 160)) px = want
         fun p(k: String, n: Int = i): Offset? = j[k]?.getOrNull(n)?.let { Offset(fx + it.x * u, fy - it.y * u) }
@@ -213,8 +213,11 @@ private fun DrawScope.track(part: Part, pts: List<Offset>?, i: Int, fx: Float, f
 /** Quanto a demonstração de controle de bola fica em cada trecho: uma volta lenta e outras no ritmo normal, sempre inteiras. */
 private fun shown(p: Part): Float = when { p.lap >= 5f -> p.lap; p.lap >= 3f -> p.lap * 2; else -> p.lap * (2 + kotlin.math.ceil((7f - 2 * p.lap) / p.lap).toInt().coerceAtLeast(1)) }
 
+/** A mesma etiqueta de [words], quando o texto fica fora do desenho. */
+@Composable internal fun Tag(text: String, modifier: Modifier = Modifier) = Text(text.uppercase(), modifier.background(Color(0xFF0D0F12).copy(alpha = .8f), RoundedCornerShape(7.dp)).padding(horizontal = 9.dp, vertical = 4.dp), Color.White, fontSize = 17.sp, lineHeight = 21.sp, fontFamily = Board, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+
 /** Miniatura ou demonstração: passa por todos os trechos, um pouco de cada. */
-@Composable fun WarmDemo(d: Drill, modifier: Modifier, run: Boolean, scale: Float, foot: Float) { val w = d.warm!!; val l = remember(d) { w.parts.filter { !it.rest } }; val clock = rememberClock(run, 0f)
+@Composable fun WarmDemo(d: Drill, modifier: Modifier, run: Boolean, scale: Float, foot: Float, fit: androidx.compose.ui.unit.Dp? = null) { val w = d.warm!!; val l = remember(d) { w.parts.filter { !it.rest } }; val clock = rememberClock(run, 0f)
     // Controle de bola: a primeira volta sai na metade da velocidade, para dar para ver a técnica; depois, voltas inteiras no ritmo normal.
     val slow = w.set.isNotEmpty(); val each = 5.2f; var n = 0; var t0 = clock.value; var lead = 0f
     if (slow) { val spans = l.map(::shown); t0 = clock.value % spans.sum()
@@ -222,8 +225,8 @@ private fun shown(p: Part): Float = when { p.lap >= 5f -> p.lap; p.lap >= 3f -> 
         lead = if (l[n].lap >= 3f) 0f else l[n].lap * 2 }
     else { n = (clock.value / each).toInt() % l.size; t0 = clock.value % each }
     if (!run) n = 0; val easy = run && t0 < lead; val now by rememberUpdatedState(if (t0 < lead) t0 / 2 else t0 - lead / 2)
-    Box(modifier) { WarmScene(l[n], { now }, Modifier.fillMaxSize(), still = !run, scale = scale, foot = foot, marks = run)
-        if (run && (l.size > 1 || easy)) Text(if (slow) l[n].name + (if (easy) ", devagar" else "") else (l[n].of?.let { "$it: " } ?: "") + l[n].name.lowercase().let { if (l[n].of == null) it.replaceFirstChar { c -> c.uppercase() } else it }, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 24.dp, start = 76.dp, end = 20.dp).background(Glass, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 4.dp), Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } }
+    Box(modifier) { WarmScene(l[n], { now }, Modifier.fillMaxSize(), still = !run, scale = scale, foot = foot, marks = run, fit = fit)
+        if (run && (l.size > 1 || easy)) Tag(if (slow) l[n].name + (if (easy) ", devagar" else "") else (l[n].of?.let { "$it: " } ?: "") + l[n].name.lowercase().let { if (l[n].of == null) it.replaceFirstChar { c -> c.uppercase() } else it }, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 24.dp, start = 76.dp, end = 20.dp)) } }
 
 /** Aquecimento ou controle de bola guiado: o boneco faz, a contagem acompanha e a voz avisa cada troca. Não usa a câmera. */
 @Composable fun WarmScreen(d: Drill, player: Player, store: Store, coach: Coach, done: () -> Unit) {

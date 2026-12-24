@@ -72,6 +72,9 @@ private val Off = Color.White.copy(alpha = .3f); private val Red = Color(0xFFFF4
 private fun DrawScope.dash(a: Offset, b: Offset, c: Color, w: Float) = drawLine(c, a, b, w, StrokeCap.Round, PathEffect.dashPathEffect(floatArrayOf(w * 3.2f, w * 3f)))
 private fun wait(t: Float, due: Float, cycle: Float) = ((due - t) % cycle + cycle) % cycle
 
+/** Os três tamanhos de letra das cenas, em metros do boneco: a pergunta ou o placar, a ordem e o nome de uma linha. Qualquer outro cai no mais perto. */
+private fun letter(big: Float) = if (big > .2f) .24f else if (big > .13f) .15f else .115f
+
 /**
  * O que existe em volta do boneco em cada exercício. [t] = instante dentro do movimento, [run] = relógio corrido, [loop] = quantas voltas já deu.
  * As medidas de [m] são em metros a partir do meio dos pés, as mesmas em que os movimentos foram desenhados.
@@ -80,7 +83,7 @@ private fun DrawScope.scene(mode: Mode, t: Float, cx: Float, scale: Float, foot:
     val u = size.height * .72f * scale / 1.9f; val base = Offset(size.width * cx, size.height * foot); val k = .105f * u
     fun m(x: Float, y: Float) = base + Offset(x * u, -y * u)
     // Na miniatura parada, o alto fica livre para o selo da duração.
-    fun txt(s: String, at: Offset, big: Float, c: Color, a: Float = 1f) = if (still && at.y < size.height * .22f) Unit else words(tm, s, at, big * u / density / fontScale, c, a)
+    fun txt(s: String, at: Offset, big: Float, c: Color, a: Float = 1f) = if (still && at.y < size.height * .22f) Unit else if (c == Dark) inside(tm, s, at, big * u / density / fontScale, most = k * 1.9f) else words(tm, s, at, letter(big) * u / density / fontScale, c, a)
     /** Alvo que espera o toque em [due] e estoura na hora. */
     fun hit(x: Float, y: Float, due: Float, cycle: Float, c: Color, lead: Float = .9f, label: String = "") { val q = wait(t, due, cycle); val p = m(x, y)
         if (q < lead) { targetAt(p, k * 1.12f, c, (q / lead).coerceIn(.06f, 1f)); if (label.isNotEmpty()) txt(label, p, .17f, Dark) } else if (cycle - q < .28f) { val z = (cycle - q) / .28f; drawCircle(c, k * (1.2f + 1.4f * z), p, 1 - z, Stroke(k * .25f * (1 - z) + 1f)) } }
@@ -108,19 +111,19 @@ private fun DrawScope.scene(mode: Mode, t: Float, cx: Float, scale: Float, foot:
         Mode.LEVELS -> { val low = t >= 1.2f; for ((y, on, s) in listOf(Triple(.78f, !low, "ALTO"), Triple(.46f, low, "BAIXO"))) { dash(m(-.95f, y), m(.75f, y), if (on) Lime else Off, k * .2f); txt(s, m(.72f, y + .1f), .13f, if (on) Lime else Color.White, if (on) 1f else .5f) } }
         Mode.HEIGHTS -> { val now = if (t < 1.08f) 0 else if (t < 2.08f) 1 else 2; listOf(.36f to "BAIXO", .60f to "CINTURA", .86f to "ACIMA").forEachIndexed { i, (y, s) -> val on = i == now; dash(m(-.98f, y), m(-.62f, y), if (on) Lime else Off, k * .2f); dash(m(.62f, y), m(.98f, y), if (on) Lime else Off, k * .2f); txt(s, m(.82f, y + .09f), .11f, if (on) Lime else Color.White, if (on) 1f else .5f) } }
         // ---- reação e pernas
-        Mode.REACT -> { hit(.68f, 1.84f, .48f, 3f, Lime); hit(-.88f, 1.16f, 1.48f, 3f, Lime); hit(.16f, .24f, 2.48f, 3f, Lime); val ms = 300 + (loop * 37 % 160); if (t % 1f in .48f..0.95f) txt("0,${ms / 10} s", m(0f, 2.15f), .15f, Color.White) }
+        Mode.REACT -> { hit(.68f, 1.84f, .48f, 3f, Lime); hit(-.88f, 1.16f, 1.48f, 3f, Lime); hit(.16f, .24f, 2.48f, 3f, Lime); val ms = 300 + (loop * 37 % 160); if (t % 1f in .48f..0.95f) txt("0,${ms / 10} S", m(0f, 2.15f), .15f, Color.White) }
         Mode.CORNERS -> for ((i, p) in listOf(Offset(-.64f, .12f), Offset(.70f, 1.98f), Offset(.64f, .12f), Offset(-.70f, 1.98f)).withIndex()) hit(p.x, p.y, i * .8f + .08f, 3.2f, if (i % 2 == 0) Cyan else Lime, 1.2f, "${i + 1}")
         Mode.SLIDE -> { val s = -cos(t * 2 * PI / 1.6).toFloat(); for (q in intArrayOf(-1, 1)) { val c = m(q * .86f, 0f); drawPath(Path().apply { moveTo(c.x, c.y - k * 2.4f); lineTo(c.x + k, c.y); lineTo(c.x - k, c.y); close() }, if (s * q > 0) Lime else Off) }; dash(m(-.7f, -.08f), m(.7f, -.08f), Off, k * .18f) }
         Mode.SPLIT -> { val dir = if (t < 1f) 1 else -1; arrowAt(m(dir * .80f, 1.05f), k * 1.8f, dir, Lime); drawOval(Off, m(-.2f, .06f), Size(.4f * u, .12f * u), style = Stroke(k * .16f)) }
         Mode.HURDLE -> hurdleAt(m(0f, 0f), .32f * u, .25f * u, Lime)
-        Mode.JUMP -> { for (i in 0..8) { val y = m(0f, 1.6f + i * .09f).y; drawLine(Color.White.copy(alpha = if (i % 4 == 0) .9f else .4f), Offset(m(.62f, 0f).x, y), Offset(m(if (i % 4 == 0) .80f else .72f, 0f).x, y), k * .16f) }; val y = 1.62f + .52f * (if (t in .40f..1.0f) sin((t - .40f) / .6f * PI).toFloat() else 0f); arrowAt(m(.92f, y), k * .6f, -1, Lime); if (t in .62f..1.5f) txt("42 cm", m(-.78f, 1.9f), .16f, Lime) }
+        Mode.JUMP -> { for (i in 0..8) { val y = m(0f, 1.6f + i * .09f).y; drawLine(Color.White.copy(alpha = if (i % 4 == 0) .9f else .4f), Offset(m(.62f, 0f).x, y), Offset(m(if (i % 4 == 0) .80f else .72f, 0f).x, y), k * .16f) }; val y = 1.62f + .52f * (if (t in .40f..1.0f) sin((t - .40f) / .6f * PI).toFloat() else 0f); arrowAt(m(.92f, y), k * .6f, -1, Lime); if (t in .62f..1.5f) txt("42 CM", m(-.78f, 1.9f), .16f, Lime) }
         Mode.SHADOW -> Unit
         Mode.FOUR -> { val i = if (t < .8f) 0 else if (t < 1.7f) 1 else if (t < 2.6f) 2 else 3; val c = m(-.84f, 1.25f); val b = .23f * u
             for (j in 0..3) rotate(floatArrayOf(-90f, 90f, 0f, 180f)[j], c) { arrowAt(c + Offset(b, 0f), k * .75f, 1, if (i == j) Lime else Off) }; txt(listOf("SALTE", "AGACHE", "DIREITA", "ESQUERDA")[i], m(0f, 2.22f), .16f, Color.White) }
         Mode.LASER -> { val low = t < 1f || t > 2.2f; val y = if (low) .14f else 1.60f; val hot = if (low) t in .4f.. .66f else t in 1.4f..1.75f; val a = m(-.98f, y); val b = m(.98f, y); drawLine(Red.copy(alpha = .35f), a, b, k * if (hot) 1.1f else .5f, StrokeCap.Round); drawLine(if (hot) Color.White else Red, a, b, k * .22f, StrokeCap.Round); for (e in listOf(a, b)) { drawCircle(Color(0xFF2B2F35), k * .8f, e); drawCircle(Red, k * .4f, e) } }
         // ---- mente rápida: a conta e as respostas de verdade, não alvos vazios
         Mode.MATH -> { val (q, ok, e) = SUMS[loop % SUMS.size]; txt(q, m(0f, 2.14f), .26f, Color.White); hit(.88f, 1.36f, 1.5f, 2.8f, Lime, 1.45f, ok); if (t < 1.5f) { targetAt(m(-.88f, 1.36f), k * 1.12f, Cyan, .7f); txt(e.first, m(-.88f, 1.36f), .17f, Dark); targetAt(m(-.62f, .22f), k * 1.12f, Color.White, .7f); txt(e.second, m(-.62f, .22f), .17f, Dark) } }
-        Mode.SPELL -> { val w = WORDS[loop % WORDS.size]; val n = if (t < .5f) 0 else if (t < 1.5f) 1 else if (t < 2.5f) 2 else 3; for (i in 0..2) txt("${w[i]}", m(-.22f + .22f * i, 2.12f), .26f, if (i < n) Lime else Color.White)
+        Mode.SPELL -> { val w = WORDS[loop % WORDS.size]; val n = if (t < .5f) 0 else if (t < 1.5f) 1 else if (t < 2.5f) 2 else 3; if (!still) words(tm, w, m(0f, 2.14f), letter(.24f) * u / density / fontScale, Color.White, lit = n)
             if (n == 0) hit(-.88f, 1.34f, .5f, 3f, Cyan, .5f, "${w[0]}"); if (n == 1) hit(.16f, .24f, 1.5f, 3f, Color.White, 1f, "${w[1]}"); if (n == 2) hit(.88f, 1.34f, 2.5f, 3f, Lime, 1f, "${w[2]}") }
         Mode.SUMS -> { val (q, ok, e) = SUMS[(loop + 2) % SUMS.size]; txt(q, m(0f, 2.5f), .24f, Color.White); fun ans(p: Offset, s: String, c: Color) { targetAt(p, k * 1.12f, c, 1f); txt(s, p, .17f, Dark) }
             fall(-.42f, 2.06f, 1.2f, 2.4f, 1.15f, .42f) { ans(it, ok, Cyan) }; if (t < 1.2f) { ans(m(.18f, 2.5f - t * .42f), e.first, Color.White); ans(m(.80f, 2.46f - t * .5f), e.second, Lime) } }
@@ -138,13 +141,13 @@ private fun DrawScope.scene(mode: Mode, t: Float, cx: Float, scale: Float, foot:
         Mode.KNEES -> { val l = t < .35f; txt(if (l) "ESQ" else "DIR", m(if (l) .78f else -.78f, .66f), .14f, Lime) }
         Mode.QUICK -> { val z = (run * 9.5f % 1f); for (q in intArrayOf(1, -1)) for (i in 0..1) drawLine(Color.White.copy(alpha = .5f * (1 - z)), m(q * (.52f + .1f * i), .12f + .1f * i), m(q * (.62f + .1f * i + .1f * z), .15f + .12f * i), k * .18f, StrokeCap.Round) }
         Mode.SQUATJUMP -> { val down = t in .3f.. .64f; val air = t in .74f..1.22f; dash(m(-.7f, .38f), m(.7f, .38f), if (down) Lime else Off, k * .2f); rotate(if (down || t < .3f) 90f else -90f, m(.82f, 1.15f)) { arrowAt(m(.82f, 1.15f), k * 1.5f, 1, if (down || air) Lime else Off) }; txt(if (down) "FUNDO" else if (air) "EXPLODA" else "AGACHE", m(-.02f, 2.42f), .15f, Color.White) }
-        Mode.BURPEE -> if (!still) { val s = if (t < .55f) 0 else if (t < 1.3f) 1 else 2; for ((i, n) in listOf("chão", "pernas", "salto").withIndex()) { val p = m(-.52f + .52f * i, 2.42f); drawRoundRect(if (i == s) Ball else Glass, p - Offset(.23f * u, .085f * u), Size(.46f * u, .17f * u), CornerRadius(.085f * u)); txt(n, p, .115f, Color.White, if (i == s) 1f else .55f) } }
+        Mode.BURPEE -> if (!still) { val s = if (t < .55f) 0 else if (t < 1.3f) 1 else 2; txt(listOf("CHÃO", "PERNAS", "SALTO")[s], m(0f, 2.42f), .15f, if (s == 2) Lime else Color.White) }
         Mode.SHUTTLE -> for (q in intArrayOf(1, -1)) { val on = if (q > 0) t > 1.36f || t < .16f else t in .16f..1.36f; targetAt(m(q * .78f, .08f), k * 1.05f, if (on) (if (q > 0) Lime else Cyan) else Off, if (on) .8f else .2f); if (on) for (i in 0..2) arrowAt(m(q * (.16f + .16f * i), -.09f), k * .45f, q, Color.White.copy(alpha = .25f + .2f * i)) }
         Mode.SKATER -> { val z = (t % .95f) / .95f; val q = if (t < .95f) -1 else 1; if (z in .25f.. .8f) { val p = Path().apply { val a = m(-q * .42f, .12f); val b = m(q * .42f, .12f); moveTo(a.x, a.y); quadraticTo(base.x, base.y - .5f * u, b.x, b.y) }; drawPath(p, Lime.copy(alpha = .7f), style = Stroke(k * .18f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(k * .6f, k * .5f)))) } }
         Mode.REBOUND -> if (t in .66f..1.0f) txt("NO ALTO", m(-.72f, 2.3f), .14f, Lime, 1 - (t - .66f) / .4f)
         // ---- abdominais: o ângulo, a linha e o lado que valem
         Mode.SITUP -> { val up = t in .75f..1.15f; val c = m(.0f, .22f); val r = 1.12f * u; drawArc(if (up) Lime else Off, 188f, 82f, false, c - Offset(r, r), Size(r * 2, r * 2), style = Stroke(k * .2f, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(k * .6f, k * .55f)))); drawCircle(if (up) Lime else Off, k * .55f, c + Offset(0f, -r)); txt(if (t < .85f) "SUBA" else "DESÇA DEVAGAR", m(.1f, 1.62f), .15f, Color.White) }
-        Mode.BICYCLE -> { val l = t !in .2f.. .95f; for (q in 0..1) { val on = (q == 0) == l; val p = m(.62f + .3f * q, 1.22f); drawCircle(if (on) Lime else Off, k * 1.1f, p); txt(if (q == 0) "D" else "E", p, .15f, if (on) Dark else Color.White) }; val c = m(.62f, .42f); drawArc(Cyan.copy(alpha = .8f), run * 240f, 250f, false, c - Offset(.3f * u, .3f * u), Size(.6f * u, .6f * u), style = Stroke(k * .18f, cap = StrokeCap.Round)) }
+        Mode.BICYCLE -> { val l = t !in .2f.. .95f; for (q in 0..1) { val on = (q == 0) == l; val p = m(.62f + .3f * q, 1.22f); drawCircle(if (on) Lime else Off, k * 1.1f, p); inside(tm, if (q == 0) "D" else "E", p, .15f * u / density / fontScale, if (on) Dark else Color.White) }; val c = m(.62f, .42f); drawArc(Cyan.copy(alpha = .8f), run * 240f, 250f, false, c - Offset(.3f * u, .3f * u), Size(.6f * u, .6f * u), style = Stroke(k * .18f, cap = StrokeCap.Round)) }
         Mode.VUP -> { val up = t in .72f..1.1f; val c = m(.12f, .12f); drawLine(if (up) Lime else Off, c, m(-.66f, 1.12f), k * .18f, StrokeCap.Round); drawLine(if (up) Lime else Off, c, m(.92f, 1.0f), k * .18f, StrokeCap.Round); txt(if (up) "V" else if (t < .7f) "SUBA" else "ESTIQUE", m(.12f, 1.55f), if (up) .26f else .15f, if (up) Lime else Color.White) }
         Mode.CLIMBER -> { val z = (t % .45f) / .45f; for (i in 0..2) drawLine(Color.White.copy(alpha = .5f * (1 - z)), m(-.95f - .1f * z, .2f + i * .14f), m(-.75f - .1f * z, .2f + i * .14f), k * .18f, StrokeCap.Round); arrowAt(m(-.1f, -.1f), k * .7f, 1, Lime.copy(alpha = 1 - z)) }
         Mode.PUSHUP -> { val down = t in .85f..1.15f; txt(if (down) "SUBA" else if (t in .22f..0.9f) "DESÇA" else "BRAÇOS RETOS", m(0f, 2.2f), .16f, if (down) Lime else Color.White) }
@@ -177,7 +180,7 @@ fun DrawScope.stopwatch(c: Offset, r: Float, total: Int, gone: Float, tm: TextMe
     val n = 12; for (i in 0 until n) { val a = 2 * PI * i / n; val d = Offset(sin(a).toFloat(), -cos(a).toFloat()); drawLine(Color.White.copy(alpha = if (i % 3 == 0) .9f else .4f), c + d * (r * .72f), c + d * (r * .84f), r * if (i % 3 == 0) .05f else .03f) }
     val sweep = 360f * left / total; drawArc(k, -90f, sweep, false, c - Offset(r * .58f, r * .58f), Size(r * 1.16f, r * 1.16f), style = Stroke(r * .11f, cap = StrokeCap.Round))
     rotate(sweep, c) { drawLine(Color.White, c + Offset(0f, -r * .40f), c + Offset(0f, -r * .84f), r * .06f, StrokeCap.Round) }
-    words(tm, if (total >= 60 && shown >= 60) "%d:%02d".format(shown / 60, shown % 60) else "$shown", c, r * (if (shown >= 60) .46f else .62f) / density / fontScale, if (hot) Red else Color.White)
+    inside(tm, if (total >= 60 && shown >= 60) "%d:%02d".format(shown / 60, shown % 60) else "$shown", c, r * (if (shown >= 60) .46f else .62f) / density / fontScale, if (hot) Red else Color.White)
 }
 
 /** Arremesso: aro à direita e a bola voando até ele. [from] = ponto de saída na tela; [k] de 0 a 1 = voo. */
@@ -194,7 +197,7 @@ private fun DrawScope.rim(foot: Float) = Offset(size.width * .74f, size.height *
 /** O que é só de cada treino de arremesso. [done] = arremessos que já caíram; [m] converte metros a partir dos pés do boneco. */
 private fun DrawScope.shootProps(d: Drill, done: Int, hold: Boolean, u: Float, feet: Offset, foot: Float, tm: TextMeasurer, behind: Boolean) {
     fun m(x: Float, y: Float) = feet + Offset(x * u, -y * u)
-    fun txt(s: String, at: Offset, big: Float, c: Color) = words(tm, s, at, big * u / density / fontScale, c)
+    fun txt(s: String, at: Offset, big: Float, c: Color) = words(tm, s, at, letter(big) * u / density / fontScale, c)
     val hoop = rim(foot); val under = Offset(hoop.x, hoop.y + size.minDimension * .25f)
     fun spots(n: Int) { val w = size.minDimension * .26f; val h = w / 1.25f; val o = Offset(hoop.x - w / 2, under.y); drawRoundRect(Glass, o, Size(w, h), CornerRadius(w * .06f)); drawArc(Color.White.copy(alpha = .5f), 0f, 180f, false, o + Offset(w * .08f, -h * .72f), Size(w * .84f, h * 1.5f), style = Stroke(w * .014f)); drawRect(Color.White.copy(alpha = .5f), o + Offset(w * .36f, 0f), Size(w * .28f, h * .42f), style = Stroke(w * .014f))
         d.route.forEachIndexed { i, p -> val on = i == n % d.route.size; drawCircle(if (on) Ball else if (i < n % d.route.size) Lime else Off, w * if (on) .06f else .04f, o + Offset(w * p.x.coerceIn(.07f, .93f), h * p.y.coerceIn(.08f, .92f))) } }
@@ -209,8 +212,8 @@ private fun DrawScope.shootProps(d: Drill, done: Int, hold: Boolean, u: Float, f
         "lance_livre" -> for (i in 0..9) drawCircle(if (i < done % 10) Lime else Off, u * .034f, under + Offset((i % 5 - 2) * u * .1f, (i / 5) * u * .1f + u * .05f))
         "minuto" -> txt("${done % 14}", under + Offset(0f, u * .14f), .30f, Lime)
         "vinte" -> { txt("${done % 20}/20", under + Offset(0f, u * .12f), .22f, Lime) }
-        "sem_errar" -> { val n = done % 9 + 1; txt(if (n == 1) "1 seguida" else "$n seguidas", under + Offset(0f, u * .12f), .16f, if (n >= 3) Ball else Color.White) }
-        "duelo" -> { txt("${(done + 1) / 2}", under + Offset(-u * .2f, u * .12f), .28f, Lime); txt("×", under + Offset(0f, u * .12f), .16f, Color.White); txt("${done / 2}", under + Offset(u * .2f, u * .12f), .28f, Cyan) }
+        "sem_errar" -> { val n = done % 9 + 1; txt(if (n == 1) "1 SEGUIDA" else "$n SEGUIDAS", under + Offset(0f, u * .12f), .16f, if (n >= 3) Ball else Color.White) }
+        "duelo" -> { txt("${(done + 1) / 2}", under + Offset(-u * .21f, u * .12f), .28f, Lime); txt("${done / 2}", under + Offset(u * .21f, u * .12f), .28f, Cyan) }
     }
 }
 
@@ -240,9 +243,9 @@ private fun other(l: Look): Look { fun far(a: Int, b: Int) = abs((a shr 16 and 2
             flight(foot, from, k, t.value * -160 * d, !made(i, loop), hoop, rw, d)
             // Placar de cada um, que recomeça a cada seis voltas.
             val first = loop - Math.floorMod(loop, 6); var n = 0; for (l in first until loop + if (k >= 1f) 1 else 0) if (made(i, l)) n++; if (!run) n = if (i == 0) 5 else 4
-            val c = Offset(size.width / 2 + (if (i == 0) -1 else 1) * u * .34f, hoop.y + rw * 1.9f); words(tm, "$n", c, .34f * u / density / fontScale, if (i == 0) Lime else Cyan)
+            val c = Offset(size.width / 2 + (if (i == 0) -1 else 1) * u * .34f, hoop.y + rw * 1.9f); words(tm, "$n", c, letter(.34f) * u / density / fontScale, if (i == 0) Lime else Cyan)
             if (run && k in 1f..1.6f && made(i, loop)) drawCircle(if (i == 0) Lime else Cyan, u * .2f * k, c, 1.6f - k, Stroke(u * .03f)) }
-        words(tm, "×", Offset(size.width / 2, hoop.y + rw * 1.9f), .16f * u / density / fontScale, Color.White) }
+    }
 }
 
 /** Duelo com a tela dividida: um jogador em cada metade, cada um com os seus alvos e o seu placar. O da direita é um pouco mais lento. */
@@ -264,7 +267,7 @@ private fun other(l: Look): Look { fun far(a: Int, b: Int) = abs((a shr 16 and 2
                 img[i]?.let { drawImage(it, dstOffset = IntOffset((size.width * cx - ww / 2).toInt(), top.toInt()), dstSize = IntSize(ww.toInt(), hh.toInt()), filterQuality = FilterQuality.High) }
                 scene(mode, s, cx, k, foot, clock, loop, tm, false, !run) }
             val n = if (!run) 5 - i else loop % 6 * demo.per + (s / lap * demo.per + .5f).toInt()
-            words(tm, "$n", Offset(size.width * (if (i == 0) .25f else .75f), size.height * foot - u * 2.5f), .34f * u / density / fontScale, if (i == 0) Lime else Cyan) }
+            words(tm, "$n", Offset(size.width * (if (i == 0) .25f else .75f), size.height * foot - u * 2.5f), letter(.34f) * u / density / fontScale, if (i == 0) Lime else Cyan) }
         drawLine(Color.White.copy(alpha = .75f), Offset(size.width / 2, size.height * .06f), Offset(size.width / 2, size.height), 2.dp.toPx()) }
 }
 
@@ -272,10 +275,16 @@ private fun other(l: Look): Look { fun far(a: Int, b: Int) = abs((a shr 16 and 2
  * Cena de um treino: o boneco em blocos (quadros renderizados em assets/atleta) e o que é próprio do exercício.
  * [full] = na apresentação: põe também o cronômetro, nos que têm tempo, e o contador.
  */
-@Composable fun Scene(d: Drill, modifier: Modifier = Modifier, run: Boolean = false, cx: Float = .5f, scale: Float = 1f, foot: Float = .9f, full: Boolean = false, /** Miniatura sobre a câmera: metade dos quadros e em tamanho menor, para não pesar. */ small: Boolean = false) {
-    if (d.both) { TwoScene(modifier, run, scale, foot, full); return }
-    if (d.duel && d.mode != null) { SplitScene(d.mode, modifier, run, scale, foot); return }
-    if (d.warm != null) { WarmDemo(d, modifier, run, scale, foot); return }
+/** Até onde vai, em metros do chão, o que a cena desenha em volta do boneco. Exercício novo fica com a altura de um boneco em pé. */
+private fun Mode.top() = when (this) { Mode.REBOUND -> 2.6f; Mode.JUMP -> 2.36f; Mode.SURVIVE, Mode.CATCH, Mode.RAIN -> 2.24f; Mode.CORNERS, Mode.CROSS -> 2.12f
+    Mode.PUSHUP, Mode.PLANK, Mode.CLIMBER, Mode.VUP -> 1.25f; Mode.SITUP, Mode.BICYCLE, Mode.BURPEE -> 1.4f; else -> 1.8f }
+/** A escala em que [high] metros de altura e [half] metros para cada lado cabem na cena, com o boneco em [ax] da largura e [free] pontos livres em cima. */
+internal fun DrawScope.fitted(high: Float, half: Float, foot: Float, free: Float, ax: Float = .5f) = minOf((size.height * foot - free) / high, size.width * ax * .97f / half).coerceAtLeast(1f) * 1.9f / (size.height * .72f)
+@Composable fun Scene(d: Drill, modifier: Modifier = Modifier, run: Boolean = false, cx: Float = .5f, scale: Float = 1f, foot: Float = .9f, full: Boolean = false, /** Miniatura sobre a câmera: metade dos quadros e em tamanho menor, para não pesar. */ small: Boolean = false,
+    /** Enquadrar: o boneco e o que há em volta ocupam toda a altura, sem cortar, deixando [fit] livre em cima. Ignora [scale]. */ fit: androidx.compose.ui.unit.Dp? = null) {
+    if (d.both) { TwoScene(modifier, run, if (fit != null) 1f else scale, foot, full); return }
+    if (d.duel && d.mode != null) { SplitScene(d.mode, modifier, run, if (fit != null) .9f else scale, foot); return }
+    if (d.warm != null) { WarmDemo(d, modifier, run, scale, foot, fit); return }
     val ctx = LocalContext.current; val tm = rememberTextMeasurer(); val t = rememberClock(run); val tour = if (run) d.mode?.tour() else null; val at = (t.value / STOP).toInt(); val now = tour?.let { it[at % it.size] } ?: d.mode
     val demo = if (tour != null) now!!.demo() else d.demo(); val clip = demo.clip; val m = remember(clip) { Athlete.meta(ctx, clip) }
     val shot = d.mode == null; val ax = if (shot) .28f else cx
@@ -290,6 +299,8 @@ private fun other(l: Look): Look { fun far(a: Int, b: Int) = abs((a shr 16 and 2
     val court = LocalCourt.current
     Box(modifier) {
         Canvas(Modifier.fillMaxSize()) {
+            val scale = if (fit == null) scale else if (shot) fitted((if (run) m.high else m.high0) + .3f /* a bola, que já saiu da mão */, .5f, foot, fit.toPx(), ax)
+                else fitted(maxOf(if (run) maxOf(m.high, 2.35f) else m.high0, now!!.top()), maxOf(1.02f, m.wide0 / 2), foot, fit.toPx())
             val fy = size.height * foot; backdrop(foot, court); val u = size.height * .72f * scale / 1.9f
             // Escala comum a todos os movimentos: o atleta (1,9 m) ocupa 72% da altura vezes [scale].
             val hh = u * m.ortho; val ww = hh * .8f; val top = fy - hh * m.floor; val left = size.width * ax - ww / 2; val feet = Offset(size.width * ax, fy)
@@ -301,11 +312,12 @@ private fun other(l: Look): Look { fun far(a: Int, b: Int) = abs((a shr 16 and 2
             else scene(now!!, s, cx, scale, foot, t.value, loop, tm, false, !run)
             // Nos treinos que juntam vários: qual é a vez e quantos faltam.
             if (tour != null) { val i = at % tour.size; val w = 14.dp.toPx(); for (j in tour.indices) drawRoundRect(if (j == i) Ball else Color.White.copy(alpha = .35f), Offset(size.width / 2 + (j - tour.size / 2f) * w, if (full) 54.dp.toPx() else 10.dp.toPx()), Size(w * .7f, 4.dp.toPx()), CornerRadius(9f))
-                if (full) words(tm, MoveGame.NAMES[now] ?: "", Offset(size.width / 2, 38.dp.toPx()), 18f, Color.White) }
+                if (full) words(tm, MoveGame.NAMES[now].orEmpty().uppercase(), Offset(size.width / 2, 38.dp.toPx()), 18f, Color.White) }
         }
         if (full && run) Column((if (shot && d.seconds != null) Modifier.align(Alignment.TopStart).statusBarsPadding().padding(top = 8.dp, start = 66.dp) else Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 20.dp, end = 16.dp)), horizontalAlignment = Alignment.CenterHorizontally) {
             d.seconds?.let { n -> Canvas(if (shot) Modifier.size(62.dp, 70.dp) else Modifier.size(76.dp, 84.dp)) { stopwatch(Offset(size.width / 2, size.height - size.width * .44f), size.width * .40f, n, t.value % (n + 1f), tm) } }
-            if (tour == null && (!shot || d.id == "livre")) { val per = (t.value * m.fps / cycle * demo.per).toInt(); if (per > 1) androidx.compose.material3.Text("$per ${demo.unit}", Modifier.padding(top = 4.dp), Color.White, fontSize = androidx.compose.ui.unit.TextUnit(13f, androidx.compose.ui.unit.TextUnitType.Sp), maxLines = 1) }
         }
+        // A contagem fica embaixo, do lado oposto ao das estrelas: perto do cronômetro ela cobria os alvos.
+        if (full && run && tour == null && (!shot || d.id == "livre")) { val per = (t.value * m.fps / cycle * demo.per).toInt(); if (per > 1) Tag("$per ${demo.unit}", Modifier.align(Alignment.BottomStart).then(if (wide()) Modifier.navigationBarsPadding().padding(start = 18.dp, bottom = 10.dp) else Modifier.padding(start = 20.dp, bottom = 20.dp))) }
     }
 }

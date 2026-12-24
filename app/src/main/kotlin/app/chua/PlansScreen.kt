@@ -1,5 +1,8 @@
 package app.chua
 
+import androidx.compose.ui.semantics.selected
+import androidx.compose.foundation.border
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -95,10 +98,20 @@ private val FOR_TEAM = listOf("Plano Pro para cada jogador, no celular de cada u
         if (manage) Line(Ic.CARD, "Minhas assinaturas na Greenn", last = true, note = "Trocou de plano? Cancele a assinatura antiga para não pagar as duas.") { greenn() } } }
 
 /** Conta de time: escolher o atleta e já começar, ou ir criar o primeiro. */
-@Composable fun ChooseDialog(b: Block, store: Store, close: () -> Unit, create: () -> Unit, pick: (Player) -> Unit) { val l = store.trainers()
-    AlertDialog(close, { if (l.isEmpty()) TextButton(create) { Text("Ir para Jogadores") } }, dismissButton = { TextButton(close) { Text("Cancelar") } }, title = { Text("Quem vai treinar?") },
-        text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) { Text(if (l.isEmpty()) "${b.text} Crie ou ative um atleta para começar." else b.text, Modifier.padding(bottom = 8.dp), color = Soft)
-            for (p in l) Text(p.name, Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { pick(p) }.padding(horizontal = 8.dp, vertical = 1.4.dp), fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 24.sp) } }) }
+@Composable fun ChooseDialog(b: Block, store: Store, close: () -> Unit, create: () -> Unit, pick: (Player) -> Unit) { val l = store.trainers(); var who by remember { mutableStateOf<Player?>(null) }
+    AlertDialog(close, { if (l.isEmpty()) TextButton(create) { Text("Ir para Atletas") } else TextButton({ who?.let(pick) }, enabled = who != null) { Text("Começar") } }, dismissButton = { TextButton(close) { Text("Cancelar") } }, title = { Text("Quem vai treinar?") },
+        text = { Column(Modifier.fillMaxWidth()) { Text(if (l.isEmpty()) "${b.text} Crie ou ative um atleta para começar." else b.text, color = Soft)
+            if (l.isNotEmpty()) PickPlayer(l, who, Modifier.padding(top = 16.dp)) { who = it } } }) }
+
+/** Select de um atleta: o campo mostra quem está escolhido e o toque abre a lista logo abaixo, com a foto e o nome. */
+@Composable internal fun PickPlayer(l: List<Player>, now: Player?, modifier: Modifier = Modifier, pick: (Player) -> Unit) { var open by remember { mutableStateOf(false) }; var w by remember { mutableIntStateOf(0) }
+    Box(modifier.fillMaxWidth().onSizeChanged { w = it.width }) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Raised).border(1.dp, if (open) Ball else Rule, RoundedCornerShape(12.dp)).clickable(role = androidx.compose.ui.semantics.Role.DropdownList) { open = true }.semantics { contentDescription = "Atleta: ${now?.name ?: "nenhum escolhido"}" }.heightIn(min = 60.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (now != null) Face(now.look, 36.dp, Modifier.padding(end = 0.dp), now.name)
+            Text(now?.name ?: "Escolher atleta", Modifier.weight(1f).padding(start = if (now != null) 12.dp else 2.dp, end = 8.dp), color = if (now == null) Ball else Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis); Glyph(Ic.DOWN, if (now == null) Ball else Soft, 20) }
+        androidx.compose.material3.DropdownMenu(open, { open = false }, Modifier.width(with(androidx.compose.ui.platform.LocalDensity.current) { w.toDp() }).heightIn(max = 340.dp), containerColor = Raised, shape = RoundedCornerShape(12.dp)) {
+            for (p in l) Row(Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.RadioButton) { open = false; pick(p) }.semantics { selected = p.id == now?.id }.heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) { Face(p.look, 36.dp, name = p.name)
+                Text(p.name, Modifier.weight(1f).padding(horizontal = 12.dp), color = Ink, fontSize = 16.sp, fontWeight = if (p.id == now?.id) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis); if (p.id == now?.id) Glyph(Ic.CHECK, Ball, 22) } } } }
 
 /** Limite do grátis atingido: contador até liberar e o caminho para assinar. */
 @Composable fun BlockDialog(b: Block, close: () -> Unit, plans: () -> Unit) {

@@ -91,29 +91,26 @@ private fun many(v: Int, one: String, more: String) = "$v ${if (v == 1) one else
             busy = false; if (r.ok) { told = if (own) null else notices(r); if (told == null) close() } else { erro = r.message; scroll.animateScrollTo(0) } } }
     Sheet(if (page == At.MAIN) Courts[color] else Ground) { Column(Modifier.widthIn(max = 960.dp).fillMaxSize()) { when (page) {
         At.MAIN -> {
-            Column(Modifier.weight(1f).verticalScroll(scroll)) {
-                val focus = LocalFocusManager.current; val big = TextStyle(color = Color.White, fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp)
-                SheetTop(Courts[color], Drills.byId(drills.firstOrNull() ?: "ritmo"), { IconBtn(Ic.CLOSE, "Cancelar", box = 42, color = Color.White, fill = Color.Black.copy(alpha = .25f), click = back)
+            val focus = LocalFocusManager.current; val big = TextStyle(color = Color.White, fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp)
+            SheetBody(scroll, { SheetTop(Courts[color], Drills.byId(drills.firstOrNull() ?: "ritmo"), { IconBtn(Ic.CLOSE, "Cancelar", box = 42, color = Color.White, fill = Color.Black.copy(alpha = .25f), click = back)
                     Text(if (old != null) "Editar treino" else if (whose != null) "Treino de ${shortName(whose)}" else if (own) "Meu treino novo" else "Treino novo do time", Modifier.weight(1f).padding(horizontal = 12.dp), color = Color.White.copy(alpha = .88f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }) {
                     BasicTextField(title, { title = it.replace('\n', ' ').take(60) }, Modifier.fillMaxWidth().semantics { contentDescription = "Nome do treino" }, textStyle = big, cursorBrush = SolidColor(Color.White), maxLines = 4,
                         keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), keyboardActions = androidx.compose.foundation.text.KeyboardActions { focus.clearFocus() },
                         decorationBox = { inner -> Box { if (title.isEmpty()) Text("Nome do treino", style = big.copy(color = Color.White.copy(alpha = .62f))); inner() } })
                     // A cor da quadra é a capa do treino no celular de todos.
                     Row(Modifier.offset(x = (-7).dp).padding(top = 8.dp)) { Courts.forEachIndexed { i, c -> Box(Modifier.size(36.dp, 44.dp).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, role = Role.RadioButton) { focus.clearFocus(); color = i }.semantics { selected = i == color; contentDescription = "Cor ${CourtNames[i]}" }, Alignment.Center) {
-                        Box(Modifier.size(24.dp).border(if (i == color) 3.dp else 1.5.dp, Color.White.copy(alpha = if (i == color) 1f else .5f), androidx.compose.foundation.shape.CircleShape).padding(if (i == color) 2.dp else 1.dp).background(c, androidx.compose.foundation.shape.CircleShape)) } } } }
+                        Box(Modifier.size(24.dp).border(if (i == color) 3.dp else 1.5.dp, Color.White.copy(alpha = if (i == color) 1f else .5f), androidx.compose.foundation.shape.CircleShape).padding(if (i == color) 2.dp else 1.dp).background(c, androidx.compose.foundation.shape.CircleShape)) } } } } }, { m -> BigButton(if (drills.isEmpty()) "Escolher exercícios" else if (busy) "Salvando…" else "Salvar treino", Modifier.fillMaxWidth().then(m)) { if (drills.isEmpty()) page = At.DRILLS else save() } }, {
+                gone?.let { (_, id, _) -> Row(Modifier.fillMaxWidth().background(Raised).padding(start = 18.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) { Text("Tirou ${Drills.byId(id).name}", Modifier.weight(1f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); TextButton(::undo) { Text("Desfazer", color = Ball, fontWeight = FontWeight.SemiBold) } } } }) {
                 erro?.let { Text(it, Modifier.padding(horizontal = 18.dp).padding(top = 12.dp), color = Miss, fontSize = 15.sp, lineHeight = 20.sp) }
-                Spacer(Modifier.height(6.dp)); if (!own) People(account, team, athletes, direct) { focus.clearFocus(); direct = false }
-                Pace(times, days, own && whose == null, { focus.clearFocus() }) { t, d -> times = t; days = d }
+                Spacer(Modifier.height(6.dp)); val pace = @Composable { Pace(times, days, own && whose == null, { focus.clearFocus() }) { t, d -> times = t; days = d } }
+                if (!own) People(account, team, athletes, direct) { focus.clearFocus(); direct = false }; pace()
                 if (drills.isEmpty()) { Text("Exercícios", Modifier.padding(horizontal = 18.dp).padding(top = 24.dp), style = MaterialTheme.typography.titleLarge)
                     Text("Escolha na ordem em que ${if (own && whose == null) "você vai" else "o atleta vai"} treinar. Depois dá para trocar de lugar.", Modifier.padding(horizontal = 18.dp).padding(top = 3.dp, bottom = 20.dp), color = Soft, fontSize = 15.sp, lineHeight = 20.sp)
                 } else { val all = drills.map { Drills.byId(it).at(clock[it]).reps(clock["$it:rep"]) }
                     Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 18.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(many(drills.size, "exercício", "exercícios"), style = MaterialTheme.typography.titleLarge); lasts(all)?.let { Text(it, color = Soft, fontSize = 14.sp) } }
                         TextButton({ page = At.DRILLS }) { Glyph(Ic.PLUS, Ball, 20); Text("Adicionar", Modifier.padding(start = 6.dp), color = Ball, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) } }
                     Ordered(all, Courts[color], scroll, { from, to -> drills.add(to, drills.removeAt(from)) }, ::drop, { timing = Drills.byId(it.id) }, { counting = Drills.byId(it.id) })
-                    if (drills.size > 1) Text("Segure nos pontos e arraste para mudar a ordem.", Modifier.padding(horizontal = 18.dp, vertical = 12.dp), color = Soft, fontSize = 13.sp) } }
-            HorizontalDivider(color = Rule)
-            gone?.let { (_, id, _) -> Row(Modifier.fillMaxWidth().background(Raised).padding(start = 18.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) { Text("Tirou ${Drills.byId(id).name}", Modifier.weight(1f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); TextButton(::undo) { Text("Desfazer", color = Ball, fontWeight = FontWeight.SemiBold) } } }
-            BigButton(if (drills.isEmpty()) "Escolher exercícios" else if (busy) "Salvando…" else "Salvar treino", Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) { if (drills.isEmpty()) page = At.DRILLS else save() } }
+                    if (drills.size > 1) Text("Segure nos pontos e arraste para mudar a ordem.", Modifier.padding(horizontal = 18.dp, vertical = 12.dp), color = Soft, fontSize = 13.sp) } } }
         At.DRILLS -> Library(drills, group, { group = it }, grids, ::drop) { page = At.MAIN }
     } } }
     if (quit) AlertDialog({ quit = false }, { TextButton({ quit = false; close() }) { Text("Sair sem salvar", color = Miss) } }, dismissButton = { TextButton({ quit = false }) { Text("Continuar") } }, title = { Text("Sair sem salvar?") }, text = { Text("O que você mudou neste treino se perde.") })
@@ -171,7 +168,7 @@ private val Paces = listOf(Triple("Sem limite", 0, 0), Triple("Todo dia", 1, 1),
     Column { l.forEachIndexed { i, d -> key(d.id) { val up = held == d.id
         Row(Modifier.fillMaxWidth().height(high).zIndex(if (up) 1f else 0f).graphicsLayer { translationY = if (up) dy else 0f }.background(if (up) Raised else Ground).padding(start = 18.dp, end = 6.dp)
             .semantics { customActions = listOfNotNull(if (i > 0) CustomAccessibilityAction("Subir ${d.name}") { move(i, i - 1); true } else null, if (i < l.lastIndex) CustomAccessibilityAction("Descer ${d.name}") { move(i, i + 1); true } else null) }, verticalAlignment = Alignment.CenterVertically) {
-            CompositionLocalProvider(LocalCourt provides court) { Scene(d, Modifier.size(64.dp).clip(RoundedCornerShape(8.dp)), scale = if (d.group == Group.HARD) 1.3f else .9f, foot = .94f) }
+            CompositionLocalProvider(LocalCourt provides court) { Scene(d, Modifier.size(64.dp).clip(RoundedCornerShape(8.dp)), foot = .94f, fit = 5.dp) }
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text("${i + 1}. ${d.name}", fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(14.dp)) {
                     if (d.timed) Tune(d.span?.let { s -> (d.chosen ?: s).let { if (it < 60) "$it s" else clock(it) } } ?: d.chosen?.let { clock(it) } ?: "Sem tempo", "Mudar o tempo de ${d.name}", d.chosen != null) { time(d) }
@@ -189,13 +186,16 @@ private val Paces = listOf(Triple("Sem limite", 0, 0), Triple("Todo dia", 1, 1),
     Text(text, color = if (changed) Ball else Soft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1); Glyph(Ic.DOWN, if (changed) Ball else Soft, 14, Modifier.padding(start = 2.dp)) }
 
 /** Os exercícios do app, em imagens, por área ou pela busca. O número no canto é o lugar dele no treino. */
-@Composable private fun ColumnScope.Library(drills: MutableList<String>, group: Group, pick: (Group) -> Unit, grids: Map<Group, LazyGridState>, drop: (String) -> Unit, back: () -> Unit) { var find by remember { mutableStateOf("") }; val found = remember { LazyGridState() }; var full by remember { mutableStateOf(false) }
+@Composable private fun ColumnScope.Library(drills: MutableList<String>, group: Group, pick: (Group) -> Unit, grids: Map<Group, LazyGridState>, drop: (String) -> Unit, back: () -> Unit) { var find by remember { mutableStateOf("") }; val found = remember { LazyGridState() }; var full by remember { mutableStateOf(false) }; val side = wide(); val focus = LocalFocusManager.current
     Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { IconBtn(Ic.BACK, "Voltar ao treino", box = 42, click = back)
         Row(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(10.dp)).background(Raised).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(Ic.SEARCH, Soft, 20)
-            BasicTextField(find, { find = it.take(40) }, Modifier.weight(1f).padding(horizontal = 10.dp).semantics { contentDescription = "Buscar exercício" }, singleLine = true, textStyle = TextStyle(color = Ink, fontSize = 16.sp), cursorBrush = SolidColor(Ball), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            BasicTextField(find, { find = it.take(40) }, Modifier.weight(1f).padding(horizontal = 10.dp).semantics { contentDescription = "Buscar exercício" }, singleLine = true, textStyle = TextStyle(color = Ink, fontSize = 16.sp), cursorBrush = SolidColor(Ball), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = androidx.compose.foundation.text.KeyboardActions { focus.clearFocus() },
                 decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { if (find.isEmpty()) Text("Buscar exercício", color = Soft, fontSize = 16.sp); inner() } })
-            if (find.isNotEmpty()) IconBtn(Ic.CLOSE, "Limpar a busca", box = 44, color = Soft, fill = Color.Transparent) { find = "" } } }
-    val q = plain(find.trim())
+            if (find.isNotEmpty()) IconBtn(Ic.CLOSE, "Limpar a busca", box = 44, color = Soft, fill = Color.Transparent) { find = "" } }
+        // Deitado, o botão sobe para esta linha e a grade fica com a tela.
+        if (side) BigButton(if (drills.isEmpty()) "Voltar" else "Pronto, ${drills.size}", Modifier.width(150.dp), click = back) }
+    // A grade só muda quando a digitação para: refazer as imagens a cada letra travava celular lento.
+    var q by remember { mutableStateOf("") }; LaunchedEffect(find) { if (find.isNotBlank()) kotlinx.coroutines.delay(250); q = plain(find.trim()) }
     if (q.isEmpty()) { Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) { for (g in listOf(Group.SHOOT, Group.BALL, Group.CONTROL, Group.WARM) + Group.entries.filter { it !in listOf(Group.SHOOT, Group.BALL, Group.CONTROL, Group.WARM) }) { val on = g == group; val n = drills.count { Drills.byId(it).group == g }; var w by remember { mutableIntStateOf(0) }
             Column(Modifier.clickable(role = Role.Tab) { pick(g) }.semantics { selected = on }.padding(horizontal = 10.dp)) { Row(Modifier.height(44.dp).onSizeChanged { w = it.width }, verticalAlignment = Alignment.CenterVertically) { Text(g.title, color = if (on) Ink else Soft, fontSize = 16.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
                     if (n > 0) Text("$n", Modifier.padding(start = 6.dp), color = Ball, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
@@ -204,14 +204,14 @@ private val Paces = listOf(Triple("Sem limite", 0, 0), Triple("Todo dia", 1, 1),
     val list = remember(q, group) { if (q.isEmpty()) Drills.all.filter { it.group == group } else Drills.all.filter { q in plain(it.name) || q in plain(it.group.title) || q in plain(it.warm?.set.orEmpty()) }.sortedBy { val n = plain(it.name); if (n.startsWith(q)) 0 else if (q in n) 1 else 2 } }
     LaunchedEffect(q) { found.scrollToItem(0) }
     if (list.isEmpty()) Text("Nenhum exercício com “${find.trim()}”.", Modifier.weight(1f).padding(18.dp), color = Soft, fontSize = 16.sp)
-    else LazyVerticalGrid(GridCells.Adaptive(148.dp), Modifier.weight(1f), if (q.isEmpty()) grids.getValue(group) else found, PaddingValues(18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    else LazyVerticalGrid(GridCells.Adaptive(if (side) 132.dp else 148.dp), Modifier.weight(1f), if (q.isEmpty()) grids.getValue(group) else found, PaddingValues(18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         for ((set, l) in list.groupBy { if (q.isEmpty()) it.warm?.set.orEmpty() else "" }) { if (set.isNotEmpty()) item("s$set", { GridItemSpan(maxLineSpan) }) { Text(set, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
             items(l, { it.id }) { d -> val at = drills.indexOf(d.id); val on = at >= 0
                 Column(Modifier.clickable(role = Role.Checkbox) { if (on) { drop(d.id); full = false } else if (drills.size < MOST) drills.add(d.id) else full = true }.semantics(mergeDescendants = true) { selected = on; if (on) stateDescription = "Escolhido, número ${at + 1}" }) {
-                    Box(Modifier.fillMaxWidth().height(138.dp).clip(RoundedCornerShape(10.dp)).then(if (on) Modifier.border(3.dp, Ball, RoundedCornerShape(10.dp)) else Modifier)) { CompositionLocalProvider(LocalCourt provides if (on) Courts[1] else null) { Scene(d, Modifier.fillMaxSize(), scale = .84f, foot = .92f) }
+                    Box(Modifier.fillMaxWidth().height(if (side) 118.dp else 138.dp).clip(RoundedCornerShape(10.dp)).then(if (on) Modifier.border(3.dp, Ball, RoundedCornerShape(10.dp)) else Modifier)) { CompositionLocalProvider(LocalCourt provides if (on) Courts[1] else null) { Scene(d, Modifier.fillMaxSize(), foot = .95f, fit = 10.dp) }
                         if (on) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(30.dp).background(Ball, RoundedCornerShape(15.dp)), Alignment.Center) { Text("${at + 1}", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) } }
                     Text(d.name, Modifier.padding(top = 7.dp), fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text("${d.length}, ${d.level.lowercase()}", color = Soft, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) } } } }
     if (full) Text("O treino já tem $MOST exercícios, o máximo.", Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), color = Miss, fontSize = 14.sp)
-    Done(if (drills.isEmpty()) "Voltar ao treino" else "Pronto, ${many(drills.size, "escolhido", "escolhidos")}", back)
+    if (!side) Done(if (drills.isEmpty()) "Voltar ao treino" else "Pronto, ${many(drills.size, "escolhido", "escolhidos")}", back)
 }
