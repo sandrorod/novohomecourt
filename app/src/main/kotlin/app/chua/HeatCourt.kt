@@ -73,17 +73,26 @@ private fun Spot.seat() = when (this) { Spot.PAINT -> 0f to 3.45f; Spot.FREE -> 
                     val big = with(LocalDensity.current) { ((if (slim) 15.dp else 21.dp) * k).toSp() }; val low = with(LocalDensity.current) { ((if (slim) 11.5.dp else 13.5.dp) * k).toSp() }; val tnum = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
                     Text("${pct(v.first, v.second)}%", color = Color.White, fontSize = big, lineHeight = big * 1.15f, fontWeight = FontWeight.Bold, letterSpacing = (-.3).sp, maxLines = 1, softWrap = false, style = tnum)
                     Text(if (slim) "${v.first}/${v.second}" else "${v.first} de ${v.second}", color = Color.White.copy(alpha = .92f), fontSize = low, lineHeight = low * 1.2f, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, style = tnum) } } } } }
-    val told = @Composable { pick?.let { s -> val v = stats[s]
-            Row(Modifier.fillMaxWidth().padding(top = 14.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).padding(end = 12.dp)) { Text(s.label, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
-                    Text(if (v == null || v.second == 0) "Nenhum arremesso daqui" else "${v.first} ${if (v.first == 1) "cesta" else "cestas"} em ${v.second} ${if (v.second == 1) "arremesso" else "arremessos"}", color = Soft, fontSize = 14.sp, lineHeight = 19.sp) }
-                if (s == best && stats.size > 1) Text("Sua melhor região", color = Make, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) } } }
+    val shot = stats.entries.filter { it.value.second > 0 }
+    // O nome da região, de onde vêm os números, e a porcentagem grande ao lado: uma leitura só.
+    val told = @Composable { of: Spot?, m: Modifier -> of?.let { s -> val v = stats[s] ?: (0 to 0)
+            Row(m.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 14.dp)) {
+                    Text(if (s == best && shot.size > 1) "Sua melhor região" else "Região escolhida", color = if (s == best && shot.size > 1) Make else Soft, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Fit(s.label, 20f, Modifier.padding(top = 1.dp), Ink, FontWeight.Bold, 14f)
+                    Text(if (v.second == 0) "Nenhum arremesso daqui" else "${v.first} ${if (v.first == 1) "cesta" else "cestas"} em ${v.second} ${if (v.second == 1) "arremesso" else "arremessos"}", Modifier.padding(top = 1.dp), color = Soft, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 1) }
+                if (v.second > 0) Num("${pct(v.first, v.second)}%", 44) } } }
     val scale = @Composable { Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Text("Cai menos", color = Soft, fontSize = 13.sp)
             Canvas(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp))) { drawRect(Brush.horizontalGradient(listOf(Low, High))) }; Text("Cai mais", color = Soft, fontSize = 13.sp) } }
-    // Deitado: a quadra inteira à vista e, ao lado, a região tocada e a lista de todas.
-    if (wide()) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(22.dp), Alignment.CenterVertically) { court(Modifier.width(artWidth(15f / DEEP)))
-        Column(Modifier.weight(1f)) { told(); scale(); Spacer(Modifier.height(10.dp))
-            Grid(stats.entries.filter { it.value.second > 0 }.sortedByDescending { it.value.second }, 2, 18.dp) { _, (s, v) -> Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).clickable { pick = s }.heightIn(min = 30.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(s.label, Modifier.weight(1f), color = if (s == pick) Ink else Soft, fontSize = 14.sp, fontWeight = if (s == pick) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis); Text("${pct(v.first, v.second)}%", Modifier.padding(start = 6.dp), fontSize = 14.sp, fontWeight = FontWeight.SemiBold) } } } }
-    else Column(Modifier.widthIn(max = 440.dp).fillMaxWidth()) { court(Modifier.fillMaxWidth()); told(); scale() }
+    // Deitado: a quadra de um lado e, do outro, a melhor região e a classificação de todas, da que mais cai para a que menos cai.
+    if (wide()) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(26.dp), Alignment.Top) { Column(Modifier.width(artWidth(15f / DEEP))) { court(Modifier.fillMaxWidth()); scale() }
+        Column(Modifier.weight(1f)) { told(if (shot.size > 1 && best != null) best else pick, Modifier.padding(bottom = 10.dp))
+            // Com menos de 3 arremessos a porcentagem ainda não diz nada: essas ficam no fim.
+            if (shot.size > 1) shot.sortedWith(compareByDescending<Map.Entry<Spot, Pair<Int, Int>>> { it.value.second >= 3 }.thenByDescending { it.value.first.toFloat() / it.value.second }.thenByDescending { it.value.second }).forEach { (s, v) -> val on = s == pick
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(if (on) Raised else Color.Transparent).clickable { pick = s }.heightIn(min = 27.dp).padding(horizontal = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                    Fit(s.label, 14f, Modifier.width(138.dp), if (on) Ink else Soft, if (on) FontWeight.SemiBold else FontWeight.Medium, 11f)
+                    Canvas(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp))) { drawRect(Rule); drawRect(Make, size = Size(size.width * v.first / v.second, size.height)) }
+                    Fit("${v.first} de ${v.second}", 13f, Modifier.width(62.dp), Soft, align = androidx.compose.ui.text.style.TextAlign.End)
+                    Fit("${pct(v.first, v.second)}%", 15f, Modifier.width(44.dp), Ink, FontWeight.Bold, align = androidx.compose.ui.text.style.TextAlign.End) } } } }
+    else Column(Modifier.widthIn(max = 440.dp).fillMaxWidth()) { court(Modifier.fillMaxWidth()); scale(); told(pick, Modifier.padding(top = 16.dp)) }
 }

@@ -24,6 +24,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.MarqueeSpacing
@@ -279,7 +283,13 @@ class Keep { val plans = PlanSpot(); val work = PlanSpot(); val workScroll = Scr
 
 /** Cartaz de um treino: a cena ocupa tudo e o nome fica embaixo. */
 /** [place]: a ordem dele no treino escolhido; [done]: já feito hoje nesse treino. */
-@Composable private fun Poster(d: Drill, stars: Int, modifier: Modifier = Modifier.width(125.dp), place: Int? = null, done: Boolean = false, go: () -> Unit) = Column(modifier.clickable(onClickLabel = if (done) "Abrir, já feito" else null, onClick = go)) {
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable private fun Poster(d: Drill, stars: Int, modifier: Modifier = Modifier.width(125.dp), place: Int? = null, done: Boolean = false, go: () -> Unit) { var peek by remember { mutableStateOf(false) }
+    // Num celular lento o toque longo pode chegar como toque comum: vale o tempo que o dedo ficou mesmo na tela.
+    val held = remember { longArrayOf(0) }; val moved = remember { booleanArrayOf(false) }; val later = rememberCoroutineScope(); val hold = androidx.compose.ui.platform.LocalViewConfiguration.current.longPressTimeoutMillis
+    if (peek) Peek(d, { peek = false }) { peek = false; go() }
+    Column(modifier.pointerInput(Unit) { awaitPointerEventScope { var t0 = 0L; var p0 = Offset.Zero; while (true) { val c = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.first(); if (c.pressed && !c.previousPressed) { t0 = c.uptimeMillis; p0 = c.position; held[0] = 0; moved[0] = false } else { held[0] = c.uptimeMillis - t0; if ((c.position - p0).getDistance() > viewConfiguration.touchSlop) moved[0] = true } } } }
+        .combinedClickable(onClickLabel = if (done) "Abrir, já feito" else null, onLongClickLabel = "Ver a execução", onLongClick = { later.launch { delay(80); if (!moved[0]) peek = true } }) { val long = held[0] >= hold; held[0] = 0; if (long) peek = true else go() }) {
     Box(Modifier.fillMaxWidth().height(157.dp).clip(Round).then(if (done) Modifier.border(3.dp, Make, Round) else Modifier)) {
         Scene(d, Modifier.fillMaxSize(), foot = .95f, fit = 30.dp) // o alto fica para o selo da duração
         Row(Modifier.align(Alignment.TopStart).padding(8.dp).background(Glass, RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -293,7 +303,22 @@ class Keep { val plans = PlanSpot(); val work = PlanSpot(); val workScroll = Scr
     RollingName(d.name, Modifier.padding(top = 8.dp))
     // Estrela é nível; o que a pessoa já alcançou vai por escrito, para não confundir.
     if (d.stars.isNotEmpty() && stars > 0) Text("$stars de ${d.stars.size} metas", Modifier.padding(top = 2.dp), color = Soft, fontSize = 12.sp)
-}
+} }
+
+/** Segurar a miniatura: a execução em tamanho grande, sem som. Toque fora ou no X para fechar. */
+@Composable private fun Peek(d: Drill, close: () -> Unit, open: () -> Unit) = Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) { val side = wide()
+    val scene = @Composable { m: Modifier -> Box(m) { Scene(d, Modifier.fillMaxSize(), run = true, scale = if (side) .86f else .74f, foot = if (side) .88f else .86f, full = true)
+        LevelStars(d, 14, Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 12.dp))
+        Box(Modifier.align(Alignment.TopStart).padding(12.dp)) { RoundIcon("Fechar", close, color = Glass) { val w = 2.5.dp.toPx(); drawLine(Color.White, Offset(size.width * .36f, size.height * .36f), Offset(size.width * .64f, size.height * .64f), w); drawLine(Color.White, Offset(size.width * .64f, size.height * .36f), Offset(size.width * .36f, size.height * .64f), w) } } } }
+    val words = @Composable { m: Modifier -> Column(m) { Text(d.group.title, color = Ball, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(d.name, Modifier.padding(top = 2.dp), Ink, fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold)
+        Text(d.about, Modifier.padding(top = 6.dp), Soft, fontSize = 15.sp, lineHeight = 20.sp) } }
+    // Tocar na folga em volta do cartão também fecha.
+    Box(Modifier.fillMaxSize().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = close).safeDrawingPadding().padding(16.dp), Alignment.Center) {
+        val card = Modifier.clip(RoundedCornerShape(20.dp)).background(Card).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { }
+        if (side) Row(card.widthIn(max = 760.dp).fillMaxWidth().fillMaxHeight()) { scene(Modifier.weight(1.1f).fillMaxHeight())
+            Column(Modifier.weight(1f).fillMaxHeight().padding(20.dp)) { words(Modifier.weight(1f).verticalScroll(rememberScrollState())); BigButton("Abrir exercício", Modifier.fillMaxWidth().padding(top = 12.dp), click = open) } }
+        else Column(card.widthIn(max = 420.dp).fillMaxWidth()) { scene(Modifier.fillMaxWidth().weight(1f, fill = false).height(400.dp)); Column(Modifier.padding(18.dp)) { words(Modifier); BigButton("Abrir exercício", Modifier.fillMaxWidth().padding(top = 16.dp), click = open) } } } }
 
 /** Controle de bola: o que a pessoa já praticou de verdade até hoje. */
 @Composable private fun ControlDone(p: Progress) { val (kinds, times, secs) = p.practice(Group.CONTROL)
