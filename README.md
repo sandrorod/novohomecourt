@@ -6,6 +6,13 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.35
+
+- Treinos do time (Ajustes), refeitos: uma linha por treino com a capa, a duração e os atletas; o toque abre a ficha em tela inteira, com os exercícios na ordem e como cada atleta está (`PlanSheet.kt`).
+- Criar e editar treino no mesmo desenho da ficha: cor da quadra à escolha (`cor` em `chua_planos_treino`), atletas escolhidos com rosto e nome, frequência numa linha (`PlanEditor.kt`).
+- Mapa da Evolução: cada região pintada pelo aproveitamento, com a porcentagem; o toque conta as cestas de lá (`HeatCourt.kt`).
+- Mensagem flash: o toque na imagem abre o link mesmo quando ele foi escrito no texto da mensagem, e aceita o dedo escorregar um pouco.
+
 ## Novidades da 0.34
 
 - Mensagem flash: um botão em "Nova mensagem" do painel faz a mensagem abrir sozinha, na tela inteira do celular (`FlashScreen` em `Messages.kt`). Com imagem, é só ela, de ponta a ponta. Com o app fechado chega o aviso, e a tela abre ao entrar.

@@ -168,18 +168,20 @@ private fun go(ctx: Context, url: String) { runCatching { ctx.startActivity(Inte
             show?.let { i -> Viewer(account, seen, i) { show = null } } }
         else BoxWithConstraints(Modifier.fillMaxSize().background(Dark), Alignment.Center) { val shape = maxWidth / maxHeight; val all = m.media.filter { it.show == "imagem" }; val st = androidx.compose.foundation.pager.rememberPagerState { all.size }
             // Mais de uma imagem: passa de lado. O link é da primeira.
-            androidx.compose.foundation.pager.HorizontalPager(st, Modifier.fillMaxSize()) { n -> val img = if (n == 0) pic else picture(account, all[n], 2048).value; val hot = n == 0 && m.link.isNotEmpty() && img != null
-                // Arrastar o dedo não é tocar: só abre o link se ele soltar onde encostou, mesmo que o celular engasgue no meio do gesto.
+            androidx.compose.foundation.pager.HorizontalPager(st, Modifier.fillMaxSize(), userScrollEnabled = all.size > 1) { n -> val img = if (n == 0) pic else picture(account, all[n], 2048).value; val hot = n == 0 && m.link.isNotEmpty() && img != null
+                // Arrastar o dedo não é tocar: só abre o link se ele soltar perto de onde encostou (o polegar escorrega um pouco ao tocar), mesmo que o celular engasgue no meio do gesto.
                 val leave = { lida(); close(); go(ctx, m.link) }
                 Box(Modifier.fillMaxSize().then(if (hot) Modifier.semantics { onClick("Abrir o link") { leave(); true } }.pointerInput(Unit) { awaitEachGesture { val down = awaitFirstDown(requireUnconsumed = false); var still = true
                     while (true) { val e = awaitPointerEvent(); val c = e.changes.firstOrNull { it.id == down.id } ?: break
-                        if (e.changes.size > 1 || c.isConsumed || (c.position - down.position).getDistance() > viewConfiguration.touchSlop) still = false
+                        if (e.changes.size > 1 || c.isConsumed || (c.position - down.position).getDistance() > 24.dp.toPx()) still = false
                         if (!c.pressed) { if (still) leave(); break } } } } else Modifier), Alignment.Center) {
                     if (img == null) androidx.compose.material3.CircularProgressIndicator(color = Color.White)
                     // Quase do formato da tela: preenche tudo. Muito diferente: aparece inteira, sem cortar nada, sobre ela mesma desfocada.
                     else { val b = img.width / img.height.toFloat(); val fill = minOf(shape / b, b / shape) > .84f
                         if (!fill) { Image(img, null, Modifier.fillMaxSize().blur(40.dp), contentScale = ContentScale.Crop); Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .6f))) }
-                        Image(img, if (n == 0) m.title else all[n].name, Modifier.fillMaxSize(), contentScale = if (fill) ContentScale.Crop else ContentScale.Fit) } } }
+                        Image(img, if (n == 0) m.title else all[n].name, Modifier.fillMaxSize(), contentScale = if (fill) ContentScale.Crop else ContentScale.Fit)
+                        // Imagem deitada deixa espaço embaixo: cabe dizer para onde o toque leva. Na arte de tela cheia, nada por cima.
+                        if (hot && b > shape * 1.4f) Text("Abrir " + (android.net.Uri.parse(m.link).host ?: "o link").removePrefix("www."), Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(horizontal = 24.dp).padding(bottom = if (all.size > 1) 56.dp else 24.dp).clip(RoundedCornerShape(12.dp)).background(Color.White).padding(horizontal = 22.dp, vertical = 15.dp), color = Dark, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) } } }
             if (pic != null) LaunchedEffect(Unit) { if (m.text.isBlank()) { delay(1500); lida() } }
             if (all.size > 1) Row(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(12.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x99101214)).padding(8.dp), Arrangement.spacedBy(7.dp)) { for (n in all.indices) Box(Modifier.size(8.dp).clip(RoundedCornerShape(4.dp)).background(if (n == st.currentPage) Color.White else Color.White.copy(alpha = .4f))) }
             // No alto, na linha do X: embaixo costuma ficar o chamado da arte.

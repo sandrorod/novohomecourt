@@ -31,7 +31,10 @@ import androidx.compose.ui.unit.sp
 
 /** As cores das quadras de rua. Cada treino fica sempre com a mesma, e assim se acha pela cor. */
 internal val Courts = listOf(Color(0xFF1D5C8C), Color(0xFFA63D1E), Color(0xFF2B6B4A), Color(0xFF7D2A3A), Color(0xFF8A5A12))
-internal fun courtOf(id: Long) = Courts[Math.floorMod(id, Courts.size.toLong()).toInt()]
+internal val CourtNames = listOf("azul", "laranja", "verde", "vinho", "mostarda")
+internal fun courtOf(p: CoachPlan) = Courts[courtIndex(p)]
+/** A cor escolhida por quem montou; sem escolha, uma fixa pelo número do treino. */
+internal fun courtIndex(p: CoachPlan) = p.color?.takeIf { it in Courts.indices } ?: Math.floorMod(p.id, Courts.size.toLong()).toInt()
 
 /** Capa de um treino: em cima, o boneco fazendo [d] na quadra; embaixo, o nome e o andamento. */
 @Composable private fun Cover(d: Drill?, court: Color, title: String, sub: String, steps: List<Boolean>, modifier: Modifier, big: Boolean = false, on: Boolean = false, run: Boolean = false, corner: @Composable BoxScope.() -> Unit = {}) =
@@ -69,7 +72,7 @@ internal fun courtOf(id: Long) = Courts[Math.floorMod(id, Courts.size.toLong()).
         items(shown, { it.id }) { plan -> val l = ids(plan); val t = turns[plan.id]; val on = plan === pick; val n = l.count { t != null && it in t.done }
             val sub = when { coach -> count(l.size) + if (plan.active) "" else ", desativado"; done(plan) -> t?.next?.let { "Feito. Libera ${it.near()}" } ?: "Feito hoje"; n > 0 -> "$n de ${l.size} feitos"
                 else -> (if (plan.owner != null || plan.mine) "" else "Do técnico, ") + count(l.size) }
-            Cover(l.firstOrNull()?.let { plan.drill(it) }, courtOf(plan.id), plan.title, sub, if (coach) emptyList() else l.map { t != null && it in t.done }, Modifier.size(if (side) 190.dp else 210.dp, if (side) 146.dp else 186.dp)
+            Cover(l.firstOrNull()?.let { plan.drill(it) }, courtOf(plan), plan.title, sub, if (coach) emptyList() else l.map { t != null && it in t.done }, Modifier.size(if (side) 190.dp else 210.dp, if (side) 146.dp else 186.dp)
                 .clickable(onClickLabel = if (coach) "Ver ${plan.title}" else "Escolher ${plan.title}") { if (coach) all?.invoke() else { store.choosePlan(player.id, plan.id); more = false } }, on = on) } } }
     Column(modifier.fillMaxWidth()) {
         if (pick == null) {
@@ -84,7 +87,7 @@ internal fun courtOf(id: Long) = Courts[Math.floorMod(id, Courts.size.toLong()).
             else Text("Nenhum treino para ${shortName(player.name)}.", inset, color = Soft, fontSize = 15.sp)
             return@Column }
         val l = ids(pick); val t = turns.getValue(pick.id); val n = l.count { it in t.done }; val next = l.firstOrNull { it !in t.done }?.let { pick.drill(it) }
-        Cover(next ?: l.firstOrNull()?.let { pick.drill(it) }, courtOf(pick.id), pick.title, if (next == null) t.next?.let { "Completo. Libera de novo ${it.near()}" } ?: "Completo por hoje" else "$n de ${l.size} feitos", l.map { it in t.done }, inset.fillMaxWidth().height(if (side) 190.dp else 270.dp), big = !side, run = next != null) {
+        Cover(next ?: l.firstOrNull()?.let { pick.drill(it) }, courtOf(pick), pick.title, if (next == null) t.next?.let { "Completo. Libera de novo ${it.near()}" } ?: "Completo por hoje" else "$n de ${l.size} feitos", l.map { it in t.done }, inset.fillMaxWidth().height(if (side) 190.dp else 270.dp), big = !side, run = next != null) {
             if (shown.size > 1) Text(if (more) "Fechar" else "Trocar", Modifier.align(Alignment.TopEnd).padding(10.dp).clip(RoundedCornerShape(8.dp)).background(Glass).clickable(onClickLabel = if (more) "Fechar a lista de treinos" else "Trocar de treino") { more = !more }.padding(horizontal = 12.dp, vertical = 9.dp), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
         if (more) Box(Modifier.padding(top = 12.dp)) { row() }
         if (next != null) BigButton(if (n == 0) "Começar o treino" else "Continuar: ${next.name}", inset.fillMaxWidth().padding(top = 12.dp)) { open(next, pick) }

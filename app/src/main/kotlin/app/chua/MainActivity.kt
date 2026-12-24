@@ -482,7 +482,7 @@ fun Session.headline() = when { Drills.byId(drill).warm != null -> clock(seconds
 @Composable private fun PlaceMap(shots: List<SavedShot>) {
     val spots = shots.filter { it.spot != null }.groupBy { it.spot!! }.mapValues { e -> e.value.count { it.made } to e.value.size }
     val dots = shots.filter { it.x != null && it.y != null }
-    if (spots.isNotEmpty() || dots.isNotEmpty()) Pack("Mapa de arremessos", pad = true) { CourtMap(if (dots.isEmpty()) spots else emptyMap(), null, dots = dots)
+    if (spots.isNotEmpty() || dots.isNotEmpty()) Pack("Mapa de arremessos", pad = true) { if (dots.isEmpty()) HeatCourt(spots) else CourtMap(emptyMap(), null, dots = dots)
         if (dots.isNotEmpty()) { Legend(Modifier.padding(top = 6.dp)); Zones(spots) } }
 }
 
@@ -523,7 +523,7 @@ fun Session.headline() = when { Drills.byId(drill).warm != null -> clock(seconds
                 Box(Modifier.width(40.dp), Alignment.CenterEnd) { Num(v?.toString() ?: "–", 18, if (v == null) Soft else Ink) } } } }
         if (p.ratings.any { it.second == null }) Text("Sem nota ainda: falta treinar esse tipo de exercício.", Modifier.padding(start = 4.dp, top = 8.dp), color = Soft, fontSize = 13.sp)
         val spots = p.recent.filter { it.spot != null }.groupBy { it.spot!! }.mapValues { e -> e.value.count { it.made } to e.value.size }
-        if (spots.isNotEmpty()) Pack("De onde você acerta", "últimos 200", pad = true) { CourtMap(spots, null) }
+        if (spots.isNotEmpty()) Pack("De onde você acerta", spots.values.sumOf { it.second }.let { if (it >= 200) "últimos 200" else "$it ${if (it == 1) "arremesso" else "arremessos"}" }, pad = true) { HeatCourt(spots) }
         val won = p.medals.count { it.won }
         Pack("Medalhas", "$won de ${p.medals.size}", pad = true) { BoxWithConstraints(Modifier.fillMaxWidth()) { val n = if (maxWidth < 560.dp) 3 else (maxWidth / 130.dp).toInt().coerceIn(4, 6) // celular: sempre 3 por linha
             val side = ((maxWidth - 8.dp * (n - 1)) / n * .8f).coerceIn(56.dp, 76.dp)

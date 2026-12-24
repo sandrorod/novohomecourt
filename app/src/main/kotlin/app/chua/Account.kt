@@ -34,7 +34,7 @@ data class Payment(val at: Long, val plan: String, val seats: Int, val status: S
 data class CoachPlan(val id: Long, val title: String, val drills: List<String>, val created: Long, val members: List<Long>, val team: String?,
     /** [times] vezes a cada [days] dias; 0 = sem limite. Desativado, os atletas não veem. */ val times: Int = 0, val days: Int = 0, val active: Boolean = true,
     val mine: Boolean = false, /** Nome de quem criou, quando é o técnico. */ val author: String? = null,
-    /** Tempo próprio de cada exercício neste treino, em segundos. */ val clock: Map<String, Int> = emptyMap(), /** No aparelho do técnico: o atleta dono deste treino, que é só dele. */ val owner: Long? = null) {
+    /** Tempo próprio de cada exercício neste treino, em segundos. */ val clock: Map<String, Int> = emptyMap(), /** No aparelho do técnico: o atleta dono deste treino, que é só dele. */ val owner: Long? = null, /** Cor da capa escolhida, pela ordem de [Courts]. */ val color: Int? = null) {
     /** O exercício como ele é neste treino: tempo e, em "<id>:rep", repetições. */ fun drill(id: String) = Drills.byId(id).at(clock[id]).reps(clock["$id:rep"])
     /** "Criado por você" ou "Criado pelo técnico Fulano". */
     val by get() = if (owner != null) "Só deste atleta" else if (mine) "Criado por você" else "Criado pelo técnico" + (author?.let { " $it" } ?: "")
@@ -350,7 +350,7 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
         fun list(k: String) = o.optJSONArray(k)?.let { l -> (0 until l.length()).map { i -> l.get(i).toString() } }.orEmpty()
         CoachPlan(o.getLong("id"), o.optString("titulo"), list("exercicios"), o.optLong("criado_em"), list("membros").mapNotNull { it.toLongOrNull() }, o.optString("time").takeIf { it.isNotEmpty() }, o.optInt("vezes"), o.optInt("dias"), o.optBoolean("ativo", true),
             o.optString("autor") == "eu", o.optString("autor_nome").takeIf { it.isNotEmpty() && it != "null" },
-            o.optJSONObject("tempos")?.let { t -> t.keys().asSequence().associateWith { k -> t.optInt(k) }.filterValues { it > 0 } }.orEmpty(), o.optLong("dono").takeIf { it > 0 }) } } } catch (e: Exception) { emptyList() }
+            o.optJSONObject("tempos")?.let { t -> t.keys().asSequence().associateWith { k -> t.optInt(k) }.filterValues { it > 0 } }.orEmpty(), o.optLong("dono").takeIf { it > 0 }, o.optInt("cor", -1).takeIf { it >= 0 }) } } } catch (e: Exception) { emptyList() }
     /** Treinos do técnico para este jogador do aparelho. */
     fun plansFor(p: Player): List<CoachPlan> { val r = store.remoteOf(p) ?: return emptyList()
         return if (r == "eu" && !admin) (own + plans).filter { it.active } else if (r.startsWith("m")) r.drop(1).toLongOrNull()?.let { id -> own.filter { it.owner == id && it.active } + plans.filter { it.active && id in it.members } }.orEmpty() else emptyList() }
@@ -364,14 +364,14 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
         return null to Block("$why ${if (plan.owner != null) "Foi definido" else if (plan.mine) "Você definiu" else "O técnico definiu"} “${plan.title}” para $rule. Libera ${day.near()}.", day.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(), coach = true) }
     fun playerOf(memberId: Long): Player? = store.playerByRemote("m$memberId")
     /** Cria ([id] nulo) ou corrige um treino do time. */
-    suspend fun savePlan(id: Long?, title: String, drills: List<String>, memberIds: List<Long>, times: Int, days: Int, clock: Map<String, Int> = emptyMap()): Reply =
-        call(if (id == null) "POST" else "PATCH", "/time/planos" + (id?.let { "/$it" } ?: ""), JSONObject().put("titulo", title).put("exercicios", JSONArray(drills)).put("membros", JSONArray(memberIds)).put("vezes", times).put("dias", days).put("tempos", JSONObject(clock))).also { if (it.ok) it.obj?.let(::apply) }
+    suspend fun savePlan(id: Long?, title: String, drills: List<String>, memberIds: List<Long>, times: Int, days: Int, clock: Map<String, Int> = emptyMap(), color: Int? = null): Reply =
+        call(if (id == null) "POST" else "PATCH", "/time/planos" + (id?.let { "/$it" } ?: ""), JSONObject().put("titulo", title).put("exercicios", JSONArray(drills)).put("membros", JSONArray(memberIds)).put("vezes", times).put("dias", days).put("tempos", JSONObject(clock)).put("cor", color)).also { if (it.ok) it.obj?.let(::apply) }
     private fun path(p: CoachPlan) = if (p.owner != null) "/time/membros/${p.owner}/planos/" else if (p.mine) "/eu/planos/" else "/time/planos/"
     suspend fun setPlanActive(plan: CoachPlan, on: Boolean): Reply = call("PATCH", path(plan) + plan.id, JSONObject().put("ativo", on)).also { if (it.ok) it.obj?.let(::apply) }
     suspend fun deletePlan(plan: CoachPlan): Reply = call("DELETE", path(plan) + plan.id).also { if (it.ok) it.obj?.let(::apply) }
     /** Cria ([id] nulo) ou corrige um treino do próprio jogador: não vai para mais ninguém. [owner]: no aparelho do técnico, o atleta escolhido. */
-    suspend fun saveOwnPlan(id: Long?, title: String, drills: List<String>, times: Int, days: Int, clock: Map<String, Int> = emptyMap(), owner: Long? = null): Reply =
-        call(if (id == null) "POST" else "PATCH", (if (owner != null) "/time/membros/$owner/planos" else "/eu/planos") + (id?.let { "/$it" } ?: ""), JSONObject().put("titulo", title).put("exercicios", JSONArray(drills)).put("vezes", times).put("dias", days).put("tempos", JSONObject(clock))).also { if (it.ok) it.obj?.let(::apply) }
+    suspend fun saveOwnPlan(id: Long?, title: String, drills: List<String>, times: Int, days: Int, clock: Map<String, Int> = emptyMap(), owner: Long? = null, color: Int? = null): Reply =
+        call(if (id == null) "POST" else "PATCH", (if (owner != null) "/time/membros/$owner/planos" else "/eu/planos") + (id?.let { "/$it" } ?: ""), JSONObject().put("titulo", title).put("exercicios", JSONArray(drills)).put("vezes", times).put("dias", days).put("tempos", JSONObject(clock)).put("cor", color)).also { if (it.ok) it.obj?.let(::apply) }
 
     // ---- mensagens
     var messages by mutableStateOf(readMessages(store.text("mensagens"))); private set

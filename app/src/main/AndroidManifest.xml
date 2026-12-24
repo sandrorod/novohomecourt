@@ -14,7 +14,7 @@
     <application android:name=".ChuaApp" android:label="LABS Mais Basquete" android:icon="@mipmap/ic_launcher" android:theme="@style/Chua"
         android:allowBackup="false" android:supportsRtl="true" android:networkSecurityConfig="@xml/${rede}">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|fontScale|uiMode"
             android:windowSoftInputMode="adjustResize">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
             <!-- Volta do navegador depois de entrar com Google ou Apple. -->
