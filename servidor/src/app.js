@@ -869,7 +869,7 @@ export function criarApp(db, opcoes = {}) {
   // Com ?marca= (a da última resposta), o pedido espera até mudar alguma coisa: a mensagem chega na hora com o app aberto.
   async function caixa(conta) {
     const l = await q('SELECT m.id, m.titulo, m.texto, m.flash, m.link, mc.enviada_em, mc.envios, mc.aberta_em FROM chua_mensagens_contas mc JOIN chua_mensagens m ON m.id=mc.mensagem_id WHERE mc.conta_id=$1 ORDER BY mc.enviada_em DESC, m.id DESC LIMIT 100', [conta])
-    return { l, marca: sha(l.map(r => `${r.id}:${r.envios}:${r.aberta_em != null}`).join()).slice(0, 16) }
+    return { l, marca: sha('2' + l.map(r => `${r.id}:${r.envios}:${r.aberta_em != null}`).join()).slice(0, 16) }
   }
   app.get('/mensagens', rota(async (req, res) => {
     let chegou, c = null
@@ -882,7 +882,10 @@ export function criarApp(db, opcoes = {}) {
       if (res.destroyed) return
     }
     const { l, marca } = c ?? await caixa(req.conta)
-    res.json({ marca, mensagens: await Promise.all(l.map(async r => ({ id: r.id, titulo: r.titulo, texto: r.texto, flash: r.flash, link: r.link, em: Number(r.enviada_em), envio: r.envios, aberta: r.aberta_em != null, midias: await midiasDe(r.id) }))) })
+    // Sem link próprio, a imagem leva ao primeiro link escrito na mensagem: quem escreveu lá espera que o toque funcione.
+    const doTexto = t => { for (const [x] of String(t ?? '').matchAll(/(?:https?:\/\/|www\.)[^\s<>"']+/gi)) try { return linkDaImagem(x.replace(/[.,;:!?)\]}]+$/, '')) } catch {} return '' }
+    res.json({ marca, mensagens: await Promise.all(l.map(async r => { const midias = await midiasDe(r.id)
+      return { id: r.id, titulo: r.titulo, texto: r.texto, flash: r.flash, link: r.link || (midias.some(m => m.mostra === 'imagem') ? doTexto(r.texto) : ''), em: Number(r.enviada_em), envio: r.envios, aberta: r.aberta_em != null, midias } })) })
   }))
   app.post('/mensagens/:id/:passo', rota(async (req, res) => {
     const coluna = { aberta: 'aberta_em', lida: 'lida_em' }[req.params.passo]; if (!coluna) throw new Erro(404, 'nao_existe', 'Não existe')
@@ -1053,7 +1056,7 @@ export function criarApp(db, opcoes = {}) {
     return { push: opcoes.push?.publico ?? null, conta: c, plano, time, convites, times, treinos_do_tecnico: recebidos, meus_treinos: meus, pagamentos, pagamentos_do_time,
       termos_pendentes: !(await um('SELECT id FROM chua_consentimentos WHERE conta_id=$1 AND versao=$2 AND tipo=$3 LIMIT 1', [id, VERSAO_TERMOS, 'termos'])) }
   }
-  const planoPublico = p => ({ id: p.id, titulo: p.titulo, exercicios: JSON.parse(p.exercicios || '[]'), tempos: JSON.parse(p.tempos || '{}'), criado_em: Number(p.criado_em), vezes: p.vezes, dias: p.dias, ativo: p.ativo, ...(p.time_nome ? { time: p.time_nome } : {}), ...(p.membros ? { membros: p.membros } : {}) })
+  const planoPublico = p => ({ id: p.id, titulo: p.titulo, exercicios: JSON.parse(p.exercicios || '[]'), tempos: JSON.parse(p.tempos || '{}'), criado_em: Number(p.criado_em), vezes: p.vezes, dias: p.dias, ativo: p.ativo, ...(p.cor != null ? { cor: p.cor } : {}), ...(p.time_nome ? { time: p.time_nome } : {}), ...(p.membros ? { membros: p.membros } : {}) })
   async function planosDoTime(timeId) {
     const ps = await q('SELECT * FROM chua_planos_treino WHERE time_id=$1 AND dono_id IS NULL ORDER BY criado_em DESC', [timeId])
     for (const p of ps) p.membros = (await q('SELECT membro_id FROM chua_planos_treino_atletas WHERE plano_id=$1 ORDER BY membro_id', [p.id])).map(r => r.membro_id)
@@ -1185,10 +1188,13 @@ export function criarApp(db, opcoes = {}) {
   async function avisarQueChegou(t, membro) {
     for (const p of (await planosDoTime(t.id)).filter(p => p.ativo && p.membros.includes(membro)).slice(0, 5)) await avisarTreino(t, p, [membro], 'Treino novo', 'Seu técnico tem um treino para você.')
   }
+  /** A cor da capa que a pessoa escolheu. Mudar só a cor não avisa ninguém. */
+  const pintar = async (id, b) => { if (Number.isInteger(b?.cor) && b.cor >= 0 && b.cor < 12) await q('UPDATE chua_planos_treino SET cor=$2 WHERE id=$1', [id, b.cor]) }
   app.post('/time/planos', rota(async (req, res) => {
     const { t } = await admin(req); barra(`plano:${req.conta}`, 60, 3600_000); const n = await planoOk(t, req.body ?? {})
     if ((await um('SELECT COUNT(*)::int AS n FROM chua_planos_treino WHERE time_id=$1', [t.id])).n >= LIMITES.planos) throw new Erro(409, 'muitos_treinos', `O time já tem ${LIMITES.planos} treinos. Apague os que não usa mais.`)
     const p = await um('INSERT INTO chua_planos_treino(time_id, titulo, exercicios, criado_em, vezes, dias, autor_id, tempos) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id', [t.id, n.titulo, n.exercicios, agora(), n.vezes, n.dias, req.conta, n.tempos])
+    await pintar(p.id, req.body)
     for (const m of n.membros) await q('INSERT INTO chua_planos_treino_atletas(plano_id, membro_id) VALUES($1,$2)', [p.id, m])
     const avisos = await avisarTreino(t, { ...n, exercicios: JSON.parse(n.exercicios), tempos: JSON.parse(n.tempos) }, n.membros, 'Treino novo', 'Seu técnico criou um treino para você.')
     res.status(201).json({ id: p.id, avisos, ...(await eu(req.conta)) })
@@ -1215,6 +1221,7 @@ export function criarApp(db, opcoes = {}) {
       if (b.ativo) await avisarTreino(t, atual, atual.membros, 'Treino de volta', 'Seu técnico ligou este treino de novo.'); else await avisarTreino(t, atual, atual.membros, 'Treino pausado', 'Seu técnico desligou este treino. O que você já fez continua no histórico.', false)
     }
     if (typeof b.ativo === 'boolean') await q('UPDATE chua_planos_treino SET ativo=$2 WHERE id=$1', [p.id, b.ativo])
+    await pintar(p.id, b)
     res.json({ ...(await eu(req.conta)), ...(avisos ? { avisos } : {}) })
   }))
   // Apagar o treino não apaga o que já foi feito: cada treino feito guarda o título dele.
@@ -1239,12 +1246,14 @@ export function criarApp(db, opcoes = {}) {
     const m = await doAtleta(req); barra(`plano:${req.conta}`, 60, 3600_000); const n = treinoProprio(req.body ?? {})
     if ((await um('SELECT COUNT(*)::int AS n FROM chua_planos_treino WHERE dono_membro=$1', [m.id])).n >= LIMITES.planos) throw new Erro(409, 'muitos_treinos', `${m.nome} já tem ${LIMITES.planos} treinos. Apague os que não usa mais.`)
     const p = await um('INSERT INTO chua_planos_treino(time_id, titulo, exercicios, criado_em, vezes, dias, autor_id, dono_id, dono_membro, tempos) VALUES(0,$1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id', [n.titulo, n.exercicios, agora(), n.vezes, n.dias, req.conta, m.conta_id, m.id, n.tempos])
+    await pintar(p.id, req.body)
     res.status(201).json({ id: p.id, ...(await eu(req.conta)) })
   }))
   app.patch('/time/membros/:membro/planos/:id', rota(async (req, res) => {
     const m = await doAtleta(req); barra(`plano:${req.conta}`, 60, 3600_000)
     const p = await um('SELECT * FROM chua_planos_treino WHERE id=$1 AND dono_membro=$2', [parseInt(req.params.id) || 0, m.id]); if (!p) throw new Erro(404, 'sem_treino', 'Treino não encontrado')
     if (req.body?.exercicios !== undefined) await gravarProprio(p, req.body)
+    await pintar(p.id, req.body)
     res.json(await eu(req.conta))
   }))
   app.delete('/time/membros/:membro/planos/:id', rota(async (req, res) => {
@@ -1255,12 +1264,14 @@ export function criarApp(db, opcoes = {}) {
     barra(`plano:${req.conta}`, 60, 3600_000); const n = treinoProprio(req.body ?? {})
     if ((await um('SELECT COUNT(*)::int AS n FROM chua_planos_treino WHERE dono_id=$1', [req.conta])).n >= LIMITES.planos) throw new Erro(409, 'muitos_treinos', `Você já tem ${LIMITES.planos} treinos. Apague os que não usa mais.`)
     const p = await um('INSERT INTO chua_planos_treino(time_id, titulo, exercicios, criado_em, vezes, dias, autor_id, dono_id, tempos) VALUES(0,$1,$2,$3,$4,$5,$6,$6,$7) RETURNING id', [n.titulo, n.exercicios, agora(), n.vezes, n.dias, req.conta, n.tempos])
+    await pintar(p.id, req.body)
     res.status(201).json({ id: p.id, ...(await eu(req.conta)) })
   }))
   app.patch('/eu/planos/:id', rota(async (req, res) => {
     barra(`plano:${req.conta}`, 60, 3600_000); const b = req.body ?? {}
     const p = await um('SELECT * FROM chua_planos_treino WHERE id=$1 AND dono_id=$2', [parseInt(req.params.id) || 0, req.conta]); if (!p) throw new Erro(404, 'sem_treino', 'Treino não encontrado')
     if (b.exercicios !== undefined) { await gravarProprio(p, b) }
+    await pintar(p.id, b)
     if (typeof b.ativo === 'boolean') await q('UPDATE chua_planos_treino SET ativo=$2 WHERE id=$1', [p.id, b.ativo])
     res.json(await eu(req.conta))
   }))

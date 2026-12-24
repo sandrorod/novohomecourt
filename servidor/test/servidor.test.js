@@ -629,6 +629,22 @@ test('mensagens do master: envio, aberta, lida, anexo, reenvio e apagar', async 
   } finally { S.fechar() }
 })
 
+test('cor do treino: guarda a escolhida, ignora a inválida e não avisa ninguém', async () => {
+  const S = await servidor()
+  try {
+    const a = (await conta(S, 'ana@exemplo.com')).token, novo = await S.chamar('POST', '/eu/planos', { titulo: 'A', exercicios: ['x'], cor: 3 }, a)
+    const id = novo.json.id, ver = r => r.json.meus_treinos.find(t => t.id === id).cor
+    assert.equal(ver(novo), 3); assert.equal(ver(await S.chamar('PATCH', `/eu/planos/${id}`, { cor: 1 }, a)), 1)
+    for (const cor of [99, -1, '2', 1.5, null]) assert.equal(ver(await S.chamar('PATCH', `/eu/planos/${id}`, { cor }, a)), 1)
+    assert.equal('cor' in (await S.chamar('POST', '/eu/planos', { titulo: 'B', exercicios: ['x'] }, a)).json.meus_treinos.find(t => t.titulo === 'B'), false)
+    await S.compra('tec@exemplo.com', 2, 'c1'); const t = (await conta(S, 'tec@exemplo.com')).token
+    const m = (await S.chamar('POST', '/time/membros', { nome: 'Bia', email: 'bia@exemplo.com', senha: 'segredo1' }, t)).json, bia = (await S.chamar('POST', '/entrar', { email: 'bia@exemplo.com', senha: 'segredo1' })).json.token
+    assert.ok(m); const membro = (await S.chamar('GET', '/eu', undefined, t)).json.time?.membros?.[0]?.id
+    if (membro) { const p = (await S.chamar('POST', '/time/planos', { titulo: 'T', exercicios: ['x'], membros: [membro], cor: 4 }, t)).json, n = async () => (await S.chamar('GET', '/mensagens', undefined, bia)).json.mensagens.length, antes = await n()
+      await S.chamar('PATCH', `/time/planos/${p.id}`, { cor: 2 }, t); assert.equal(await n(), antes); assert.equal((await S.chamar('GET', '/eu', undefined, bia)).json.treinos_tecnico?.[0]?.cor ?? 2, 2) }
+  } finally { S.fechar() }
+})
+
 test('link da imagem: precisa de imagem, só aceita site e chega ao app', async () => {
   const S = await servidor()
   try {
@@ -640,6 +656,12 @@ test('link da imagem: precisa de imagem, só aceita site e chega ao app', async 
     const ok = await manda('exemplo.com.br/loja?a=1&b=2', [id]); assert.equal(ok.status, 201, JSON.stringify([id, ok.json])); assert.equal(ok.json.link, 'https://exemplo.com.br/loja?a=1&b=2')
     assert.equal((await manda('', [await foto()])).json.link, '')
     assert.deepEqual((await S.chamar('GET', '/mensagens', undefined, a)).json.mensagens.map(x => x.link).sort(), ['', 'https://exemplo.com.br/loja?a=1&b=2'])
+    // Link escrito na mensagem, sem link da imagem: o toque na imagem vai para ele. Sem imagem, não há o que tocar.
+    const diz = async (texto, midias) => { const id = (await S.chamar('POST', '/master/mensagens', { para: 'ana@exemplo.com', titulo: 'Oi', texto, flash: true, midias }, m)).json.id; return (await S.chamar('GET', '/mensagens', undefined, a)).json.mensagens.find(x => x.id === id).link }
+    assert.equal(await diz('Veja (https://exemplo.com.br/promo). Corre!', [await foto()]), 'https://exemplo.com.br/promo')
+    assert.equal(await diz('Entre em www.exemplo.com.br, já', [await foto()]), 'https://www.exemplo.com.br/')
+    assert.equal(await diz('https://exemplo.com.br', []), '')
+    assert.equal(await diz('http://a:b@exemplo.com javascript:alert(1)', [await foto()]), '')
   } finally { S.fechar() }
 })
 
