@@ -767,6 +767,36 @@ test('treinos: ninguém mexe no de outra conta, números absurdos e limite grát
   } finally { S.fechar() }
 })
 
+test('plano grátis: o treino começado conta mesmo sem terminar, e só para quem é grátis', async () => {
+  const S = await servidor()
+  try {
+    const a = (await conta(S, 'ana@exemplo.com')).token, b = (await conta(S, 'bia@exemplo.com')).token; S.relogio.t += 30 * DIA
+    const manda = (usos, k = a) => S.chamar('POST', '/usos', { usos }, k), tem = async (k = a) => (await S.chamar('GET', '/eu', undefined, k)).json.usos?.map(u => u.exercicio)
+    const t = S.relogio.t
+    assert.equal((await manda([{ exercicio: 'livre', em: t }, { exercicio: 'burpee', em: t - 1000 }])).status, 200); assert.deepEqual((await tem()).sort(), ['burpee', 'livre']); assert.deepEqual(await tem(b), [])
+    await manda([{ exercicio: 'livre', em: t + 60_000 }]); assert.equal((await tem()).length, 2) // começo e fim do mesmo treino
+    await manda([{ exercicio: 'nao_existe', em: t }, { exercicio: 'prancha', em: 'x' }, { exercicio: 'prancha', em: t - 9 * DIA }, null]); assert.equal((await tem()).length, 2)
+    await manda([{ exercicio: 'prancha', em: t + 300 * DIA }]); assert.equal((await S.chamar('GET', '/eu', undefined, a)).json.usos.find(u => u.exercicio === 'prancha').em, t) // relógio adiantado não prende a pessoa
+    assert.equal((await manda('texto')).status, 200); assert.equal((await S.chamar('POST', '/usos', { usos: [] })).status, 401)
+    S.relogio.t += 9 * DIA; assert.deepEqual(await tem(), [])
+    await S.compra('ana@exemplo.com', 'plano-pro-m', 'c1'); await manda([{ exercicio: 'livre', em: S.relogio.t }]); assert.equal(await tem(), undefined)
+  } finally { S.fechar() }
+})
+
+test('plano grátis: o limite vale para o aparelho, com outra conta e depois de excluir a conta', async () => {
+  const S = await servidor()
+  try {
+    const a = (await conta(S, 'ana@exemplo.com')).token, b = (await conta(S, 'bia@exemplo.com')).token, ap = 'a'.repeat(64), outro = 'b'.repeat(64)
+    const cham = async (m, p, k, x, corpo) => (await fetch(S.base + p, { method: m, headers: { 'content-type': 'application/json', authorization: `Bearer ${k}`, ...(x ? { 'x-aparelho': x } : {}) }, body: corpo && JSON.stringify(corpo) })).json()
+    const doAp = async (k, x) => (await cham('GET', '/eu', k, x)).usos_aparelho.map(u => u.exercicio)
+    await cham('POST', '/usos', a, ap, { usos: [{ exercicio: 'burpee', em: S.relogio.t }] })
+    assert.deepEqual(await doAp(b, ap), ['burpee']); assert.deepEqual(await doAp(b, outro), []); assert.deepEqual(await doAp(b), []); assert.deepEqual(await doAp(b, "x' OR 1=1"), [])
+    assert.ok(!JSON.stringify(await cham('GET', '/eu', b, ap)).includes('ana@')) // não mostra de quem é
+    assert.equal((await S.chamar('POST', '/eu/excluir', { senha: 'segredo1' }, a)).status, 200)
+    assert.deepEqual(await doAp(b, ap), ['burpee']); S.relogio.t += 9 * DIA; assert.deepEqual(await doAp(b, ap), [])
+  } finally { S.fechar() }
+})
+
 test('excluir a conta pela página, menor de idade com responsável e senha vazada', async () => {
   const S = await servidor({}, { senhaVazada: async s => s === 'vazada-123' })
   try {

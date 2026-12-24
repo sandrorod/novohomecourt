@@ -128,8 +128,8 @@ private fun needs(d: Drill) = d.mode in MoveGame.FEET
     }
     LaunchedEffect(live) {
         if (!live) return@LaunchedEffect
-        val t0 = SystemClock.elapsedRealtime(); val end = t0 + (drill.seconds ?: if (drill.mode == Mode.SURVIVE) 900 else 120) * 1000L; val g = seats[0].game!!
-        while (SystemClock.elapsedRealtime() < end && !g.done && (drill.shots == null || g.jumps.size < drill.shots)) { delay(100); val was = left; left = ((end - SystemClock.elapsedRealtime() + 999) / 1000).toInt().coerceAtLeast(0)
+        val t0 = SystemClock.elapsedRealtime(); val end = t0 + (drill.seconds ?: if (drill.mode == Mode.SURVIVE) 900 else 120) * 1000L; val g = seats[0].game!!; var spent = false
+        while (SystemClock.elapsedRealtime() < end && !g.done && (drill.shots == null || g.jumps.size < drill.shots)) { delay(100); if (!spent && SystemClock.elapsedRealtime() - t0 >= GRACE * 1000L) { spent = true; store.spend(drill.id) }; val was = left; left = ((end - SystemClock.elapsedRealtime() + 999) / 1000).toInt().coerceAtLeast(0)
             if (drill.seconds != null && left != was && left in 1..3) coach.tick() }
         val best = Progress(store, player).best(drill); live = false; over = true; coach.end(); if (recording) { recording = false; rec.want = false; stopRec() }
         val score = g.score; val jump = drill.mode == Mode.JUMP
@@ -140,7 +140,7 @@ private fun needs(d: Drill) = d.mode in MoveGame.FEET
     // Valendo, sair pergunta antes: um toque sem querer não joga o exercício fora.
     var quit by remember { mutableStateOf(false) }; fun leave() { if (live) quit = true else done() }
     BackHandler { leave() }
-    if (quit) androidx.compose.material3.AlertDialog({ quit = false }, { androidx.compose.material3.TextButton({ quit = false; done() }) { Text("Sair", color = Miss) } }, dismissButton = { androidx.compose.material3.TextButton({ quit = false }) { Text("Continuar") } }, title = { Text("Sair do exercício?") }, text = { Text("Se sair agora, este exercício não entra no histórico.") })
+    if (quit) androidx.compose.material3.AlertDialog({ quit = false }, { androidx.compose.material3.TextButton({ quit = false; done() }) { Text("Sair", color = Miss) } }, dismissButton = { androidx.compose.material3.TextButton({ quit = false }) { Text("Continuar") } }, title = { Text("Sair do exercício?") }, text = { Text("Se sair agora, este exercício não entra no histórico." + if (store.counted(drill.id)) USED else "") })
     Box(Modifier.fillMaxSize().background(Color.Black), Alignment.Center) {
         Box(Modifier.aspectRatio(picture?.let { it.width.toFloat() / it.height } ?: if (rotation == 0 || rotation == 2) 9f / 16 else 16f / 9)) {
             if (video == null) CameraBox(true, 1f, rotation, {}, { error = it }, onFrame = ::onFrame)
@@ -261,6 +261,8 @@ internal fun DrawScope.inside(m: TextMeasurer, s: String, c: Offset, sp: Float, 
     val full = of(sp); val r = if (full.size.width > most) of(sp * most / full.size.width) else full
     drawText(r, color, c - Offset(r.size.width / 2f, r.size.height / 2f))
 }
+/** Complemento dos avisos de saída, no plano grátis. */
+internal const val USED = " No plano grátis, ele já valeu como o desta semana."
 /** As letras durante o treino: a ordem ou a pergunta, e o aviso que passa. */
 private const val CALL = 34f
 private const val NOTE = 24f

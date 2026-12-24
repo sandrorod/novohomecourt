@@ -115,8 +115,8 @@ private val FOR_TEAM = listOf("Plano Pro para cada jogador, no celular de cada u
 
 /** Limite do grátis atingido: contador até liberar e o caminho para assinar. */
 @Composable fun BlockDialog(b: Block, close: () -> Unit, plans: () -> Unit) {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(b) { while (true) { now = System.currentTimeMillis(); if (b.until != null && now >= b.until) { close(); break }; delay(1000) } }
+    var now by remember { mutableLongStateOf(TrueTime.now()) }
+    LaunchedEffect(b) { while (true) { now = TrueTime.now(); if (b.until != null && now >= b.until) { close(); break }; delay(1000) } }
     if (b.until == null) { AlertDialog(close, { TextButton(close) { Text("Entendi") } }, title = { Text("Treino bloqueado") }, text = { Text(b.text) }); return }
     if (b.coach) { AlertDialog(close, { TextButton(close) { Text("Entendi") } }, title = { Text("Ainda não é hora") }, text = { Column(Modifier.fillMaxWidth()) { Text(b.text)
         Column(Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(14.dp)).background(Raised).padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {

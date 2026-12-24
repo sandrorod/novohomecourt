@@ -78,6 +78,7 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
     fun pick(s: Spot?) { spot = s }
     fun add(made: Boolean, auto: Shot? = null, arc: List<Pair<Float, Float>> = emptyList(), by: Int = -1): Long? {
         if (finished) return null
+        if (shots.isEmpty()) store.spend(drill.id) // o plano grátis gasta a vez aqui, não no fim
         val who = if (by >= 0) by else turn; val ok = store.sideView
         val s = SavedShot(0, seconds * 1000L, made, spot, auto?.releaseAngle?.takeIf { ok }, auto?.entryAngle?.takeIf { ok }, auto?.peakAboveRimM, arc)
         val id = store.addShot(ids[who], s); shots = shots + Entry(s.copy(id = id), ids[who], who, spot != null)

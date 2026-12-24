@@ -26,12 +26,19 @@ data class Session(val id: Long, val player: Long, val drill: String, val start:
     val day: LocalDate get() = dayOf(start)
 }
 
+/** Segundos de exercício até gastar a vez da semana no plano grátis: quem abriu sem querer ainda pode sair. */
+const val GRACE = 10
+/** Dentro deste tempo, o começo e o fim são do mesmo treino: um uso só. */
+private const val AGAIN = 3 * 3600_000L
+
 /** Código do convidado de um desafio, que não está na lista de jogadores. */
 const val GUEST = -1L
 
 /** Tudo fica no aparelho. Cada arremesso é gravado na hora, então fechar o app não perde o treino. */
 class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 7) {
     private val prefs = ctx.getSharedPreferences("ajustes", Context.MODE_PRIVATE)
+    private val resolver = ctx.contentResolver
+    init { prefs.getString("hora_certa", null)?.split("|")?.let { if (it.size == 2 && it[0].toIntOrNull()?.let { b -> b >= 0 && b == boot() } == true) TrueTime.gap = it[1].toLongOrNull() } }
     /** Muda a cada gravação, para as telas relerem. */
     var version by mutableIntStateOf(0)
         private set
@@ -132,7 +139,7 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 7) {
     fun endSession(id: Long, seconds: Int, score: Float? = null, detail: String = "") {
         val n = query("SELECT COUNT(*) FROM shot WHERE session=$id") { it.getInt(0) }.first()
         if (n == 0 && score == null) writableDatabase.delete("session", "id=$id", null)
-        else { if (plan.tierAt() == Tier.FREE) query("SELECT drill,start FROM session WHERE id=$id") { it.getString(0) to it.getLong(1) }.firstOrNull()?.let { freeUse(it) }
+        else { query("SELECT drill FROM session WHERE id=$id") { it.getString(0) }.firstOrNull()?.let { spend(it) }
             writableDatabase.update("session", ContentValues().apply { put("seconds", seconds); put("score", score); put("detail", detail); put("synced", 0) }, "id=$id", null) }
         version++
     }
@@ -158,7 +165,37 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 7) {
     }
     /** O que já foi feito de graça neste celular. Vale para qualquer conta: criar outra não recomeça a semana. */
     private fun freeUses(): List<Pair<String, Long>> = text("gratis_feitos").orEmpty().split(";").mapNotNull { x -> x.split("|").takeIf { it.size == 2 }?.let { l -> l[1].toLongOrNull()?.let { l[0] to it } } }
-    private fun freeUse(u: Pair<String, Long>) { val week = System.currentTimeMillis() - 8 * Plan.DAY; putText("gratis_feitos", (freeUses().filter { it.second > week } + u).joinToString(";") { "${it.first}|${it.second}" }) }
+    private fun freeUse(u: Pair<String, Long>) { val week = if (TrueTime.gap == null) 0L else TrueTime.now() - 8 * Plan.DAY; putText("gratis_feitos", (freeUses().filter { it.second > week } + u).joinToString(";") { "${it.first}|${it.second}" }) }
+    // ---- usos do plano grátis: contam quando o treino começa de verdade, não quando termina. Assim, sair antes do fim não devolve a vez.
+    private class Use(val email: String, val drill: String, val at: Long, val sent: Boolean)
+    private val me get() = text("conta_email").orEmpty().lowercase()
+    private fun uses(): List<Use> = text("usos_conta").orEmpty().split(";").mapNotNull { x -> x.split("|").takeIf { it.size == 4 }?.let { l -> l[2].toLongOrNull()?.let { Use(l[0], l[1], it, l[3] == "1") } } }
+    /** Os velhos só saem com a hora certa: com o relógio do celular adiantado, sairiam antes do tempo. */
+    private fun keepUses(l: List<Use>) { val week = if (TrueTime.gap == null) 0L else TrueTime.now() - 8 * Plan.DAY; putText("usos_conta", l.filter { it.at > week }.joinToString(";") { "${it.email}|${it.drill}|${it.at}|${if (it.sent) 1 else 0}" }.ifEmpty { null }) }
+    /** Muda a cada uso gasto, para avisar o servidor na hora. */ var spent by mutableIntStateOf(0); private set
+    private val onFree get() = BuildConfig.API_URL.isNotBlank() && plan.tierAt() == Tier.FREE
+    /** Gasta a vez da semana. Chamado no primeiro arremesso ou aos [GRACE] segundos de exercício; de novo no fim, sem contar duas vezes. */
+    fun spend(drill: String) { if (!onFree || counted(drill)) return; val now = TrueTime.now(); freeUse(drill to now); keepUses(uses() + Use(me, drill, now, false)); spent++ }
+    /** Este exercício, aberto há pouco, já gastou a vez da semana. */
+    fun counted(drill: String): Boolean { if (!onFree) return false; val now = TrueTime.now(); return uses().any { it.email == me && it.drill == drill && now - it.at in 0..AGAIN } }
+    /** Usos desta conta que o servidor ainda não sabe. */
+    fun unsentUses(): List<Pair<String, Long>> = uses().filter { !it.sent && it.email == me }.map { it.drill to it.at }
+    fun sentUses(l: List<Pair<String, Long>>) = keepUses(uses().map { if (it.email == me && (it.drill to it.at) in l) Use(it.email, it.drill, it.at, true) else it })
+    /** O que o servidor sabe desta conta: apagar os dados do app ou trocar de celular não recomeça a semana. */
+    fun mergeUses(l: List<Pair<String, Long>>) { val have = uses(); val new = l.filter { (d, t) -> have.none { it.email == me && it.drill == d && kotlin.math.abs(it.at - t) < AGAIN } }; if (new.isNotEmpty()) keepUses(have + new.map { Use(me, it.first, it.second, true) }) }
+    /** O aviso, antes de começar, de quando a vez da semana é gasta. Nulo em plano pago ou se o treino está bloqueado. */
+    fun freeNote(d: Drill): String? = if (!onFree || blocked(d) != null) null else if (Drills.shoots(d.id)) "Plano grátis: 1 treino de arremesso por semana. Conta no primeiro arremesso, mesmo se você sair."
+        else "Plano grátis: 1 exercício de ${d.group.title} por semana. Conta depois de $GRACE segundos, mesmo se você sair."
+    /** Aprende a hora certa com a resposta do servidor. O número da vez em que o celular ligou diz se a conta ainda vale. */
+    fun learnTime(server: Long) { if (server <= 0) return; val gap = server - android.os.SystemClock.elapsedRealtime(); val old = TrueTime.gap; TrueTime.gap = gap; if (old != null && kotlin.math.abs(old - gap) <= 5000) return; putText("hora_certa", "${boot()}|$gap")
+        // Uso anotado com o relógio adiantado passa para agora: não prende a pessoa além dos 7 dias.
+        val now = TrueTime.now(); if (uses().any { it.at > now }) keepUses(uses().map { if (it.at > now) Use(it.email, it.drill, now, it.sent) else it })
+        if (freeUses().any { it.second > now }) putText("gratis_feitos", freeUses().joinToString(";") { "${it.first}|${minOf(it.second, now)}" }) }
+    /** Um código deste aparelho, que não diz quem é a pessoa: só serve para o limite grátis valer para o celular, e não para cada conta nova. */
+    val device: String by lazy { val id = android.provider.Settings.Secure.getString(resolver, android.provider.Settings.Secure.ANDROID_ID).orEmpty(); if (id.isEmpty()) "" else java.security.MessageDigest.getInstance("SHA-256").digest("labs:$id".toByteArray()).joinToString("") { "%02x".format(it) } }
+    /** O que o servidor sabe deste aparelho, de qualquer conta. */
+    fun mergeDevice(l: List<Pair<String, Long>>) { val have = freeUses(); l.filter { (d, t) -> have.none { it.first == d && kotlin.math.abs(it.second - t) < AGAIN } }.forEach { freeUse(it) } }
+    private fun boot() = android.provider.Settings.Global.getInt(resolver, android.provider.Settings.Global.BOOT_COUNT, -1)
     private fun usedUp(): List<Triple<Long, String, Long>> = text("usados").orEmpty().split(";").mapNotNull { x -> x.split("|").takeIf { it.size == 3 }?.let { Triple(it[0].toLong(), it[1], it[2].toLong()) } }
     /** Apagados aqui que o servidor ainda não sabe. */
     var toErase: List<String> get() = text("apagar_servidor").orEmpty().split(",").filter { it.isNotEmpty() }; set(v) = putText("apagar_servidor", v.joinToString(",").ifEmpty { null })
@@ -251,20 +288,22 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 7) {
      * Por que este treino não pode começar agora, ou null se pode.
      * Grátis: um treino de arremesso e um exercício de cada categoria a cada 7 dias, contados do último que foi feito. Atleta inativo não treina.
      */
-    fun blocked(d: Drill, p: Player = player, now: Long = System.currentTimeMillis()): Block? {
+    fun blocked(d: Drill, p: Player = player, now: Long = TrueTime.now()): Block? {
         if (team && p.id == NOBODY.id) return Block("Na conta de time, o treino é sempre de um atleta.", null, choose = true)
         if (!p.active) return Block("${p.name} está inativo no time. Ative o atleta nos Ajustes para treinar.", null)
         // Sem servidor ligado nesta versão, não há como assinar: nada é limitado.
         if (BuildConfig.API_URL.isBlank() || plan.tierAt() != Tier.FREE) return null
         val shoot = Drills.shoots(d.id)
         fun same(id: String) = Drills.byIdOrNull(id)?.let { if (shoot) Drills.shoots(id) else !Drills.shoots(id) && it.group == d.group } == true
-        val done = sessions(p.id).map { it.drill to it.start } + usedUp().filter { it.first == p.id }.map { it.second to it.third }
+        val done = (sessions(p.id).map { it.drill to it.start } + usedUp().filter { it.first == p.id }.map { it.second to it.third }).filter { TrueTime.gap == null || it.second <= now + 60_000 } + uses().filter { it.email == me }.map { it.drill to it.at }
         // Relógio do celular adiantado na hora do treino não pode segurar mais de uma semana.
         val mine = done.filter { it.second >= since && same(it.first) }.maxOfOrNull { minOf(it.second, now) }; val here = freeUses().filter { same(it.first) }.maxOfOrNull { minOf(it.second, now) }
         val last = maxOf(mine ?: 0L, here ?: 0L).takeIf { it > 0 } ?: return null
-        val free = last + 7 * Plan.DAY; if (now >= free) return null
+        val free = last + 7 * Plan.DAY
+        // Passou o prazo pelo relógio do celular, mas ele pode ter sido adiantado: a hora certa vem do servidor.
+        if (now >= free) return if (TrueTime.gap != null) null else Block("Ligue a internet por um instante para liberar o treino grátis desta semana.", null)
         if (mine == null || mine + 7 * Plan.DAY <= now) return Block((if (shoot) "Neste celular já foi feito um treino de arremesso" else "Neste celular já foi feito um exercício de ${d.group.title}") + " de graça nesta semana. O limite vale para o aparelho, mesmo com outra conta.", free)
-        return Block(if (shoot) "Você já fez o seu treino de arremesso. No plano grátis vale um a cada 7 dias." else "Você já fez o seu exercício de ${d.group.title}. No plano grátis vale um de cada categoria a cada 7 dias.", free)
+        return Block(if (shoot) "Você já usou o seu treino de arremesso desta semana. No plano grátis vale um a cada 7 dias." else "Você já usou o seu exercício de ${d.group.title} desta semana. No plano grátis vale um de cada categoria a cada 7 dias.", free)
     }
     private fun <T> query(sql: String, map: (Cursor) -> T): List<T> = readableDatabase.rawQuery(sql, null).use { c -> buildList { while (c.moveToNext()) add(map(c)) } }
 }

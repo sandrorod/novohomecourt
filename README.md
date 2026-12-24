@@ -6,6 +6,13 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.37
+
+- Plano grátis: a vez da semana é gasta no primeiro arremesso ou aos 10 segundos de exercício (`spend` em `Store.kt`), não mais no fim. Sair no meio, fechar o app ou tocar em "De novo" não dá outra vez.
+- Os usos vão para o servidor (`POST /usos`, tabela `chua_usos`, 8 dias): apagar os dados do app ou trocar de celular não recomeça a semana. Vão com um resumo do código do aparelho (`X-Aparelho`), para o limite valer também com outra conta.
+- O limite usa a hora do servidor (`TrueTime`): mudar a data do celular não libera antes. Depois de reiniciar sem internet, o app pede conexão para liberar a semana nova.
+- Tela inicial: imagens e nomes dos exercícios 20% menores; nas capas de treino, a linha da quadra passa sob os pés, rente ao nome.
+
 ## Novidades da 0.36
 
 - Mapa da Evolução: embaixo da porcentagem, as cestas e os arremessos de cada região (`HeatCourt.kt`).

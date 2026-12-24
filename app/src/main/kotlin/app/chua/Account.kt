@@ -79,9 +79,9 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
         try {
             c.requestMethod = method; c.connectTimeout = 8000; c.readTimeout = wait
             c.setRequestProperty("Content-Type", "application/json")
-            if (auth) token?.let { c.setRequestProperty("Authorization", "Bearer $it") }
+            if (auth) token?.let { c.setRequestProperty("Authorization", "Bearer $it"); if (path == "/eu" || path == "/usos") c.setRequestProperty("X-Aparelho", store.device) }
             if (body != null) { c.doOutput = true; c.outputStream.use { it.write(body.toString().toByteArray()) } }
-            val code = c.responseCode
+            val code = c.responseCode; store.learnTime(c.date)
             val text = (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
             val parsed: Any? = text.trim().let { t -> if (t.startsWith("[")) JSONArray(t) else if (t.startsWith("{")) JSONObject(t) else null }
             Reply(code, parsed).also { if (code == 401 && it.error == "outro_celular") signedOut(true) else if (code == 401 && auth && it.error == "sem_login") signedOut(false) }
@@ -169,7 +169,7 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
     /** Plano, time e convites; depois envia e baixa treinos. Chamado ao abrir o app e de tempos em tempos. */
     suspend fun sync(): Boolean {
         if (!enabled || !signedIn) return false
-        val r = call("GET", "/eu"); r.obj?.takeIf { r.ok }?.let { apply(it) } ?: return false
+        sendUses(); val r = call("GET", "/eu"); r.obj?.takeIf { r.ok }?.let { apply(it) } ?: return false
         syncPhoto(photoAt); erase(); push(); pull(); loadMessages(); return true
     }
 
@@ -280,6 +280,8 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
         store.savePlan(Plan(tier, p.optInt("vagas", 1), p.optLong("vence_em", 0L), p.optString("nome", "Grátis")))
         val conta = eu.getJSONObject("conta")
         conta.optLong("criada_em", 0L).let { if (it > 0) store.since = it }
+        fun used(k: String) = eu.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o -> o.getString("exercicio") to o.getLong("em") } } }.orEmpty()
+        store.mergeUses(used("usos")); store.mergeDevice(used("usos_aparelho"))
         val time = eu.optJSONObject("time")
         if (time != null) {
             for (m in members.filter { it.invite == "aceito" }) store.upsertRemote("m${m.id}", m.name, m.height, m.look, m.active)
@@ -297,6 +299,9 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
         }
     }
 
+    /** Conta ao servidor cada treino grátis começado, mesmo os que a pessoa largou no meio. Sem internet, vai na próxima. */
+    suspend fun sendUses() { if (!enabled || !signedIn) return; val l = store.unsentUses(); if (l.isEmpty()) return
+        if (call("POST", "/usos", JSONObject().put("usos", JSONArray(l.map { (d, t) -> JSONObject().put("exercicio", d).put("em", t) }))).ok) store.sentUses(l) }
     /** Apaga no servidor o que foi apagado do histórico neste celular. */
     private suspend fun erase() { val ids = store.toErase; if (ids.isEmpty()) return
         for (part in ids.chunked(500)) if (call("POST", "/treinos/apagar", JSONObject().put("ids", JSONArray(part))).ok) store.toErase = store.toErase - part.toSet() else return }

@@ -49,3 +49,12 @@ data class Offer(val id: String, val name: String, val team: Boolean, val per: S
             Offer("time_mensal", "Time Mensal", true, "mês", 3990, PACKS), Offer("time_anual", "Time Anual", true, "ano", 39900, PACKS.mapValues { it.value * 10 }))
     }
 }
+
+/**
+ * A hora de verdade, aprendida do servidor: adiantar ou atrasar o relógio do celular não muda o limite do plano grátis.
+ * Sem ter falado com o servidor desde que o celular ligou, vale o relógio do aparelho.
+ */
+object TrueTime {
+    /** Hora do servidor menos o tempo desde que o celular ligou. */ @Volatile var gap: Long? = null
+    fun now(): Long = gap?.let { it + android.os.SystemClock.elapsedRealtime() } ?: System.currentTimeMillis()
+}

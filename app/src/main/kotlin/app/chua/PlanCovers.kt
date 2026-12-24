@@ -40,8 +40,8 @@ internal fun courtIndex(p: CoachPlan) = p.color?.takeIf { it in Courts.indices }
 @Composable private fun Cover(d: Drill?, court: Color, title: String, sub: String, steps: List<Boolean>, modifier: Modifier, big: Boolean = false, on: Boolean = false, run: Boolean = false, corner: @Composable BoxScope.() -> Unit = {}) =
     Box(modifier.clip(RoundedCornerShape(12.dp)).background(court).background(Color.Black.copy(alpha = .22f)).then(if (on) Modifier.border(3.dp, Ink, RoundedCornerShape(12.dp)) else Modifier)) {
         Column(Modifier.fillMaxSize()) {
-            CompositionLocalProvider(LocalCourt provides court) { if (d != null) Scene(d, Modifier.fillMaxWidth().weight(1f), run = run, foot = .95f, fit = if (big) 14.dp else 10.dp) else Spacer(Modifier.weight(1f)) }
-            Column(Modifier.fillMaxWidth().padding(horizontal = if (big) 16.dp else 12.dp).padding(top = if (big) 12.dp else 8.dp, bottom = if (big) 16.dp else 12.dp)) {
+            CompositionLocalProvider(LocalCourt provides court) { if (d != null) Scene(d, Modifier.fillMaxWidth().weight(1f), run = run, foot = .97f, fit = if (big) 14.dp else 10.dp) else Spacer(Modifier.weight(1f)) }
+            Column(Modifier.fillMaxWidth().padding(horizontal = if (big) 16.dp else 12.dp).padding(top = if (big) 2.dp else 1.dp, bottom = if (big) 16.dp else 12.dp)) {
                 Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (big) 24.sp else 17.sp, lineHeight = if (big) 28.sp else 21.sp, letterSpacing = (-.3).sp, maxLines = if (big) 2 else 1, overflow = TextOverflow.Ellipsis)
                 Text(sub, Modifier.padding(top = 1.dp, bottom = if (steps.isEmpty()) 0.dp else if (big) 12.dp else 8.dp), color = Color.White.copy(alpha = .86f), fontSize = if (big) 15.sp else 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (steps.isNotEmpty()) Steps(steps) } }

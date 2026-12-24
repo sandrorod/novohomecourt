@@ -92,7 +92,7 @@ data class Drill(
 
 object Drills {
     val shooting = listOf(
-        Drill("livre", "Arremesso livre", "Sem limite. Conta acertos e erros até você parar.", Group.SHOOT),
+        Drill("livre", "Arremesso livre", "Conta acertos e erros até você parar.", Group.SHOOT),
         Drill("tres_pontos", "Desafio de 3 pontos", "Cinco posições, cinco bolas em cada uma, 70 segundos. A última bola de cada carrinho é de ouro e vale 2.", Group.SHOOT, seconds = 70, shots = 25,
             route = listOf(Spot.CORNER_L, Spot.WING_L, Spot.TOP, Spot.WING_R, Spot.CORNER_R), perSpot = 5, stars = listOf(8, 14, 20), hard = 3, contest = true,
             steps = listOf("Deixe cinco bolas em cada posição, ou tenha alguém para devolver a bola.", "Comece na zona morta esquerda. Depois de cada cinco arremessos o apito toca: vá para a próxima posição.", "As quatro primeiras valem 1 ponto. A quinta é a bola de ouro e vale 2. O máximo é 30.", "O relógio não para. A buzina encerra aos 70 segundos ou na última bola.")),

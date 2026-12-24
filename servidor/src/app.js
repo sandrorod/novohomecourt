@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { limitador, novoSegredo, passoTotp, ipDe, rede, redeDe } from './seguranca.js'
 import { medidas, cabeNaTela, ladoDoVideo, semRastro, pdfPerigoso } from './midia.js'
 import { criarIdentidade, DESAFIO } from './identidade.js'
-import { resumoDoTreino } from './exercicios.js'
+import { exercicio, resumoDoTreino } from './exercicios.js'
 import { rotasLoja } from './loja.js'
 import { rotasVozes } from './vozes.js'
 import { CARTAS } from './correio.js'
@@ -17,7 +17,7 @@ const scrypt = promisify(crypto.scrypt)
 const PAGINA_EXCLUIR = readFileSync(new URL('./excluir.html', import.meta.url), 'utf8')
 const PAGINA_MASTER = readFileSync(new URL('./master.html', import.meta.url), 'utf8')
 /** Mudou o texto dos termos ou da privacidade: mude a versão, e o app pede um novo aceite. */
-export const VERSAO_TERMOS = '4'
+export const VERSAO_TERMOS = '5'
 const COMUNS = new Set(['123456', '1234567', '12345678', '123456789', 'senha123', 'password', 'qwerty', 'qwerty123', '11111111', '00000000', 'basquete'])
 const sha = s => crypto.createHash('sha256').update(s).digest('hex')
 const limpa = e => typeof e === 'string' ? e.trim().toLowerCase() : ''
@@ -379,6 +379,8 @@ export function criarApp(db, opcoes = {}) {
     await q('DELETE FROM chua_treinos WHERE enviado_por=$1 AND conta_id IS NULL', [id])
     for (const m of await q('SELECT id FROM chua_membros WHERE conta_id=$1', [id])) await q('DELETE FROM chua_planos_treino_atletas WHERE membro_id=$1', [m.id])
     await q('DELETE FROM chua_planos_treino WHERE dono_id=$1', [id])
+    // O uso grátis do aparelho fica pelos 8 dias, sem ligação com a conta: excluir e criar outra não recomeça a semana.
+    await q('DELETE FROM chua_usos WHERE conta_id=$1 AND aparelho IS NULL', [id]); await q('UPDATE chua_usos SET conta_id=NULL WHERE conta_id=$1', [id])
     for (const tabela of ['chua_codigos', 'chua_fotos', 'chua_vozes_uso', 'chua_identidades', 'chua_aparelhos', 'chua_mensagens_contas', 'chua_mudancas_plano', 'chua_membros', 'chua_treinos', 'chua_logins', 'chua_master_sessoes', 'chua_master_2fa']) await q(`DELETE FROM ${tabela} WHERE conta_id=$1`, [id])
     await q('UPDATE chua_consentimentos SET conta_id=NULL, apagada_em=$2 WHERE conta_id=$1', [id, agora()])
     // Plano dado pelo master é da pessoa: acaba com a conta. O comprado fica pelo e-mail, para quem pagou poder voltar.
@@ -836,7 +838,7 @@ export function criarApp(db, opcoes = {}) {
     await q('INSERT INTO chua_aparelhos(conta_id, push, em) VALUES($1,$2,$3)', [req.conta, p, agora()])
     res.json({ ok: true })
   }))
-  app.get('/eu', rota(async (req, res) => res.json(await eu(req.conta))))
+  app.get('/eu', rota(async (req, res) => { const r = await eu(req.conta); res.json(r.plano.tipo === 'FREE' ? { ...r, usos_aparelho: await usosDoAparelho(aparelhoDe(req)) } : r) }))
   // Foto do perfil; na conta de time, a foto do time. O app já manda recortada e pequena.
   const fotoDe = async id => { const f = await um('SELECT em FROM chua_fotos WHERE conta_id=$1', [id]); return f ? Number(f.em) : null }
   async function mandarFoto(res, id) { const f = await um('SELECT dados FROM chua_fotos WHERE conta_id=$1', [id]); if (!f) throw new Erro(404, 'sem_foto', 'Sem foto'); mandarMidia(res, { tipo: 'image/jpeg', dados: f.dados }) }
@@ -1053,7 +1055,7 @@ export function criarApp(db, opcoes = {}) {
     const pagamentos_do_time = []
     for (const t of times) { const adm = await um('SELECT admin_id FROM chua_times WHERE id=$1', [t.id])
       for (const r of await q('SELECT * FROM chua_pagamentos WHERE conta_id=$1 ORDER BY pago_em DESC, id DESC LIMIT 50', [adm.admin_id])) pagamentos_do_time.push({ ...pagamentoPublico(r, false), time: t.nome }) }
-    return { push: opcoes.push?.publico ?? null, conta: c, plano, time, convites, times, treinos_do_tecnico: recebidos, meus_treinos: meus, pagamentos, pagamentos_do_time,
+    return { ...(plano.tipo === 'FREE' ? { usos: await usosDe(id) } : {}), push: opcoes.push?.publico ?? null, conta: c, plano, time, convites, times, treinos_do_tecnico: recebidos, meus_treinos: meus, pagamentos, pagamentos_do_time,
       termos_pendentes: !(await um('SELECT id FROM chua_consentimentos WHERE conta_id=$1 AND versao=$2 AND tipo=$3 LIMIT 1', [id, VERSAO_TERMOS, 'termos'])) }
   }
   const planoPublico = p => ({ id: p.id, titulo: p.titulo, exercicios: JSON.parse(p.exercicios || '[]'), tempos: JSON.parse(p.tempos || '{}'), criado_em: Number(p.criado_em), vezes: p.vezes, dias: p.dias, ativo: p.ativo, ...(p.cor != null ? { cor: p.cor } : {}), ...(p.time_nome ? { time: p.time_nome } : {}), ...(p.membros ? { membros: p.membros } : {}) })
@@ -1342,6 +1344,24 @@ export function criarApp(db, opcoes = {}) {
     const s = JSON.stringify(l.map(x => x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).filter(([, y]) => y === null || ['number', 'boolean'].includes(typeof y)).slice(0, 12)) : null)); return s.length <= 200_000 ? s : '[]'
   }
   const inteiro = (v, max) => Math.min(max, Math.max(0, Math.trunc(Number(v)) || 0))
+  // ---------- plano grátis: cada treino começado, terminado ou não. Fica aqui para apagar os dados do app não recomeçar a semana.
+  const usosDe = async conta => (await q('SELECT exercicio, em FROM chua_usos WHERE conta_id=$1 AND em>$2 ORDER BY em', [conta, agora() - 8 * DIA])).map(r => ({ exercicio: r.exercicio, em: Number(r.em) }))
+  /** Código do aparelho: um resumo sem volta, que não identifica a pessoa. */
+  const aparelhoDe = req => { const a = String(req.get('x-aparelho') ?? ''); return /^[0-9a-f]{64}$/.test(a) ? a : null }
+  const usosDoAparelho = async a => a ? (await q('SELECT exercicio, em FROM chua_usos WHERE aparelho=$1 AND em>$2 ORDER BY em DESC LIMIT 60', [a, agora() - 8 * DIA])).map(r => ({ exercicio: r.exercicio, em: Number(r.em) })) : []
+  app.post('/usos', rota(async (req, res) => {
+    barra(`usos:${req.conta}`, 60, 3600_000)
+    if ((await planoDaConta(req.conta)).tipo === 'FREE') {
+      const t = agora(), tem = await usosDe(req.conta)
+      for (const x of (Array.isArray(req.body?.usos) ? req.body.usos : []).slice(0, 40)) {
+        const id = String(x?.exercicio ?? ''), pedido = Number(x?.em); if (!exercicio(id) || !Number.isFinite(pedido) || pedido < t - 8 * DIA || tem.length >= 60) continue
+        const em = Math.round(Math.min(t, pedido)); if (tem.some(u => u.exercicio === id && Math.abs(u.em - em) < 3 * 3600_000)) continue
+        await q('INSERT INTO chua_usos(conta_id, aparelho, exercicio, em) VALUES($1,$2,$3,$4)', [req.conta, aparelhoDe(req), id, em]); tem.push({ exercicio: id, em })
+      }
+      await q('DELETE FROM chua_usos WHERE em<$1', [t - 8 * DIA])
+    }
+    res.json({ ok: true })
+  }))
   app.post('/treinos', rota(async (req, res) => {
     barra(`treinos:${req.conta}`, 240, 3600_000)
     const gratis = (await planoDaConta(req.conta)).tipo === 'FREE'

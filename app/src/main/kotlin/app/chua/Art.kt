@@ -72,8 +72,9 @@ private fun DrawScope.floor(y: Float) { drawRect(Color.Black.copy(alpha = .18f),
 val LocalCourt = staticCompositionLocalOf<Color?> { null }
 /** Fundo da cena: liso, com uma luz suave de cima, como num ginásio fotografado. Com [court], parede e piso pintados, com a linha da quadra. */
 fun DrawScope.backdrop(foot: Float, court: Color? = null) { val y = size.height * foot
-    if (court != null) { drawRect(court); drawRect(Color.Black.copy(alpha = .22f), Offset(0f, y - size.height * .1f), Size(size.width, size.height - y + size.height * .1f))
-        drawLine(Color.White.copy(alpha = .55f), Offset(0f, y - size.height * .1f), Offset(size.width, y - size.height * .1f), 2f * density); return }
+    // Boneco colado no pé da cena (as capas do início): a linha passa sob os pés, rente ao nome. Nas outras, fica um pouco atrás dele.
+    if (court != null) { val line = if (foot >= .97f) y else y - size.height * .1f; drawRect(court); drawRect(Color.Black.copy(alpha = .22f), Offset(0f, line), Size(size.width, size.height - line))
+        drawLine(Color.White.copy(alpha = .55f), Offset(0f, line), Offset(size.width, line), 2f * density); return }
     drawRect(Brush.verticalGradient(listOf(Color(0xFF1C1F23), Card), 0f, y))
     drawRect(Brush.radialGradient(listOf(Color.White.copy(alpha = .05f), Color.Transparent), Offset(size.width * .5f, 0f), size.maxDimension * .7f))
     floor(y)

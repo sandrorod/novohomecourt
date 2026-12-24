@@ -217,6 +217,15 @@ CREATE TABLE IF NOT EXISTS chua_aparelhos (
   conta_id INTEGER NOT NULL,
   em BIGINT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS chua_usos (
+  id SERIAL PRIMARY KEY,
+  conta_id INTEGER,
+  aparelho TEXT,
+  exercicio TEXT NOT NULL,
+  em BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS chua_usos_conta ON chua_usos (conta_id, em);
+CREATE INDEX IF NOT EXISTS chua_usos_aparelho ON chua_usos (aparelho, em);
 CREATE TABLE IF NOT EXISTS chua_loja_categorias (
   id SERIAL PRIMARY KEY,
   nome TEXT NOT NULL,
