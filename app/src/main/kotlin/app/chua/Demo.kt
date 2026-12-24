@@ -230,7 +230,8 @@ private fun other(l: Look): Look { fun far(a: Int, b: Int) = abs((a shr 16 and 2
     var px by remember { mutableIntStateOf(0) }; val img = remember { mutableStateListOf<ImageBitmap?>(null, null) }
     for (i in 0..1) { val cur by rememberUpdatedState(at(i).first.coerceAtMost(m.n - 1)); LaunchedEffect(px, looks[i]) { if (px > 0) snapshotFlow { cur }.conflate().collect { q -> withContext(Dispatchers.IO) { Athlete.frame(ctx, clip, q, px, looks[i]) }?.let { img[i] = it } } } }
     fun made(i: Int, loop: Int) = if (i == 0) loop % 4 != 2 else loop % 3 != 1
-    Canvas(modifier) { val fy = size.height * foot; backdrop(foot); val u = size.height * .60f * scale / 1.9f; val hh = u * m.ortho; val ww = hh * .8f; val top = fy - hh * m.floor
+    val court = LocalCourt.current
+    Canvas(modifier) { val fy = size.height * foot; backdrop(foot, court); val u = size.height * .60f * scale / 1.9f; val hh = u * m.ortho; val ww = hh * .8f; val top = fy - hh * m.floor
         val want = hh.toInt().coerceIn(120, 900); if (want != px && (px == 0 || abs(want - px) > 60)) px = want
         val rw = minOf(size.width * .15f, size.height * .13f); val hoop = Offset(size.width / 2, size.height * .40f * foot / .9f); hoopArt(hoop, rw)
         for (i in 0..1) { val x = size.width * if (i == 0) .17f else .83f; val left = x - ww / 2; img[i]?.let { b -> val draw = { drawImage(b, dstOffset = IntOffset(left.toInt(), top.toInt()), dstSize = IntSize(ww.toInt(), hh.toInt()), filterQuality = FilterQuality.High) }
@@ -252,7 +253,8 @@ private fun other(l: Look): Look { fun far(a: Int, b: Int) = abs((a shr 16 and 2
     fun at(i: Int): Pair<Float, Int> = if (!run) (m.still / m.fps.toFloat() + i * lap / demo.per) % lap to 0 else (t.value * (if (i == 0) 1f else .86f) + i * .4f).let { it % lap to (it / lap).toInt() }
     var px by remember { mutableIntStateOf(0) }; val img = remember { mutableStateListOf<ImageBitmap?>(null, null) }
     for (i in 0..1) { val cur by rememberUpdatedState((at(i).first * m.fps).toInt().coerceIn(0, m.n - 1)); LaunchedEffect(px, looks[i], mode) { if (px > 0) snapshotFlow { cur }.conflate().collect { q -> withContext(Dispatchers.IO) { Athlete.frame(ctx, demo.clip, q, px, looks[i]) }?.let { img[i] = it } } } }
-    Canvas(modifier) { val fy = size.height * foot; backdrop(foot)
+    val court = LocalCourt.current
+    Canvas(modifier) { val fy = size.height * foot; backdrop(foot, court)
         // Os alvos vão até 1 m para cada lado: o boneco diminui até tudo caber na metade dele.
         val k = minOf(scale, size.width / 4.3f * 1.9f / (size.height * .72f)); val u = size.height * .72f * k / 1.9f; val hh = u * m.ortho; val ww = hh * .8f; val top = fy - hh * m.floor
         val want = hh.toInt().coerceIn(120, 900); if (want != px && (px == 0 || abs(want - px) > 60)) px = want
@@ -285,9 +287,10 @@ private fun other(l: Look): Look { fun far(a: Int, b: Int) = abs((a shr 16 and 2
     val cur by rememberUpdatedState(idx)
     val look = Athlete.look; val suit = Athlete.coach
     LaunchedEffect(clip, px, look, suit) { if (px > 0) snapshotFlow { cur }.conflate().collect { i -> withContext(Dispatchers.IO) { Athlete.frame(ctx, clip, i, px, look, suit) }?.let { img = it } } }
+    val court = LocalCourt.current
     Box(modifier) {
         Canvas(Modifier.fillMaxSize()) {
-            val fy = size.height * foot; backdrop(foot); val u = size.height * .72f * scale / 1.9f
+            val fy = size.height * foot; backdrop(foot, court); val u = size.height * .72f * scale / 1.9f
             // Escala comum a todos os movimentos: o atleta (1,9 m) ocupa 72% da altura vezes [scale].
             val hh = u * m.ortho; val ww = hh * .8f; val top = fy - hh * m.floor; val left = size.width * ax - ww / 2; val feet = Offset(size.width * ax, fy)
             val want = if (small) 120 else hh.toInt().coerceIn(120, 900); if (want != px && (px == 0 || abs(want - px) > 60)) px = want

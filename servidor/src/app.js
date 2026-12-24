@@ -20,7 +20,7 @@ const PAGINA_MASTER = readFileSync(new URL('./master.html', import.meta.url), 'u
 export const VERSAO_TERMOS = '4'
 const COMUNS = new Set(['123456', '1234567', '12345678', '123456789', 'senha123', 'password', 'qwerty', 'qwerty123', '11111111', '00000000', 'basquete'])
 const sha = s => crypto.createHash('sha256').update(s).digest('hex')
-const limpa = e => String(e ?? '').trim().toLowerCase()
+const limpa = e => typeof e === 'string' ? e.trim().toLowerCase() : ''
 const emailOk = e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)
 
 async function hashSenha(senha) {
@@ -219,7 +219,15 @@ export function criarApp(db, opcoes = {}) {
   // outra pessoa não consegue nem tentar adivinhar nem gastar as tentativas do dono.
   const CODIGO = { minutos: 15, erros: 5 }
   const semCorreio = () => { if (!correio) throw new Erro(503, 'sem_correio', 'O envio de e-mail ainda não está ligado. Escreva para o suporte do LABS Mais Basquete.') }
-  const limiteCodigo = (req, email) => { barra(`codigo:${redeDe(req)}`, 20, 3600_000); barra(`codigo:${email}`, 5, 3600_000); barra(`codigos:${email}`, 15, DIA) }
+  // Quem já entrou na conta conta pela conta: pedidos de fora com o e-mail dela não atrapalham.
+  const limiteDaConta = (req, id) => { barra(`codigo:${redeDe(req)}`, 20, 3600_000); barra(`codigo:conta:${id}`, 5, 3600_000); barra(`codigos:conta:${id}`, 15, DIA) }
+  /** Sem login. Depois de muitos pedidos para o mesmo e-mail, só passa quem está numa rede onde o dono já entrou: ninguém tranca a recuperação dele. */
+  async function limiteDaSenha(req, email) {
+    const de = redeDe(req); barra(`codigo:${de}`, 20, 3600_000); barra(`codigo:${de}:${email}`, 5, 3600_000)
+    const hora = limite(`codigo:${email}`, 5, 3600_000), dia = limite(`codigos:${email}`, 15, DIA); if (hora && dia) return
+    const c = await um('SELECT id FROM chua_contas WHERE email=$1', [email])
+    if (!c || !await redeConhecida(c.id, de)) barra(`codigo-cheio:${de}:${email}`, 0, 3600_000)
+  }
   const resumoCodigo = (pedido, codigo) => sha(`${pedido}:${codigo}`)
   async function mandarCodigo(pedido, tipo, id, email) {
     const codigo = String(crypto.randomInt(1_000_000)).padStart(6, '0')
@@ -266,7 +274,7 @@ export function criarApp(db, opcoes = {}) {
   app.post('/senha/esqueci', rota(async (req, res) => {
     semCorreio(); const email = limpa(req.body?.email)
     if (!emailOk(email) || email.length > 200) throw new Erro(400, 'email_invalido', 'E-mail inválido')
-    limiteCodigo(req, email); const pedido = novoPedido()
+    await limiteDaSenha(req, email); const pedido = novoPedido()
     // A resposta sai antes de procurar a conta: é igual, e no mesmo tempo, para e-mail com e sem conta.
     res.json({ pedido })
     // A senha do master só muda no Easypanel.
@@ -276,7 +284,7 @@ export function criarApp(db, opcoes = {}) {
   }))
   app.post('/senha/nova', rota(async (req, res) => {
     semCorreio(); const b = req.body ?? {}
-    await senhaOk(b.nova) // antes de gastar o código
+    barra(`nova:${redeDe(req)}`, 60, 15 * 60_000); await senhaOk(b.nova) // antes de gastar o código
     const c = await usarCodigo(req, 'senha', b), aparelho = String(b.aparelho ?? '').slice(0, 80)
     await q('UPDATE chua_contas SET senha=$2, sem_senha=false WHERE id=$1', [c.id, await hashSenha(String(b.nova))])
     await q('DELETE FROM chua_codigos WHERE conta_id=$1', [c.id])
@@ -716,7 +724,7 @@ export function criarApp(db, opcoes = {}) {
     const so = ms.filter(m => !m.para_todos && n.get(m.id)?.enviadas === 1).map(m => m.id), quem = new Map()
     if (so.length) for (const r of await q('SELECT mc.mensagem_id, c.nome, c.email FROM chua_mensagens_contas mc JOIN chua_contas c ON c.id=mc.conta_id WHERE mc.mensagem_id>=$1', [desde])) quem.set(r.mensagem_id, r.nome || r.email)
     return ms.map(m => { const { enviadas = 0, abertas = 0, lidas = 0 } = n.get(m.id) ?? {}
-      return { id: m.id, titulo: m.titulo, texto: m.texto, para_todos: m.para_todos, para: so.includes(m.id) ? quem.get(m.id) ?? null : null, em: Number(m.criada_em), enviadas, abertas, lidas, midias: anexos.filter(a => a.mensagem_id === m.id).map(({ mensagem_id, ...a }) => ({ ...a, mostra: ANEXOS[a.tipo] })) } })
+      return { id: m.id, titulo: m.titulo, texto: m.texto, flash: m.flash, link: m.link, para_todos: m.para_todos, para: so.includes(m.id) ? quem.get(m.id) ?? null : null, em: Number(m.criada_em), enviadas, abertas, lidas, midias: anexos.filter(a => a.mensagem_id === m.id).map(({ mensagem_id, ...a }) => ({ ...a, mostra: ANEXOS[a.tipo] })) } })
   }
   const mensagemMaster = async m => (await mensagensMaster([m]))[0]
   painel.post('/midias', (req, res, next) => master(async (req, res) => {
@@ -743,16 +751,23 @@ export function criarApp(db, opcoes = {}) {
     const pagina = Math.min(paginas, Math.max(1, parseInt(req.query.pagina) || 1)) // apagou a última da página: volta para a anterior
     res.json({ total, pagina, paginas, mensagens: await mensagensMaster(await q(`SELECT * FROM chua_mensagens WHERE origem='master' AND oculta=false ORDER BY id DESC LIMIT ${POR_PAGINA} OFFSET ${(pagina - 1) * POR_PAGINA}`)) })
   }))
+  /** O endereço que abre ao tocar na imagem. Aceita sem o https:// na frente; só site, nada que abra outro app escondido. */
+  const linkDaImagem = x => { const t = typeof x === 'string' ? x.trim() : ''; if (!t) return ''
+    let u = null; try { u = new URL(/^[a-z][a-z0-9+.-]*:(?!\d)/i.test(t) ? t : `https://${t}`) } catch {}
+    if (!u || !['https:', 'http:'].includes(u.protocol) || u.username || u.password || !/\.[a-z0-9-]{2,}$/i.test(u.hostname) || /\s/.test(t) || u.href.length > 1000) throw new Erro(400, 'link_invalido', 'O link da imagem não parece um endereço. Use algo como https://exemplo.com.br')
+    return u.href }
   painel.post('/mensagens', master(async (req, res) => {
     const b = req.body ?? {}, titulo = String(b.titulo ?? '').trim().slice(0, LIMITES.titulo), texto = String(b.texto ?? '').trim().slice(0, LIMITES.texto)
     if (!titulo) throw new Erro(400, 'sem_titulo', 'Escreva o título')
     const midias = [...new Set((Array.isArray(b.midias) ? b.midias : []).map(Number).filter(Number.isInteger))].slice(0, LIMITES.anexos)
     if (!texto && !midias.length) throw new Erro(400, 'sem_conteudo', 'Escreva a mensagem ou junte um anexo')
+    const link = linkDaImagem(b.link)
+    if (link && !(midias.length && (await Promise.all(midias.map(id => um('SELECT tipo FROM chua_midias WHERE id=$1 AND mensagem_id IS NULL', [id])))).some(x => x && ANEXOS[x.tipo] === 'imagem'))) throw new Erro(400, 'link_sem_imagem', 'Escolha uma imagem para pôr o link')
     const contas = await destino(b.para)
-    const m = await um('INSERT INTO chua_mensagens(titulo, texto, para_todos, criada_em) VALUES($1,$2,$3,$4) RETURNING *', [titulo, texto, b.para === 'todos', agora()])
+    const m = await um('INSERT INTO chua_mensagens(titulo, texto, para_todos, criada_em, flash, link) VALUES($1,$2,$3,$4,$5,$6) RETURNING *', [titulo, texto, b.para === 'todos', agora(), b.flash === true, link])
     for (const id of midias) await q('UPDATE chua_midias SET mensagem_id=$1 WHERE id=$2 AND mensagem_id IS NULL', [m.id, id])
     await entregar(m.id, contas)
-    await anotar(req, `enviou_mensagem ${m.id}${b.para === 'todos' ? ' para todos' : ''}`, b.para === 'todos' ? null : contas[0])
+    await anotar(req, `enviou_mensagem ${m.id}${m.flash ? ' flash' : ''}${b.para === 'todos' ? ' para todos' : ''}`, b.para === 'todos' ? null : contas[0])
     res.status(201).json(await mensagemMaster(m))
   }))
   painel.get('/mensagens/:id', master(async (req, res) => {
@@ -853,7 +868,7 @@ export function criarApp(db, opcoes = {}) {
   // Mensagens do master para esta conta, das mais novas para as mais antigas.
   // Com ?marca= (a da última resposta), o pedido espera até mudar alguma coisa: a mensagem chega na hora com o app aberto.
   async function caixa(conta) {
-    const l = await q('SELECT m.id, m.titulo, m.texto, mc.enviada_em, mc.envios, mc.aberta_em FROM chua_mensagens_contas mc JOIN chua_mensagens m ON m.id=mc.mensagem_id WHERE mc.conta_id=$1 ORDER BY mc.enviada_em DESC, m.id DESC LIMIT 100', [conta])
+    const l = await q('SELECT m.id, m.titulo, m.texto, m.flash, m.link, mc.enviada_em, mc.envios, mc.aberta_em FROM chua_mensagens_contas mc JOIN chua_mensagens m ON m.id=mc.mensagem_id WHERE mc.conta_id=$1 ORDER BY mc.enviada_em DESC, m.id DESC LIMIT 100', [conta])
     return { l, marca: sha(l.map(r => `${r.id}:${r.envios}:${r.aberta_em != null}`).join()).slice(0, 16) }
   }
   app.get('/mensagens', rota(async (req, res) => {
@@ -867,7 +882,7 @@ export function criarApp(db, opcoes = {}) {
       if (res.destroyed) return
     }
     const { l, marca } = c ?? await caixa(req.conta)
-    res.json({ marca, mensagens: await Promise.all(l.map(async r => ({ id: r.id, titulo: r.titulo, texto: r.texto, em: Number(r.enviada_em), envio: r.envios, aberta: r.aberta_em != null, midias: await midiasDe(r.id) }))) })
+    res.json({ marca, mensagens: await Promise.all(l.map(async r => ({ id: r.id, titulo: r.titulo, texto: r.texto, flash: r.flash, link: r.link, em: Number(r.enviada_em), envio: r.envios, aberta: r.aberta_em != null, midias: await midiasDe(r.id) }))) })
   }))
   app.post('/mensagens/:id/:passo', rota(async (req, res) => {
     const coluna = { aberta: 'aberta_em', lida: 'lida_em' }[req.params.passo]; if (!coluna) throw new Erro(404, 'nao_existe', 'Não existe')
@@ -890,7 +905,7 @@ export function criarApp(db, opcoes = {}) {
       mudancas_de_plano: await mudancasDe(id),
       foto_jpeg_base64: (await um('SELECT dados FROM chua_fotos WHERE conta_id=$1', [id]))?.dados ?? null,
       entra_com: (await q('SELECT chave, em FROM chua_identidades WHERE conta_id=$1', [id])).map(r => ({ com: r.chave.split(':')[0], desde: Number(r.em) })),
-      mensagens: await q('SELECT m.titulo, m.texto, mc.enviada_em, mc.aberta_em, mc.lida_em FROM chua_mensagens_contas mc JOIN chua_mensagens m ON m.id=mc.mensagem_id WHERE mc.conta_id=$1 ORDER BY mc.enviada_em', [id]),
+      mensagens: await q('SELECT m.titulo, m.texto, m.flash, m.link, mc.enviada_em, mc.aberta_em, mc.lida_em FROM chua_mensagens_contas mc JOIN chua_mensagens m ON m.id=mc.mensagem_id WHERE mc.conta_id=$1 ORDER BY mc.enviada_em', [id]),
       autorizacoes: await autorizacoesDe('conta_id=$1', [id]),
       acessos: await q('SELECT acao, ip, aparelho, em FROM chua_acessos WHERE conta_id=$1 ORDER BY id', [id]) }
     // Os treinos vão aos poucos, para um histórico grande não ocupar a memória do servidor.
@@ -927,7 +942,7 @@ export function criarApp(db, opcoes = {}) {
   app.post('/eu/email/codigo', rota(async (req, res) => {
     semCorreio(); const c = await um('SELECT email, email_confirmado_em FROM chua_contas WHERE id=$1', [req.conta])
     if (c.email_confirmado_em != null) return res.json({ confirmado: true })
-    limiteCodigo(req, c.email); const pedido = novoPedido()
+    limiteDaConta(req, req.conta); const pedido = novoPedido()
     try { await mandarCodigo(pedido, 'email', req.conta, c.email) } catch (e) { falhaCorreio(e); throw new Erro(503, 'email_nao_saiu', 'Não deu para enviar o e-mail agora. Confira o endereço e tente de novo.') }
     res.json({ pedido })
   }))

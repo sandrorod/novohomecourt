@@ -167,13 +167,14 @@ fun clock(s: Int) = "%d:%02d".format(s / 60, s % 60)
     val ready = px > 0; val small = px < 130
     // Só recomeça se o tamanho do quadro muda de verdade: recomeçar a cada aproximação jogava fora o que já estava quase pronto.
     LaunchedEffect(part, ready, small, look, suit) { if (ready) snapshotFlow { at(now()) }.conflate().collect { i -> withContext(Dispatchers.IO) { Athlete.frame(ctx, part.clip, i, px, look, suit) }?.let { img = it; seen = i } } }
+    val court = LocalCourt.current
     Canvas(modifier.clipToBounds()) {
         // As marcas seguem o quadro que está na tela ([seen]): num celular lento elas não se adiantam ao boneco.
         // O chão fica parado e o jogador, sempre de corpo inteiro no mesmo nível: nada de aproximar nem de correr o piso.
         val i = seen; val fx = size.width / 2; val fy = size.height * foot
         // Percurso com cones: a imagem é larga e cabe inteira de um lado ao outro; na miniatura, só o meio dela.
         val tall = size.height * .72f * scale / 1.9f; val u = m.span?.let { minOf(tall, size.width / (if (still) it * .5f else it)) } ?: tall
-        backdrop(foot)
+        backdrop(foot, court)
         val hh = u * m.ortho; val ww = m.span?.let { it * u } ?: (hh * .8f); val want = hh.toInt().coerceIn(120, 900); if (want != px && (px == 0 || kotlin.math.abs(want - px) > 160)) px = want
         fun p(k: String, n: Int = i): Offset? = j[k]?.getOrNull(n)?.let { Offset(fx + it.x * u, fy - it.y * u) }
         if (marks && img != null && "quadril" in part.show && part.clip.startsWith("quadril")) track(part, j["quadril"], i, fx, fy, u, 1.9f)

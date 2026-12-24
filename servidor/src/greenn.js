@@ -15,5 +15,5 @@ const vazio = o => !o || !Object.keys(o).length
 /** Sem GREENN_SEGREDO o servidor não recebe o aviso da compra: os links ficam escondidos, para ninguém pagar e ficar sem o plano. */
 export const configurarGreenn = ({ segredo = '', planos, links } = {}) => ({
   greennPlanos: vazio(planos) ? PLANOS_GREENN : planos,
-  greennLinks: vazio(links) ? (segredo.length >= 16 ? LINKS_GREENN : {}) : links,
+  greennLinks: segredo.length < 16 ? {} : vazio(links) ? LINKS_GREENN : links,
 })

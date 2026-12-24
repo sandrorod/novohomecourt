@@ -68,11 +68,15 @@ fun DrawScope.hoopArt(c: Offset, w: Float) {
 
 private fun DrawScope.floor(y: Float) { drawRect(Color.Black.copy(alpha = .18f), Offset(0f, y), Size(size.width, size.height - y)); drawLine(Color.White.copy(alpha = .08f), Offset(0f, y), Offset(size.width, y), 1f * density) }
 
-/** Fundo da cena: liso, com uma luz suave de cima, como num ginásio fotografado. */
-fun DrawScope.backdrop(foot: Float) {
-    drawRect(Brush.verticalGradient(listOf(Color(0xFF1C1F23), Card), 0f, size.height * foot))
+/** A cor da quadra onde a cena acontece. Sem cor, é o ginásio escuro de sempre. */
+val LocalCourt = staticCompositionLocalOf<Color?> { null }
+/** Fundo da cena: liso, com uma luz suave de cima, como num ginásio fotografado. Com [court], parede e piso pintados, com a linha da quadra. */
+fun DrawScope.backdrop(foot: Float, court: Color? = null) { val y = size.height * foot
+    if (court != null) { drawRect(court); drawRect(Color.Black.copy(alpha = .22f), Offset(0f, y - size.height * .1f), Size(size.width, size.height - y + size.height * .1f))
+        drawLine(Color.White.copy(alpha = .55f), Offset(0f, y - size.height * .1f), Offset(size.width, y - size.height * .1f), 2f * density); return }
+    drawRect(Brush.verticalGradient(listOf(Color(0xFF1C1F23), Card), 0f, y))
     drawRect(Brush.radialGradient(listOf(Color.White.copy(alpha = .05f), Color.Transparent), Offset(size.width * .5f, 0f), size.maxDimension * .7f))
-    floor(size.height * foot)
+    floor(y)
 }
 
 /** Relógio das animações; parado, a cena fica num instante bom de mostrar. */

@@ -8,11 +8,15 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 
 ## Novidades da 0.34
 
+- Mensagem flash: um botão em "Nova mensagem" do painel faz a mensagem abrir sozinha, na tela inteira do celular (`FlashScreen` em `Messages.kt`). Com imagem, é só ela, de ponta a ponta. Com o app fechado chega o aviso, e a tela abre ao entrar.
+- Link na imagem: o painel põe um endereço na primeira imagem da mensagem, e o toque leva direto. Só http e https.
+- Tela inicial: os treinos viraram capas com cor de quadra e o boneco fazendo o exercício (`PlanCovers.kt`). Gravar ou não é uma chave só.
+- Montar treino, refeito (`PlanEditor.kt`): o nome no alto, exercícios em imagens por área, com busca, ordem que se muda arrastando, frequência e atletas cada um na sua página.
 - "Esqueci a senha": código de 6 números por e-mail, na entrada do app (`Mail.kt`, `servidor/src/correio.js`). Vale 15 minutos, aguenta 5 erros e só serve no celular que pediu.
 - Confirmação de e-mail: a compra feita com o e-mail de uma conta só entra nela depois que a pessoa confirma o endereço. Quem errou o e-mail ao criar a conta corrige na mesma tela.
 - Assinaturas na Greenn: 4 produtos e 14 links em `servidor/src/greenn.js`. Os botões de compra aparecem quando `GREENN_SEGREDO` está preenchido.
 - Vagas do time reconhecidas também no cartão parcelado com juros.
-- Os dois só aparecem depois de configurar o e-mail no Easypanel (`servidor/README.md`, "E-mail").
+- "Esqueci a senha" e a confirmação só aparecem depois de configurar o e-mail no Easypanel (`servidor/README.md`, "E-mail").
 
 ## Novidades da 0.33
 

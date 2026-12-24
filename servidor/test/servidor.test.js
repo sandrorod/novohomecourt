@@ -629,6 +629,35 @@ test('mensagens do master: envio, aberta, lida, anexo, reenvio e apagar', async 
   } finally { S.fechar() }
 })
 
+test('link da imagem: precisa de imagem, só aceita site e chega ao app', async () => {
+  const S = await servidor()
+  try {
+    const m = (await S.chamar('POST', '/master/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json.token, a = (await conta(S, 'ana@exemplo.com')).token
+    const foto = async () => (await (await fetch(`${S.base}/master/midias?nome=a.png`, { method: 'POST', headers: { 'content-type': 'image/png', authorization: `Bearer ${m}` }, body: pngDe(60, 60) })).json()).id
+    const manda = async (link, midias) => S.chamar('POST', '/master/mensagens', { para: 'ana@exemplo.com', titulo: 'Oi', texto: 'x', flash: true, link, midias }, m)
+    assert.equal((await manda('https://exemplo.com.br')).json.erro, 'link_sem_imagem')
+    const id = await foto(); for (const ruim of ['javascript:alert(1)', 'intent://x.com#Intent;end', 'chua://entrar', 'https://a:b@exemplo.com', 'oi', 'exemplo com.br', 'file:///x.y']) assert.equal((await manda(ruim, [id])).json.erro, 'link_invalido', ruim)
+    const ok = await manda('exemplo.com.br/loja?a=1&b=2', [id]); assert.equal(ok.status, 201, JSON.stringify([id, ok.json])); assert.equal(ok.json.link, 'https://exemplo.com.br/loja?a=1&b=2')
+    assert.equal((await manda('', [await foto()])).json.link, '')
+    assert.deepEqual((await S.chamar('GET', '/mensagens', undefined, a)).json.mensagens.map(x => x.link).sort(), ['', 'https://exemplo.com.br/loja?a=1&b=2'])
+  } finally { S.fechar() }
+})
+
+test('mensagem flash: o app recebe a marca, reenviar mantém e a comum continua comum', async () => {
+  const S = await servidor()
+  try {
+    const m = (await S.chamar('POST', '/master/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json.token
+    const a = (await conta(S, 'ana@exemplo.com')).token, manda = async flash => (await S.chamar('POST', '/master/mensagens', { para: 'ana@exemplo.com', titulo: 'Oi', texto: 'x', flash }, m)).json
+    const f = await manda(true); assert.equal(f.flash, true); assert.equal((await manda()).flash, false); assert.equal((await manda('sim')).flash, false)
+    const caixa = async () => (await S.chamar('GET', '/mensagens', undefined, a)).json.mensagens
+    assert.deepEqual((await caixa()).filter(x => x.flash).map(x => x.id), [f.id])
+    await S.chamar('POST', `/mensagens/${f.id}/aberta`, undefined, a); await S.chamar('POST', `/master/mensagens/${f.id}/reenviar`, { para: 'ana@exemplo.com' }, m)
+    const de = (await caixa()).find(x => x.id === f.id); assert.deepEqual([de.flash, de.aberta, de.envio], [true, false, 2])
+    assert.equal((await S.chamar('GET', '/master/mensagens', undefined, m)).json.mensagens.find(x => x.id === f.id).flash, true)
+    assert.equal((await S.chamar('POST', '/master/mensagens', { para: 'todos', titulo: 'Oi', texto: 'x', flash: true }, a)).status, 401) // só o master
+  } finally { S.fechar() }
+})
+
 test('mensagem chega na hora: o pedido espera, acorda ao enviar e ao apagar', async () => {
   const S = await servidor({}, { espera: 4000 })
   try {
@@ -1333,6 +1362,13 @@ test('esqueci a senha: erros, prazo, limites e master', async () => {
     const dois = await Promise.all([1, 2].map(i => S.chamar('POST', '/senha/nova', { pedido: p3, codigo: c3, nova: `nova-senha-${i}` })))
     assert.deepEqual(dois.map(r => r.status).sort(), [200, 400]); assert.ok(c0)
     assert.equal((await S.db.query('SELECT * FROM chua_codigos')).rows.length, 0)
+    // Pedidos de fora não trancam o dono: da rede onde ele já entrou, o código ainda sai. E confirmar o e-mail tem conta própria.
+    await S.chamar('POST', '/contas', { email: 'bia@exemplo.com', senha: 'segredo1' }, null, '198.51.100.7')
+    for (let i = 0; i < 5; i++) assert.equal((await pedir('bia@exemplo.com', `203.0.${i + 1}.9`)).status, 200)
+    assert.equal((await pedir('bia@exemplo.com', '203.0.99.9')).status, 429); assert.equal((await pedir('bia@exemplo.com', '198.51.100.7')).status, 200)
+    const bia = (await S.chamar('POST', '/entrar', { email: 'bia@exemplo.com', senha: 'segredo1' }, null, '198.51.100.7')).json.token
+    assert.equal((await S.chamar('POST', '/eu/email/codigo', {}, bia, '198.51.100.7')).status, 200)
+    assert.equal((await S.chamar('POST', '/senha/esqueci', { email: { toString: 1 } })).status, 400)
   } finally { S.fechar() }
 })
 
@@ -1388,7 +1424,7 @@ test('SMTP: só fala com criptografia e monta a mensagem certa', async () => {
 })
 
 test('links da Greenn: um por plano e pacote, escondidos sem a chave', () => {
-  assert.deepEqual(configurarGreenn({ segredo: '' }).greennLinks, {}); assert.equal(configurarGreenn({}).greennPlanos, PLANOS_GREENN)
+  assert.deepEqual(configurarGreenn({ segredo: '' }).greennLinks, {}); assert.deepEqual(configurarGreenn({ links: { pro_mensal: 'https://a.b/c' } }).greennLinks, {}); assert.equal(configurarGreenn({}).greennPlanos, PLANOS_GREENN)
   assert.deepEqual(configurarGreenn({ segredo: 'x'.repeat(16), links: { pro_mensal: 'https://a.b/c' }, planos: { 9: { plano: 'pro_anual' } } }), { greennPlanos: { 9: { plano: 'pro_anual' } }, greennLinks: { pro_mensal: 'https://a.b/c' } })
   const v = vitrineDe(configurarGreenn({ segredo: 'x'.repeat(16) }).greennLinks), todos = []
   for (const p of v) {

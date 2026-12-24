@@ -44,7 +44,7 @@ data class Media(val id: Long, val type: String, val name: String, val size: Lon
 /** Entrada com Google ou Apple a meio caminho: [step] diz o que falta da pessoa. */
 data class Social(val code: String, val step: Step, val email: String, val name: String = "") { enum class Step { NEW, PASSWORD } }
 /** Mensagem enviada pelo LABS Mais Basquete. [sent]: quantas vezes foi enviada; reenviada, volta a ser nova. */
-data class Message(val id: Long, val title: String, val text: String, val at: Long, val sent: Int, val opened: Boolean, val media: List<Media>) { val key get() = "$id:$sent" }
+data class Message(val id: Long, val title: String, val text: String, val at: Long, val sent: Int, val opened: Boolean, val media: List<Media>, /** Abre sozinha, na tela inteira. */ val flash: Boolean = false, /** O que abre ao tocar na primeira imagem. */ val link: String = "") { val key get() = "$id:$sent" }
 
 /**
  * A conta no servidor: entrar, plano, time e envio dos treinos.
@@ -382,7 +382,7 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
     private fun readMessages(t: String?): List<Message> = try { val a = JSONArray(t ?: "[]"); val seen = tell; (0 until a.length()).map { a.getJSONObject(it).let { o ->
         val id = o.getLong("id"); val n = o.optInt("envio", 1); val l = o.optJSONArray("midias")
         Message(id, o.optString("titulo"), o.optString("texto"), o.optLong("em"), n, o.optBoolean("aberta") || seen.any { s -> s.startsWith("$id:$n:") },
-            (0 until (l?.length() ?: 0)).map { i -> l!!.getJSONObject(i).let { m -> Media(m.getLong("id"), m.optString("tipo"), m.optString("nome"), m.optLong("tamanho"), m.optString("mostra")) } }) } } } catch (e: Exception) { emptyList() }
+            (0 until (l?.length() ?: 0)).map { i -> l!!.getJSONObject(i).let { m -> Media(m.getLong("id"), m.optString("tipo"), m.optString("nome"), m.optLong("tamanho"), m.optString("mostra")) } }, o.optBoolean("flash"), o.optString("link").takeIf { it.startsWith("https://") || it.startsWith("http://") }.orEmpty()) } } } catch (e: Exception) { emptyList() }
     suspend fun loadMessages() { if (!enabled || !signedIn) return
         for (x in tell) { val (id, _, step) = x.split(":"); val r = call("POST", "/mensagens/$id/$step", JSONObject()); if (r.code == 0) return; tell = tell - x }
         call("GET", "/mensagens").obj?.let(::take) }

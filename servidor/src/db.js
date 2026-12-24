@@ -187,7 +187,9 @@ CREATE TABLE IF NOT EXISTS chua_mensagens (
   para_todos BOOLEAN NOT NULL DEFAULT false,
   criada_em BIGINT NOT NULL,
   origem TEXT NOT NULL DEFAULT 'master',
-  oculta BOOLEAN NOT NULL DEFAULT false
+  oculta BOOLEAN NOT NULL DEFAULT false,
+  flash BOOLEAN NOT NULL DEFAULT false,
+  link TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS chua_mensagens_contas (
   id SERIAL PRIMARY KEY,
@@ -282,7 +284,7 @@ export async function migrate(db) {
   // Treinos do técnico de antes da 0.20: sem limite de vezes, ativos; os feitos não diziam de qual treino eram.
   for (const [tabela, coluna, tipo] of [['chua_times', 'uniforme', 'TEXT'], ['chua_planos_treino', 'vezes', 'INTEGER NOT NULL DEFAULT 0'], ['chua_planos_treino', 'autor_id', 'INTEGER'], ['chua_planos_treino', 'dono_id', 'INTEGER'], ['chua_planos_treino', 'dono_membro', 'INTEGER'], ['chua_planos_treino', 'tempos', "TEXT NOT NULL DEFAULT '{}'"], ['chua_planos_treino', 'dias', 'INTEGER NOT NULL DEFAULT 0'], ['chua_planos_treino', 'ativo', 'BOOLEAN NOT NULL DEFAULT true'],
     ['chua_loja_produtos', 'descricao', 'TEXT'], ['chua_loja_produtos', 'mostra_nome', 'BOOLEAN NOT NULL DEFAULT true'], ['chua_loja_produtos', 'mostra_preco', 'BOOLEAN NOT NULL DEFAULT true'], ['chua_loja_produtos', 'mostra_descricao', 'BOOLEAN NOT NULL DEFAULT true'],
-    ['chua_contas', 'sem_senha', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_contas', 'email_confirmado_em', 'BIGINT'], ['chua_mensagens', 'origem', "TEXT NOT NULL DEFAULT 'master'"], ['chua_mensagens', 'oculta', 'BOOLEAN NOT NULL DEFAULT false'],
+    ['chua_contas', 'sem_senha', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_contas', 'email_confirmado_em', 'BIGINT'], ['chua_mensagens', 'origem', "TEXT NOT NULL DEFAULT 'master'"], ['chua_mensagens', 'oculta', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_mensagens', 'flash', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_mensagens', 'link', "TEXT NOT NULL DEFAULT ''"],
     ['chua_consentimentos', 'responsavel', 'TEXT'], ['chua_consentimentos', 'tipo', "TEXT NOT NULL DEFAULT 'termos'"], ['chua_consentimentos', 'texto', "TEXT NOT NULL DEFAULT ''"], ['chua_consentimentos', 'permitiu', 'BOOLEAN NOT NULL DEFAULT true'],
     ['chua_consentimentos', 'menor', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_consentimentos', 'email', 'TEXT'], ['chua_consentimentos', 'nome', 'TEXT'], ['chua_consentimentos', 'aparelho', 'TEXT'], ['chua_consentimentos', 'por', 'TEXT'], ['chua_consentimentos', 'apagada_em', 'BIGINT'],
     ['chua_treinos', 'plano_id', 'INTEGER'], ['chua_treinos', 'plano_titulo', 'TEXT'], ['chua_treinos', 'plano_total', 'INTEGER'], ['chua_treinos', 'rodada', 'TEXT']]) {

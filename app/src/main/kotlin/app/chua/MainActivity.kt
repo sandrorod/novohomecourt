@@ -121,12 +121,12 @@ class MainActivity : ComponentActivity() {
     // Conta: plano, time e treinos sobem e descem sozinhos enquanto houver internet.
     val app = ctx.applicationContext as ChuaApp; val account = app.account
     remember(coach) { coach.cloud = { t, wait -> account.voiceFile(store.voiceId, t, wait) }; 0 }
-    LaunchedEffect(account.token, account.mustAccept) { while (account.signedIn) { account.sync(); MessageJob.announce(app, account)
+    LaunchedEffect(account.token, account.mustAccept) { while (account.signedIn) { account.sync(); MessageJob.announce(app, account, true)
         account.permits(ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED, if (android.os.Build.VERSION.SDK_INT >= 33) MessageJob.allowed(app) else null); delay(30_000) } }
     // Com o app na tela, uma conexão fica esperando: a mensagem aparece assim que é enviada.
     val life = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(account.token, account.mustAccept) { life.repeatOnLifecycle(Lifecycle.State.STARTED) { var rest = 2_000L
-        while (account.signedIn) { if (account.awaitMessages()) { rest = 2_000L; MessageJob.announce(app, account) } else { delay(rest); rest = minOf(rest * 2, 30_000L) } } } }
+        while (account.signedIn) { if (account.awaitMessages()) { rest = 2_000L; MessageJob.announce(app, account, true) } else { delay(rest); rest = minOf(rest * 2, 30_000L) } } } }
     LaunchedEffect(account.token, account.pushConfig) { if (account.signedIn && Push.start(app, account.pushConfig)) Push.register(account) }
     // Avisos: explica, pede a permissão uma vez, depois de entrar na conta, e liga a busca de mensagens em segundo plano.
     var askNotify by remember { mutableStateOf(false) }
@@ -135,6 +135,9 @@ class MainActivity : ComponentActivity() {
     var message by remember { mutableStateOf<Message?>(null) }
     // Apagada para todo mundo no painel: some daqui também, mesmo aberta.
     LaunchedEffect(account.messages) { message?.let { m -> if (account.messages.none { it.id == m.id }) message = null } }
+    // Mensagem flash: abre sozinha, na tela inteira, assim que a pessoa não está treinando nem montando nada.
+    var flash by remember { mutableStateOf<Message?>(null) }
+    LaunchedEffect(account.messages) { flash?.let { m -> if (account.messages.none { it.id == m.id }) flash = null } }
     var block by remember { mutableStateOf<Block?>(null) }
     // Técnico montando um treino (com o atleta escolhido já marcado).
     var planning by remember { mutableStateOf<Planning?>(null) }
@@ -161,7 +164,7 @@ class MainActivity : ComponentActivity() {
     fun video() { store.blocked(Drills.shooting.first())?.let { block = it; after = { video() }; return }; origin = Screen.Tabs; pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
     fun open(d: Drill) { screen = Screen.Intro(d) }
     LaunchedEffect(tapped, account.messages, account.signedIn) { val id = tapped ?: return@LaunchedEffect; if (!account.signedIn) { tappedDone(); return@LaunchedEffect }
-        val m = account.messages.firstOrNull { it.id == id } ?: run { account.loadMessages(); account.messages.firstOrNull { it.id == id } }; message = m ?: message; tappedDone() }
+        val m = account.messages.firstOrNull { it.id == id } ?: run { account.loadMessages(); account.messages.firstOrNull { it.id == id } }; if (m?.flash != true || m.opened) message = m ?: message; tappedDone() }
 
     // A câmera fica sempre no escuro; fora dela vale o tema escolhido. Trocar o tema refaz as telas, mas listas e período continuam em [keep].
     val light = store.light && screen !is Screen.Shoot && screen !is Screen.Moves && screen !is Screen.Guide; Pal.light = light
@@ -171,6 +174,7 @@ class MainActivity : ComponentActivity() {
     // Sem conta, o app abre em entrar ou criar conta. Um treino em andamento nunca é interrompido.
     val gate = account.enabled && !account.signedIn && screen == Screen.Tabs
     LaunchedEffect(gate) { if (gate) { tab = 0; aba.value = null } } // quem entra começa pelo início
+    val make: () -> Unit = { planning = if (!account.admin) Planning(own = true) else if (store.player == NOBODY) Planning() else account.memberOf(store.player)?.let { m -> Planning(own = true, owner = m.id) } }
     if (gate) WelcomeScreen(store, account) else if (account.signedIn && account.mustAccept && screen == Screen.Tabs) TermsScreen(account) else when (val s = screen) {
         is Screen.Shoot -> key(s) { ShootScreen(s.drill, s.players, s.video, store, coach, s.rec) { id -> screen = if (id == null) origin else Screen.Detail(id, origin) } }
         is Screen.Intro -> { BackHandler { screen = s.from }; IntroScreen(store, coach, s.drill, { screen = s.from }, { screen = Screen.Past(s.drill, s) }) { start(s.drill, s.plan) } }
@@ -179,7 +183,7 @@ class MainActivity : ComponentActivity() {
         is Screen.Moves -> key(s) { BodyScreen(s.drill, store.player, s.video, store, coach, s.rec, { screen = s.copy(round = s.round + 1) }, { screen = Screen.Past(s.drill, origin) }, { screen = Screen.Story(it, origin) }) { screen = origin } }
         is Screen.Detail -> { BackHandler { screen = s.from }; val tip = remember { mutableStateOf(false) }; Page(foot = { Tip(tip.value, "Toque num arco para ver só ele") }) { DetailScreen(store, s.id, { tip.value = it }, { screen = Screen.Story(s.id, s) }) { screen = s.from } } }
         is Screen.Shop -> { BackHandler { screen = Screen.Tabs }; Box(Modifier.fillMaxSize().background(Ground).safeDrawingPadding()) { TabPage({ TopBar("Lojinha", { screen = Screen.Tabs }) }) { ShopScreen(account) } } }
-        is Screen.Workouts -> { BackHandler { screen = Screen.Tabs }; Page(keep.workScroll) { Head("Treinos", { screen = Screen.Tabs }); CoachPlansCard(account, store, store.player, { d, p -> screen = Screen.Intro(d, p, Screen.Workouts) }, null, full = true, edit = { planning = it }, spot = keep.work, picked = { screen = Screen.Tabs; tab = 0 }) } }
+        is Screen.Workouts -> { BackHandler { screen = Screen.Tabs }; Page(keep.workScroll) { Head("Treinos", { screen = Screen.Tabs }); BigButton("Montar treino", Modifier.fillMaxWidth().padding(bottom = 10.dp), strong = false, click = make); CoachPlansCard(account, store, store.player, { d, p -> screen = Screen.Intro(d, p, Screen.Workouts) }, null, full = true, edit = { planning = it }, spot = keep.work, picked = { screen = Screen.Tabs; tab = 0 }) } }
         is Screen.Plans -> { BackHandler { screen = s.from }; Page { PlansScreen(store, account) { screen = s.from } } }
         is Screen.Story -> { BackHandler { screen = s.from }; StoryScreen(store, s.id) { screen = s.from } }
         is Screen.Past -> { BackHandler { screen = s.from }; val sc = rememberScrollState(); Page(sc) { PastScreen(store, s.drill, sc, { screen = s.from }) { screen = Screen.Detail(it, s) } } }
@@ -194,7 +198,7 @@ class MainActivity : ComponentActivity() {
             if (side) NavigationRail(containerColor = Card) { Spacer(Modifier.weight(1f)); listOf("Treinar", "Histórico", "Evolução", "Ajustes").forEachIndexed { i, t ->
                 NavigationRailItem(tab == i, { choose(i) }, { TabIcon(i, tab == i) }, label = { Fit(t, 12f, min = 7f, weight = FontWeight.Medium) }, colors = NavigationRailItemDefaults.colors(indicatorColor = Raised, selectedTextColor = Ink, unselectedTextColor = Soft)) }; Spacer(Modifier.weight(1f)) }
             when (tab) {
-            0 -> TrainTab(store, account, { planning = if (!account.admin) Planning(own = true) else if (store.player == NOBODY) Planning() else account.memberOf(store.player)?.let { m -> Planning(own = true, owner = m.id) } }, keep, ::open, { d, p -> screen = Screen.Intro(d, p) }, { screen = Screen.Messages }, { start(Drills.shooting.first()) }, { screen = Screen.Past(Drills.shooting.first()) }, { screen = Screen.Shop }, { if (account.signedIn && account.admin && store.player == NOBODY) { tab = 3; aba.value = Page.PLANS } else screen = Screen.Workouts }, { planning = it }) { video() }
+            0 -> TrainTab(store, account, make, keep, ::open, { d, p -> screen = Screen.Intro(d, p) }, { screen = Screen.Messages }, { start(Drills.shooting.first()) }, { screen = Screen.Past(Drills.shooting.first()) }, { screen = Screen.Shop }, { if (account.signedIn && account.admin && store.player == NOBODY) { tab = 3; aba.value = Page.PLANS } else screen = Screen.Workouts }, { planning = it }) { video() }
             1 -> HistoryTab(store, keep) { screen = Screen.Detail(it) }
             2 -> ProgressTab(store); else -> SettingsTab(store, account, aba, { screen = Screen.Plans() }) { planning = it } } } } }
     }
@@ -203,6 +207,9 @@ class MainActivity : ComponentActivity() {
         title = { Text("Só o técnico monta treinos do time") }, text = { Text("${store.player.name} está escolhido para treinar. Volte para Técnico para montar ou mudar um treino do time.") })
         else PlanEditor(account, p) { planning = null } }
     if (!gate && !account.mustAccept && screen !is Screen.Shoot && screen !is Screen.Moves && screen !is Screen.Guide) message?.let { MessageSheet(account, it) { message = null } }
+    val calm = !gate && account.signedIn && !account.mustAccept && planning == null && message == null && block == null && !askNotify && pending == null && rival == null && (screen == Screen.Tabs || screen is Screen.Messages || screen is Screen.Workouts || screen is Screen.Shop || screen is Screen.Past || screen is Screen.Detail)
+    LaunchedEffect(calm, account.messages, flash) { if (calm && flash == null) flash = account.messages.firstOrNull { it.flash && !it.opened } }
+    if (screen !is Screen.Shoot && screen !is Screen.Moves && screen !is Screen.Guide && message == null) flash?.let { m -> key(m.key) { FlashScreen(account, m, { message = m }) { flash = null } } }
     block?.let { b -> if (b.choose) ChooseDialog(b, store, { block = null }, { block = null; tab = 3; aba.value = Page.PLAYERS; screen = Screen.Tabs }) { p -> store.select(p); block = null; after?.invoke() } else BlockDialog(b, { block = null }) { block = null; screen = Screen.Plans(screen) } }
     if (account.kicked) AlertDialog({ account.kicked = false }, { TextButton({ account.kicked = false }) { Text("Entendi") } }, title = { Text("Conta aberta em outro celular") },
         text = { Text("Sua conta só fica aberta em um celular por vez. Os treinos deste aparelho continuam salvos aqui; entre de novo em Ajustes, Conta, para voltar a usá-la neste celular.") })
@@ -332,7 +339,7 @@ fun shortName(n: String): String { val w = n.trim().split(Regex("\\s+")).filter 
             Row(Modifier.fillMaxWidth().padding(top = if (side) 8.dp else 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { BigButton("Arremessar", Modifier.weight(1.15f), click = shoot); BigButton(if (side) "Vídeo" else "Usar vídeo", Modifier.weight(1f), strong = false, click = video)
                 Surface(past, Modifier.size(56.dp), shape = RoundedCornerShape(14.dp), color = Raised) { Box(Modifier.semantics { contentDescription = "Histórico do arremesso livre" }, Alignment.Center) { Glyph(Ic.HISTORY) } } }
         } } }
-    val coach = @Composable { m: Modifier -> CoachPlansCard(account, store, pl, work, if (account.signedIn && (account.admin || pl != NOBODY)) plan else null, m, all = allPlans, edit = edit, spot = keep.plans) }
+    val coach = @Composable { m: Modifier, pad: androidx.compose.ui.unit.Dp -> CoachPlansCard(account, store, pl, work, if (account.signedIn && (account.admin || pl != NOBODY)) plan else null, m, all = allPlans, edit = edit, spot = keep.plans, pad = pad) }
     var set by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }; val scope = rememberCoroutineScope()
     val lists = @Composable { pad: androidx.compose.ui.unit.Dp -> for ((i, g) in Group.entries.withIndex()) {
         Column(Modifier.padding(start = pad, end = pad, top = if (side && i == 0) 4.dp else 28.dp, bottom = 12.dp)) { Text(g.title, style = MaterialTheme.typography.titleLarge); Text(g.about, color = Soft, fontSize = 14.sp); if (g == Group.CONTROL) ControlDone(p) }
@@ -347,10 +354,10 @@ fun shortName(n: String): String { val w = n.trim().split(Regex("\\s+")).filter 
             Column(verticalArrangement = Arrangement.spacedBy(18.dp)) { ids.withIndex().chunked(cols).forEach { l -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 l.forEach { (i, id) -> val d = plan.drill(id); Poster(d, p.stars(d), Modifier.weight(1f), i + 1, id in t.done) { work(d, plan) } }; repeat(cols - l.size) { Spacer(Modifier.weight(1f)) } } } } } } }
     if (side) Row(Modifier.fillMaxSize().padding(start = 14.dp)) {
-        Column(Modifier.width(300.dp).fillMaxHeight().padding(vertical = 10.dp)) { greet(Modifier.padding(bottom = 10.dp)); if (chosen == null) hero(Modifier.fillMaxWidth().weight(1f)) else coach(Modifier) }
-        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(keep.trainSide).padding(top = 10.dp, bottom = 20.dp)) { InviteCards(account, Modifier.padding(horizontal = 18.dp)); MailCard(account, Modifier.padding(horizontal = 18.dp)); if (chosen == null) coach(Modifier.padding(horizontal = 18.dp).padding(bottom = 6.dp)); if (chosen != null) own(18.dp) else lists(18.dp) }
+        Column(Modifier.width(300.dp).fillMaxHeight().padding(vertical = 10.dp)) { greet(Modifier.padding(bottom = 10.dp)); if (chosen == null) hero(Modifier.fillMaxWidth().weight(1f)) else coach(Modifier.verticalScroll(rememberScrollState()), 0.dp) }
+        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(keep.trainSide).padding(top = 10.dp, bottom = 20.dp)) { InviteCards(account, Modifier.padding(horizontal = 18.dp)); MailCard(account, Modifier.padding(horizontal = 18.dp)); if (chosen == null) coach(Modifier.padding(bottom = 6.dp), 18.dp); if (chosen != null) own(18.dp) else lists(18.dp) }
     } else Column(Modifier.fillMaxSize().verticalScroll(keep.train).padding(bottom = 24.dp)) {
-        greet(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)); InviteCards(account, Modifier.padding(horizontal = 18.dp)); MailCard(account, Modifier.padding(horizontal = 18.dp)); if (chosen == null) hero(Modifier.padding(horizontal = 18.dp).fillMaxWidth()); coach(Modifier.padding(horizontal = 18.dp).padding(top = if (chosen == null) 16.dp else 0.dp)); if (chosen != null) own(18.dp) else lists(18.dp)
+        greet(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)); InviteCards(account, Modifier.padding(horizontal = 18.dp)); MailCard(account, Modifier.padding(horizontal = 18.dp)); if (chosen == null) hero(Modifier.padding(horizontal = 18.dp).fillMaxWidth()); coach(Modifier.padding(top = if (chosen == null) 24.dp else 0.dp), 18.dp); if (chosen != null) own(18.dp) else lists(18.dp)
     }
 }
 

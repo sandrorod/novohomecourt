@@ -69,6 +69,8 @@ tr[data-id],tr[data-pg]{cursor:pointer}tr[data-id]:hover,tr[data-pg]:hover{backg
 /* registros */
 .duplo.tres{grid-template-columns:repeat(3,1fr);max-width:520px}.selo{display:inline-block;border-radius:6px;padding:3px 9px;font-size:13px;font-weight:620;white-space:nowrap}.selo.sim{color:var(--ok);background:color-mix(in srgb,var(--ok) 13%,transparent)}.selo.nao{color:var(--bad);background:color-mix(in srgb,var(--bad) 13%,transparent)}
 /* mensagens */
+.flash{display:flex!important;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-block:1px solid var(--line);cursor:pointer}.flash span{display:grid;gap:2px}.flash b{font-weight:620;color:var(--ink)}.flash input:focus-visible{outline:2px solid var(--or);outline-offset:3px}
+.eflash{font-size:12px;font-weight:650;color:var(--link);margin-left:6px;white-space:nowrap}
 #paginas,.paginas{display:flex;align-items:center;justify-content:center;gap:14px;padding:12px;border-top:1px solid var(--line)}#paginas[hidden],.paginas[hidden]{display:none}#paginas .bt,.paginas .bt{padding:0;width:44px;display:grid;place-items:center}#paginas .bt:disabled,.paginas .bt:disabled{opacity:.35}#confApaga .pilha{display:grid;gap:8px}
 .quando{white-space:nowrap}#mensagens .passo b{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.passo b{font-weight:inherit}
 .lj{display:flex;align-items:center;gap:12px}.lj img,.lj i{width:48px;height:48px;border-radius:10px;object-fit:contain;background:#fff;flex:none;border:1px solid var(--line)}.lj i{background:var(--raised)}.lj span{display:grid}.foto-lj{display:flex;gap:14px;align-items:center}.foto-lj img,.foto-lj i{width:120px;height:120px;border-radius:12px;object-fit:contain;background:#fff;border:1px solid var(--line);flex:none}.foto-lj i{display:block;background:var(--raised)}.cat{display:flex;align-items:center;gap:8px;padding:8px 14px;border-top:1px solid var(--line)}.cat b{flex:1;font-weight:550}.cat .bt{min-height:36px;padding:0 10px}.aviso-lj{color:var(--miss,#c0392b)}
@@ -118,7 +120,7 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
 .envia-lj{padding:0;margin:0 0 16px}.envia-lj summary{padding:12px 18px;cursor:pointer;display:grid;gap:2px}.envia-lj summary span{font-size:13px}.envia-lj ol{margin:0;padding:0 18px 14px 36px;display:grid;gap:10px;line-height:1.5}.envia-lj .bt{display:inline-flex;margin:0 4px;padding:6px 12px;min-height:0}
 .fotos-lj{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;margin-top:-4px}.fotos-lj:empty{display:none}.fotos-lj button{flex:none;width:64px;height:64px;padding:0;border-radius:10px;border:2px solid var(--line);background:#fff;cursor:pointer;overflow:hidden}.fotos-lj button[aria-pressed=true]{border-color:var(--or);box-shadow:0 0 0 2px var(--or)}.fotos-lj img{width:100%;height:100%;object-fit:contain;display:block}
 .mostra-lj{border:1px solid var(--linha,#2a2b2f);border-radius:12px;padding:6px 12px 10px;display:flex;flex-wrap:nowrap;justify-content:space-between;gap:8px;min-width:0}.mostra-lj legend{padding:0 6px;font-size:13px;opacity:.75}.mostra-lj label{display:flex;gap:7px;align-items:center;min-height:36px;margin:0;white-space:nowrap;font-size:14px}
-.mostra-lj input[type=checkbox]{display:block;appearance:none;flex:none;width:38px;height:22px;min-height:0;padding:0;margin:0;border:0;border-radius:11px;background:#5b5d63;position:relative;cursor:pointer;transition:background .15s}.mostra-lj input[type=checkbox]::after,.mostra-lj input[type=checkbox]:checked::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border:0;border-radius:50%;background:#fff;transform:none;transition:transform .15s}.mostra-lj input[type=checkbox]:checked{background:var(--or)}.mostra-lj input[type=checkbox]:checked::after{transform:translateX(16px)}
+:is(.mostra-lj,.flash) input[type=checkbox]{display:block;appearance:none;flex:none;width:38px;height:22px;min-height:0;padding:0;margin:0;border:0;border-radius:11px;background:#5b5d63;position:relative;cursor:pointer;transition:background .15s}:is(.mostra-lj,.flash) input[type=checkbox]::after,:is(.mostra-lj,.flash) input[type=checkbox]:checked::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border:0;border-radius:50%;background:#fff;transform:none;transition:transform .15s}:is(.mostra-lj,.flash) input[type=checkbox]:checked{background:var(--or)}:is(.mostra-lj,.flash) input[type=checkbox]:checked::after{transform:translateX(16px)}
 </style>
 </head>
 <body>
@@ -511,7 +513,7 @@ const folhear = n => { pg += n; listarMsgs().catch(err => aviso(err.message)) };
 function desenharMsgs() {
   const foco = document.activeElement?.closest?.('#mensagens tr')?.dataset.id, tipo = document.activeElement?.type
   $('#mensagens').innerHTML = msgs.map(m => { const p = passosDe(m)
-    return `<tr data-id="${m.id}"><td class="marca"><label><input type="checkbox" data-marca="${m.id}" aria-label="Selecionar ${esc(m.titulo)}"${marcadas.has(m.id) ? ' checked' : ''}></label></td><td><button class="nome">${esc(m.titulo)}</button><small class="trecho">${esc(m.texto || `${m.midias.length} anexo${m.midias.length > 1 ? 's' : ''}`)}</small></td>
+    return `<tr data-id="${m.id}"><td class="marca"><label><input type="checkbox" data-marca="${m.id}" aria-label="Selecionar ${esc(m.titulo)}"${marcadas.has(m.id) ? ' checked' : ''}></label></td><td><button class="nome">${esc(m.titulo)}</button>${m.flash ? ' <span class="eflash">Flash</span>' : ''}<small class="trecho">${esc(m.texto || `${m.midias.length} anexo${m.midias.length > 1 ? 's' : ''}`)}</small></td>
       <td class="para">${m.para_todos ? 'Todos' : m.para ? esc(m.para) : m.enviadas + ' pessoas'}</td>${matchMedia('(max-width:760px)').matches ? `<td class="pst"><div class="passos">${p.join('')}</div></td>` : p.map(x => `<td class="pst">${x}</td>`).join('')}<td class="quando suave">${hora(m.em)}</td></tr>` }).join('') || '<tr><td colspan="7" class="suave">Nenhuma mensagem enviada ainda</td></tr>'
   if (foco) $(`#mensagens tr[data-id="${foco}"] ${tipo === 'checkbox' ? 'input' : 'button'}`)?.focus()
   desenharLote()
@@ -580,10 +582,16 @@ $('#novaMsg').onclick = () => {
   const arquivos = []
   abrirPopup(`<div class="cab"><div><h2 id="mNome">Nova mensagem</h2><div class="suave mini">Aparece no sininho do app e avisa no celular.</div></div>${X}</div>
     <div class="corpo"><section><div id="nPara" class="escolha"></div><label>Título<input id="nTitulo" maxlength="80"></label><label>Mensagem<textarea id="nTexto" maxlength="2000"></textarea></label><p class="suave mini" style="margin-top:-8px">Um link, como https://exemplo.com.br, abre com um toque.</p>
-    <label class="solta" id="nSolta">Escolher imagens, vídeos ou PDF<span>Ou arraste para cá. Até 3. Fotos diminuem sozinhas, vídeo até 10 MB, PDF até 3 MB.</span><input id="nArq" type="file" multiple accept="${Object.keys(TIPOS).join(',')}"></label><div class="anexos" id="nLista"></div></section></div>
+    <label class="flash"><span><b>Mensagem flash</b><small id="nFlashD"></small></span><input type="checkbox" role="switch" id="nFlash" aria-describedby="nFlashD"></label>
+    <label class="solta" id="nSolta">Escolher imagens, vídeos ou PDF<span>Ou arraste para cá. Até 3. Fotos diminuem sozinhas, vídeo até 10 MB, PDF até 3 MB.</span><input id="nArq" type="file" multiple accept="${Object.keys(TIPOS).join(',')}"></label><div class="anexos" id="nLista"></div>
+    <div id="nLinkA" hidden><label>Link da imagem<input id="nLink" inputmode="url" maxlength="1000" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://exemplo.com.br" aria-describedby="nLinkD"></label><p class="suave mini" id="nLinkD" style="margin-top:8px"></p></div></section></div>
     <div class="pe"><button class="bt leve" data-cancela>Cancelar</button><button class="bt" id="nEnviar">Enviar</button></div>`)
-  const para = seletor($('#nPara'))
-  const desenha = () => { $('#nLista').innerHTML = arquivos.map((a, i) => `<div>${mostra(a.f.type, a.url, a.f.name) || '<b class="pdf">PDF</b>'}<span>${esc(a.f.name)}, ${tam(a.f.size)}</span><button class="bt leve" data-tira="${i}">Tirar</button></div>`).join(''); $$('[data-tira]').forEach(b => b.onclick = () => { arquivos.splice(+b.dataset.tira, 1); desenha() }) }
+  const para = seletor($('#nPara')), flash = $('#nFlash')
+  // O link vale para a primeira imagem, a que abre na tela toda no flash.
+  const explica = () => { const n = arquivos.filter(a => TIPOS[a.f.type] === 'imagem').length; $('#nLinkA').hidden = !n
+    $('#nLinkD').textContent = `Opcional. Quem tocar ${n > 1 ? 'na primeira imagem' : 'na imagem'} vai direto para esse endereço. Vale escrever “Toque aqui” na arte.${flash.checked ? ' No flash, a imagem abre na tela toda e o texto fica em “Ler a mensagem”.' : ''}` }
+  flash.onchange = () => { explica(); $('#nFlashD').textContent = flash.checked ? 'Abre sozinha, na tela inteira do celular, quando a pessoa está no app ou assim que ela entrar.' : 'Desligada. A mensagem chega pelo sininho, como as outras.' }; flash.onchange()
+  const desenha = () => { $('#nLista').innerHTML = arquivos.map((a, i) => `<div>${mostra(a.f.type, a.url, a.f.name) || '<b class="pdf">PDF</b>'}<span>${esc(a.f.name)}, ${tam(a.f.size)}</span><button class="bt leve" data-tira="${i}">Tirar</button></div>`).join(''); $$('[data-tira]').forEach(b => b.onclick = () => { arquivos.splice(+b.dataset.tira, 1); desenha() }); explica() }
   const juntar = async fs => { for (let f of [...fs]) {
       if (!TIPOS[f.type]) { aviso(`${f.name}: use JPG, PNG, WebP, GIF, MP4, WebM ou PDF`); continue }
       try { f = await encolher(f) } catch (err) { aviso(err.message); continue }
@@ -600,7 +608,7 @@ $('#novaMsg').onclick = () => {
     try {
       // Já enviado ao servidor não sobe de novo se algo falhar no meio.
       for (const a of arquivos) if (!a.id) a.id = (await subir(a.f)).id
-      await api('POST', '/mensagens', { para: quem, titulo, texto, midias: arquivos.map(a => a.id) }); M.close(); pg = 1; aviso('Mensagem enviada'); await listarMsgs()
+      await api('POST', '/mensagens', { para: quem, titulo, texto, flash: flash.checked, link: $('#nLinkA').hidden ? '' : $('#nLink').value.trim(), midias: arquivos.map(a => a.id) }); M.close(); pg = 1; aviso(flash.checked ? 'Mensagem flash enviada' : 'Mensagem enviada'); await listarMsgs()
     } catch (err) { aviso(err.message); b.disabled = false; b.textContent = 'Enviar' }
   }
 }
@@ -612,12 +620,12 @@ const hora = ms => new Date(ms).toLocaleString('pt-BR', { day: '2-digit', month:
 const pessoas = m => m.contas.map(c => `<li><div class="quem">${rosto(c.nome || c.email)}<div><b>${esc(c.nome || c.email)}</b><small>${esc(c.email)}</small></div></div><div class="passos" style="margin:9px 0 0 48px">${[['Enviada', c.enviada_em], ['Aberta', c.aberta_em], ['Lida', c.lida_em]].map(([k, t]) => `<span class="passo${t ? ' foi todos' : ''}"><i>${CHECK}</i>${k}${t ? ` <small>${hora(t)}</small>` : ''}</span>`).join('')}</div></li>`).join('') || '<li class="suave">Ninguém.</li>'
 async function abrirMsg(id) {
   let m; try { m = await api('GET', '/mensagens/' + id) } catch (err) { return aviso(err.message) }
-  abrirPopup(`<div class="cab"><div><h2 id="mNome">${esc(m.titulo)}</h2><div class="suave mini">${quando(m.em)}</div><div class="passos" id="mPassos" style="margin-top:12px">${passosDe(m).join('')}</div></div>${X}</div>
+  abrirPopup(`<div class="cab"><div><h2 id="mNome">${esc(m.titulo)}</h2><div class="suave mini">${quando(m.em)}${m.flash ? ', mensagem flash' : ''}</div><div class="passos" id="mPassos" style="margin-top:12px">${passosDe(m).join('')}</div></div>${X}</div>
     <nav class="abas" role="tablist" aria-label="Mensagem"><button role="tab" data-aba="texto">Mensagem</button><button role="tab" data-aba="quem">Quem recebeu</button><button role="tab" data-aba="de-novo">Reenviar</button></nav>
-    <div class="corpo"><section data-parte="texto">${m.texto ? `<p class="texto">${comLinks(m.texto)}</p>` : ''}${m.midias.length ? `<div class="minis">${m.midias.map(a => `<button data-mid="${a.id}" aria-label="Abrir ${esc(a.nome)}" disabled>${TIPOS[a.tipo] === 'arquivo' ? `<b>PDF</b><span>${esc(a.nome)}</span>` : ''}</button>`).join('')}</div>` : ''}
+    <div class="corpo"><section data-parte="texto">${m.texto ? `<p class="texto">${comLinks(m.texto)}</p>` : ''}${m.midias.length ? `<div class="minis">${m.midias.map(a => `<button data-mid="${a.id}" aria-label="Abrir ${esc(a.nome)}" disabled>${TIPOS[a.tipo] === 'arquivo' ? `<b>PDF</b><span>${esc(a.nome)}</span>` : ''}</button>`).join('')}</div>` : ''}${m.link ? `<p class="texto">Link da imagem: <a href="${esc(m.link)}" target="_blank" rel="noopener noreferrer">${esc(m.link)}</a></p>` : ''}
       <div class="risca"><div><button class="bt perigo" id="mApagar">Apagar mensagem</button></div></div></section>
     <section data-parte="quem"><ul class="lista" id="mQuem">${pessoas(m)}</ul></section>
-    <section data-parte="de-novo"><div id="rPara" class="escolha"></div><p class="suave mini">Quem já tinha a mensagem recebe de novo, como não lida, e o celular avisa outra vez.</p><div><button class="bt" id="mReenviar">Reenviar</button></div></section></div>`); aberta = id
+    <section data-parte="de-novo"><div id="rPara" class="escolha"></div><p class="suave mini">Quem já tinha a mensagem recebe de novo, como não lida, e o celular avisa outra vez.${m.flash ? ' Ela volta a abrir na tela inteira.' : ''}</p><div><button class="bt" id="mReenviar">Reenviar</button></div></section></div>`); aberta = id
   ligarAbas(M.querySelector('.abas'), n => M.querySelectorAll('[data-parte]').forEach(s => s.hidden = s.dataset.parte !== n))('texto'); const praQuem = seletor($('#rPara'))
   $('#mReenviar').onclick = async () => { const para = praQuem(); if (!para.length) return aviso('Escolha pelo menos uma pessoa')
     if (para === 'todos' && !await confirmar('Reenviar para todo mundo?', `A mensagem volta como nova em ${total} conta${total === 1 ? '' : 's'}.`, 'Reenviar')) return
