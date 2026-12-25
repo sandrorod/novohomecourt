@@ -1,7 +1,7 @@
 // Mapa de calor do painel master: só carrega com ?mapa=1, dentro do painel. Desenha por cima da página os números que o painel manda.
 (() => {
   const css = document.createElement('style')
-  css.textContent = 'html{scroll-snap-type:none!important;scroll-behavior:auto!important}header{position:relative!important}.fixa{display:none!important}body{position:relative;padding-bottom:0!important}#calor{position:absolute;left:0;top:0;pointer-events:none;z-index:40}.calor-n{position:absolute;z-index:41;right:8px;pointer-events:none;background:#141414;color:#fff;font:600 13px/1 system-ui,sans-serif;padding:7px 10px;border-radius:8px;white-space:nowrap}'
+  css.textContent = `html{overflow-y:scroll}::-webkit-scrollbar{width:${innerWidth > 860 ? 34 : 16}px;background:#1d1d1f}::-webkit-scrollbar-thumb{background:#8b8b90;border:${innerWidth > 860 ? 7 : 3}px solid #1d1d1f;border-radius:17px;min-height:${innerWidth > 860 ? 110 : 60}px}::-webkit-scrollbar-thumb:hover{background:#c4c4c8}html{scroll-snap-type:none!important;scroll-behavior:auto!important}header{position:relative!important}.fixa{display:none!important}body{position:relative;padding-bottom:0!important}#calor{position:absolute;left:0;top:0;pointer-events:none;z-index:40}.calor-n{position:absolute;z-index:41;right:8px;pointer-events:none;background:#141414;color:#fff;font:600 ${innerWidth > 860 ? 26 : 15}px/1 system-ui,sans-serif;padding:7px 10px;border-radius:8px;white-space:nowrap}`
   document.head.append(css)
   for (const n of ['click', 'submit']) addEventListener(n, e => { e.preventDefault(); e.stopPropagation() }, true)
   document.querySelectorAll('img[loading=lazy]').forEach(i => i.loading = 'eager')

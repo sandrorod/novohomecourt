@@ -539,7 +539,7 @@ const FORNECEDOR='';
 {const f=document.querySelector('#fornecedor');f.textContent=FORNECEDOR;f.hidden=!FORNECEDOR}
 // Visitas: avisa o painel que há alguém na página, em que parte, por quanto tempo e onde tocou. O código é sorteado a cada abertura e não fica guardado; a marca do dia serve para contar a pessoa uma vez só.
 // Com ?mapa=1 dentro do painel, a página não conta nada: só mostra o mapa de calor.
-if(/[?&]mapa=1/.test(location.search)&&parent!==window){const s=document.createElement('script');s.src='/mapa.js?v=1';document.body.append(s)}
+if(/[?&]mapa=1/.test(location.search)&&parent!==window){const s=document.createElement('script');s.src='/mapa.js?v=2';document.body.append(s)}
 else{const id=Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>(x%36).toString(36)).join(''),partes=[...document.querySelectorAll('main>section[id]')];
 let de='';try{const u=new URLSearchParams(location.search).get('utm_source');de=u||(document.referrer&&new URL(document.referrer).host!==location.host?new URL(document.referrer).host:'')}catch{}
 let novo=0;try{const d=new Date().toLocaleDateString('en-CA');if(localStorage.getItem('labs_visita')!==d){novo=1;localStorage.setItem('labs_visita',d)}}catch{}
