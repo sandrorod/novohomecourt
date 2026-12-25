@@ -2,7 +2,7 @@ import express from 'express'
 import crypto from 'node:crypto'
 import { promisify } from 'node:util'
 import { readFileSync } from 'node:fs'
-import { limitador, novoSegredo, passoTotp, ipDe, rede, redeDe } from './seguranca.js'
+import { limitador, novoSegredo, passoTotp, ipDe, rede, redeDe, visitanteDe } from './seguranca.js'
 import { medidas, cabeNaTela, ladoDoVideo, semRastro, pdfPerigoso } from './midia.js'
 import { criarIdentidade, DESAFIO } from './identidade.js'
 import { exercicio, resumoDoTreino } from './exercicios.js'
@@ -115,12 +115,16 @@ export function criarApp(db, opcoes = {}) {
   const soNumero = (_req, _res, next, v) => next(/^\d{1,9}$/.test(v) ? undefined : new Erro(404, 'nao_encontrado', 'Não encontrado'))
   app.param('id', soNumero); app.param('membro', soNumero)
   app.get('/', (_req, res) => res.json({ ok: true, servico: 'chua' }))
-  // Botão da LP: conta e leva ao arquivo, que é trocado a cada versão. Guarda só totais por dia, sem IP nem nada da pessoa;
+  // Botão da LP: conta e leva ao arquivo, que é trocado a cada versão. Guarda os totais por dia e, por 6 meses, os IPs de cada dia;
   // quem diz se é a primeira vez (?novo=1) é o próprio navegador. Contar nunca pode impedir o download.
+  let meuIp = null // o endereço deste servidor: a página de vendas mora nele e chama daqui de dentro
+  const enderecoDaqui = opcoes.meuIp ?? (async () => (await dnsP.lookup('dominios-chua-api.ijtffp.easypanel.host', 4)).address)
   app.get('/baixar', async (req, res) => {
     if (req.method === 'GET' && !ROBO.test(req.get('user-agent') ?? '')) try {
       const p = req.query.novo === '1' ? 1 : 0
       await q('INSERT INTO chua_downloads(dia, pessoas, toques) VALUES($1,$2,1) ON CONFLICT (dia) DO UPDATE SET pessoas=chua_downloads.pessoas+$2, toques=chua_downloads.toques+1', [diaDe(agora()), p])
+      meuIp ??= await Promise.race([enderecoDaqui(), new Promise(ok => setTimeout(ok, 1500, null).unref())]).catch(() => null); const ip = visitanteDe(req, meuIp)
+      if (ip) await q('INSERT INTO chua_downloads_ips(dia, ip, toques, primeiro, ultimo) VALUES($1,$2,1,$3,$3) ON CONFLICT (dia, ip) DO UPDATE SET toques=chua_downloads_ips.toques+1, ultimo=$3', [diaDe(agora()), ip, agora()])
     } catch (e) { console.error('download não contado:', e.message) }
     res.redirect(302, APK)
   })
@@ -131,6 +135,7 @@ export function criarApp(db, opcoes = {}) {
   app.limpar = async () => {
     const t = agora()
     await q('DELETE FROM chua_acessos WHERE em<$1', [t - 183 * DIA])
+    await q('DELETE FROM chua_downloads_ips WHERE dia<$1', [diaDe(t - 183 * DIA)])
     await q('DELETE FROM chua_master_acoes WHERE em<$1', [t - 366 * DIA])
     await q('DELETE FROM chua_master_sessoes WHERE expira_em<$1', [t])
     await q('DELETE FROM chua_codigos WHERE expira_em<$1', [t])
@@ -743,6 +748,14 @@ export function criarApp(db, opcoes = {}) {
     if (c.id === req.master) throw new Erro(400, 'voce_mesmo', 'Não dá para apagar a própria conta master')
     await apagarConta(c.id); await anotar(req, 'apagou_conta', c.id)
     res.json({ ok: true })
+  }))
+  /** Quem baixou num dia: os IPs, do último para o primeiro. sem_ip = toques de antes de o IP ser guardado, ou sem endereço conhecido. */
+  painel.get('/downloads/:dia', master(async (req, res) => {
+    const t = /^\d{4}-\d{2}-\d{2}$/.test(req.params.dia) ? Date.parse(req.params.dia) : NaN
+    if (!Number.isFinite(t)) throw new Erro(400, 'dia_invalido', 'Dia inválido')
+    const dia = t / DIA, total = (await um('SELECT toques FROM chua_downloads WHERE dia=$1', [dia]))?.toques ?? 0
+    const todos = (await q('SELECT ip, toques, primeiro, ultimo FROM chua_downloads_ips WHERE dia=$1 ORDER BY ultimo DESC', [dia])).map(r => ({ ...r, primeiro: Number(r.primeiro), ultimo: Number(r.ultimo) }))
+    res.json({ dia: req.params.dia, quantos: todos.length, sem_ip: Math.max(0, total - todos.reduce((n, r) => n + r.toques, 0)), ips: todos.slice(0, 500) })
   }))
   painel.get('/resumo', master(async (req, res) => {
     const cs = await q('SELECT id FROM chua_contas')

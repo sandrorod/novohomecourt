@@ -58,7 +58,9 @@ label{display:grid;gap:6px;font-size:13px;color:var(--soft);font-weight:500}labe
 .rola{overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;position:relative}.rola::-webkit-scrollbar{display:none}.trilho-x{height:22px;padding:8px 14px;touch-action:none;cursor:grab;border-bottom:1px solid var(--line)}.trilho-x.fina{height:18px;padding:6px 2px;border:0;margin:-12px 0 8px}.gaveta .trilho-x.fina{margin:0;padding:6px 18px;flex:none}.trilho-x[hidden]{display:none}.trilho-x i{display:block;height:6px;border-radius:3px;background:var(--soft);opacity:.55}
 table{width:100%;border-collapse:separate;border-spacing:0}th,td{text-align:left;padding:13px 16px;border-bottom:1px solid var(--line);vertical-align:middle;overflow-wrap:anywhere}tbody tr:last-child td{border-bottom:0}
 th{font-size:13px;font-weight:500;color:var(--soft);padding-block:11px;overflow-wrap:normal;white-space:nowrap}small{display:block;font-size:13px;color:var(--soft);font-weight:400}.num{text-align:right}
-tr[data-id],tr[data-pg]{cursor:pointer}tr[data-id]:hover,tr[data-pg]:hover{background:var(--raised)}
+tr[data-id],tr[data-pg],tr[data-dia]{cursor:pointer}tr[data-id]:hover,tr[data-pg]:hover,tr[data-dia]:hover{background:var(--raised)}
+.dia{display:inline-flex;align-items:center;gap:8px;background:none;border:0;padding:0;font-weight:600}.dia svg{color:var(--soft);transition:transform .15s}.dia[aria-expanded=true] svg{transform:rotate(90deg)}
+.ips td{background:var(--raised);padding:4px 16px 14px 42px}.ips ul{list-style:none;margin:0;padding:0;max-height:340px;overflow-y:auto}.ips li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 16px;padding:9px 0;border-bottom:1px solid var(--line)}.ips li:last-child{border:0}.ips b{font-weight:600;font-variant-numeric:tabular-nums;user-select:all;overflow-wrap:anywhere}.ips p{margin:8px 0 0}
 .nome{background:none;border:0;padding:0;font-weight:620;text-align:left;overflow-wrap:anywhere}
 .quem{display:flex;gap:12px;align-items:center}.rosto{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex:none;font-size:13px;font-weight:650;background:light-dark(#e6e8ec,#2a2f36);color:light-dark(#3d424b,#d4d8de)}
 .PRO{color:var(--link);font-weight:620}.TEAM{color:var(--ok);font-weight:620}.atraso{color:var(--warn);font-weight:620}.FREE{color:var(--soft)}
@@ -121,6 +123,8 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
 .fotos-lj{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;margin-top:-4px}.fotos-lj:empty{display:none}.fotos-lj button{flex:none;width:64px;height:64px;padding:0;border-radius:10px;border:2px solid var(--line);background:#fff;cursor:pointer;overflow:hidden}.fotos-lj button[aria-pressed=true]{border-color:var(--or);box-shadow:0 0 0 2px var(--or)}.fotos-lj img{width:100%;height:100%;object-fit:contain;display:block}
 .mostra-lj{border:1px solid var(--linha,#2a2b2f);border-radius:12px;padding:6px 12px 10px;display:flex;flex-wrap:nowrap;justify-content:space-between;gap:8px;min-width:0}.mostra-lj legend{padding:0 6px;font-size:13px;opacity:.75}.mostra-lj label{display:flex;gap:7px;align-items:center;min-height:36px;margin:0;white-space:nowrap;font-size:14px}
 :is(.mostra-lj,.flash) input[type=checkbox]{display:block;appearance:none;flex:none;width:38px;height:22px;min-height:0;padding:0;margin:0;border:0;border-radius:11px;background:#5b5d63;position:relative;cursor:pointer;transition:background .15s}:is(.mostra-lj,.flash) input[type=checkbox]::after,:is(.mostra-lj,.flash) input[type=checkbox]:checked::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border:0;border-radius:50%;background:#fff;transform:none;transition:transform .15s}:is(.mostra-lj,.flash) input[type=checkbox]:checked{background:var(--or)}:is(.mostra-lj,.flash) input[type=checkbox]:checked::after{transform:translateX(16px)}
+/* downloads: cabe na tela do celular */
+.tab.dl{width:100%}.ips td{white-space:normal!important}.ips td{padding-left:42px}@media(max-width:600px){.tab .ips td{padding-inline:12px}}
 </style>
 </head>
 <body>
@@ -153,7 +157,7 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
       <p class="suave mini" id="contagem" style="margin-top:12px"></p></section>
     <section data-painel="downloads" hidden><div class="topo"><h1>Downloads</h1><span class="suave" id="dlTotal"></span></div>
       <p class="suave" id="dlSobre" style="margin:0 0 16px;max-width:70ch"></p>
-      <div class="folha"><div class="rola"><table class="tab"><thead><tr><th>Dia</th><th class="num">Pessoas</th><th class="num">Toques no botão</th></tr></thead><tbody id="dlDias"></tbody></table></div></div></section>
+      <div class="folha"><div class="rola"><table class="tab dl"><thead><tr><th>Dia</th><th class="num">Pessoas</th><th class="num">Toques</th></tr></thead><tbody id="dlDias"></tbody></table></div></div></section>
     <section data-painel="pagamentos" hidden><div class="topo"><h1>Pagamentos</h1><span class="suave" id="recebido"></span></div>
       <div class="folha"><div class="rola"><table class="tab"><thead><tr><th>Data</th><th>Conta</th><th>Plano</th><th>Situação</th><th>Forma</th><th class="num">Valor</th></tr></thead><tbody id="pagamentos"></tbody></table></div></div><p class="suave mini" style="margin-top:12px">Para incluir ou corrigir um pagamento, abra a conta.</p></section>
     <section data-painel="mensagens" hidden><div class="topo"><h1>Mensagens</h1><button class="bt" id="novaMsg"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Nova mensagem</button></div>
@@ -296,14 +300,26 @@ $('#bqDoms').onclick = async e => { const b = e.target.closest('[data-dom]'); if
   try { await api('DELETE', `/bloqueios/dominios/${encodeURIComponent(b.dataset.dom)}`); await listarBloqueios() } catch (err) { aviso(err.message) } }
 $('#bqForm').onsubmit = async e => { e.preventDefault(); const i = $('#bqDom')
   try { await api('POST', '/bloqueios/dominios', { dominio: i.value }); i.value = ''; aviso('Domínio bloqueado'); await listarBloqueios() } catch (err) { aviso(err.message) } }
+$('#dlDias').onclick = async e => {
+  const tr = e.target.closest('tr[data-dia]'); if (!tr) return
+  const b = tr.querySelector('.dia'), aberto = b.getAttribute('aria-expanded') === 'true'
+  $('#dlDias').querySelectorAll('.ips').forEach(x => x.remove()); $('#dlDias').querySelectorAll('.dia').forEach(x => x.setAttribute('aria-expanded', 'false'))
+  if (aberto) return
+  b.setAttribute('aria-expanded', 'true'); const l = document.createElement('tr'); l.className = 'ips'; l.innerHTML = '<td colspan="3"><p class="suave">Carregando…</p></td>'; tr.after(l)
+  const hora = ms => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }), vezes = n => `${n} toque${n === 1 ? '' : 's'}`
+  try { const r = await api('GET', `/downloads/${tr.dataset.dia}`)
+    l.firstChild.innerHTML = (r.ips.length ? `<ul>${r.ips.map(i => `<li><b>${esc(i.ip)}</b><span class="suave">${i.toques === 1 ? `às ${hora(i.ultimo)}` : `${vezes(i.toques)}, ${hora(i.primeiro) === hora(i.ultimo) ? 'às' : `de ${hora(i.primeiro)} a`} ${hora(i.ultimo)}`}</span></li>`).join('')}</ul>` : '')
+      + `<p class="suave mini">${[r.quantos > r.ips.length && `Mostrando os ${r.ips.length} mais recentes de ${r.quantos} IPs.`, r.sem_ip && `${vezes(r.sem_ip)} sem IP guardado.`, r.ips.length && 'Várias pessoas na mesma internet aparecem com o mesmo IP.'].filter(Boolean).join(' ')}</p>`
+  } catch (err) { l.firstChild.innerHTML = `<p class="suave">${esc(err.message)}</p>` }
+}
 async function carregar() {
   try {
     const r = await api('GET', '/resumo')
     $('#numeros').textContent = `${r.treinos.toLocaleString('pt-BR')} treino${r.treinos === 1 ? '' : 's'} salvo${r.treinos === 1 ? '' : 's'}`
     const d = r.downloads, gente = n => `${n.toLocaleString('pt-BR')} pessoa${n === 1 ? '' : 's'}`
     $('#dlTotal').textContent = `${gente(d.pessoas)} baix${d.pessoas === 1 ? 'ou' : 'aram'} pela página`
-    $('#dlSobre').textContent = `Hoje: ${gente(d.hoje)}. Últimos 7 dias: ${gente(d.semana)}. Quem baixa de novo no mesmo navegador conta uma vez só. O número é de quem tocou em baixar: não dá para saber se a pessoa instalou.`
-    $('#dlDias').innerHTML = d.dias.map(x => `<tr><td>${x.dia.split('-').reverse().join('/')}</td><td class="num">${x.pessoas.toLocaleString('pt-BR')}</td><td class="num">${x.toques.toLocaleString('pt-BR')}</td></tr>`).join('') || '<tr><td colspan="3" class="suave">Nenhum download ainda</td></tr>'
+    $('#dlSobre').textContent = `Hoje: ${gente(d.hoje)}. Últimos 7 dias: ${gente(d.semana)}. Quem baixa de novo no mesmo navegador conta uma vez só. O número é de quem tocou em baixar: não dá para saber se a pessoa instalou. Toque em um dia para ver os IPs.`
+    $('#dlDias').innerHTML = d.dias.map(x => `<tr data-dia="${x.dia}"><td><button class="dia" type="button" aria-expanded="false"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>${x.dia.split('-').reverse().join('/')}</button></td><td class="num">${x.pessoas.toLocaleString('pt-BR')}</td><td class="num">${x.toques.toLocaleString('pt-BR')}</td></tr>`).join('') || '<tr><td colspan="3" class="suave">Nenhum download ainda</td></tr>'
     $('#recebido').textContent = `${reais(r.recebido_centavos)} recebidos pela Greenn`
     $('#pagamentos').innerHTML = linhasPagamento(r.pagamentos, true) || '<tr><td colspan="6" class="suave">Nenhum pagamento ainda</td></tr>'
     $('#erradas').textContent = r.senhas_erradas_24h || 'Nenhuma'

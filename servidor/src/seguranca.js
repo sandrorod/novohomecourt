@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import { isIP } from 'node:net'
 
 /** Endereço de quem chamou, já contando o proxy do Easypanel. */
 export const ipDe = req => String(req.ip ?? req.socket?.remoteAddress ?? '').replace(/^::ffff:/, '').slice(0, 45)
@@ -11,6 +12,18 @@ export function rede(ip) {
   return `${g.slice(0, 4).map(x => x.toLowerCase().replace(/^0+(?=.)/, '')).join(':')}::/64`
 }
 export const redeDe = req => rede(ipDe(req))
+
+const interno = ip => /^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|::1$|f[cd]|fe80)/i.test(ip)
+/**
+ * Quem está do outro lado da página de vendas. O pedido chega aqui pela própria página, que manda o endereço da pessoa em
+ * X-Visitante; só vale se veio de dentro do servidor ([meu] = o endereço dele), senão qualquer um inventaria um.
+ * Vazio quando não dá para saber.
+ */
+export function visitanteDe(req, meu) {
+  const ip = ipDe(req); if (!interno(ip) && ip !== meu) return ip
+  const v = String(req.get('x-visitante') ?? '').split(',').pop().trim().replace(/^::ffff:/i, '').toLowerCase()
+  return isIP(v) && !interno(v) && v !== meu ? v : ''
+}
 
 /**
  * Conta chamadas por chave numa janela de tempo. Fica na memória: zera quando o servidor reinicia.

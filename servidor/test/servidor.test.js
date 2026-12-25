@@ -29,7 +29,7 @@ async function servidor(mais = {}, opcoes = {}) {
   const { Pool } = mem.adapters.createPg(); const db = process.env.PGLITE ? new (await import(process.env.PGLITE)).PGlite() : new Pool() // PGLITE: o Postgres de verdade, para conferir o SQL
   await migrate(db)
   const relogio = { t: Date.parse('2026-12-18T12:00:00Z') }
-  const app = criarApp(db, { greennSegredo: TOKEN, greennPlanos: { ...PLANOS, ...mais }, masters: ['chefe@exemplo.com'], agora: () => relogio.t, mx: async () => [], ...opcoes })
+  const app = criarApp(db, { greennSegredo: TOKEN, greennPlanos: { ...PLANOS, ...mais }, masters: ['chefe@exemplo.com'], meuIp: async () => null, agora: () => relogio.t, mx: async () => [], ...opcoes })
   if (opcoes.semMaster !== true) await app.prepararMaster('segredo1')
   const s = app.listen(0); const base = `http://127.0.0.1:${s.address().port}`
   const chamar = async (metodo, caminho, corpo, token, ip) => {
@@ -1740,6 +1740,27 @@ test('downloads da LP: leva ao arquivo, conta pessoas e toques por dia e mostra 
     assert.deepEqual({ ...d, dias: 0 }, { pessoas: 3, toques: 4, hoje: 1, semana: 1, dias: 0 })
     assert.deepEqual(d.dias, [{ dia: '2026-12-26', pessoas: 1, toques: 1 }, { dia: '2026-12-18', pessoas: 2, toques: 3 }])
     assert.equal((await S.chamar('GET', '/lps/resumo')).status, 401)
+  } finally { S.fechar() }
+})
+
+test('downloads da LP: o master vê os IPs de cada dia, por 6 meses, e ninguém inventa um IP', async () => {
+  const S = await servidor({}, { meuIp: async () => '203.0.113.9' }), dia = '2026-12-18'
+  // Pela página: o pedido chega do próprio servidor (rede interna ou endereço público dele). Direto: o proxy diz quem é.
+  const baixar = (de, visitante) => fetch(`${S.base}/baixar`, { redirect: 'manual', headers: { 'user-agent': 'Mozilla/5.0 Chrome/130', 'x-forwarded-for': de, ...(visitante && { 'x-visitante': visitante }) } })
+  try {
+    const { token } = (await S.chamar('POST', '/lps/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json
+    const ver = async d => (await S.chamar('GET', `/lps/downloads/${d}`, undefined, token))
+    assert.deepEqual((await ver(dia)).json, { dia, quantos: 0, sem_ip: 0, ips: [] })
+    const t0 = S.relogio.t; await baixar('10.0.0.5', '198.51.100.7'); S.relogio.t += 60_000
+    await baixar('203.0.113.9', '198.51.100.7'); S.relogio.t += 60_000
+    await baixar('198.51.100.80', '1.2.3.4') // de fora, tentando se passar por outro
+    await baixar('10.0.0.5', '<b>x</b>'); await baixar('10.0.0.5') // sem endereço que preste
+    const r = (await ver(dia)).json
+    assert.deepEqual(r, { dia, quantos: 2, sem_ip: 2, ips: [{ ip: '198.51.100.80', toques: 1, primeiro: t0 + 120_000, ultimo: t0 + 120_000 }, { ip: '198.51.100.7', toques: 2, primeiro: t0, ultimo: t0 + 60_000 }] })
+    assert.equal((await ver('ontem')).status, 400); assert.equal((await S.chamar('GET', `/lps/downloads/${dia}`)).status, 401)
+    const guardados = async () => (await S.db.query('SELECT ip FROM chua_downloads_ips')).rows.length
+    S.relogio.t += 182 * DIA; await S.app.limpar(); assert.equal(await guardados(), 2)
+    S.relogio.t += 3 * DIA; await S.app.limpar(); assert.equal(await guardados(), 0)
   } finally { S.fechar() }
 })
 
