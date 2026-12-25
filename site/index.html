@@ -319,7 +319,7 @@ header .b.gratis{font-size:var(--t3);min-height:46px;padding:0 22px}
 <div class="tag a"><b>19 / 25</b><span>contagem de exemplo</span></div>
 <div class="tag c"><b>Cesta</b><span>marcada na hora</span></div></figure>
 </section>
-<section class="band or"><div class="in">
+<section class="band or" id="passos"><div class="in">
 <h2>Do bolso à quadra em um minuto</h2>
 <div class="passos">
 <div><h3>Apoie o celular</h3><p>Um tripé, a mochila ou uma garrafa servem. De preferência na horizontal, com o aro e você na imagem.</p></div>
@@ -381,7 +381,7 @@ header .b.gratis{font-size:var(--t3);min-height:46px;padding:0 22px}
 <p>Uma voz acompanha o ritmo: “sobe”, “desce”, “salta”. Escolha a voz em Ajustes: as do seu celular ou as vozes naturais do LABS Mais Basquete, sem custo. Voz e sons têm chaves separadas para silenciar.</p></div>
 </div></div></section>
 
-<section class="band desafio"><img src="fotos/quadra.webp" srcset="fotos/quadra-480.webp 480w, fotos/quadra-960.webp 960w, fotos/quadra.webp 1200w" sizes="100vw" alt="" loading="lazy"><div class="in">
+<section class="band desafio" id="desafio"><img src="fotos/quadra.webp" srcset="fotos/quadra-480.webp 480w, fotos/quadra-960.webp 960w, fotos/quadra.webp 1200w" sizes="100vw" alt="" loading="lazy"><div class="in">
 <h2>Chame a galera. O celular é o juiz.</h2>
 <p style="margin-top:12px;color:#d6d2ca">Sem discussão sobre quem acertou mais: o LABS Mais Basquete conta, marca e mostra quem ganhou.</p>
 <div class="vs">
@@ -398,7 +398,7 @@ header .b.gratis{font-size:var(--t3);min-height:46px;padding:0 22px}
 <p class="soft" style="margin-top:12px">Nos exercícios com o corpo, o mesmo botão grava o exercício inteiro com o placar na imagem, e vira “parar” enquanto grava. No treino do técnico, ligue “Gravar os exercícios” e cada um já começa gravando.</p>
 </div></div></section>
 
-<section class="band st"><img src="fotos/arremesso.webp" srcset="fotos/arremesso-480.webp 480w, fotos/arremesso-960.webp 960w, fotos/arremesso-1440.webp 1440w, fotos/arremesso.webp 1662w" sizes="100vw" alt="" loading="lazy"><div class="in">
+<section class="band st" id="story"><img src="fotos/arremesso.webp" srcset="fotos/arremesso-480.webp 480w, fotos/arremesso-960.webp 960w, fotos/arremesso-1440.webp 1440w, fotos/arremesso.webp 1662w" sizes="100vw" alt="" loading="lazy"><div class="in">
 <div><h2>Fez 24 de 30? Agora todo mundo vai saber.</h2>
 <p style="margin-top:14px;color:#d6d2ca">O treino acaba e o story está pronto: placar, aproveitamento, sequência e o arco dos seus arremessos. Um toque para postar.</p>
 <div class="modos"><div><b>1</b><strong>Sobre a sua foto</strong><span>Escolha uma foto da galeria e os números vão por cima.</span></div><div><b>2</b><strong>Sem fundo</strong><span>Cole o resultado em cima de qualquer imagem ou vídeo.</span></div><div><b>3</b><strong>Arte do app</strong><span>Pronta, com a quadra e o seu arco.</span></div></div>
@@ -537,6 +537,14 @@ $('ano').textContent=new Date().getFullYear();
 // Quem vende (Decreto 7.962/2013, art. 2º): 'Nome ou razão social · CNPJ ou CPF · endereço · e-mail de contato'. Vazio: não aparece.
 const FORNECEDOR='';
 {const f=document.querySelector('#fornecedor');f.textContent=FORNECEDOR;f.hidden=!FORNECEDOR}
+// Visitas: avisa o painel que há alguém na página e em que parte. O código é sorteado a cada abertura e não fica guardado; a marca do dia serve para contar a pessoa uma vez só.
+{const id=Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>(x%36).toString(36)).join(''),partes=[...document.querySelectorAll('main>section[id]')];
+let de='';try{const u=new URLSearchParams(location.search).get('utm_source');de=u||(document.referrer&&new URL(document.referrer).host!==location.host?new URL(document.referrer).host:'')}catch{}
+let novo=0;try{const d=new Date().toLocaleDateString('en-CA');if(localStorage.getItem('labs_visita')!==d){novo=1;localStorage.setItem('labs_visita',d)}}catch{}
+let ult=0,parte='',primeira=true;const manda=o=>{try{navigator.sendBeacon('/visita',JSON.stringify({id,...o}))}catch{}};
+const vejo=()=>{let p=partes[0];for(const s of partes)if(s.getBoundingClientRect().top<=innerHeight/2)p=s;return p.id};
+const bate=()=>{if(document.hidden)return;const p=vejo(),t=Date.now();if(p===parte&&t-ult<20000)return;parte=p;ult=t;manda({parte:p,de,...(primeira?{v:1,novo}:{})});primeira=false};
+bate();setInterval(bate,4000);document.addEventListener('visibilitychange',()=>{if(document.hidden){ult=0;manda({fim:1})}else bate()})}
 // Download: na primeira vez neste navegador o link leva ?novo=1, para o painel contar pessoas e não toques. A marca não sai daqui.
 document.querySelectorAll('[data-baixa]').forEach(a=>a.addEventListener('click',()=>{let novo=false;try{novo=localStorage.getItem('labs_baixou')!=='1';localStorage.setItem('labs_baixou','1')}catch{}a.href=novo?'/baixar?novo=1':'/baixar'}));
 // Links do checkout: vêm do servidor (GREENN_LINKS), os mesmos do app. No time, um link por pacote de jogadores. Sem link, o botão leva ao download.

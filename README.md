@@ -22,7 +22,7 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - Quem montou um treino vê o botão "Editar treino" na tela inicial e em Treinos.
 - E-mails com a marca, nome da pessoa e resumo (`servidor/src/correio.js`): conta criada, código, senha e e-mail trocados, compra e renovação.
 - Vencimento do plano: o servidor olha todas as contas às 6h (Brasília) e escreve na véspera, no dia e nos 3 dias seguintes. No quarto dia a conta passa para o grátis.
-- Página de vendas: o botão é "Baixe e Teste Grátis" e sempre entrega a última versão. Painel master, aba Downloads: quantas pessoas baixaram por dia; tocar no dia mostra os IPs, guardados por 6 meses.
+- Página de vendas: o botão é "Baixe e Teste Grátis" e sempre entrega a última versão. Painel master, aba Downloads: quantas pessoas baixaram por dia; tocar no dia mostra os IPs, guardados por 6 meses. Aba Visitas: quem está na página agora, em que parte e de onde veio, e os totais por dia, sem cookies nem Google Analytics.
 - Janelas de Editar jogador e Editar atleta rolam com a tela deitada ou letra grande.
 - Vozes do gerador de vídeo (Amigo ágil, Narrador e Alegre) em Ajustes > Durante o treino > Voz. Rodam num serviço à parte, na pasta `vozes/`; só aparecem quando ele está ligado.
 - Servidor: limite e prazo nas conexões com o banco, com aviso claro quando está cheio.

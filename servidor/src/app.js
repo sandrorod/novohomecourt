@@ -8,6 +8,7 @@ import { criarIdentidade, DESAFIO } from './identidade.js'
 import { exercicio, resumoDoTreino } from './exercicios.js'
 import { rotasLoja } from './loja.js'
 import { rotasVozes } from './vozes.js'
+import { criarVisitas } from './visitas.js'
 import { CARTAS } from './correio.js'
 import { descartavel, descartavelPeloMx, dominioDe } from './descartaveis.js'
 import { promises as dnsP } from 'node:dns'
@@ -75,6 +76,12 @@ export function criarApp(db, opcoes = {}) {
   })
   const limite = limitador(agora)
   const barra = (chave, max, janela) => { if (!limite(chave, max, janela)) throw new Erro(429, 'muitas_tentativas', 'Muitas tentativas. Espere alguns minutos e tente de novo.') }
+  let meuIp = null // o endereço deste servidor: a página de vendas mora nele e chama daqui de dentro
+  const enderecoDaqui = opcoes.meuIp ?? (async () => (await dnsP.lookup('dominios-chua-api.ijtffp.easypanel.host', 4)).address)
+  const acharMeuIp = async () => meuIp ??= await Promise.race([enderecoDaqui(), new Promise(ok => setTimeout(ok, 1500, null).unref())]).catch(() => null)
+  // Visitas da LP: chegam todas pelo mesmo endereço e a toda hora. Ficam antes do limite geral, com um limite delas, para não travar o resto.
+  const visitas = criarVisitas({ q, agora, limite, meuIp: acharMeuIp })
+  app.post('/visita', visitas.ler, visitas.receber)
   app.use((req, _res, next) => { try { barra(`geral:${redeDe(req)}`, 600, 60_000); next() } catch (e) { next(e) } })
   // IPs que tentaram criar conta com e-mail temporário: por 24 horas não criam conta nova. Quem já tem conta entra e treina
   // normalmente, porque muita gente divide o mesmo IP (internet do celular, escola, ginásio).
@@ -117,13 +124,11 @@ export function criarApp(db, opcoes = {}) {
   app.get('/', (_req, res) => res.json({ ok: true, servico: 'chua' }))
   // Botão da LP: conta e leva ao arquivo, que é trocado a cada versão. Guarda os totais por dia e, por 6 meses, os IPs de cada dia;
   // quem diz se é a primeira vez (?novo=1) é o próprio navegador. Contar nunca pode impedir o download.
-  let meuIp = null // o endereço deste servidor: a página de vendas mora nele e chama daqui de dentro
-  const enderecoDaqui = opcoes.meuIp ?? (async () => (await dnsP.lookup('dominios-chua-api.ijtffp.easypanel.host', 4)).address)
   app.get('/baixar', async (req, res) => {
     if (req.method === 'GET' && !ROBO.test(req.get('user-agent') ?? '')) try {
       const p = req.query.novo === '1' ? 1 : 0
       await q('INSERT INTO chua_downloads(dia, pessoas, toques) VALUES($1,$2,1) ON CONFLICT (dia) DO UPDATE SET pessoas=chua_downloads.pessoas+$2, toques=chua_downloads.toques+1', [diaDe(agora()), p])
-      meuIp ??= await Promise.race([enderecoDaqui(), new Promise(ok => setTimeout(ok, 1500, null).unref())]).catch(() => null); const ip = visitanteDe(req, meuIp)
+      const ip = visitanteDe(req, await acharMeuIp())
       if (ip) await q('INSERT INTO chua_downloads_ips(dia, ip, toques, primeiro, ultimo) VALUES($1,$2,1,$3,$3) ON CONFLICT (dia, ip) DO UPDATE SET toques=chua_downloads_ips.toques+1, ultimo=$3', [diaDe(agora()), ip, agora()])
     } catch (e) { console.error('download não contado:', e.message) }
     res.redirect(302, APK)
@@ -749,6 +754,7 @@ export function criarApp(db, opcoes = {}) {
     await apagarConta(c.id); await anotar(req, 'apagou_conta', c.id)
     res.json({ ok: true })
   }))
+  painel.get('/visitas', master(visitas.ver))
   /** Quem baixou num dia: os IPs, do último para o primeiro. sem_ip = toques de antes de o IP ser guardado, ou sem endereço conhecido. */
   painel.get('/downloads/:dia', master(async (req, res) => {
     const t = /^\d{4}-\d{2}-\d{2}$/.test(req.params.dia) ? Date.parse(req.params.dia) : NaN

@@ -30,6 +30,13 @@ CREATE TABLE IF NOT EXISTS chua_downloads_ips (
   ultimo BIGINT NOT NULL,
   PRIMARY KEY (dia, ip)
 );
+CREATE TABLE IF NOT EXISTS chua_visitas (
+  dia INTEGER NOT NULL,
+  origem TEXT NOT NULL,
+  pessoas INTEGER NOT NULL DEFAULT 0,
+  visitas INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (dia, origem)
+);
 CREATE TABLE IF NOT EXISTS chua_travas (
   chave TEXT PRIMARY KEY,
   vezes INTEGER NOT NULL DEFAULT 0,
