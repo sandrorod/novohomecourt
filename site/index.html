@@ -239,7 +239,8 @@ footer a{color:#efece6}
 .plano li::before{content:"";width:22px;height:22px;border-radius:50%;background:var(--or) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23141414' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E") center/14px no-repeat}
 .plano.top li::before{background-color:#141414;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ff5a1f' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E")}
 .plano li b{font-weight:600}
-.plano .b{margin-top:auto;width:100%}
+.plano ul{flex:1;align-content:space-between}.plano .b{margin-top:auto;width:100%}
+.eco{border-top:1px solid rgb(20 20 20/.2);margin-bottom:20px;padding-top:14px;display:grid;gap:5px}.eco div{display:flex;justify-content:space-between;gap:12px;line-height:1.35}.eco dd{font-weight:600;font-variant-numeric:tabular-nums}.eco div:last-child,.calc .ec{font-weight:700}.eco div:last-child dd,.calc .ec dd{font-weight:700}
 .plano.top .b{background:#141414;border-color:#141414;color:#efece6}.plano.top .b:hover{background:#000}
 @media(max-width:760px){.seltipo{width:100%}.tipo{display:flex}.tipo button{flex:1;justify-content:center;padding:0 10px;font-size:var(--t3);gap:8px}.tipo button small{display:none}.cards{grid-template-columns:1fr;gap:26px}.plano{padding:24px 20px 22px}.plano li{font-size:var(--t2)}}
 /* laranjas: cada seção com seu tom */
@@ -414,58 +415,60 @@ header .b.gratis{font-size:var(--t3);min-height:46px;padding:0 22px}
 <article class="plano">
 <h3>Pro Mensal</h3><p class="sub">Para testar o ritmo sem compromisso</p>
 <div class="preco"><small>R$</small><b>19,90</b><span>/mês</span></div>
-<p class="conta">Por mês, com cobrança mensal. Cancele quando quiser.</p>
+<p class="conta">Cancele quando quiser.</p>
 <ul>
-<li><span><b>93 treinos guiados por voz</b>: aquecimento, arremesso, drible, agilidade e condicionamento</span></li>
-<li><span><b>Mapa da quadra</b> com o seu aproveitamento por região</span></li>
-<li><span><b>Gravação só dos lances</b>, com cortes e som de torcida</span></li>
-<li><span><b>OnFire, duelos com amigos</b> e desafio de 3 pontos</span></li>
-<li><span><b>Stories prontos</b> com placar e o arco dos seus arremessos</span></li>
-<li><span><b>Personagem personalizável</b> com cabelo, uniforme, tênis e cores à sua escolha</span></li>
-<li><span><b>Histórico completo</b> de cada treino, também em um celular novo</span></li>
+<li><span><b>93 treinos</b> guiados por voz</span></li>
+<li><span><b>Mapa da quadra</b>, região por região</span></li>
+<li><span><b>Gravação só dos lances</b>, com som</span></li>
+<li><span><b>OnFire, duelos</b> e desafio de 3 pontos</span></li>
+<li><span><b>Stories prontos</b> com o placar</span></li>
+<li><span><b>Personagem</b> com o seu uniforme</span></li>
+<li><span><b>Histórico completo</b> dos treinos</span></li>
 </ul>
 <a class="b o" data-plano="pro_mensal" href="#baixar">Assinar o mensal</a>
 </article>
 <article class="plano top">
 <span class="selo2">Economize 2 meses</span>
-<h3>Pro Anual</h3><p class="sub">Para quem quer ver a evolução da temporada</p>
+<h3>Pro Anual</h3><p class="sub">Para ver a evolução da temporada</p>
 <div class="preco"><small>R$</small><b>199,00</b><span>/ano</span></div>
-<p class="conta">Pagamento anual antecipado · <b>equivalente a R$ 16,58/mês.</b></p>
+<p class="conta"><b>Equivale a R$ 16,58 por mês.</b></p>
 <ul>
 <li><span><b>Tudo do plano mensal</b>, o ano inteiro</span></li>
-<li><span><b>Aba Evolução</b>: acompanhe seus números dia a dia</span></li>
+<li><span><b>Aba Evolução</b>, com tudo dia a dia</span></li>
 <li><span><b>Um pagamento só</b> no ano</span></li>
-<li><span><b>Preço travado</b> enquanto a assinatura estiver ativa</span></li>
+<li><span><b>Preço travado</b> enquanto assinar</span></li>
 </ul>
+<dl class="eco"><div><dt>12 meses no mensal</dt><dd>R$ 238,80</dd></div><div><dt>No anual</dt><dd>R$ 199,00</dd></div><div><dt>Você economiza</dt><dd>R$ 39,80</dd></div></dl>
 <a class="b" data-plano="pro_anual" href="#baixar">Quero o anual</a>
 </article>
 </div>
 <div class="cards" id="p-time" hidden>
 <article class="plano">
-<h3>Time Mensal</h3><p class="sub">Para o técnico acompanhar o elenco mês a mês</p>
+<h3>Time Mensal</h3><p class="sub">Para acompanhar o elenco mês a mês</p>
 <div class="preco"><small>R$</small><b>164,90</b><span>/mês</span></div>
-<div class="calc" data-u="mês"><p class="cap">Adicionar jogadores ao pacote</p><div class="pac" role="group" aria-label="Jogadores no pacote"><button type="button" data-n="5" aria-pressed="false">5</button><button type="button" data-n="10" aria-pressed="true">10</button><button type="button" data-n="20" aria-pressed="false">20</button><button type="button" data-n="30" aria-pressed="false">30</button><button type="button" data-n="40" aria-pressed="false">40</button><button type="button" data-n="50" aria-pressed="false">50</button></div><dl aria-live="polite"><div><dt>Plano time</dt><dd>R$ 39,90</dd></div><div><dt data-q>10 jogadores × R$ 12,50</dt><dd data-p>R$ 125,00</dd></div></dl></div>
+<div class="calc" data-u="mês"><p class="cap">Adicionar jogadores ao pacote</p><div class="pac" role="group" aria-label="Jogadores no pacote"><button type="button" data-n="5" aria-pressed="false">5</button><button type="button" data-n="10" aria-pressed="true">10</button><button type="button" data-n="20" aria-pressed="false">20</button><button type="button" data-n="30" aria-pressed="false">30</button><button type="button" data-n="40" aria-pressed="false">40</button><button type="button" data-n="50" aria-pressed="false">50</button></div><dl aria-live="polite"><div><dt>Plano time</dt><dd>R$ 39,90</dd></div><div><dt data-q>10 jogadores × R$ 12,50</dt><dd data-p>R$ 125,00</dd></div><div class="ec"><dt>Total por mês</dt><dd data-e>R$ 164,90</dd></div></dl></div>
 <ul>
-<li><span><b>Pro completo para cada jogador</b>, no celular de cada um</span></li>
-<li><span><b>Painel do técnico</b> com cestas, erros e aproveitamento de todos</span></li>
-<li><span><b>Treinos criados por você</b>: escolha exercícios por área e atletas, e cada um recebe um aviso no celular</span></li>
-<li><span><b>Você define o ritmo</b>: uma vez a cada 2 dias, 1 por semana. Antes do prazo, o app não deixa repetir o treino</span></li>
-<li><span><b>Quem já fez e quem falta</b>, com o histórico de cada treino</span></li>
+<li><span><b>Pro completo</b> para cada jogador</span></li>
+<li><span><b>Painel do técnico</b>, com todo o elenco</span></li>
+<li><span><b>Treinos criados por você</b>, com aviso</span></li>
+<li><span><b>Você define o ritmo</b> de cada treino</span></li>
+<li><span><b>Quem já fez e quem falta</b>, treino a treino</span></li>
 <li><span><b>Duelos entre jogadores</b> do mesmo time</span></li>
 </ul>
 <a class="b o" data-plano="time_mensal" href="#baixar">Assinar o time mensal</a>
 </article>
 <article class="plano top">
 <span class="selo2">Pague 10 meses e utilize por 12</span>
-<h3>Time Anual</h3><p class="sub">Para fechar a temporada inteira com o elenco</p>
+<h3>Time Anual</h3><p class="sub">Para a temporada inteira do elenco</p>
 <div class="preco"><small>R$</small><b>1.649,00</b><span>/ano</span></div>
-<div class="calc" data-u="ano"><p class="cap">Adicionar jogadores ao pacote</p><div class="pac" role="group" aria-label="Jogadores no pacote"><button type="button" data-n="5" aria-pressed="false">5</button><button type="button" data-n="10" aria-pressed="true">10</button><button type="button" data-n="20" aria-pressed="false">20</button><button type="button" data-n="30" aria-pressed="false">30</button><button type="button" data-n="40" aria-pressed="false">40</button><button type="button" data-n="50" aria-pressed="false">50</button></div><dl aria-live="polite"><div><dt>Plano time</dt><dd>R$ 399,00</dd></div><div><dt data-q>10 jogadores × R$ 125,00</dt><dd data-p>R$ 1.250,00</dd></div></dl></div>
+<div class="calc" data-u="ano"><p class="cap">Adicionar jogadores ao pacote</p><div class="pac" role="group" aria-label="Jogadores no pacote"><button type="button" data-n="5" aria-pressed="false">5</button><button type="button" data-n="10" aria-pressed="true">10</button><button type="button" data-n="20" aria-pressed="false">20</button><button type="button" data-n="30" aria-pressed="false">30</button><button type="button" data-n="40" aria-pressed="false">40</button><button type="button" data-n="50" aria-pressed="false">50</button></div><dl aria-live="polite"><div><dt>Plano time</dt><dd>R$ 399,00</dd></div><div><dt data-q>10 jogadores × R$ 125,00</dt><dd data-p>R$ 1.250,00</dd></div><div class="ec"><dt>Você economiza no ano</dt><dd data-e>R$ 329,80</dd></div></dl></div>
 <ul>
 <li><span><b>Tudo do time mensal</b>, o ano inteiro</span></li>
-<li><span><b>2 meses grátis</b> no plano e no pacote de jogadores</span></li>
+<li><span><b>2 meses grátis</b> no plano e no pacote</span></li>
+<li><span><b>Um pagamento só</b>, para o elenco todo</span></li>
 <li><span><b>Histórico e evolução</b> de cada atleta</span></li>
-<li><span><b>Troque jogadores</b> a qualquer momento do ano</span></li>
-<li><span><b>Preço travado</b> enquanto a assinatura estiver ativa</span></li>
+<li><span><b>Troque jogadores</b> quando quiser</span></li>
+<li><span><b>Preço travado</b> enquanto assinar</span></li>
 </ul>
 <a class="b" data-plano="time_anual" href="#baixar">Quero o time anual</a>
 </article>
@@ -546,7 +549,7 @@ const mostras=[],PACOTES={5:6450,10:12500,20:23800,30:33000,40:42000,50:49500},T
 const brl=v=>v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 document.querySelectorAll('.calc').forEach(c=>{const ano=c.dataset.u==='ano',k=ano?10:1,preco=c.previousElementSibling.querySelector('b');
 const mostra=n=>{const p=PACOTES[n]*k;c.dataset.n=n;c.querySelectorAll('.pac button').forEach(x=>x.setAttribute('aria-pressed',+x.dataset.n===n));
-preco.textContent=brl((TIME*k+p)/100);c.querySelector('[data-q]').textContent=`${n} jogadores × R$ ${brl(p/n/100)}`;c.querySelector('[data-p]').textContent=`R$ ${brl(p/100)}`;pagar(ano?'time_anual':'time_mensal',n)};mostras.push(mostra);// mensal e anual andam juntos: a quantidade escolhida num vale para o outro
+preco.textContent=brl((TIME*k+p)/100);c.querySelector('[data-q]').textContent=`${n} jogadores × R$ ${brl(p/n/100)}`;c.querySelector('[data-p]').textContent=`R$ ${brl(p/100)}`;c.querySelector('[data-e]').textContent=`R$ ${brl((ano?(TIME+PACOTES[n])*2:TIME+p)/100)}`;pagar(ano?'time_anual':'time_mensal',n)};mostras.push(mostra);// mensal e anual andam juntos: a quantidade escolhida num vale para o outro
 c.querySelector('.pac').onclick=e=>{const b=e.target.closest('button');if(b)mostras.forEach(m=>m(+b.dataset.n))}})}
 }
 </script>
