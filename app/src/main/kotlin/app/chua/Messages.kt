@@ -130,8 +130,7 @@ private fun linked(t: String, color: Color = Ball) = androidx.compose.ui.text.bu
             Column(Modifier.weight(1f, fill = false).verticalScroll(scroll).padding(horizontal = 18.dp).padding(top = 14.dp, bottom = 20.dp)) {
                 if (m.text.isNotBlank()) SelectionContainer { Text(remember(m.text) { linked(m.text) }, color = Ink, fontSize = 16.sp, lineHeight = 24.sp) }
                 // A imagem com link aparece grande e leva direto; as outras ficam em miniatura.
-                val hot = if (m.link.isEmpty()) null else seen.firstOrNull { it.show == "imagem" }; hot?.let { x -> picture(account, x, 1440).value?.let { pic -> Column(Modifier.padding(top = if (m.text.isBlank()) 0.dp else 16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Raised).clickable(onClickLabel = "Abrir o link") { go(ctx, m.link) }) {
-                    Image(pic, x.name, Modifier.fillMaxWidth().heightIn(max = 420.dp), contentScale = ContentScale.Fit); Text("Abrir " + (android.net.Uri.parse(m.link).host ?: "o link").removePrefix("www."), Modifier.padding(horizontal = 14.dp, vertical = 13.dp), color = Ball, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) } } }
+                val hot = if (m.link.isEmpty()) null else seen.firstOrNull { it.show == "imagem" }; hot?.let { x -> picture(account, x, 1440).value?.let { pic -> Image(pic, x.name, Modifier.padding(top = if (m.text.isBlank()) 0.dp else 16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Raised).clickable(onClickLabel = "Abrir o link") { go(ctx, m.link) }.heightIn(max = 420.dp), contentScale = ContentScale.Fit) } }
                 if (seen.any { it != hot }) BoxWithConstraints(Modifier.padding(top = if (m.text.isBlank()) 0.dp else 16.dp).fillMaxWidth()) { val cell = (maxWidth - 16.dp) / 3
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { seen.forEachIndexed { i, x -> if (x != hot) Thumb(account, x, Modifier.size(cell)) { show = i } } } }
                 for (x in files) Paper(account, x)
@@ -143,10 +142,10 @@ private fun linked(t: String, color: Color = Ball) = androidx.compose.ui.text.bu
 private fun go(ctx: Context, url: String) { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }.onFailure { android.widget.Toast.makeText(ctx, "Não deu para abrir o link", android.widget.Toast.LENGTH_LONG).show() } }
 
 /**
- * Mensagem flash: toma a tela inteira. Com imagem, é só ela, de ponta a ponta, e o toque abre o link; o texto fica em "Ler a mensagem" ([read]).
+ * Mensagem flash: toma a tela inteira. Com imagem, é só ela, de ponta a ponta, e o toque abre o link: nenhum botão além do X. O texto e os outros anexos ficam no sininho.
  * Sem imagem, a tela fica laranja com o título e o texto. Conta como aberta ao aparecer. Depois continua no sininho.
  */
-@Composable fun FlashScreen(account: Account, m: Message, read: () -> Unit, close: () -> Unit) {
+@Composable fun FlashScreen(account: Account, m: Message, close: () -> Unit) {
     val ctx = LocalContext.current; val top = m.media.firstOrNull { it.show == "imagem" }
     // null: ainda baixando. Sem conseguir a imagem, a mensagem aparece em texto.
     val got by produceState<Pair<ImageBitmap?, Boolean>>(null to (top == null)) { if (top != null) value = account.file(ctx.cacheDir, top)?.let { bitmap(it, 2048) } to true }; val pic = got.first; val words = got.second && pic == null
@@ -179,13 +178,9 @@ private fun go(ctx: Context, url: String) { runCatching { ctx.startActivity(Inte
                     // Quase do formato da tela: preenche tudo. Muito diferente: aparece inteira, sem cortar nada, sobre ela mesma desfocada.
                     else { val b = img.width / img.height.toFloat(); val fill = minOf(shape / b, b / shape) > .84f
                         if (!fill) { Image(img, null, Modifier.fillMaxSize().blur(40.dp), contentScale = ContentScale.Crop); Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .6f))) }
-                        Image(img, if (n == 0) m.title else all[n].name, Modifier.fillMaxSize(), contentScale = if (fill) ContentScale.Crop else ContentScale.Fit)
-                        // Imagem deitada deixa espaço embaixo: cabe dizer para onde o toque leva. Na arte de tela cheia, nada por cima.
-                        if (hot && b > shape * 1.4f) Text("Abrir " + (android.net.Uri.parse(m.link).host ?: "o link").removePrefix("www."), Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(horizontal = 24.dp).padding(bottom = if (all.size > 1) 56.dp else 24.dp).clip(RoundedCornerShape(12.dp)).background(Color.White).padding(horizontal = 22.dp, vertical = 15.dp), color = Dark, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) } } }
+                        Image(img, if (n == 0) m.title else all[n].name, Modifier.fillMaxSize(), contentScale = if (fill) ContentScale.Crop else ContentScale.Fit) } } }
             if (pic != null) LaunchedEffect(Unit) { if (m.text.isBlank()) { delay(1500); lida() } }
             if (all.size > 1) Row(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(12.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x99101214)).padding(8.dp), Arrangement.spacedBy(7.dp)) { for (n in all.indices) Box(Modifier.size(8.dp).clip(RoundedCornerShape(4.dp)).background(if (n == st.currentPage) Color.White else Color.White.copy(alpha = .4f))) }
-            // No alto, na linha do X: embaixo costuma ficar o chamado da arte.
-            if (m.text.isNotBlank() || m.media.size > all.size) Box(Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(12.dp).clip(RoundedCornerShape(23.dp)).background(Color(0xE6101214)).clickable { close(); read() }.heightIn(min = 46.dp).padding(horizontal = 18.dp), Alignment.Center) { Text("Ler a mensagem", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
             IconBtn(Ic.CLOSE, "Fechar", Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(12.dp), Color.White, Color(0xE6101214), 46) { lida(); close() } } }
 }
 

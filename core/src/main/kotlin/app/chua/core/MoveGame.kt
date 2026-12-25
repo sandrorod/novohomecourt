@@ -674,6 +674,6 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
             Mode.JACKS to "Polichinelo", Mode.SKATER to "Patinador", Mode.SQUATJUMP to "Agacha e salta", Mode.KNEES to "Joelhos altos", Mode.SHUTTLE to "Vai e volta", Mode.BURPEE to "Burpee",
             Mode.RHYTHM to "Ritmo", Mode.QUICK to "Pés rápidos", Mode.PARITY to "Par ou ímpar", Mode.COUNT to "Conte e toque", Mode.SEQUENCE to "Sequência", Mode.STROOP to "Cor certa",
             Mode.SITUP to "Abdominal", Mode.BICYCLE to "Bicicleta", Mode.VUP to "Canivete", Mode.CLIMBER to "Escalador", Mode.PLANK to "Prancha", Mode.PUSHUP to "Flexão")
-        private val WORDS = listOf("BOLA", "ARO", "CESTA", "PASSE", "DRIBLE", "TIME", "JOGO", "QUADRA", "REDE", "ATAQUE", "DEFESA", "TREINO"); private const val LETTERS = "ABCDEFGIJLMNOPQRSTUV"
+        /** As palavras de soletrar. */ val WORDS = listOf("BOLA", "ARO", "CESTA", "PASSE", "DRIBLE", "TIME", "JOGO", "QUADRA", "REDE", "ATAQUE", "DEFESA", "TREINO"); private const val LETTERS = "ABCDEFGIJLMNOPQRSTUV"
     }
 }

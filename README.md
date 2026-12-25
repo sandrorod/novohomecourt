@@ -6,6 +6,10 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.40
+
+- Mensagem flash: na tela fica só a imagem e o X para fechar. O toque na imagem abre o link direto, sem os botões "Abrir" e "Ler a mensagem". Na mensagem aberta pelo sininho, a imagem e os links do texto também abrem no toque.
+
 ## Novidades da 0.39
 
 - Trocar o e-mail e a senha: em Editar jogador e em Ajustes > Conta e plano (`ChangeMail` em `Mail.kt`). O código vai para o endereço novo e o antigo recebe um aviso. O técnico faz o mesmo em Editar atleta, só nas contas que ele criou e que o atleta ainda não assumiu (`AthleteAccess`).

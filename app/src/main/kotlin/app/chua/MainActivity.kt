@@ -219,7 +219,7 @@ class MainActivity : ComponentActivity() {
     if (!gate && !account.mustAccept && screen !is Screen.Shoot && screen !is Screen.Moves && screen !is Screen.Guide) message?.let { MessageSheet(account, it) { message = null } }
     val calm = !gate && account.signedIn && !account.mustAccept && planning == null && message == null && block == null && !askNotify && pending == null && rival == null && (screen == Screen.Tabs || screen is Screen.Messages || screen is Screen.Workouts || screen is Screen.Shop || screen is Screen.Past || screen is Screen.Detail)
     LaunchedEffect(calm, account.messages, flash) { if (calm && flash == null) flash = account.messages.firstOrNull { it.flash && !it.opened } }
-    if (screen !is Screen.Shoot && screen !is Screen.Moves && screen !is Screen.Guide && message == null) flash?.let { m -> key(m.key) { FlashScreen(account, m, { message = m }) { flash = null } } }
+    if (screen !is Screen.Shoot && screen !is Screen.Moves && screen !is Screen.Guide && message == null) flash?.let { m -> key(m.key) { FlashScreen(account, m) { flash = null } } }
     block?.let { b -> if (b.choose) ChooseDialog(b, store, { block = null }, { block = null; tab = 3; aba.value = Page.PLAYERS; screen = Screen.Tabs }) { p -> store.select(p); block = null; after?.invoke() } else BlockDialog(b, { block = null }) { block = null; screen = Screen.Plans(screen) } }
     if (account.kicked) AlertDialog({ account.kicked = false }, { TextButton({ account.kicked = false }) { Text("Entendi") } }, title = { Text("Conta aberta em outro celular") },
         text = { Text("Sua conta só fica aberta em um celular por vez. Os treinos deste aparelho continuam salvos aqui; entre de novo em Ajustes, Conta, para voltar a usá-la neste celular.") })

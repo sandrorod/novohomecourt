@@ -228,6 +228,10 @@ private fun shown(p: Part): Float = when { p.lap >= 5f -> p.lap; p.lap >= 3f -> 
     Box(modifier) { WarmScene(l[n], { now }, Modifier.fillMaxSize(), still = !run, scale = scale, foot = foot, marks = run, fit = fit)
         if (run && (l.size > 1 || easy)) Tag(if (slow) l[n].name + (if (easy) ", devagar" else "") else (l[n].of?.let { "$it: " } ?: "") + l[n].name.lowercase().let { if (l[n].of == null) it.replaceFirstChar { c -> c.uppercase() } else it }, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 24.dp, start = 76.dp, end = 20.dp)) } }
 
+/** O que a voz diz ao começar o trecho [i]: a etapa e o exercício, quando mudam, e a instrução. */
+fun List<Part>.said(i: Int): String { val p = this[i]; val was = getOrNull(i - 1); val first = was == null || was.of != p.of
+    return listOfNotNull(if (p.of != null && first && was?.stage != p.stage) "Etapa ${p.stage}, ${STAGES[p.stage - 1]}." else null, if (p.of != null && first) "${p.of}." else null, p.say).joinToString(" ") }
+
 /** Aquecimento ou controle de bola guiado: o boneco faz, a contagem acompanha e a voz avisa cada troca. Não usa a câmera. */
 @Composable fun WarmScreen(d: Drill, player: Player, store: Store, coach: Coach, done: () -> Unit) {
     KeepScreen(); val parts = d.warm!!.parts; val ball = d.warm.set.isNotEmpty(); val side = wide()
@@ -236,8 +240,7 @@ private fun shown(p: Part): Float = when { p.lap >= 5f -> p.lap; p.lap >= 3f -> 
     fun finish() { over = true; coach.end(); coach.say(if (ball) "Exercício concluído." else "Aquecimento concluído."); saved = spent >= if (ball) 10f else d.warm.seconds * .5f; if (!saved) return; val id = store.startSession(player.id, d.id)
         store.endSession(id, spent.toInt(), spent, if (ball) "grupo|${d.warm.set};nível|${d.warm.rank}" else listOfNotNull("etapa|" + (if (d.warm.stage == 0) "todas" else "${d.warm.stage}, ${STAGES[d.warm.stage - 1]}"), d.warm.work()?.let { (n, name) -> "${name.lowercase()}|$n" }).joinToString(";")) }
     fun go(n: Int) { if (n >= parts.size) finish() else { val fresh = parts[n].of != parts[i].of; i = n; el.floatValue = if (fresh) -3f else 0f } }
-    LaunchedEffect(i) { val p = parts[i]; val first = i == 0 || parts[i - 1].of != p.of
-        coach.say(listOfNotNull(if (p.of != null && first && (i == 0 || parts[i - 1].stage != p.stage)) "Etapa ${p.stage}, ${STAGES[p.stage - 1]}." else null, if (p.of != null && first) "${p.of}." else null, p.say).joinToString(" ")); if (!first) coach.move() }
+    LaunchedEffect(i) { coach.say(parts.said(i)); if (i > 0 && parts[i - 1].of == parts[i].of) coach.move() }
     LaunchedEffect(paused, over, quit) { if (!paused && !over && !quit) { var z = 0L; while (true) withFrameNanos { n -> val dt = if (z == 0L) 0f else ((n - z) / 1e9f).coerceAtMost(.25f); z = n; el.floatValue += dt; if (el.floatValue > 0) { val was = spent; spent += dt; if (was < GRACE && spent >= GRACE) store.spend(d.id) }
         if (el.floatValue >= parts[i].length && !over) go(i + 1) } } }
     BackHandler { if (over) done() else quit = true }

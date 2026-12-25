@@ -597,7 +597,7 @@ $('#novaMsg').onclick = () => {
   const para = seletor($('#nPara')), flash = $('#nFlash')
   // O link vale para a primeira imagem, a que abre na tela toda no flash.
   const explica = () => { const n = arquivos.filter(a => TIPOS[a.f.type] === 'imagem').length; $('#nLinkA').hidden = !n
-    $('#nLinkD').textContent = `Quem tocar ${n > 1 ? 'na primeira imagem' : 'na imagem'} vai direto para esse endereço. Em branco, vale o primeiro link escrito na mensagem. Vale escrever “Toque aqui” na arte.${flash.checked ? ' No flash, a imagem abre na tela toda e o texto fica em “Ler a mensagem”.' : ''}` }
+    $('#nLinkD').textContent = `Quem tocar ${n > 1 ? 'na primeira imagem' : 'na imagem'} vai direto para esse endereço. Em branco, vale o primeiro link escrito na mensagem. Vale escrever “Toque aqui” na arte.${flash.checked ? ' No flash, só a imagem aparece, na tela toda. O texto fica na mensagem, no sininho.' : ''}` }
   flash.onchange = () => { explica(); $('#nFlashD').textContent = flash.checked ? 'Abre sozinha, na tela inteira do celular, quando a pessoa está no app ou assim que ela entrar.' : 'Desligada. A mensagem chega pelo sininho, como as outras.' }; flash.onchange()
   const desenha = () => { $('#nLista').innerHTML = arquivos.map((a, i) => `<div>${mostra(a.f.type, a.url, a.f.name) || '<b class="pdf">PDF</b>'}<span>${esc(a.f.name)}, ${tam(a.f.size)}</span><button class="bt leve" data-tira="${i}">Tirar</button></div>`).join(''); $$('[data-tira]').forEach(b => b.onclick = () => { arquivos.splice(+b.dataset.tira, 1); desenha() }); explica() }
   const juntar = async fs => { for (let f of [...fs]) {
