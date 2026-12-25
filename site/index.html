@@ -299,8 +299,12 @@ header{--or:#ff7c33;--orD:#ec651f}
 .hero{margin-top:-64px}.hero figure{aspect-ratio:480/312}.hero figure img{object-position:50% 2.58%}header:not(.cheio) .ham{background:rgb(14 15 17/.6);border-radius:12px}
 .hero figure::after{background:linear-gradient(0deg,var(--night) 0,transparent 10%)}}
 /* Baixe e Teste Grátis: a única cor que não é laranja, para saltar aos olhos em qualquer fundo. */
-.b.gratis,.baixar .b.gratis{background:#c6ff3d;border-color:#c6ff3d;color:#141414;font-weight:700}.b.gratis:hover,.baixar .b.gratis:hover{background:#b2ee22;border-color:#b2ee22}
+.b.gratis,.baixar .b.gratis{background:linear-gradient(110deg,transparent 42%,rgb(255 255 255/.85) 50%,transparent 58%) 130% 0/250% 100% no-repeat #c6ff3d;border-color:#c6ff3d;color:#141414;font-weight:700}.b.gratis:hover,.baixar .b.gratis:hover{background-color:#b2ee22;border-color:#b2ee22}
 .fixa.gratis{box-shadow:0 10px 30px rgb(0 0 0/.5)}.baixar .b.gratis{box-shadow:0 6px 0 #141414}
+/* De 6 em 6 segundos ele balança e um brilho passa. Com o dedo ou o mouse em cima, fica parado; quem pediu menos movimento no aparelho não vê. */
+@keyframes chama{0%,82%,100%{scale:1;rotate:0deg}85%{scale:1.05;rotate:-1.6deg}88%{scale:1.05;rotate:1.6deg}91%{scale:1.05;rotate:-1deg}94%{scale:1.04;rotate:.6deg}}
+@keyframes brilho{0%,82%{background-position:130% 0}97%,100%{background-position:-30% 0}}
+@media(prefers-reduced-motion:no-preference){.b.gratis{animation:chama 6s ease-in-out infinite,brilho 6s ease-in-out infinite}.b.gratis:is(:hover,:active,:focus-visible){animation:none}}
 header .b{white-space:nowrap}@media(max-width:1080px){header .b{display:none}}
 @media(max-width:480px){.hero .acoes .b svg{display:none}}
 </style></head>
