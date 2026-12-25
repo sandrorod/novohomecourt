@@ -1720,3 +1720,39 @@ test('reinício não devolve ao técnico a conta que o atleta assumiu', async ()
   const { readFileSync } = await import('node:fs'); const fonte = readFileSync(new URL('../src/db.js', import.meta.url), 'utf8')
   assert.match(fonte, /if \(semCriador\) await quemCriou\(db\)/)
 })
+
+test('downloads da LP: leva ao arquivo, conta pessoas e toques por dia e mostra só para o master', async () => {
+  const S = await servidor()
+  const baixar = (url = '/baixar', extra = {}) => fetch(S.base + url, { redirect: 'manual', ...extra, headers: { 'user-agent': 'Mozilla/5.0 (Linux; Android 14) Chrome/130', ...extra.headers } })
+  try {
+    const resumo = async () => { const m = (await S.chamar('POST', '/lps/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json; return (await S.chamar('GET', '/lps/resumo', undefined, m.token)).json.downloads }
+    assert.deepEqual({ ...(await resumo()), dias: 0 }, { pessoas: 0, toques: 0, hoje: 0, semana: 0, dias: 0 })
+    const r = await baixar('/baixar?novo=1')
+    assert.equal(r.status, 302); assert.match(r.headers.get('location'), /^https:\/\/github\.com\/sandrorod\/.+-arm64\.apk$/)
+    await baixar(); await baixar('/baixar?novo=1') // a mesma pessoa de novo, e outra pessoa
+    // Robô, prévia de link e consulta sem baixar levam ao arquivo, mas não contam.
+    assert.equal((await baixar('/baixar?novo=1', { headers: { 'user-agent': 'facebookexternalhit/1.1' } })).status, 302)
+    assert.equal((await baixar('/baixar?novo=1', { method: 'HEAD' })).status, 302)
+    assert.deepEqual({ ...(await resumo()), dias: 0 }, { pessoas: 2, toques: 3, hoje: 2, semana: 2, dias: 0 })
+    S.relogio.t += 8 * DIA; await baixar('/baixar?novo=1')
+    const d = await resumo()
+    assert.deepEqual({ ...d, dias: 0 }, { pessoas: 3, toques: 4, hoje: 1, semana: 1, dias: 0 })
+    assert.deepEqual(d.dias, [{ dia: '2026-12-26', pessoas: 1, toques: 1 }, { dia: '2026-12-18', pessoas: 2, toques: 3 }])
+    assert.equal((await S.chamar('GET', '/lps/resumo')).status, 401)
+  } finally { S.fechar() }
+})
+
+test('downloads da LP: banco fora do ar não impede o download', async () => {
+  const S = await servidor()
+  try {
+    const q = S.db.query.bind(S.db); S.db.query = (sql, ...r) => /chua_downloads/.test(sql) ? Promise.reject(new Error('fora')) : q(sql, ...r)
+    assert.equal((await fetch(`${S.base}/baixar?novo=1`, { redirect: 'manual' })).status, 302)
+  } finally { S.fechar() }
+})
+
+test('LP: oferece a mesma versão do app e o botão passa pela contagem', () => {
+  const ler = p => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8')
+  const lp = ler('site/index.html'), versao = ler('app/build.gradle.kts').match(/versionName = "([\d.]+)"/)[1]
+  assert.deepEqual([...lp.matchAll(/Versão (\d+\.\d+)/g)].map(m => m[1]).filter(v => v !== versao), []); assert.ok(lp.includes(`Versão ${versao}`))
+  assert.equal(lp.match(/data-baixa href="\/baixar"/g).length, 2); assert.ok(!lp.includes('.apk"'))
+})

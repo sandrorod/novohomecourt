@@ -180,6 +180,7 @@ DATABASE_URL=postgres://... GREENN_SEGREDO=... npm start
 | `POST /time/membros` · `PATCH`/`DELETE /time/membros/:id` | cria (com e-mail e senha opcionais), ativa/desativa, edita, exclui atleta |
 | `POST /time/convites` · `POST /convites/:id/aceitar\|recusar` | convite para quem já tem conta |
 | `POST /time/planos` · `PATCH`/`DELETE /time/planos/:id` | técnico cria, edita, desativa e apaga treinos para atletas escolhidos |
+| `GET /baixar` | botão da LP: soma o dia em `chua_downloads` (`?novo=1` = primeira vez no navegador) e leva à última versão no GitHub |
 | `POST /eu/planos` · `PATCH`/`DELETE /eu/planos/:id` | jogador cria, edita e apaga treinos só dele; ninguém mais vê |
 | `GET /mensagens?marca=` | espera até 25 s por novidade depois da marca e responde na hora em que ela chega |
 | `POST /eu/aparelho` | endereço de aviso do celular no Firebase |

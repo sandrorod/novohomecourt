@@ -44,6 +44,10 @@ const corta = (s, n) => String(s ?? '').slice(0, n).replace(/[\uD800-\uDBFF]$/, 
 export const bancoOcupado = e => ['53300', '57014', '57P01', '57P03', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT'].includes(e?.code) || /timeout exceeded when trying to connect|Connection terminated/i.test(e?.message ?? '')
 class Erro extends Error { constructor(status, codigo, msg, mais) { super(msg ?? codigo); this.status = status; this.codigo = codigo; this.mais = mais } }
 
+/** Sempre a última versão: o arquivo é trocado no GitHub a cada entrega. */
+const APK = 'https://github.com/sandrorod/novohomecourt/raw/main/apk/LABS-Mais-Basquete-arm64.apk'
+const ROBO = /bot|crawl|spider|slurp|preview|externalhit|whatsapp|telegram|curl|wget|python|headless/i
+
 /**
  * Servidor do LABS Mais Basquete.
  * db: objeto com query(sql, params) -> { rows } (pg.Pool ou pg-mem).
@@ -111,6 +115,15 @@ export function criarApp(db, opcoes = {}) {
   const soNumero = (_req, _res, next, v) => next(/^\d{1,9}$/.test(v) ? undefined : new Erro(404, 'nao_encontrado', 'Não encontrado'))
   app.param('id', soNumero); app.param('membro', soNumero)
   app.get('/', (_req, res) => res.json({ ok: true, servico: 'chua' }))
+  // Botão da LP: conta e leva ao arquivo, que é trocado a cada versão. Guarda só totais por dia, sem IP nem nada da pessoa;
+  // quem diz se é a primeira vez (?novo=1) é o próprio navegador. Contar nunca pode impedir o download.
+  app.get('/baixar', async (req, res) => {
+    if (req.method === 'GET' && !ROBO.test(req.get('user-agent') ?? '')) try {
+      const p = req.query.novo === '1' ? 1 : 0
+      await q('INSERT INTO chua_downloads(dia, pessoas, toques) VALUES($1,$2,1) ON CONFLICT (dia) DO UPDATE SET pessoas=chua_downloads.pessoas+$2, toques=chua_downloads.toques+1', [diaDe(agora()), p])
+    } catch (e) { console.error('download não contado:', e.message) }
+    res.redirect(302, APK)
+  })
   app.get('/planos', (_req, res) => res.json({ planos: vitrine(opcoes.greennLinks) }))
 
   // ---------- registros de segurança (apagados sozinhos depois do prazo)
@@ -739,7 +752,11 @@ export function criarApp(db, opcoes = {}) {
     const treinos = (await um('SELECT COUNT(*)::int AS n FROM chua_treinos')).n
     const pagamentos = (await q('SELECT p.*, COALESCE(c.email, p.email) AS email_conta FROM chua_pagamentos p LEFT JOIN chua_contas c ON c.id=p.conta_id ORDER BY p.pago_em DESC, p.id DESC LIMIT 100')).map(r => pagamentoPublico(r))
     const recebido = (await um("SELECT COALESCE(SUM(valor_centavos),0)::int AS v FROM chua_pagamentos WHERE origem='greenn'")).v
-    res.json({ contas: cs.length, por_plano: por, treinos, eventos, pagamentos, recebido_centavos: recebido,
+    const hoje = diaDe(agora()), baixados = await q('SELECT dia, pessoas, toques FROM chua_downloads ORDER BY dia DESC')
+    const pessoas = desde => baixados.reduce((n, d) => n + (d.dia >= desde ? d.pessoas : 0), 0)
+    const downloads = { pessoas: pessoas(0), toques: baixados.reduce((n, d) => n + d.toques, 0), hoje: pessoas(hoje), semana: pessoas(hoje - 6),
+      dias: baixados.slice(0, 30).map(d => ({ ...d, dia: new Date(d.dia * DIA).toISOString().slice(0, 10) })) }
+    res.json({ downloads, contas: cs.length, por_plano: por, treinos, eventos, pagamentos, recebido_centavos: recebido,
       senhas_erradas_24h: (await um("SELECT COUNT(*)::int AS n FROM chua_acessos WHERE acao='senha_errada' AND em>$1", [agora() - DIA])).n,
       acoes: (await q('SELECT a.acao, a.alvo, a.ip, a.em, c.email FROM chua_master_acoes a LEFT JOIN chua_contas c ON c.id=a.master_id ORDER BY a.id DESC LIMIT 30')).map(r => ({ ...r, em: Number(r.em) })),
       correio: !!correio, correio_erro: correioErro, avisos_na_hora: !!opcoes.push, celulares: (await um('SELECT COUNT(*)::int AS n FROM chua_aparelhos')).n,
