@@ -1764,6 +1764,13 @@ test('downloads da LP: o master vê os IPs de cada dia, por 6 meses, e ninguém 
   } finally { S.fechar() }
 })
 
+test('LP: parcela em 12x igual à do checkout da Greenn, em todos os pacotes', () => {
+  const lp = readFileSync(new URL('../../site/index.html', import.meta.url), 'utf8'), conta = lp.match(/const parcela=v=>(.+);/)[1], parcela = new Function('v', `return ${conta}`)
+  // Lido no checkout em 25/12/2026.
+  for (const [v, x] of [[104400, 10734], [164900, 16954], [277900, 28572], [369900, 38031], [459900, 47285], [534900, 54996]]) assert.equal(parcela(v), x)
+  assert.match(lp, /data-x>169,54</); assert.match(lp, /data-xt>2\.034,48</)
+})
+
 test('visitas da LP: ao vivo por parte e origem, totais do dia, sem IP e só para o master', async () => {
   const S = await servidor(), CEL = 'Mozilla/5.0 (Linux; Android 14) Mobile Chrome/130', PC = 'Mozilla/5.0 (Macintosh) Chrome/130', id = n => `pessoa${String(n).padStart(6, '0')}`
   const visita = async (corpo, ua = CEL) => { const r = await fetch(`${S.base}/visita`, { method: 'POST', headers: { 'content-type': 'text/plain;charset=UTF-8', 'user-agent': ua, 'x-visitante': '198.51.100.7' }, body: typeof corpo === 'string' ? corpo : JSON.stringify(corpo) }); await new Promise(ok => setTimeout(ok, 5)); return r.status }
