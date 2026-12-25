@@ -40,6 +40,7 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - Tela inicial: os treinos viraram capas com cor de quadra e o boneco fazendo o exercício (`PlanCovers.kt`). Gravar ou não é uma chave só.
 - Montar treino, refeito (`PlanEditor.kt`): o nome no alto, exercícios em imagens por área, com busca, ordem que se muda arrastando, frequência e atletas cada um na sua página.
 - "Esqueci a senha": código de 6 números por e-mail, na entrada do app (`Mail.kt`, `servidor/src/correio.js`). Vale 15 minutos, aguenta 5 erros e só serve no celular que pediu.
+- E-mail de conta criada: sai no cadastro pelo app, com Google ou Apple, e quando o técnico cadastra um atleta com e-mail (`CARTAS.criada`, em `servidor/src/correio.js`).
 - Confirmação de e-mail: a compra feita com o e-mail de uma conta só entra nela depois que a pessoa confirma o endereço. Quem errou o e-mail ao criar a conta corrige na mesma tela.
 - Assinaturas na Greenn: 4 produtos e 14 links em `servidor/src/greenn.js`. Os botões de compra aparecem quando `GREENN_SEGREDO` está preenchido.
 - Vagas do time reconhecidas também no cartão parcelado com juros.

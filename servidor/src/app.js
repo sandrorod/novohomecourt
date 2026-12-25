@@ -250,6 +250,8 @@ export function criarApp(db, opcoes = {}) {
   }
   const novoPedido = () => crypto.randomBytes(32).toString('base64url')
   const avisarTroca = email => { correio?.enviar({ para: email, ...CARTAS.trocada() }).catch(e => falhaCorreio(e)) }
+  /** Conta nova: sai depois da resposta, e uma falha no envio não atrapalha o cadastro. No máximo 2 por dia para o mesmo e-mail (criar, apagar e criar de novo). */
+  const avisarCriada = (email, porTecnico = false) => { email = limpa(email); if (correio && limite(`criada:${email}`, 2, DIA)) correio.enviar({ para: email, ...CARTAS.criada(porTecnico) }).catch(e => falhaCorreio(e)) }
   /** O que deu errado no último envio, para o master ver no painel. Sem o endereço de quem ia receber. */
   let correioErro = null
   const falhaCorreio = e => { correioErro = { em: agora(), texto: String(e.message).slice(0, 200) }; console.error('e-mail:', e.message) }
@@ -261,7 +263,7 @@ export function criarApp(db, opcoes = {}) {
     const id = await criarConta(req.body ?? {}).catch(e => { if (e.codigo === 'email_em_uso') barra(`existe:${redeDe(req)}`, 10, 3600_000); throw e })
     if (req.body.aceite === true) await aceitar(req, id)
     await registrar(req, 'conta_criada', id, String(req.body.aparelho ?? '').slice(0, 80))
-    res.status(201).json({ token: await novoLogin(id, req.body.aparelho), conta: await eu(id) })
+    res.status(201).json({ token: await novoLogin(id, req.body.aparelho), conta: await eu(id) }); avisarCriada(req.body.email)
   }))
   app.post('/entrar', rota(async (req, res) => {
     const id = await conferirSenha(req, limpa(req.body?.email), req.body?.senha)
@@ -343,7 +345,7 @@ export function criarApp(db, opcoes = {}) {
     }
     bilhetes.delete(codigo); await confirmarEmail(id, email) // só marca se o e-mail da conta for o que o Google ou a Apple conferiu
     await registrar(req, novo ? 'conta_criada' : 'entrou', id, aparelho)
-    res.status(novo ? 201 : 200).json({ token: await novoLogin(id, aparelho), conta: await eu(id) })
+    res.status(novo ? 201 : 200).json({ token: await novoLogin(id, aparelho), conta: await eu(id) }); if (novo) avisarCriada(email)
   }))
 
   /** Apaga a conta, o time dela e os treinos. O registro dos pagamentos fica, pelo prazo fiscal, sem ligação com a conta. */
@@ -1105,7 +1107,7 @@ export function criarApp(db, opcoes = {}) {
     const m = await um("INSERT INTO chua_membros(time_id, conta_id, nome, altura, visual, convite, criado_em) VALUES($1,$2,$3,$4,$5,'aceito',$6) RETURNING id", [t.id, contaId, nome, alturaOk(b.altura), visualOk(b.visual), agora()])
     // O técnico declara que o atleta (ou o responsável, se for menor) autorizou. Fica na conta do atleta ou, sem conta, na do técnico.
     if (b.autorizado === true || responsavel) await autorizar(req, contaId ?? req.conta, 'cadastro', `O técnico cadastrou o atleta ${nome} no time ${t.nome} e declarou que ${responsavel ? 'ele é menor de 18 anos e o responsável autorizou' : 'ele autorizou'}.`, { responsavel, por: (await um('SELECT email FROM chua_contas WHERE id=$1', [req.conta])).email })
-    res.status(201).json({ id: m.id, ...(await eu(req.conta)) })
+    res.status(201).json({ id: m.id, ...(await eu(req.conta)) }); if (contaId) avisarCriada(b.email, true)
   }))
   // Atleta que já tem conta: chega um pedido para ele aceitar.
   app.post('/time/convites', rota(async (req, res) => {

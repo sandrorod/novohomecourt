@@ -71,5 +71,14 @@ const comCodigo = (assunto, cabeca, codigo, fim) => ({ assunto, texto: `${cabeca
 export const CARTAS = {
   senha: c => comCodigo('Código para criar uma senha nova', 'Digite este código no app para criar uma senha nova:', c, 'Vale por 15 minutos. Não passe este código para ninguém. Se não foi você que pediu, ignore: a sua senha continua a mesma.'),
   email: c => comCodigo('Confirme o seu e-mail', 'Digite este código no app para confirmar o seu e-mail:', c, 'Vale por 15 minutos. Não passe este código para ninguém. Se você não criou uma conta no app, ignore este e-mail.'),
+  /** Conta criada. [porTecnico]: quem criou foi o técnico, ao cadastrar o atleta. */
+  criada: porTecnico => {
+    const a = porTecnico ? 'O seu técnico criou uma conta para você no LABS Mais Basquete com este e-mail.' : 'Boas-vindas! A sua conta no LABS Mais Basquete foi criada com este e-mail.'
+    const p = [porTecnico ? 'Para entrar, abra o app, toque em "Já tenho conta" e use este e-mail e a senha que o técnico passou.' : 'Para entrar em outro celular, toque em "Já tenho conta" e use este e-mail e a sua senha.',
+      'Os seus treinos ficam guardados na conta. Ela abre em um celular por vez.', 'Se esquecer a senha, toque em "Esqueci a senha" na entrada do app.']
+    const f = 'Nunca pedimos a sua senha por e-mail. Se você não esperava esta conta, responda este e-mail para avisar.'
+    return { assunto: 'A sua conta no LABS Mais Basquete foi criada', texto: `${a}\n\n${p.join('\n\n')}\n\n${f}`,
+      html: pagina(`<b>${a}</b>`, `<div style="margin:18px 0 22px">${p.map(x => `<p style="margin:0 0 12px;font-size:16px;line-height:1.5">${x}</p>`).join('')}</div>`, f) }
+  },
   trocada: () => { const a = 'A senha da sua conta no app foi trocada agora.', f = 'Se foi você, está tudo certo. Se não foi, abra o app, toque em "Já tenho conta" e depois em "Esqueci a senha" para criar outra.'; return { assunto: 'A sua senha foi trocada', texto: `${a}\n\n${f}`, html: pagina(a, '<p style="margin:0 0 16px"></p>', f) } },
 }

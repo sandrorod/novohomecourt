@@ -1397,7 +1397,7 @@ test('esqueci a senha: erros, prazo, limites e master', async () => {
     const pedir = async (email, ip) => S.chamar('POST', '/senha/esqueci', { email }, null, ip)
     // Com conta, sem conta e master: a mesma resposta.
     for (const e of ['ana@exemplo.com', 'ninguem@exemplo.com', 'chefe@exemplo.com']) { const r = await pedir(e); assert.equal(r.status, 200); assert.deepEqual(Object.keys(r.json), ['pedido']) }
-    const c0 = await C.codigo('ana@exemplo.com'); assert.deepEqual(C.cartas.map(c => c.para), ['ana@exemplo.com'])
+    const c0 = await C.codigo('ana@exemplo.com'); assert.deepEqual(C.cartas.filter(c => /\d{6}/.test(c.texto)).map(c => c.para), ['ana@exemplo.com'])
     // 5 erros acabam com o código; e o pedido de outra pessoa não serve.
     const p1 = (await pedir('ana@exemplo.com')).json.pedido, c1 = await C.codigo('ana@exemplo.com', 2)
     assert.equal((await S.chamar('POST', '/senha/nova', { pedido: 'x'.repeat(43), codigo: c1, nova: 'nova-senha-9' })).status, 400)
@@ -1410,7 +1410,7 @@ test('esqueci a senha: erros, prazo, limites e master', async () => {
     await pedir('ana@exemplo.com'); await pedir('ana@exemplo.com'); assert.equal((await pedir('ana@exemplo.com', '203.0.113.9')).status, 429)
     // Dois pedidos iguais ao mesmo tempo: só um usa o código.
     S.relogio.t += 3600_000
-    const n = C.cartas.length, p3 = (await pedir('ana@exemplo.com')).json.pedido, c3 = await C.codigo('ana@exemplo.com', n + 1)
+    const n = C.cartas.filter(c => /\d{6}/.test(c.texto)).length, p3 = (await pedir('ana@exemplo.com')).json.pedido, c3 = await C.codigo('ana@exemplo.com', n + 1)
     const dois = await Promise.all([1, 2].map(i => S.chamar('POST', '/senha/nova', { pedido: p3, codigo: c3, nova: `nova-senha-${i}` })))
     assert.deepEqual(dois.map(r => r.status).sort(), [200, 400]); assert.ok(c0)
     assert.equal((await S.db.query('SELECT * FROM chua_codigos')).rows.length, 0)
@@ -1432,6 +1432,29 @@ test('sem envio de e-mail tudo segue como antes', async () => {
     assert.equal((await S.chamar('GET', '/entrar/opcoes')).json.correio, false)
     assert.equal((await S.chamar('POST', '/senha/esqueci', { email: 'ana@exemplo.com' })).status, 503)
     assert.equal((await S.chamar('POST', '/eu/email/codigo', {}, a.token)).status, 503)
+  } finally { S.fechar() }
+})
+
+test('conta nova recebe o e-mail de conta criada', async () => {
+  const C = caixa(), S = await servidor({}, { correio: C.correio }), para = e => C.cartas.filter(c => c.para === e)
+  const chegou = async (e, n = 1) => { for (let i = 0; i < 100 && para(e).length < n; i++) await new Promise(r => setTimeout(r, 5)); assert.equal(para(e).length, n); return para(e).at(-1) }
+  try {
+    assert.equal((await S.chamar('POST', '/contas', { email: ' Ana@Exemplo.com ', senha: 'segredo1', nome: 'Visite golpe.example' })).status, 201)
+    const c = await chegou('ana@exemplo.com'); assert.match(c.assunto, /foi criada/); assert.match(c.texto, /Boas-vindas/)
+    assert.ok(!/golpe|segredo1/.test(c.texto + c.html)) // nem o nome digitado nem a senha entram na carta
+    // Cadastro recusado e entrada em conta que já existe não mandam nada.
+    assert.equal((await S.chamar('POST', '/contas', { email: 'ana@exemplo.com', senha: 'segredo1' })).status, 409)
+    assert.equal((await S.chamar('POST', '/contas', { email: 'bia@exemplo.com', senha: '1' })).status, 400)
+    assert.equal((await S.chamar('POST', '/entrar', { email: 'ana@exemplo.com', senha: 'segredo1' })).status, 200)
+    // Atleta cadastrado pelo técnico: a carta conta quem criou. Atleta sem e-mail não recebe.
+    const t = await conta(S, 'tec@exemplo.com'); await S.compra('tec@exemplo.com', 'plano-time-2', 'c1')
+    const { pedido } = (await S.chamar('POST', '/eu/email/codigo', {}, t.token)).json
+    await S.chamar('POST', '/eu/email/confirmar', { pedido, codigo: await C.codigo('tec@exemplo.com') }, t.token)
+    assert.equal((await S.chamar('POST', '/time/membros', { nome: 'Leo', email: 'leo@exemplo.com', senha: 'segredo1' }, t.token)).status, 201)
+    assert.equal((await S.chamar('POST', '/time/membros', { nome: 'Nina' }, t.token)).status, 201)
+    assert.match((await chegou('leo@exemplo.com')).texto, /O seu técnico criou/)
+    await new Promise(r => setTimeout(r, 30)); assert.equal(para('ana@exemplo.com').length, 1); assert.equal(para('bia@exemplo.com').length, 0)
+    assert.equal(C.cartas.length, 4) // ana, tec (conta e código) e leo
   } finally { S.fechar() }
 })
 
