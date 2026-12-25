@@ -12,7 +12,8 @@ import { criarVisitas } from './visitas.js'
 import { CARTAS } from './correio.js'
 import { descartavel, descartavelPeloMx, dominioDe } from './descartaveis.js'
 import { promises as dnsP } from 'node:dns'
-import { LIMITES, situacaoDe, ANEXOS, anexoConfere, frequencia, FORMAS, formaDe, pagaSozinho, DIA, PLANOS, vigente, resumo, excedentes, vagasLivres, proximoVencimento, vagasPeloValor, vitrine, fimDoVip, VITALICIO, avisoDeVencimento, diaDe, horaDe } from './regras.js'
+import { lerParcelas } from './parcelas.js'
+import { PRECOS, LIMITES, situacaoDe, ANEXOS, anexoConfere, frequencia, FORMAS, formaDe, pagaSozinho, DIA, PLANOS, vigente, resumo, excedentes, vagasLivres, proximoVencimento, vagasPeloValor, vitrine, fimDoVip, VITALICIO, avisoDeVencimento, diaDe, horaDe } from './regras.js'
 
 const scrypt = promisify(crypto.scrypt)
 const PAGINA_EXCLUIR = readFileSync(new URL('./excluir.html', import.meta.url), 'utf8')
@@ -133,7 +134,13 @@ export function criarApp(db, opcoes = {}) {
     } catch (e) { console.error('download não contado:', e.message) }
     res.redirect(302, APK)
   })
-  app.get('/planos', (_req, res) => res.json({ planos: vitrine(opcoes.greennLinks) }))
+  // Parcelamento do Pro Anual: relido no checkout. Ligou ou desligou lá, a página de vendas acompanha.
+  const parcelas = {}
+  app.relerParcelas = async () => {
+    const link = opcoes.greennLinks?.pro_anual; if (typeof link !== 'string') return
+    try { parcelas.pro_anual = await lerParcelas(link, PRECOS.pro_anual, opcoes.buscarGreenn) } catch (e) { console.error('parcelas:', e.message) }
+  }
+  app.get('/planos', (_req, res) => res.json({ planos: vitrine(opcoes.greennLinks, parcelas) }))
 
   // ---------- registros de segurança (apagados sozinhos depois do prazo)
   const registrar = (req, acao, contaId = null, aparelho = null) => q('INSERT INTO chua_acessos(conta_id, acao, ip, aparelho, em) VALUES($1,$2,$3,$4,$5)', [contaId, acao, ipDe(req), aparelho, agora()])

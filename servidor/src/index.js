@@ -42,5 +42,7 @@ const varrer = () => app.varreduraDoDia().catch(e => console.error('vencimentos:
 setTimeout(varrer, 30_000).unref(); setInterval(varrer, 5 * 60_000).unref()
 // Preços da lojinha: relidos na página de cada produto a cada 6 horas.
 setTimeout(app.relerLoja, 60_000).unref(); setInterval(app.relerLoja, 6 * 3600_000).unref()
+// Parcelamento do Pro Anual: relido no checkout da Greenn a cada 10 minutos.
+app.relerParcelas(); setInterval(app.relerParcelas, 10 * 60_000).unref()
 const porta = Number(process.env.PORT || 3000)
 app.listen(porta, () => console.log(`LABS Mais Basquete servidor na porta ${porta}`))

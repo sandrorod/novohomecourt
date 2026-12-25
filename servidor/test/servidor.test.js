@@ -12,6 +12,7 @@ import { criarIdentidade } from '../src/identidade.js'
 import { EXERCICIOS, resumoDoTreino } from '../src/exercicios.js'
 import { enderecoInterno, linkOk, centavos, lerPagina, buscar, semSite, proximoLink, acharLink, dadosDoTexto, direto, nomeDoLink, resumo } from '../src/loja.js'
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { lerParcelas } from '../src/parcelas.js'
 import { tmpdir } from 'node:os'
 import { execFileSync } from 'node:child_process'
 import net from 'node:net'
@@ -1768,7 +1769,23 @@ test('LP: parcela em 12x igual à do checkout da Greenn, em todos os pacotes', (
   const lp = readFileSync(new URL('../../site/index.html', import.meta.url), 'utf8'), conta = lp.match(/const parcela=v=>(.+);/)[1], parcela = new Function('v', `return ${conta}`)
   // Lido no checkout em 25/12/2026.
   for (const [v, x] of [[104400, 10734], [164900, 16954], [277900, 28572], [369900, 38031], [459900, 47285], [534900, 54996]]) assert.equal(parcela(v), x)
-  assert.match(lp, /data-x>169,54</); assert.match(lp, /data-xt>2\.034,48</)
+  assert.match(lp, /data-x>169,54</)
+})
+
+test('parcelas do Pro Anual: só aparecem quando o checkout da Greenn parcela', async () => {
+  let max = null, preco = 199, status = 200, html = null
+  const pagina = () => `<script type="application/json" id="__NUXT_DATA__">${JSON.stringify(['x', { max_subscription_installments: 2, amount: 3 }, max, preco])}</script>`
+  const S = await servidor({}, { greennLinks: { pro_anual: 'https://payfast.greenn.com.br/1/offer/a' }, buscarGreenn: async () => new Response(html ?? pagina(), { status }) })
+  try {
+    const ver = async () => { await S.app.relerParcelas(); const p = (await S.chamar('GET', '/planos')).json.planos.find(x => x.id === 'pro_anual'); return [p.parcelas, p.parcela_centavos] }
+    const nada = [undefined, undefined]
+    assert.deepEqual(await ver(), nada)
+    max = 12; assert.deepEqual(await ver(), [12, 2046])
+    // Greenn fora do ar, página diferente ou preço trocado: fica o último valor certo.
+    status = 503; assert.deepEqual(await ver(), [12, 2046]); status = 200; html = 'outra coisa'; assert.deepEqual(await ver(), [12, 2046]); html = null; preco = 249; assert.deepEqual(await ver(), [12, 2046])
+    preco = 199; max = null; assert.deepEqual(await ver(), nada)
+    await assert.rejects(lerParcelas('https://greenn.com.br.outro.com/x', 19900), /fora da Greenn/)
+  } finally { S.fechar() }
 })
 
 test('visitas da LP: ao vivo por parte e origem, totais do dia, sem IP e só para o master', async () => {

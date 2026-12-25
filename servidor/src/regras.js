@@ -102,11 +102,12 @@ export const PRECO_TIME = {
 const PRECO_ANTIGO = { time_mensal: [1990, 590], time_anual: [17980, 3990] }
 
 /** Planos à venda, com o link do checkout de cada um (um por pacote de jogadores nos de time). Só aceita https. */
-export function vitrine(links = {}) {
+/** [parcelas]: em quantas vezes o checkout parcela o plano, lido na Greenn. Sem isso, o plano sai sem parcela. */
+export function vitrine(links = {}, parcelas = {}) {
   const ok = u => typeof u === 'string' && /^https:\/\/[^\s"'<>]+$/.test(u) ? u : null
   return Object.entries(PLANOS).filter(([, p]) => !p.vip).map(([id, p]) => {
     const base = { id, nome: p.nome, tipo: p.tipo, periodo: id.endsWith('anual') ? 'ano' : 'mês' }
-    if (p.tipo !== 'TEAM') return { ...base, preco_centavos: PRECOS[id], link: ok(links[id]) }
+    if (p.tipo !== 'TEAM') return { ...base, preco_centavos: PRECOS[id], link: ok(links[id]), ...(parcelas[id] > 1 ? { parcelas: parcelas[id], parcela_centavos: comTarifa(PRECOS[id], parcelas[id]) / parcelas[id] } : {}) }
     const por = Object.entries(links[id] && typeof links[id] === 'object' ? links[id] : {}).filter(([n, u]) => Object.hasOwn(PRECO_TIME[id].pacotes, n) && ok(u))
     const { base: plano, pacotes } = PRECO_TIME[id]
     // por_jogador_centavos: só para apps até a 0.29, que somam por jogador; vai o maior valor, para nunca mostrar menos que o cobrado.

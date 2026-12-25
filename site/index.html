@@ -431,14 +431,14 @@ header .b.gratis{font-size:var(--t3);min-height:46px;padding:0 22px}
 <span class="selo2">Economize 2 meses</span>
 <h3>Pro Anual</h3><p class="sub">Para ver a evolução da temporada</p>
 <div class="preco"><small>R$</small><b>199,00</b><span>/ano</span></div>
-<p class="conta"><b>Equivale a R$ 16,58 por mês.</b></p>
+<p class="conta" id="proconta"><b>Equivale a R$ 16,58 por mês.</b></p>
 <ul>
 <li><span><b>Tudo do plano mensal</b>, o ano inteiro</span></li>
 <li><span><b>Aba Evolução</b>, com tudo dia a dia</span></li>
 <li><span><b>Um pagamento só</b> no ano</span></li>
 <li><span><b>Preço travado</b> enquanto assinar</span></li>
 </ul>
-<dl class="eco"><div><dt>12 meses no mensal</dt><dd>R$ 238,80</dd></div><div><dt>No anual</dt><dd>R$ 199,00</dd></div><div><dt>Você economiza</dt><dd>R$ 39,80</dd></div></dl>
+<dl class="eco"><div><dt>12 meses no mensal</dt><dd>R$ 238,80</dd></div><div><dt>No anual, à vista</dt><dd>R$ 199,00</dd></div><div><dt>Você economiza</dt><dd>R$ 39,80</dd></div></dl>
 <a class="b" data-plano="pro_anual" href="#baixar">Quero o anual</a>
 </article>
 </div>
@@ -462,7 +462,7 @@ header .b.gratis{font-size:var(--t3);min-height:46px;padding:0 22px}
 <span class="selo2">Pague 10 meses e utilize por 12</span>
 <h3>Time Anual</h3><p class="sub">Para a temporada inteira do elenco</p>
 <div class="preco"><small>R$</small><b>1.649,00</b><span>/ano</span></div>
-<p class="conta" aria-live="polite"><b>ou até 12x de R$ <span data-x>169,54</span></b> no cartão<br>Total em 12x: R$ <span data-xt>2.034,48</span>, com juros</p>
+<p class="conta" aria-live="polite"><b>ou até 12x de R$ <span data-x>169,54</span></b><br>no cartão, com juros da Greenn</p>
 <div class="calc" data-u="ano"><p class="cap">Adicionar jogadores ao pacote</p><div class="pac" role="group" aria-label="Jogadores no pacote"><button type="button" data-n="5" aria-pressed="false">5</button><button type="button" data-n="10" aria-pressed="true">10</button><button type="button" data-n="20" aria-pressed="false">20</button><button type="button" data-n="30" aria-pressed="false">30</button><button type="button" data-n="40" aria-pressed="false">40</button><button type="button" data-n="50" aria-pressed="false">50</button></div><dl aria-live="polite"><div><dt>Plano time</dt><dd>R$ 399,00</dd></div><div><dt data-q>10 jogadores × R$ 125,00</dt><dd data-p>R$ 1.250,00</dd></div><div class="ec"><dt>Você economiza, à vista</dt><dd data-e>R$ 329,80</dd></div></dl></div>
 <ul>
 <li><span><b>Tudo do time mensal</b>, o ano inteiro</span></li>
@@ -475,7 +475,7 @@ header .b.gratis{font-size:var(--t3);min-height:46px;padding:0 22px}
 <a class="b" data-plano="time_anual" href="#baixar">Quero o time anual</a>
 </article>
 </div>
-<p class="nota">O preço que você vê é o preço final, sem taxa escondida. No Time Anual, dá para parcelar em até 12x no cartão, com juros da Greenn de 3,39% ao mês; à vista não tem juros. Pagamento pela Greenn, com renovação automática até você cancelar. Você tem 7 dias para desistir e receber tudo de volta. <a href="termos.html">Veja como cancelar</a>.</p>
+<p class="nota">O preço que você vê é o preço final, sem taxa escondida. <span id="ondeparc">No Time Anual</span>, dá para parcelar em até 12x no cartão, com juros da Greenn de 3,39% ao mês; à vista não tem juros. Pagamento pela Greenn, com renovação automática até você cancelar. Você tem 7 dias para desistir e receber tudo de volta. <a href="termos.html">Veja como cancelar</a>.</p>
 </div></section>
 
 <section class="band" id="duvidas" data-menu="Dúvidas"><div class="in">
@@ -561,7 +561,9 @@ document.querySelectorAll('[data-baixa]').forEach(a=>a.addEventListener('click',
 // Links do checkout: vêm do servidor (GREENN_LINKS), os mesmos do app. No time, um link por pacote de jogadores. Sem link, o botão leva ao download.
 let GREENN={};
 const pagar=(plano,n)=>{const g=GREENN[plano],u=typeof g==='string'?g:g?.[n],a=document.querySelector(`[data-plano=${plano}]`);a.href=/^https:/.test(u||'')?u:'#baixar'};
-fetch('/planos.json').then(r=>r.ok?r.json():null).then(j=>{if(!j)return;GREENN=Object.fromEntries(j.planos.map(p=>[p.id,p.links??p.link]));pagar('pro_mensal');pagar('pro_anual');document.querySelectorAll('.calc').forEach(c=>pagar(c.dataset.u==='ano'?'time_anual':'time_mensal',+(c.dataset.n||10)))}).catch(()=>{});
+fetch('/planos.json').then(r=>r.ok?r.json():null).then(j=>{if(!j)return;GREENN=Object.fromEntries(j.planos.map(p=>[p.id,p.links??p.link]));pagar('pro_mensal');pagar('pro_anual');proParcela(j.planos.find(p=>p.id==='pro_anual'));document.querySelectorAll('.calc').forEach(c=>pagar(c.dataset.u==='ano'?'time_anual':'time_mensal',+(c.dataset.n||10)))}).catch(()=>{});
+// Pro Anual: a parcela só aparece quando o checkout dele parcela de verdade. O servidor confere na Greenn.
+const proParcela=p=>{if(!(p?.parcelas>1&&p.parcela_centavos>0))return;const b=document.createElement('b');b.textContent=`ou até ${p.parcelas}x de R$ ${(p.parcela_centavos/100).toLocaleString('pt-BR',{minimumFractionDigits:2})}`;$('proconta').replaceChildren(b,document.createElement('br'),'no cartão, com juros da Greenn');$('ondeparc').textContent='Nos planos anuais'};
 // Parcela em 12x no cartão, como a Greenn cobra: 3,39% ao mês. Conferido no checkout dos seis pacotes; se a tarifa mudar, mudar aqui e em TARIFA (servidor/src/regras.js).
 const parcela=v=>Math.round(v*.0339/(1-1.0339**-12));
 // planos: você / time. Pacotes de jogadores em centavos, iguais aos de servidor/src/regras.js e do app
@@ -570,7 +572,7 @@ const mostras=[],PACOTES={5:6450,10:12500,20:23800,30:33000,40:42000,50:49500},T
 const brl=v=>v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 document.querySelectorAll('.calc').forEach(c=>{const ano=c.dataset.u==='ano',k=ano?10:1,card=c.closest('.plano'),preco=card.querySelector('.preco b');
 const mostra=n=>{const p=PACOTES[n]*k;c.dataset.n=n;c.querySelectorAll('.pac button').forEach(x=>x.setAttribute('aria-pressed',+x.dataset.n===n));
-preco.textContent=brl((TIME*k+p)/100);if(ano){const x=parcela(TIME*k+p);card.querySelector('[data-x]').textContent=brl(x/100);card.querySelector('[data-xt]').textContent=brl(x*12/100)}c.querySelector('[data-q]').textContent=`${n} jogadores × R$ ${brl(p/n/100)}`;c.querySelector('[data-p]').textContent=`R$ ${brl(p/100)}`;c.querySelector('[data-e]').textContent=`R$ ${brl((ano?(TIME+PACOTES[n])*2:TIME+p)/100)}`;pagar(ano?'time_anual':'time_mensal',n)};mostras.push(mostra);// mensal e anual andam juntos: a quantidade escolhida num vale para o outro
+preco.textContent=brl((TIME*k+p)/100);if(ano){const x=parcela(TIME*k+p);card.querySelector('[data-x]').textContent=brl(x/100)}c.querySelector('[data-q]').textContent=`${n} jogadores × R$ ${brl(p/n/100)}`;c.querySelector('[data-p]').textContent=`R$ ${brl(p/100)}`;c.querySelector('[data-e]').textContent=`R$ ${brl((ano?(TIME+PACOTES[n])*2:TIME+p)/100)}`;pagar(ano?'time_anual':'time_mensal',n)};mostras.push(mostra);// mensal e anual andam juntos: a quantidade escolhida num vale para o outro
 c.querySelector('.pac').onclick=e=>{const b=e.target.closest('button');if(b)mostras.forEach(m=>m(+b.dataset.n))}})}
 }
 </script>

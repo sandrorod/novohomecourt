@@ -137,7 +137,7 @@ Criar conta com e-mail de caixa temporária (lista em `src/descartaveis.js`, mai
    | 50 | R$ 534,90 | R$ 5.349,00 |
 
    Pro Mensal: R$ 19,90. Pro Anual: R$ 199,00. Quem assinou pelo preço antigo (por jogador) renova no mesmo valor e fica com as mesmas vagas.
-   O aviso da Greenn não diz qual oferta foi comprada, então o servidor conta as vagas pelo valor pago, à vista ou parcelado (a Greenn soma 3,39% ao mês no parcelado; se a tarifa mudar, ajuste `TARIFA` em `src/regras.js`). Se o valor não bater (cupom, por exemplo), o time entra com 1 vaga e o painel mostra "confira as vagas".
+   O aviso da Greenn não diz qual oferta foi comprada, então o servidor conta as vagas pelo valor pago, à vista ou parcelado (a Greenn soma 3,39% ao mês no parcelado; se a tarifa mudar, ajuste `TARIFA` em `src/regras.js` e `parcela` na LP). Se o valor não bater (cupom, por exemplo), o time entra com 1 vaga e o painel mostra "confira as vagas".
 5. **`GREENN_PLANOS`:** o ID de cada produto, numa linha só:
    ```json
    {"111":{"plano":"pro_mensal"},"222":{"plano":"pro_anual"},"333":{"plano":"time_mensal"},"444":{"plano":"time_anual"}}
