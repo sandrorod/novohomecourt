@@ -62,7 +62,7 @@ class PlanSpot { var shown by mutableStateOf<Long?>(null); var unfolded by mutab
     // Feito: com prazo, até liberar; sem prazo, até amanhã.
     fun done(plan: CoachPlan) = turns.getValue(plan.id).let { t -> t.round == null && (t.next != null || t.done.isNotEmpty()) }
     if (!full) { val pick = every.firstOrNull { it.id == store.chosenPlan(player.id) }
-        PlanPicker(account, store, player, turns, pick, every.sortedBy { done(it) }, ::done, open, create, all, spot, modifier, pad); return }
+        PlanPicker(account, store, player, turns, pick, every.sortedBy { done(it) }, ::done, open, create, all, spot, modifier, pad, edit); return }
     val list = every
     var shown by spot::shown; var unfolded by spot::unfolded; val openList = full || unfolded; val coach = account.admin && player == NOBODY
     Column(modifier.fillMaxWidth()) {
@@ -85,8 +85,8 @@ class PlanSpot { var shown by mutableStateOf<Long?>(null); var unfolded by mutab
                 Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(listOfNotNull(plan.by, plan.team, paceText(plan.times, plan.days), if (t.times > 0) "feito ${n(t.times, "vez", "vezes")}" else null).joinToString(" · "), Modifier.weight(1f), color = Soft, fontSize = 13.sp)
                     // Só quem criou muda ou apaga: o jogador, os treinos dele; os do técnico, não.
-                    if (plan.mine && edit != null) { IconBtn(Ic.EDIT, "Editar ${plan.title}", box = 36) { edit(Planning(plan, own = true)) }; Spacer(Modifier.width(6.dp)); IconBtn(Ic.TRASH, "Apagar ${plan.title}", box = 36, color = Miss) { apagar = plan } }
                 }
+                if (plan.mine && edit != null) Row(Modifier.padding(bottom = 4.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) { Tool(Ic.EDIT, "Editar treino") { edit(Planning(plan, own = true)) }; Tool(Ic.TRASH, "Apagar", Miss) { apagar = plan } }
                 if (player != NOBODY) { val mark = store.chosenPlan(player.id) == plan.id
                     Row(Modifier.padding(top = 4.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) { Tool(if (mark) Ic.CLOSE else Ic.PLAY, if (mark) "Deixar de seguir" else "Escolher este treino", if (mark) Ink else Ball) { store.choosePlan(player.id, if (mark) null else plan.id); if (!mark) picked() } } }
                 // Gravar: cada exercício deste treino começa gravando (vale neste celular).

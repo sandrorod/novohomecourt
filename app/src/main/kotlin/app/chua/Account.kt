@@ -22,11 +22,12 @@ class Reply(val code: Int, val body: Any?) {
     val ok get() = code in 200..299
     val obj get() = body as? JSONObject
     val error: String? get() = obj?.optString("erro")?.takeIf { it.isNotEmpty() }
+    /** Segundos até poder pedir de novo, quando o servidor manda esperar. */ val wait: Int get() = obj?.optInt("espera") ?: 0
     val message: String get() = obj?.optString("mensagem")?.takeIf { it.isNotEmpty() } ?: if (code == 0) "Sem internet. Tente de novo." else "Algo deu errado ($code)."
 }
 
 /** Atleta do time, como o servidor manda. */
-data class Member(val id: Long, val name: String, val height: Int, val look: String?, val active: Boolean, val invite: String, val email: String?, val paysOwn: Boolean)
+data class Member(val id: Long, val name: String, val height: Int, val look: String?, val active: Boolean, val invite: String, val email: String?, val paysOwn: Boolean, /** O técnico criou a conta e o atleta ainda não a assumiu: o técnico pode trocar o e-mail e a senha. */ val managed: Boolean = false)
 data class Invite(val id: Long, val team: String)
 /** Um pagamento (ou cortesia, reembolso). [cents] nulo: sem valor (atleta vendo o plano do time). */
 data class Payment(val at: Long, val plan: String, val seats: Int, val status: String, val cents: Int?, val team: String?, /** Pix, cartão… */ val how: String? = null)
@@ -188,6 +189,12 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
     /** O e-mail foi digitado errado ao criar a conta: a mesma conta passa para o endereço certo. */
     suspend fun fixEmail(new: String, password: String): Reply = call("POST", "/eu/email", JSONObject().put("email", new).put("senha", password)).also { r -> if (r.ok) r.obj?.let { o ->
         o.optJSONObject("conta")?.optString("email")?.takeIf { it.isNotEmpty() }?.let { email = it; store.putText("conta_email", it) }; apply(o) } }
+    /** Trocar o e-mail da conta: o código vai para o endereço novo, e só depois dele a conta muda. */
+    suspend fun changeEmail(new: String, password: String): Reply = call("POST", "/eu/email/trocar", JSONObject().put("email", new).put("senha", password), wait = 30000)
+    suspend fun confirmEmail(ask: String, code: String): Reply = call("POST", "/eu/email/trocar/confirmar", JSONObject().put("pedido", ask).put("codigo", code)).also { r -> if (r.ok) r.obj?.let { o ->
+        o.optJSONObject("conta")?.optString("email")?.takeIf { it.isNotEmpty() }?.let { email = it; store.putText("conta_email", it) }; apply(o) } }
+    /** O técnico troca o e-mail, a senha ou os dois na conta que criou para o atleta. Nulo: não muda. */
+    suspend fun athleteAccount(id: Long, email: String?, password: String?): Reply = call("PATCH", "/time/membros/$id/conta", JSONObject().apply { email?.let { put("email", it) }; password?.let { put("senha", it) } }).also { if (it.ok) it.obj?.let(::apply) }
     suspend fun changePassword(old: String, new: String): Reply = call("POST", "/eu/senha", JSONObject().put("nova", new).apply { if (!noPassword) put("atual", old) }).also { if (it.ok) noPassword = false }
     private fun pending(on: Boolean) { mustAccept = on; store.putText("aceite_pendente", if (on) "1" else null) }
     suspend fun accept(guardian: String?): Reply = call("POST", "/eu/aceite", JSONObject().age(guardian)).also { if (it.ok) it.obj?.let(::apply) }
@@ -216,7 +223,7 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
         uniform = kit(time) ?: eu.optJSONArray("times")?.let { a -> (0 until a.length()).firstNotNullOfOrNull { i -> kit(a.getJSONObject(i)) } }
         members = time?.let {
             val a = it.getJSONArray("membros")
-            (0 until a.length()).map { a.getJSONObject(it).let { o -> Member(o.getLong("id"), o.getString("nome"), o.optInt("altura", 170), o.optString("visual").takeIf { v -> v.isNotEmpty() && v != "null" }, o.getBoolean("ativo"), o.optString("convite"), o.optString("email").takeIf { v -> v.isNotEmpty() && v != "null" }, o.optBoolean("paga_proprio")) } }
+            (0 until a.length()).map { a.getJSONObject(it).let { o -> Member(o.getLong("id"), o.getString("nome"), o.optInt("altura", 170), o.optString("visual").takeIf { v -> v.isNotEmpty() && v != "null" }, o.getBoolean("ativo"), o.optString("convite"), o.optString("email").takeIf { v -> v.isNotEmpty() && v != "null" }, o.optBoolean("paga_proprio"), o.optBoolean("gerida")) } }
         }.orEmpty()
     }
     /** Projeto do Firebase que o servidor usa; nulo quando o aviso na hora não está ligado. */
@@ -277,7 +284,7 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
         store.putText("eu_guardado", eu.toString()); show(eu)
         val p = eu.getJSONObject("plano")
         val tier = when (p.getString("tipo")) { "TEAM" -> Tier.TEAM; "PRO" -> Tier.PRO; else -> Tier.FREE }
-        store.savePlan(Plan(tier, p.optInt("vagas", 1), p.optLong("vence_em", 0L), p.optString("nome", "Grátis")))
+        store.savePlan(Plan(tier, p.optInt("vagas", 1), p.optLong("vence_em", 0L), p.optString("nome", "Grátis"), p.optLong("carencia_ate", 0L)))
         val conta = eu.getJSONObject("conta")
         conta.optLong("criada_em", 0L).let { if (it > 0) store.since = it }
         fun used(k: String) = eu.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o -> o.getString("exercicio") to o.getLong("em") } } }.orEmpty()

@@ -38,7 +38,9 @@ Node 22 + Postgres. **Toda tabela do banco começa com `chua_`.**
      ML_CLIENT_SECRET=<opcional>
      SHOPEE_APP_ID=<opcional: preço da Shopee pela API de afiliados>
      SHOPEE_SECRET=<opcional>
+     VOZES_URL=<opcional: endereço do app das vozes do gerador, ver "Vozes">
      VOZ_URL=<opcional: endereço do app de voz Kokoro, ver "Vozes">
+     DATABASE_CONEXOES=<opcional: máximo de conexões com o banco, de 2 a 80; sem ele, 20>
      FIREBASE_APP=<opcional: idem>
      SMTP_SERVIDOR=<opcional: envio de e-mail, ver "E-mail">
      SMTP_PORTA=<465 ou 587>
@@ -84,6 +86,10 @@ SMTP_SENHA=<a senha desse e-mail>
 **Com o Brevo (plano grátis, 300 e-mails por dia):** crie a conta em brevo.com, confirme o remetente e gere uma chave SMTP. Use `SMTP_PORTA=587`, o servidor, o usuário e a chave que o Brevo mostrar, e `SMTP_REMETENTE` com o e-mail confirmado lá.
 
 Salve, clique em **Deploy** e confira o registro do servidor: "E-mail: ligado e a senha funciona". Em `/lps`, Segurança, aparece **Ligado** e o último erro, se houver.
+
+**O que o servidor envia:** código de confirmação e de senha, conta criada, senha trocada, e-mail trocado, compra ou renovação confirmada e os avisos de vencimento. Todos contam no limite diário do provedor.
+
+**Vencimento:** todo dia às 6h (Brasília) o servidor olha todas as assinaturas e escreve na véspera, no dia e nos 3 dias depois do vencimento, uma vez por dia. Se o correio falhar, tenta de novo de hora em hora. No quarto dia a conta passa para o grátis. Se o servidor estava parado às 6h, a varredura sai quando ele volta, até as 21h. Assinatura cancelada e VIP recebem só o aviso da véspera e o do dia.
 
 Depois de ligado: compra feita com o e-mail de uma conta só entra nela quando a pessoa confirma o e-mail pelo código. Quem já tinha plano continua com ele. A senha do master não muda por e-mail, só por `MASTER_SENHA`.
 
@@ -184,6 +190,8 @@ DATABASE_URL=postgres://... GREENN_SEGREDO=... npm start
 | `/lps/loja/...` | painel: `categorias`, `produtos` (com imagem em base64), `ler` (lê nome, preço e imagem do link sem salvar), `produtos/:id/atualizar` |
 | `POST /senha/esqueci`, `POST /senha/nova` | código por e-mail e senha nova |
 | `POST /eu/email/codigo`, `POST /eu/email/confirmar`, `POST /eu/email` | confirmar o e-mail e corrigir o endereço |
+| `POST /eu/email/trocar`, `POST /eu/email/trocar/confirmar` | trocar o e-mail da conta (senha, depois o código no endereço novo) |
+| `PATCH /time/membros/:id/conta` | o técnico troca o e-mail ou a senha da conta que criou, enquanto o atleta não a assume |
 | `POST /greenn/:segredo` | avisos de pagamento da Greenn |
 | `POST /eu/aceite` · `GET /eu/dados` · `POST /eu/excluir` · `POST /eu/senha` · `DELETE /times/:id` | aceite dos termos, cópia dos dados, exclusão da conta, troca de senha e saída do time |
 
@@ -191,11 +199,13 @@ DATABASE_URL=postgres://... GREENN_SEGREDO=... npm start
 
 Em Ajustes > Durante o treino > Voz, o jogador escolhe entre as vozes do próprio celular (as do Google, inclusive as naturais, que usam internet) e as vozes naturais do servidor, feitas pelo Kokoro: modelo aberto, licença Apache 2.0, sem custo por frase. Em português do Brasil: Dora (feminina), Alex e Santa (masculinas).
 
-Para ligar as vozes do servidor no Easypanel:
+**Vozes do gerador de vídeo** (Amigo ágil, Narrador e Alegre): app `chua-vozes`, build path `/vozes`, e `VOZES_URL` no `chua-api`. Passo a passo em `vozes/LEIA-ME.md`.
+
+Para ligar também as do Kokoro no Easypanel:
 1. No projeto, **+ Service > App**, nome `chua-voz`. Em **Source**, escolha **Docker Image** e use `ghcr.io/remsky/kokoro-fastapi-cpu:latest`. Não precisa de domínio: só o `chua-api` fala com ele. Clique em **Deploy** e espere ficar verde (a primeira vez baixa uns 2 GB). Ele usa cerca de 1,5 GB de memória.
 2. Em `chua-api` > **Environment**: `VOZ_URL=http://chua-voz:8880` (o nome do serviço, se for outro, troque aqui). Salve e clique em **Deploy**.
 
-Sem `VOZ_URL`, a lista do app mostra as vozes do servidor como "ainda não disponíveis" e as do celular continuam funcionando.
+No app só aparecem as vozes que estão ligadas. Sem `VOZES_URL` e sem `VOZ_URL`, a lista mostra as vozes do servidor como "ainda não disponíveis" e as do celular continuam funcionando.
 
 - `POST /voz` (com login) devolve o MP3 da frase. Cada frase é gerada uma vez por voz e guardada em `chua_vozes`; o mesmo texto para outro jogador sai do banco, sem gerar de novo.
 - Frases novas: até 40 mil letras por conta por dia (`chua_vozes_uso`), para ninguém ocupar o servidor de voz sozinho.

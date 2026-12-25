@@ -60,7 +60,7 @@ internal fun courtIndex(p: CoachPlan) = p.color?.takeIf { it in Courts.indices }
  * Na tela de treinar: os treinos em capas, lado a lado. Escolhido um, a capa dele toma a largura e a página mostra só os seus exercícios.
  * Os já feitos vão para o fim da fila e continuam abrindo. [pad]: a margem da página, para a fila correr até a borda da tela.
  */
-@Composable internal fun PlanPicker(account: Account, store: Store, player: Player, turns: Map<Long, Turn>, pick: CoachPlan?, list: List<CoachPlan>, done: (CoachPlan) -> Boolean, open: (Drill, CoachPlan) -> Unit, create: (() -> Unit)?, all: (() -> Unit)?, spot: PlanSpot, modifier: Modifier, pad: Dp) {
+@Composable internal fun PlanPicker(account: Account, store: Store, player: Player, turns: Map<Long, Turn>, pick: CoachPlan?, list: List<CoachPlan>, done: (CoachPlan) -> Boolean, open: (Drill, CoachPlan) -> Unit, create: (() -> Unit)?, all: (() -> Unit)?, spot: PlanSpot, modifier: Modifier, pad: Dp, edit: ((Planning) -> Unit)? = null) {
     val coach = account.admin && player == NOBODY; var more by spot::unfolded; val side = wide(); val inset = Modifier.padding(horizontal = pad)
     LaunchedEffect(pick?.id) { if (spot.last != pick?.id) { spot.last = pick?.id; more = false } }
     val shown = if (coach) account.plans else list
@@ -92,6 +92,8 @@ internal fun courtIndex(p: CoachPlan) = p.color?.takeIf { it in Courts.indices }
         if (more) Box(Modifier.padding(top = 12.dp)) { row() }
         if (next != null) BigButton(if (n == 0) "Começar o treino" else "Continuar: ${next.name}", inset.fillMaxWidth().padding(top = 12.dp)) { open(next, pick) }
         RecChoice(store, pick, inset.padding(top = 10.dp))
+        // Só quem montou o treino muda ele; o do técnico, não.
+        if (pick.mine && edit != null) BigButton("Editar treino", inset.fillMaxWidth().padding(top = 6.dp), strong = false) { edit(Planning(pick, own = true)) }
         Text("Mostrar todos os exercícios", inset.padding(top = 4.dp).align(Alignment.CenterHorizontally).clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Deixar de seguir este treino") { store.choosePlan(player.id, null); more = false }.padding(horizontal = 12.dp, vertical = 13.dp), color = Soft, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }

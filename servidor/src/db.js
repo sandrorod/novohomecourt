@@ -9,7 +9,19 @@ CREATE TABLE IF NOT EXISTS chua_contas (
   visual TEXT,
   criada_em TIMESTAMPTZ NOT NULL DEFAULT now(),
   sem_senha BOOLEAN NOT NULL DEFAULT false,
-  email_confirmado_em BIGINT
+  email_confirmado_em BIGINT,
+  criada_por INTEGER
+);
+CREATE TABLE IF NOT EXISTS chua_avisos_plano (
+  chave TEXT PRIMARY KEY,
+  vez TEXT NOT NULL,
+  em BIGINT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS chua_travas (
+  chave TEXT PRIMARY KEY,
+  vezes INTEGER NOT NULL DEFAULT 0,
+  em BIGINT NOT NULL,
+  ate BIGINT NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS chua_codigos (
   pedido TEXT PRIMARY KEY,
@@ -280,6 +292,14 @@ CREATE TABLE IF NOT EXISTS chua_master_sessoes (
 );
 `
 
+/** Atletas que o técnico cadastrou antes da 0.39: quem criou está na autorização do cadastro. Só o que ainda está no time dele, sem plano próprio, e enquanto o atleta não assumiu a conta.
+ * Roda uma vez, quando a coluna nasce: refazer isto a cada partida devolveria ao técnico contas que o atleta já assumiu. */
+export async function quemCriou(db) {
+  for (const c of (await db.query("SELECT DISTINCT a.conta_id, t.id AS tecnico FROM chua_consentimentos a JOIN chua_contas c ON c.id=a.conta_id JOIN chua_contas t ON t.email=a.por WHERE a.tipo='cadastro' AND c.criada_por IS NULL AND c.email_confirmado_em IS NULL AND c.sem_senha=false")).rows)
+    if (c.conta_id !== c.tecnico && (await db.query("SELECT m.id FROM chua_membros m JOIN chua_times t ON t.id=m.time_id WHERE m.conta_id=$1 AND t.admin_id=$2 AND m.convite='aceito'", [c.conta_id, c.tecnico])).rows.length
+      && !(await db.query('SELECT id FROM chua_assinaturas WHERE conta_id=$1 LIMIT 1', [c.conta_id])).rows.length && !(await db.query("SELECT id FROM chua_acessos WHERE conta_id=$1 AND acao IN ('trocou_senha','recuperou_senha','trocou_email') LIMIT 1", [c.conta_id])).rows.length) await db.query('UPDATE chua_contas SET criada_por=$2 WHERE id=$1', [c.conta_id, c.tecnico])
+}
+
 /** Cria as tabelas que faltarem e traz o banco da versão com Kiwify (0.15 e 0.16) para a atual. */
 export async function migrate(db) {
   const colunas = (await db.query("SELECT column_name FROM information_schema.columns WHERE table_name='chua_assinaturas'")).rows.map(r => r.column_name)
@@ -291,10 +311,11 @@ export async function migrate(db) {
   // Pagamentos de antes da 0.19 não diziam como foram feitos.
   const pgs = (await db.query("SELECT column_name FROM information_schema.columns WHERE table_name='chua_pagamentos'")).rows.map(r => r.column_name)
   if (pgs.length && !pgs.includes('forma')) await db.query('ALTER TABLE chua_pagamentos ADD COLUMN forma TEXT')
+  const contas = (await db.query("SELECT column_name FROM information_schema.columns WHERE table_name='chua_contas'")).rows.map(r => r.column_name), semCriador = contas.length > 0 && !contas.includes('criada_por')
   // Treinos do técnico de antes da 0.20: sem limite de vezes, ativos; os feitos não diziam de qual treino eram.
   for (const [tabela, coluna, tipo] of [['chua_times', 'uniforme', 'TEXT'], ['chua_planos_treino', 'vezes', 'INTEGER NOT NULL DEFAULT 0'], ['chua_planos_treino', 'cor', 'INTEGER'], ['chua_planos_treino', 'autor_id', 'INTEGER'], ['chua_planos_treino', 'dono_id', 'INTEGER'], ['chua_planos_treino', 'dono_membro', 'INTEGER'], ['chua_planos_treino', 'tempos', "TEXT NOT NULL DEFAULT '{}'"], ['chua_planos_treino', 'dias', 'INTEGER NOT NULL DEFAULT 0'], ['chua_planos_treino', 'ativo', 'BOOLEAN NOT NULL DEFAULT true'],
     ['chua_loja_produtos', 'descricao', 'TEXT'], ['chua_loja_produtos', 'mostra_nome', 'BOOLEAN NOT NULL DEFAULT true'], ['chua_loja_produtos', 'mostra_preco', 'BOOLEAN NOT NULL DEFAULT true'], ['chua_loja_produtos', 'mostra_descricao', 'BOOLEAN NOT NULL DEFAULT true'],
-    ['chua_contas', 'sem_senha', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_contas', 'email_confirmado_em', 'BIGINT'], ['chua_mensagens', 'origem', "TEXT NOT NULL DEFAULT 'master'"], ['chua_mensagens', 'oculta', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_mensagens', 'flash', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_mensagens', 'link', "TEXT NOT NULL DEFAULT ''"],
+    ['chua_contas', 'sem_senha', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_contas', 'email_confirmado_em', 'BIGINT'], ['chua_contas', 'criada_por', 'INTEGER'], ['chua_mensagens', 'origem', "TEXT NOT NULL DEFAULT 'master'"], ['chua_mensagens', 'oculta', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_mensagens', 'flash', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_mensagens', 'link', "TEXT NOT NULL DEFAULT ''"],
     ['chua_consentimentos', 'responsavel', 'TEXT'], ['chua_consentimentos', 'tipo', "TEXT NOT NULL DEFAULT 'termos'"], ['chua_consentimentos', 'texto', "TEXT NOT NULL DEFAULT ''"], ['chua_consentimentos', 'permitiu', 'BOOLEAN NOT NULL DEFAULT true'],
     ['chua_consentimentos', 'menor', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_consentimentos', 'email', 'TEXT'], ['chua_consentimentos', 'nome', 'TEXT'], ['chua_consentimentos', 'aparelho', 'TEXT'], ['chua_consentimentos', 'por', 'TEXT'], ['chua_consentimentos', 'apagada_em', 'BIGINT'],
     ['chua_treinos', 'plano_id', 'INTEGER'], ['chua_treinos', 'plano_titulo', 'TEXT'], ['chua_treinos', 'plano_total', 'INTEGER'], ['chua_treinos', 'rodada', 'TEXT']]) {
@@ -304,6 +325,7 @@ export async function migrate(db) {
   for (const sql of SCHEMA.split(';').map(s => s.trim()).filter(Boolean)) await db.query(sql)
   // Conta que nasceu com Google ou Apple: o e-mail já foi conferido lá.
   await db.query('UPDATE chua_contas SET email_confirmado_em=0 WHERE sem_senha=true AND email_confirmado_em IS NULL')
+  if (semCriador) await quemCriou(db)
   // A autorização continua guardada depois que a conta é excluída.
   await db.query('ALTER TABLE chua_consentimentos ALTER COLUMN conta_id DROP NOT NULL')
   // Autorizações de antes da 0.22 não guardavam de quem eram: completa pela conta, enquanto ela existe.

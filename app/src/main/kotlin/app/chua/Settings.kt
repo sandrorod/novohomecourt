@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -29,7 +30,7 @@ enum class Page(val title: String, val icon: Ic) {
 
 @Composable internal fun SettingsTab(store: Store, account: Account, open: MutableState<Page?>, offers: () -> Unit, plan: (Planning) -> Unit) {
     val scope = rememberCoroutineScope(); val ctx = LocalContext.current
-    var edit by remember { mutableStateOf<Player?>(null) }; var dress by remember { mutableStateOf<Player?>(null) }; var adding by remember { mutableStateOf(false) }; var kit by remember { mutableStateOf(false) }
+    var edit by remember { mutableStateOf<Player?>(null) }; var dress by remember { mutableStateOf<Player?>(null) }; var adding by remember { mutableStateOf(false) }; var kit by remember { mutableStateOf(false) }; var mail by remember { mutableStateOf(false) }; var key by remember { mutableStateOf(false) }
     var page by open; val coach = account.signedIn && account.admin
     if (page == Page.PLANS && !coach) page = null
     fun back() { page = if (page == Page.VOICE) Page.TRAINING else null } // a voz abre de dentro de "Durante o treino"
@@ -48,7 +49,7 @@ enum class Page(val title: String, val icon: Ic) {
                     Text(account.email ?: "Sem conta neste celular", color = Soft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(store.plan.let { if (it.tierAt() == Tier.FREE) "Plano grátis" else it.name }, color = Ball, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
                 Glyph(Ic.NEXT, Soft, 18) }
             Duo({ Pack(if (coach) "Time" else "Treino") {
-                if (coach) { Line(Ic.PEOPLE, "Atletas", "${store.trainers().size} ativos") { page = Page.PLAYERS }; Line(Ic.LIST, Page.PLANS.title, "${account.plans.size}") { page = Page.PLANS }; Line(Ic.SHIRT, "Uniforme do time", if (account.uniform == null) "Montar" else null) { kit = true } } else Line(Ic.PEOPLE, "Jogador") { page = Page.PLAYERS }
+                if (coach) { Line(Ic.PEOPLE, "Atletas", store.trainers().size.let { if (it == 1) "1 ativo" else "$it ativos" }) { page = Page.PLAYERS }; Line(Ic.LIST, Page.PLANS.title, "${account.plans.size}") { page = Page.PLANS }; Line(Ic.SHIRT, "Uniforme do time", if (account.uniform == null) "Montar" else null) { kit = true } } else Line(Ic.PEOPLE, "Jogador") { page = Page.PLAYERS }
                 Line(Ic.TUNE, Page.TRAINING.title) { page = Page.TRAINING }; Line(Ic.CAMERA, Page.RECORDING.title, last = true) { page = Page.RECORDING } } }, {
             Pack("Conta") { Line(Ic.USER, Page.ACCOUNT.title, account.invites.size.takeIf { it > 0 }?.let { if (it == 1) "1 convite" else "$it convites" }) { page = Page.ACCOUNT }
                 if (account.signedIn) Line(Ic.CARD, Page.PAYMENTS.title) { page = Page.PAYMENTS }; Line(Ic.SHIELD, Page.DATA.title, last = true) { page = Page.DATA } } })
@@ -85,11 +86,15 @@ enum class Page(val title: String, val icon: Ic) {
     } }
     if (kit) UniformEditor(account.teamName?.takeIf { it.isNotBlank() } ?: "Uniforme do time", account.uniform, store, { k -> account.saveUniform(k).let { if (it.ok) null else it.message } }) { kit = false }
     dress?.let { p -> LookEditor(p, account.uniform, { lk -> store.savePlayer(p.copy(look = lk)); dress = null; scope.launch { account.savePlayer(p.copy(look = lk)) } }) { dress = null } }
+    if (mail) ChangeMail(account) { mail = false }; if (key) PasswordDialog(account) { key = false }
     edit?.let { p -> var name by remember(p) { mutableStateOf(p.name) }; var num by remember(p) { mutableStateOf("${p.look.number}") }; var h by remember(p) { mutableStateOf("${p.heightCm}") }; val cm = h.toIntOrNull()
         AlertDialog({ edit = null }, { TextButton({ val look = p.look.copy(number = num.toInt()); if (p.id == 0L) store.addPlayer(name.trim(), cm!!).let { store.savePlayer(it.copy(look = look)); store.select(it) } else { val np = p.copy(name = name.trim(), heightCm = cm!!, look = look); store.savePlayer(np); scope.launch { account.savePlayer(np) } }; edit = null }, enabled = name.isNotBlank() && num.isNotEmpty() && cm != null && cm in 80..250) { Text("Salvar") } },
             dismissButton = { TextButton({ edit = null }) { Text("Cancelar") } }, title = { Text(if (p.id == 0L) "Novo jogador" else "Editar jogador") },
-            text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { OutlinedTextField(name, { name = it.take(40) }, label = { Text("Nome e sobrenome") }, singleLine = true)
-                NumberAndHeight(num, { num = it }, h) { h = it }; Text("A altura é usada para medir o salto.", color = Soft, fontSize = 13.sp) } }) }
+            text = { Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) { OutlinedTextField(name, { name = it.take(40) }, label = { Text("Nome e sobrenome") }, singleLine = true)
+                NumberAndHeight(num, { num = it }, h) { h = it }; Text("A altura é usada para medir o salto.", color = Soft, fontSize = 13.sp)
+                // O jogador da conta: o acesso dela muda daqui também.
+                if (p.id != 0L && account.signedIn && p.id == store.player.id) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Raised)) {
+                    Line(Ic.USER, "Trocar o e-mail", note = account.email) { edit = null; mail = true }; Line(Ic.KEY, if (account.noPassword) "Criar uma senha" else "Trocar a senha", last = true) { edit = null; key = true } } } }) }
 }
 
 /** Escolha da voz que fala no treino: as do próprio celular (grátis) ou as naturais do servidor do LABS Mais Basquete. */

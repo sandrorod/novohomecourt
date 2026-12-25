@@ -6,6 +6,17 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.39
+
+- Trocar o e-mail e a senha: em Editar jogador e em Ajustes > Conta e plano (`ChangeMail` em `Mail.kt`). O código vai para o endereço novo e o antigo recebe um aviso. O técnico faz o mesmo em Editar atleta, só nas contas que ele criou e que o atleta ainda não assumiu (`AthleteAccess`).
+- "Esqueci a senha" com limite: 3 pedidos, depois espera de 15 minutos, 1 hora, 6 horas e 24 horas (`chua_travas`). O botão mostra quanto falta.
+- Quem montou um treino vê o botão "Editar treino" na tela inicial e em Treinos.
+- E-mails com a marca, nome da pessoa e resumo (`servidor/src/correio.js`): conta criada, código, senha e e-mail trocados, compra e renovação.
+- Vencimento do plano: o servidor olha todas as contas às 6h (Brasília) e escreve na véspera, no dia e nos 3 dias seguintes. No quarto dia a conta passa para o grátis.
+- Janelas de Editar jogador e Editar atleta rolam com a tela deitada ou letra grande.
+- Vozes do gerador de vídeo (Amigo ágil, Narrador e Alegre) em Ajustes > Durante o treino > Voz. Rodam num serviço à parte, na pasta `vozes/`; só aparecem quando ele está ligado.
+- Servidor: limite e prazo nas conexões com o banco, com aviso claro quando está cheio.
+
 ## Novidades da 0.38
 
 - Evolução: a melhor região aparece com nome, cestas e porcentagem grande. Deitado, a lista mostra todas as regiões, da que mais cai para a que menos cai (HeatCourt.kt).

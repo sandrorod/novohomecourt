@@ -4,25 +4,25 @@ package app.chua
 enum class Tier { FREE, PRO, TEAM }
 
 /**
- * Plano da conta, como o servidor mandou da última vez. Vencido, ainda vale por [GRACE_DAYS] dias de carência;
+ * Plano da conta, como o servidor mandou da última vez. Vencido, ainda vale até [grace], que o servidor manda (sem ela, [GRACE_DAYS] dias);
  * depois a conta volta a ser grátis, sem perder o histórico.
  */
-data class Plan(val tier: Tier = Tier.FREE, val seats: Int = 1, val until: Long = 0L, val name: String = "Grátis") {
-    val graceUntil: Long get() = until + GRACE_DAYS * DAY
+data class Plan(val tier: Tier = Tier.FREE, val seats: Int = 1, val until: Long = 0L, val name: String = "Grátis", val grace: Long = 0L) {
+    val graceUntil: Long get() = if (grace >= until && grace > 0) grace else until + GRACE_DAYS * DAY
     /** O tipo que vale agora, já contando a carência. */
     fun tierAt(t: Long = System.currentTimeMillis()): Tier = if (tier != Tier.FREE && t <= graceUntil) tier else Tier.FREE
     /** Vencido, mas ainda na carência. */
     fun late(t: Long = System.currentTimeMillis()) = tier != Tier.FREE && t > until && t <= graceUntil
     /** Plano dado sem data para acabar. */
     val forever: Boolean get() = until >= FOREVER
-    fun write() = "${tier.name}|$seats|$until|$name"
+    fun write() = "${tier.name}|$seats|$until|$name|$grace"
     companion object {
         const val GRACE_DAYS = 3
         const val DAY = 86_400_000L
         /** Ano 2900: o servidor marca o vitalício com uma data além desta. */
         const val FOREVER = 29_348_006_400_000L
         fun read(s: String?): Plan = s?.split("|")?.takeIf { it.size >= 4 }?.let {
-            Plan(Tier.entries.firstOrNull { t -> t.name == it[0] } ?: Tier.FREE, it[1].toIntOrNull() ?: 1, it[2].toLongOrNull() ?: 0L, it.drop(3).joinToString("|"))
+            Plan(Tier.entries.firstOrNull { t -> t.name == it[0] } ?: Tier.FREE, it[1].toIntOrNull() ?: 1, it[2].toLongOrNull() ?: 0L, it[3], it.getOrNull(4)?.toLongOrNull() ?: 0L)
         } ?: Plan()
     }
 }

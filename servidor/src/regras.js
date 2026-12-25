@@ -1,6 +1,12 @@
 // Regras de plano do LABS Mais Basquete, sem banco: fáceis de testar.
 export const DIA = 86_400_000
 export const CARENCIA_DIAS = 3
+/** O dia no calendário de Brasília (sem horário de verão desde 2019), como um número que cresce de 1 em 1. */
+const BRASILIA = 3 * 3_600_000
+export const diaDe = t => Math.floor((Number(t) - BRASILIA) / DIA)
+export const horaDe = t => Math.floor((((Number(t) - BRASILIA) % DIA) + DIA) % DIA / 3_600_000)
+/** Último instante daquele dia. */
+const fimDoDia = d => (d + 1) * DIA + BRASILIA - 1
 
 export const PLANOS = {
   pro_mensal: { tipo: 'PRO', nome: 'Pro Mensal' },
@@ -24,18 +30,34 @@ export function fimDoVip(desde, n, unidade) {
   d.setUTCDate(Math.min(dia, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()))
   return d.getTime()
 }
-/** Até quando o plano segura: 3 dias depois do vencimento no pago; o VIP acaba no dia certo. */
-const segura = a => Number(a.vence_em) + (PLANOS[a.plano].vip ? 0 : CARENCIA_DIAS * DIA)
+/** Até quando o plano segura: no pago, 3 dias inteiros depois do dia do vencimento (no quarto, a conta fica grátis); o VIP acaba na hora certa. */
+const segura = a => PLANOS[a.plano].vip ? Number(a.vence_em) : fimDoDia(diaDe(a.vence_em) + CARENCIA_DIAS)
+
+/**
+ * Qual aviso de vencimento mandar hoje: { a, dias } com dias -1 (vence amanhã), 0 (hoje) e 1, 2, 3 (vencido). null se nenhum.
+ * Não avisa se outro plano igual ou maior continua valendo depois. VIP e assinatura cancelada só avisam antes e no dia: não há o que cobrar.
+ */
+export function avisoDeVencimento(assinaturas, agora = Date.now()) {
+  for (const a of valendo(assinaturas, agora)) { const dias = avisoDe(a, assinaturas, agora); if (dias !== null) return { a, dias } }
+  return null
+}
+function avisoDe(a, assinaturas, agora) {
+  if (Number(a.vence_em) >= VITALICIO) return null
+  const dias = diaDe(agora) - diaDe(a.vence_em); if (dias < -1 || dias > CARENCIA_DIAS) return null
+  if (dias > 0 && (PLANOS[a.plano].vip || a.status === 'cancelada')) return null
+  const cobre = o => o !== a && PLANOS[o.plano] && (PLANOS[o.plano].tipo === 'TEAM' || PLANOS[a.plano].tipo === 'PRO') && diaDe(o.vence_em) > Math.max(diaDe(a.vence_em), diaDe(agora))
+  return assinaturas.some(cobre) ? null : dias
+}
 
 /**
  * A assinatura que vale agora, contando 3 dias de carência depois do vencimento. Com dois planos de time, vale o de mais vagas.
  * Devolve null se nenhuma vale (conta grátis). Histórico nunca é apagado.
  */
-export function vigente(assinaturas, agora = Date.now()) {
-  const validas = assinaturas
+export const vigente = (assinaturas, agora = Date.now()) => valendo(assinaturas, agora)[0] ?? null
+function valendo(assinaturas, agora) {
+  return assinaturas
     .filter(a => PLANOS[a.plano] && agora <= segura(a))
     .sort((a, b) => (PLANOS[b.plano].tipo === 'TEAM') - (PLANOS[a.plano].tipo === 'TEAM') || (PLANOS[a.plano].tipo === 'TEAM' ? b.vagas - a.vagas : 0) || !!PLANOS[b.plano].vip - !!PLANOS[a.plano].vip || Number(b.vence_em) - Number(a.vence_em))
-  return validas[0] ?? null
 }
 
 /** Como o app recebe o plano. */

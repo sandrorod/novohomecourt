@@ -2,9 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import { newDb } from 'pg-mem'
-import { criarApp } from '../src/app.js'
-import { migrate, SCHEMA } from '../src/db.js'
-import { DIA, LIMITES, vagasPeloValor, vitrine, fimDoVip, VITALICIO, vigente } from '../src/regras.js'
+import { criarApp, bancoOcupado } from '../src/app.js'
+import { migrate, quemCriou, SCHEMA } from '../src/db.js'
+import { DIA, LIMITES, vagasPeloValor, vitrine, fimDoVip, VITALICIO, vigente, avisoDeVencimento } from '../src/regras.js'
 import { codigoTotp, passoTotp, senhaVazada, limitador, rede } from '../src/seguranca.js'
 import { criarPush } from '../src/push.js'
 import { medidas, semRastro, pdfPerigoso, ladoDoVideo } from '../src/midia.js'
@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os'
 import { execFileSync } from 'node:child_process'
 import net from 'node:net'
 import tls from 'node:tls'
-import { criarCorreio, CARTAS } from '../src/correio.js'
+import { criarCorreio, CARTAS, mensagem, primeiroNome } from '../src/correio.js'
 import { configurarGreenn, PLANOS_GREENN, LINKS_GREENN } from '../src/greenn.js'
 import { vagasPeloValor as vagasDe, vitrine as vitrineDe, PRECO_TIME as TIME } from '../src/regras.js'
 
@@ -26,7 +26,7 @@ const PLANOS = { 'plano-pro-m': { plano: 'pro_mensal' }, 'plano-time-10': { plan
 
 async function servidor(mais = {}, opcoes = {}) {
   const mem = newDb(); mem.public.registerFunction({ name: 'octet_length', args: ['text'], returns: 'integer', implementation: s => Buffer.byteLength(s) })
-  const { Pool } = mem.adapters.createPg(); const db = new Pool()
+  const { Pool } = mem.adapters.createPg(); const db = process.env.PGLITE ? new (await import(process.env.PGLITE)).PGlite() : new Pool() // PGLITE: o Postgres de verdade, para conferir o SQL
   await migrate(db)
   const relogio = { t: Date.parse('2026-12-18T12:00:00Z') }
   const app = criarApp(db, { greennSegredo: TOKEN, greennPlanos: { ...PLANOS, ...mais }, masters: ['chefe@exemplo.com'], agora: () => relogio.t, mx: async () => [], ...opcoes })
@@ -1192,6 +1192,24 @@ test('lojinha: todas as fotos da página, preço em JSON de qualquer loja e cód
   assert.equal(codigoMl('https://www.amazon.com.br/dp/B000000000'), null)
 })
 
+test('vozes: cada família vai para o seu serviço e só aparece a que está ligada', async () => {
+  const http = await import('node:http'); const pedidos = []
+  const sobe = nome => new Promise(ok => { const h = http.createServer(async (req, res) => { let t = ''; for await (const d of req) t += d; pedidos.push([nome, JSON.parse(t).voice]); res.end(Buffer.alloc(300, 1)) }).listen(0, '127.0.0.1', () => ok(h)) })
+  const a = await sobe('gerador'), b = await sobe('kokoro'); const S = await servidor()
+  try {
+    assert.equal((await S.chamar('GET', '/vozes')).json.ativo, false)
+    process.env.VOZES_URL = `http://127.0.0.1:${a.address().port}`
+    assert.deepEqual((await S.chamar('GET', '/vozes')).json.vozes.map(v => v.nome), ['Amigo ágil', 'Narrador', 'Alegre'])
+    const c = (await conta(S, 'voz2@teste.dev')).token
+    assert.equal((await S.chamar('POST', '/voz', { voz: 'narrador', texto: 'Oi' }, c)).status, 200)
+    assert.equal((await S.chamar('POST', '/voz', { voz: 'pf_dora', texto: 'Oi' }, c)).status, 503)
+    process.env.VOZ_URL = `http://127.0.0.1:${b.address().port}`
+    assert.equal((await S.chamar('GET', '/vozes')).json.vozes.length, 6)
+    assert.equal((await S.chamar('POST', '/voz', { voz: 'pf_dora', texto: 'Oi' }, c)).status, 200)
+    assert.deepEqual(pedidos, [['gerador', 'narrador'], ['kokoro', 'pf_dora']])
+  } finally { delete process.env.VOZES_URL; delete process.env.VOZ_URL; a.close(); b.close(); await S.fechar() }
+})
+
 test('vozes: lista pública, frase gerada uma vez só, voz e texto conferidos, limite por dia', async () => {
   let chamadas = 0
   const S = await servidor({}, { falar: async (voz, texto) => { chamadas++; await new Promise(r => setTimeout(r, 20)); return Buffer.from(`mp3:${voz}:${texto}`) } })
@@ -1406,8 +1424,8 @@ test('esqueci a senha: erros, prazo, limites e master', async () => {
     // Vence em 15 minutos.
     const p2 = (await pedir('ana@exemplo.com')).json.pedido, c2 = await C.codigo('ana@exemplo.com', 3); S.relogio.t += 15 * 60_000 + 1
     assert.equal((await S.chamar('POST', '/senha/nova', { pedido: p2, codigo: c2, nova: 'nova-senha-9' })).status, 400)
-    // No máximo 5 por hora para o mesmo e-mail, de qualquer rede.
-    await pedir('ana@exemplo.com'); await pedir('ana@exemplo.com'); assert.equal((await pedir('ana@exemplo.com', '203.0.113.9')).status, 429)
+    // No máximo 6 por hora para o mesmo e-mail, de qualquer rede.
+    for (let i = 0; i < 3; i++) await pedir('ana@exemplo.com'); assert.equal((await pedir('ana@exemplo.com', '203.0.113.9')).status, 429)
     // Dois pedidos iguais ao mesmo tempo: só um usa o código.
     S.relogio.t += 3600_000
     const n = C.cartas.filter(c => /\d{6}/.test(c.texto)).length, p3 = (await pedir('ana@exemplo.com')).json.pedido, c3 = await C.codigo('ana@exemplo.com', n + 1)
@@ -1416,12 +1434,169 @@ test('esqueci a senha: erros, prazo, limites e master', async () => {
     assert.equal((await S.db.query('SELECT * FROM chua_codigos')).rows.length, 0)
     // Pedidos de fora não trancam o dono: da rede onde ele já entrou, o código ainda sai. E confirmar o e-mail tem conta própria.
     await S.chamar('POST', '/contas', { email: 'bia@exemplo.com', senha: 'segredo1' }, null, '198.51.100.7')
-    for (let i = 0; i < 5; i++) assert.equal((await pedir('bia@exemplo.com', `203.0.${i + 1}.9`)).status, 200)
+    for (let i = 0; i < 6; i++) assert.equal((await pedir('bia@exemplo.com', `203.0.${i + 1}.9`)).status, 200)
     assert.equal((await pedir('bia@exemplo.com', '203.0.99.9')).status, 429); assert.equal((await pedir('bia@exemplo.com', '198.51.100.7')).status, 200)
     const bia = (await S.chamar('POST', '/entrar', { email: 'bia@exemplo.com', senha: 'segredo1' }, null, '198.51.100.7')).json.token
     assert.equal((await S.chamar('POST', '/eu/email/codigo', {}, bia, '198.51.100.7')).status, 200)
     assert.equal((await S.chamar('POST', '/senha/esqueci', { email: { toString: 1 } })).status, 400)
   } finally { S.fechar() }
+})
+
+test('esqueci a senha: a cada 3 pedidos a espera cresce, igual para e-mail sem conta', async () => {
+  const C = caixa(), S = await servidor({}, { correio: C.correio }), MIN = 60_000
+  const pedir = async (email, ip = '203.0.113.5') => S.chamar('POST', '/senha/esqueci', { email }, null, ip)
+  try {
+    await S.chamar('POST', '/contas', { email: 'ana@exemplo.com', senha: 'segredo1' }, null, '198.51.100.7')
+    for (const e of ['ana@exemplo.com', 'ninguem@exemplo.com']) {
+      const t0 = S.relogio.t
+      for (const [i, min] of [15, 60, 360, 1440, 1440].entries()) {
+        for (let k = 0; k < 3; k++) { const r = await pedir(e); assert.equal(r.status, 200, `${e} rodada ${i} pedido ${k}: ${JSON.stringify(r.json)}`) }
+        const r = await pedir(e); assert.deepEqual([r.status, r.json.erro, r.json.espera], [429, 'espere', min * 60])
+        assert.match(r.json.mensagem, new RegExp(['15 minutos', '1 hora', '6 horas', '24 horas', '24 horas'][i]))
+        S.relogio.t += min * MIN - 1000; assert.equal((await pedir(e)).json.espera, 1); S.relogio.t += 1000 // pedir durante a espera não a aumenta
+      }
+      S.relogio.t += 2 * DIA; for (let k = 0; k < 3; k++) assert.equal((await pedir(e)).status, 200)
+      assert.equal((await pedir(e)).json.espera, 15 * 60); assert.ok(S.relogio.t > t0); S.relogio.t += 3 * DIA
+    }
+    // Vários pedidos ao mesmo tempo não passam de 3.
+    const muitos = await Promise.all(Array.from({ length: 8 }, () => pedir('ana@exemplo.com'))); assert.equal(muitos.filter(r => r.status === 200).length, 3)
+    // Quem trancou foi aquela rede: a dona, na rede dela, pede normalmente. E a trava é só do e-mail pedido.
+    assert.equal((await pedir('ana@exemplo.com', '198.51.100.7')).status, 200); assert.equal((await pedir('bia@exemplo.com')).status, 200)
+    // Vale também depois de reiniciar o servidor.
+    const app2 = criarApp(S.db, { greennSegredo: TOKEN, greennPlanos: PLANOS, masters: [], agora: () => S.relogio.t, mx: async () => [], correio: C.correio }).listen(0)
+    const r2 = await fetch(`http://127.0.0.1:${app2.address().port}/senha/esqueci`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.5' }, body: '{"email":"ana@exemplo.com"}' }); assert.equal(r2.status, 429); app2.close()
+    // Criou a senha nova: a contagem daquela rede recomeça. A limpeza apaga as travas vencidas.
+    S.relogio.t += 3 * DIA; const n = C.cartas.filter(c => c.para === 'ana@exemplo.com' && /\d{6}/.test(c.texto)).length
+    await pedir('ana@exemplo.com'); const { pedido } = (await pedir('ana@exemplo.com')).json, codigo = await C.codigo('ana@exemplo.com', n + 2)
+    assert.equal((await S.chamar('POST', '/senha/nova', { pedido, codigo, nova: 'nova-senha-9' }, null, '203.0.113.5')).status, 200)
+    for (let k = 0; k < 3; k++) assert.equal((await pedir('ana@exemplo.com')).status, 200)
+    assert.ok(!JSON.stringify((await S.db.query('SELECT * FROM chua_travas')).rows).includes('ana@'))
+    S.relogio.t += 3 * DIA; await S.app.limpar(); assert.equal((await S.db.query('SELECT * FROM chua_travas')).rows.length, 0)
+  } finally { S.fechar() }
+})
+
+test('trocar o e-mail da conta: senha, código no endereço novo e aviso no antigo', async () => {
+  const C = caixa(), S = await servidor({}, { correio: C.correio }), para = e => C.cartas.filter(c => c.para === e)
+  const trocar = (t, email, senha = 'segredo1') => S.chamar('POST', '/eu/email/trocar', { email, senha }, t)
+  try {
+    const a = await conta(S, 'ana@exemplo.com', { nome: 'Ana' }), b = await conta(S, 'bia@exemplo.com')
+    const c1 = (await S.chamar('POST', '/eu/email/codigo', {}, a.token)).json.pedido
+    await S.chamar('POST', '/eu/email/confirmar', { pedido: c1, codigo: await C.codigo('ana@exemplo.com') }, a.token)
+    await S.compra('nova@exemplo.com', 'plano-pro-m', 'c9') // comprou com o endereço novo: entra na conta depois do código
+    assert.deepEqual([(await trocar(a.token, 'nova@exemplo.com', 'errada00')).json.erro, (await trocar(a.token, 'x')).json.erro, (await trocar(a.token, 'ANA@exemplo.com')).json.erro, (await trocar(a.token, 'bia@exemplo.com')).json.erro, (await trocar(a.token, 'chefe@exemplo.com')).json.erro],
+      ['senha_errada', 'email_invalido', 'mesmo_email', 'email_em_uso', 'email_em_uso'])
+    assert.equal((await S.chamar('POST', '/eu/email/trocar', { email: 'z@exemplo.com', senha: 'segredo1' })).status, 401)
+    const { pedido } = (await trocar(a.token, ' Nova@Exemplo.com ')).json, codigo = await C.codigo('nova@exemplo.com')
+    assert.equal((await S.chamar('GET', '/eu', undefined, a.token)).json.conta.email, 'ana@exemplo.com') // nada muda antes do código
+    const conf = (p, c, t) => S.chamar('POST', '/eu/email/trocar/confirmar', { pedido: p, codigo: c }, t)
+    assert.equal((await conf(pedido, codigo, b.token)).status, 400); assert.equal((await conf(pedido, outro(codigo), a.token)).status, 400)
+    assert.equal((await S.chamar('POST', '/eu/email/confirmar', { pedido, codigo }, a.token)).status, 400); assert.equal((await S.chamar('POST', '/senha/nova', { pedido, codigo, nova: 'nova-senha-9' })).status, 400)
+    const r = await conf(pedido, codigo, a.token); assert.equal(r.status, 200); assert.deepEqual([r.json.conta.email, r.json.conta.confirmar_email, r.json.plano.tipo], ['nova@exemplo.com', false, 'PRO'])
+    assert.equal((await conf(pedido, codigo, a.token)).status, 400)
+    assert.match(para('ana@exemplo.com').at(-1).assunto, /e-mail da sua conta foi trocado/); assert.ok(!para('ana@exemplo.com').at(-1).texto.includes('nova@'))
+    assert.equal((await S.chamar('POST', '/entrar', { email: 'ana@exemplo.com', senha: 'segredo1' })).status, 401); assert.equal((await S.chamar('POST', '/entrar', { email: 'nova@exemplo.com', senha: 'segredo1' })).status, 200)
+    // O endereço foi usado por outra conta depois do pedido: não troca.
+    const p2 = (await trocar(b.token, 'tarde@exemplo.com')).json.pedido, c2 = await C.codigo('tarde@exemplo.com'); await conta(S, 'tarde@exemplo.com'); assert.equal((await conf(p2, c2, b.token)).json.erro, 'email_em_uso')
+    const m = await conta(S, 'chefe@exemplo.com'); assert.equal((await trocar(m.token, 'outro@exemplo.com')).json.erro, 'conta_master')
+  } finally { S.fechar() }
+})
+
+test('técnico troca e-mail e senha só da conta que criou, até o atleta assumir', async () => {
+  const C = caixa(), S = await servidor({}, { correio: C.correio }), para = e => C.cartas.filter(c => c.para === e)
+  const entra = async (email, senha) => (await S.chamar('POST', '/entrar', { email, senha })).status
+  try {
+    await conta(S, 'ana@exemplo.com'); const tec = async (email, n) => { const t = await conta(S, email); await S.compra(email, 'plano-time-10', n); const { pedido } = (await S.chamar('POST', '/eu/email/codigo', {}, t.token)).json; await S.chamar('POST', '/eu/email/confirmar', { pedido, codigo: await C.codigo(email) }, t.token); return t.token }
+    const t = await tec('tec@exemplo.com', 'c1'), t2 = await tec('rival@exemplo.com', 'c2')
+    const novo = async (nome, email) => (await S.chamar('POST', '/time/membros', { nome, email, senha: 'segredo1', autorizado: true }, t)).json
+    const leo = await novo('Leo', 'leo@exemplo.com'), id = leo.id, muda = (corpo, quem = t, qual = id) => S.chamar('PATCH', `/time/membros/${qual}/conta`, corpo, quem)
+    assert.equal(leo.time.membros.find(m => m.id === id).gerida, true)
+    assert.equal((await muda({ senha: '123' })).status, 400); assert.equal((await muda({ email: 'ana@exemplo.com' })).status, 409); assert.equal((await muda({ email: 'chefe@exemplo.com' })).status, 409)
+    assert.equal((await muda({ senha: 'outra-senha-1' }, t2)).status, 404); assert.equal(await entra('leo@exemplo.com', 'segredo1'), 200)
+    assert.equal((await muda({ email: 'leo2@exemplo.com', senha: 'outra-senha-1' })).status, 200)
+    assert.deepEqual([await entra('leo@exemplo.com', 'segredo1'), await entra('leo2@exemplo.com', 'segredo1'), await entra('leo2@exemplo.com', 'outra-senha-1')], [401, 401, 200])
+    assert.match(para('leo2@exemplo.com')[0].texto, /O seu técnico criou/); await muda({ senha: 'outra-senha-2' }); assert.match(para('leo2@exemplo.com').at(-1).texto, /técnico trocou a senha/)
+    assert.ok(!C.cartas.some(c => /outra-senha/.test(c.texto + c.html)))
+    // O banco de antes da 0.39 não dizia quem criou: a atualização descobre pela autorização.
+    await S.db.query('UPDATE chua_contas SET criada_por=NULL'); await quemCriou(S.db); assert.equal((await muda({ senha: 'outra-senha-3' })).status, 200)
+    // O atleta trocou a senha: a conta passa a ser só dele, também depois de outra atualização.
+    const l = (await S.chamar('POST', '/entrar', { email: 'leo2@exemplo.com', senha: 'outra-senha-3' })).json.token; assert.equal((await S.chamar('POST', '/eu/senha', { atual: 'outra-senha-3', nova: 'so-do-leo-1' }, l)).status, 200)
+    await quemCriou(S.db); assert.equal((await muda({ senha: 'outra-senha-4' })).json.erro, 'conta_do_atleta'); assert.equal(await entra('leo2@exemplo.com', 'so-do-leo-1'), 200)
+    // Confirmou o e-mail: idem. Quem entrou por convite nunca é do técnico. Atleta sem conta também não tem o que trocar.
+    const nina = await novo('Nina', 'nina@exemplo.com'), n = (await S.chamar('POST', '/entrar', { email: 'nina@exemplo.com', senha: 'segredo1' })).json.token, { pedido } = (await S.chamar('POST', '/eu/email/codigo', {}, n)).json
+    await S.chamar('POST', '/eu/email/confirmar', { pedido, codigo: await C.codigo('nina@exemplo.com') }, n); assert.equal((await muda({ senha: 'outra-senha-4' }, t, nina.id)).status, 403)
+    const conv = (await S.chamar('POST', '/time/convites', { email: 'ana@exemplo.com' }, t)).json.time.membros.find(m => m.email === 'ana@exemplo.com'); assert.equal(conv.gerida, false); assert.equal((await muda({ senha: 'outra-senha-4' }, t, conv.id)).status, 404)
+    // Plano próprio (ou compra esperando pelo e-mail) prende a conta ao atleta, e quem saiu do time e voltou por convite também.
+    const gil = await novo('Gil', 'gil@exemplo.com'); assert.equal((await muda({ email: 'gil2@exemplo.com' }, t, gil.id)).status, 200); assert.match(para('gil@exemplo.com').at(-1).texto, /acabou de ser trocado/)
+    await S.compra('gil2@exemplo.com', 'plano-pro-m', 'g1'); assert.equal((await muda({ email: 'gil3@exemplo.com' }, t, gil.id)).status, 403)
+    const bia = await novo('Bia', 'bia@exemplo.com'), bt = (await S.chamar('POST', '/entrar', { email: 'bia@exemplo.com', senha: 'segredo1' })).json.token
+    await S.chamar('DELETE', `/times/${bia.time.id}`, undefined, bt); const volta = (await S.chamar('POST', '/time/convites', { email: 'bia@exemplo.com' }, t)).json.time.membros.find(m => m.email === 'bia@exemplo.com')
+    assert.equal((await S.chamar('POST', `/convites/${volta.id}/aceitar`, {}, bt)).status, 200); assert.equal((await muda({ senha: 'outra-senha-5' }, t, volta.id)).status, 403)
+    // Cada atleta: até 5 trocas de e-mail por dia, para não virar máquina de cartas.
+    const lia = await novo('Lia', 'lia@exemplo.com'), st = []; for (let i = 0; i < 6; i++) st.push((await muda({ email: `lia${i}@exemplo.com` }, t, lia.id)).status); assert.deepEqual(st, [200, 200, 200, 200, 200, 429])
+    const sem = (await S.chamar('POST', '/time/membros', { nome: 'Rui' }, t)).json; assert.equal((await muda({ senha: 'outra-senha-4' }, t, sem.id)).status, 403)
+  } finally { S.fechar() }
+})
+
+test('cartas: primeiro nome filtrado, logo dentro da mensagem e nada de fora', () => {
+  assert.deepEqual(['ana maria', "D'Ávila", 'João-Pedro X', 'www.golpe.com', '<b>oi</b>', 'Ligue:119999', '', null, 'x'.repeat(40), '11999998888'].map(primeiroNome), ['ana', "D'Ávila", 'João-Pedro', '', '', '', '', '', '', ''])
+  const todas = [CARTAS.senha('123456', 'Ana'), CARTAS.email('123456', 'Ana'), CARTAS.novo('123456'), CARTAS.emailTrocado('Ana'), CARTAS.criada(true, 'Ana'), CARTAS.criada(false, 'Ana'), CARTAS.trocada('Ana'), CARTAS.trocada('Ana', true)]
+  for (const c of todas) { assert.ok(c.assunto && c.texto.includes('labs.maisbasquete.com.br')); assert.ok(!/undefined|null|<script/.test(c.html + c.texto)); assert.deepEqual([...c.html.matchAll(/src="([^"]+)"/g)].map(m => m[1]), ['cid:logo@labs']); assert.ok(c.html.length < 90_000)
+    const m = mensagem({ de: 'a@b.com', nome: 'LABS', para: 'c@d.com', ...c }); assert.match(m, /multipart\/related/); assert.match(m, /Content-ID: <logo@labs>/); assert.ok(m.split('\r\n').every(l => l.length <= 998)) }
+  assert.ok(todas[0].html.includes('Olá, Ana!')); assert.ok(!todas[2].html.includes('Ana'))
+})
+
+test('vencimento: dias de calendário em Brasília e plano grátis no quarto dia', () => {
+  const v = Date.parse('2026-12-20T10:00:00-03:00'), a = (mais = {}) => ({ codigo: 'greenn:1', plano: 'pro_mensal', status: 'ativa', vagas: 1, vence_em: v, ...mais }), em = d => Date.parse(`${d}-03:00`)
+  const dias = (l, d) => avisoDeVencimento(l, em(d))?.dias ?? null
+  assert.deepEqual(['2026-12-18T23:59', '2026-12-19T00:00', '2026-12-19T06:00', '2026-12-20T06:00', '2026-12-20T23:59', '2026-12-21T06:00', '2026-12-22T06:00', '2026-12-23T23:59', '2026-12-24T00:00'].map(d => dias([a()], d)), [null, -1, -1, 0, 0, 1, 2, 3, null])
+  assert.ok(vigente([a()], em('2026-12-23T23:59:59'))); assert.equal(vigente([a()], em('2026-12-24T00:00:00')), null)
+  // Venceu quase à meia-noite ou logo depois dela: conta o dia certo de Brasília.
+  assert.equal(dias([a({ vence_em: em('2026-12-20T23:59:59') })], '2026-12-21T00:00'), 1); assert.equal(dias([a({ vence_em: em('2026-12-20T00:00:01') })], '2026-12-19T23:00'), -1)
+  // VIP e cancelada: antes e no dia. Vitalício, ou outro plano que continua: nada.
+  for (const x of [{ plano: 'vip', codigo: 'vip:1' }, { status: 'cancelada' }]) assert.deepEqual([dias([a(x)], '2026-12-19T06:00'), dias([a(x)], '2026-12-20T06:00'), dias([a(x)], '2026-12-21T06:00')], [-1, 0, null])
+  const longo = a({ codigo: 'greenn:2', plano: 'pro_anual', vence_em: v + 300 * DIA }); assert.equal(dias([a(), longo], '2026-12-19T06:00'), null)
+  assert.equal(dias([a({ plano: 'time_mensal', vagas: 5 }), longo], '2026-12-19T06:00'), -1); assert.equal(dias([a({ plano: 'vip', vence_em: VITALICIO })], '2026-12-19T06:00'), null)
+})
+
+test('varredura das 6h: uma carta por dia, sem repetir, e recupera falha e servidor desligado', async () => {
+  const C = caixa(); let falha = false; const envia = C.correio.enviar; C.correio.enviar = async c => { if (falha) throw new Error('fora do ar'); return envia(c) }
+  const S = await servidor({}, { correio: C.correio }), em = d => { S.relogio.t = Date.parse(`${d}-03:00`) }, cartas = e => C.cartas.filter(c => c.para === e && /plano (vence|venceu|termina)/.test(c.assunto)).map(c => c.assunto)
+  const plano = (id, vence, mais = {}) => S.db.query('INSERT INTO chua_assinaturas(codigo, email, conta_id, plano, vagas, status, vence_em) VALUES($1,$2,$3,$4,$5,$6,$7)', [mais.codigo ?? `greenn:${id}`, 'x', id, mais.plano ?? 'pro_mensal', 5, mais.status ?? 'ativa', Date.parse(vence)])
+  try {
+    const ids = {}; for (const n of ['ana', 'bia', 'caio', 'duda']) ids[n] = (await conta(S, `${n}@exemplo.com`, { nome: n === 'ana' ? 'Ana' : n })).conta.conta.id
+    await plano(ids.ana, '2026-12-20T10:00:00-03:00'); await plano(ids.bia, '2026-12-20T10:00:00-03:00', { plano: 'time_mensal', status: 'cancelada' }); await plano(ids.caio, '2027-02-20T10:00:00-03:00')
+    em('2026-12-19T05:59'); assert.equal(await S.app.varreduraDoDia(), null); em('2026-12-19T06:00'); assert.deepEqual(await S.app.varreduraDoDia(), { contas: 2, enviados: 2, falhas: 0 })
+    assert.equal(await S.app.varreduraDoDia(), null); assert.equal((await S.app.avisarVencimentos()).enviados, 0) // reiniciou o servidor: não repete
+    em('2026-12-20T06:03'); falha = true; assert.equal((await S.app.varreduraDoDia()).falhas, 2); falha = false; em('2026-12-20T06:08'); assert.equal((await S.app.varreduraDoDia()).enviados, 2)
+    em('2026-12-21T14:30'); assert.equal((await S.app.varreduraDoDia()).enviados, 1) // estava desligado às 6h
+    em('2026-12-22T06:00'); await S.app.varreduraDoDia(); em('2026-12-23T06:00'); await S.app.varreduraDoDia(); em('2026-12-24T06:00'); await S.app.varreduraDoDia(); em('2026-12-25T06:00'); await S.app.varreduraDoDia()
+    assert.deepEqual(cartas('ana@exemplo.com'), ['O seu plano vence amanhã', 'O seu plano vence hoje', 'O seu plano venceu ontem', 'O seu plano venceu há 2 dias', 'O seu plano venceu há 3 dias'])
+    assert.deepEqual(cartas('bia@exemplo.com'), ['O seu plano termina amanhã', 'O seu plano termina hoje']); assert.equal(cartas('caio@exemplo.com').length + cartas('duda@exemplo.com').length, 0)
+    const a = (await S.chamar('POST', '/entrar', { email: 'ana@exemplo.com', senha: 'segredo1' })).json; assert.equal(a.conta.plano.tipo, 'FREE')
+    const ult = C.cartas.filter(c => /há 3 dias/.test(c.assunto))[0]; assert.match(ult.texto, /Olá, Ana!/); assert.match(ult.texto, /20\/12\/2026/); assert.match(ult.texto, /amanhã a conta passa para o plano grátis/); assert.match(ult.html, /#planos/)
+  } finally { S.fechar() }
+})
+
+test('compra e renovação mandam carta uma vez; troca de senha logado avisa', async () => {
+  const C = caixa(), S = await servidor({}, { correio: C.correio }), de = (e, r) => C.cartas.filter(c => c.para === e && r.test(c.assunto)), logo = () => new Promise(r => setTimeout(r, 40))
+  try {
+    await S.compra('ana@exemplo.com', 'plano-pro-m', 'c1', 'paid', S.relogio.t + 30 * DIA, { amount: 19.9, method: 'PIX' }); await logo()
+    const [c] = de('ana@exemplo.com', /Compra confirmada/); assert.match(c.texto, /Pro Mensal/); assert.match(c.texto, /R\$ 19,90/); assert.match(c.texto, /Pix/); assert.match(c.texto, /17\/01\/2027/); assert.match(c.texto, /crie uma conta com este mesmo e-mail/)
+    await S.compra('ana@exemplo.com', 'plano-pro-m', 'c1', 'paid', S.relogio.t + 30 * DIA, { amount: 19.9, method: 'PIX' }); await logo(); assert.equal(de('ana@exemplo.com', /confirmada/).length, 1)
+    const a = await conta(S, 'ana@exemplo.com', { nome: 'Ana' }), { pedido } = (await S.chamar('POST', '/eu/email/codigo', {}, a.token)).json; await S.chamar('POST', '/eu/email/confirmar', { pedido, codigo: await C.codigo('ana@exemplo.com') }, a.token)
+    S.relogio.t += 30 * DIA; await S.compra('ana@exemplo.com', 'plano-pro-m', 'c1', 'paid', S.relogio.t + 30 * DIA); await logo()
+    const [n] = de('ana@exemplo.com', /Renovação confirmada/); assert.match(n.texto, /Olá, Ana!/); assert.ok(!/crie uma conta/.test(n.texto))
+    await S.compra('ana@exemplo.com', 'plano-pro-m', 'c1', 'canceled'); await logo(); assert.equal(de('ana@exemplo.com', /confirmada/).length, 2)
+    const t = (await S.chamar('POST', '/entrar', { email: 'ana@exemplo.com', senha: 'segredo1' })).json.token; await S.chamar('POST', '/eu/senha', { atual: 'segredo1', nova: 'nova-senha-9' }, t); await logo()
+    assert.equal(de('ana@exemplo.com', /senha foi trocada/).length, 1)
+  } finally { S.fechar() }
+})
+
+test('banco sem conexão livre: pede para tentar de novo', async () => {
+  for (const m of ['timeout exceeded when trying to connect', 'Connection terminated due to connection timeout']) assert.equal(bancoOcupado(new Error(m)), true)
+  assert.equal(bancoOcupado(Object.assign(new Error('x'), { code: '53300' })), true); assert.equal(bancoOcupado(new Error('outro')), false)
+  const S = await servidor(); try { const a = await conta(S, 'ana@exemplo.com'), q = S.db.query; S.db.query = async () => { throw new Error('timeout exceeded when trying to connect') }
+    const r = await S.chamar('GET', '/eu', undefined, a.token); assert.deepEqual([r.status, r.json.erro], [503, 'ocupado']); S.db.query = q; assert.equal((await S.chamar('GET', '/eu', undefined, a.token)).status, 200) } finally { S.fechar() }
 })
 
 test('sem envio de e-mail tudo segue como antes', async () => {
@@ -1454,7 +1629,7 @@ test('conta nova recebe o e-mail de conta criada', async () => {
     assert.equal((await S.chamar('POST', '/time/membros', { nome: 'Nina' }, t.token)).status, 201)
     assert.match((await chegou('leo@exemplo.com')).texto, /O seu técnico criou/)
     await new Promise(r => setTimeout(r, 30)); assert.equal(para('ana@exemplo.com').length, 1); assert.equal(para('bia@exemplo.com').length, 0)
-    assert.equal(C.cartas.length, 4) // ana, tec (conta e código) e leo
+    assert.equal(C.cartas.length, 5) // ana, tec (conta, compra e código) e leo
   } finally { S.fechar() }
 })
 
@@ -1523,4 +1698,25 @@ test('vagas do time no cartão parcelado, com ou sem a tarifa no valor', async (
     const a = await conta(S, 'tec@exemplo.com'); await S.compra('tec@exemplo.com', '217133', 'c9', 'paid', S.relogio.t + 365 * DIA, { amount: 6599.52, installments: 12 })
     const eu = (await S.chamar('GET', '/eu', undefined, a.token)).json; assert.equal(eu.plano.tipo, 'TEAM'); assert.equal(eu.plano.vagas, 50)
   } finally { S.fechar() }
+})
+
+test('vozes: pedidos ao mesmo tempo não passam do limite do dia, e a voz que falha não gasta', async () => {
+  let falha = false; const S = await servidor({}, { falar: async () => { await new Promise(r => setTimeout(r, 15)); if (falha) throw new Error('x'); return Buffer.alloc(300, 1) } })
+  try {
+    const c = (await conta(S, 'voz3@exemplo.com')).token, pede = t => S.chamar('POST', '/voz', { voz: 'narrador', texto: t }, c)
+    assert.equal((await S.chamar('POST', '/voz', { voz: { toString: 1 }, texto: 'oi' }, c)).status, 400); assert.equal((await S.chamar('POST', '/voz', { voz: 'narrador', texto: { toString: 1 } }, c)).status, 400)
+    falha = true; for (let i = 0; i < 3; i++) assert.equal((await pede(`f${i} ` + 'a'.repeat(3900))).status, 502); falha = false
+    const r = await Promise.all([...Array(20).keys()].map(i => pede(`${String(i).padStart(2, '0')} ` + 'a'.repeat(3997)))); assert.equal(r.filter(x => x.status === 200).length, 10); assert.equal(r.filter(x => x.status === 429).length, 10)
+  } finally { S.fechar() }
+})
+
+test('aviso de vencimento: plano que vence hoje não some atrás de um time cancelado, e o dado pelo master não fala em pagamento', () => {
+  const t = Date.parse('2026-12-20T15:00:00Z'), a = (codigo, plano, status, dias, vagas = 1) => ({ codigo, plano, status, vence_em: t + dias * DIA, vagas })
+  const x = avisoDeVencimento([a('t', 'time_mensal', 'cancelada', -2, 10), a('p', 'pro_mensal', 'ativa', 0)], t); assert.equal(x.a.codigo, 'p'); assert.equal(x.dias, 0)
+  for (const dias of [-1, 0, 1, 3]) assert.ok(!/pagamento|Greenn|cobrança/.test(CARTAS.vencimento({ nome: 'Ana', plano: 'Pro', vence: t, dias, semCobranca: true }).texto))
+})
+
+test('reinício não devolve ao técnico a conta que o atleta assumiu', async () => {
+  const { readFileSync } = await import('node:fs'); const fonte = readFileSync(new URL('../src/db.js', import.meta.url), 'utf8')
+  assert.match(fonte, /if \(semCriador\) await quemCriou\(db\)/)
 })

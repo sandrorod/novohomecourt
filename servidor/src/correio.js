@@ -1,6 +1,7 @@
 import net from 'node:net'
 import tls from 'node:tls'
 import crypto from 'node:crypto'
+import { readFileSync } from 'node:fs'
 
 /**
  * Envio de e-mail por SMTP, sem biblioteca: serve para o e-mail do próprio domínio (Contabo, cPanel), Gmail com senha de app ou Brevo.
@@ -9,15 +10,20 @@ import crypto from 'node:crypto'
  */
 const ENDERECO = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+$/
 const b64 = s => Buffer.from(s, 'utf8').toString('base64')
-const linhas = s => b64(s).replace(/.{76}(?=.)/g, '$&\r\n')
+const quebra = s => s.replace(/.{76}(?=.)/g, '$&\r\n'), linhas = s => quebra(b64(s))
+const LOGO = readFileSync(new URL('./logo-email.png', import.meta.url)).toString('base64')
 const titulo = s => { const l = []; let p = ''; for (const c of String(s).replace(/[\r\n]/g, ' ')) { if (Buffer.byteLength(p + c) > 42) { l.push(p); p = '' } p += c } l.push(p); return l.map(x => `=?UTF-8?B?${b64(x)}?=`).join('\r\n ') }
 
 export function mensagem({ de, nome, para, assunto, texto, html, agora = Date.now() }) {
-  const corte = crypto.randomBytes(16).toString('hex')
-  const parte = (tipo, t) => `--${corte}\r\nContent-Type: ${tipo}; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${linhas(t)}\r\n`
+  const corte = crypto.randomBytes(16).toString('hex'), dentro = crypto.randomBytes(16).toString('hex')
+  const parte = (c, tipo, t) => `--${c}\r\nContent-Type: ${tipo}; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${linhas(t)}\r\n`
+  // O logo vai junto da carta: aparece sem a pessoa ter de liberar imagens da internet, e ninguém fica sabendo quando ela abriu.
+  const comLogo = html.includes('cid:logo@labs')
+  const pagina = !comLogo ? parte(corte, 'text/html', html) : `--${corte}\r\nContent-Type: multipart/related; boundary="${dentro}"\r\n\r\n` + parte(dentro, 'text/html', html) +
+    `--${dentro}\r\nContent-Type: image/png; name="labs.png"\r\nContent-Transfer-Encoding: base64\r\nContent-ID: <logo@labs>\r\nContent-Disposition: inline; filename="labs.png"\r\n\r\n${quebra(LOGO)}\r\n--${dentro}--\r\n`
   return [`From: ${titulo(nome)} <${de}>`, `To: <${para}>`, `Subject: ${titulo(assunto)}`, `Date: ${new Date(agora).toUTCString().replace('GMT', '+0000')}`,
     `Message-ID: <${crypto.randomUUID()}@${de.split('@')[1]}>`, 'Auto-Submitted: auto-generated', 'MIME-Version: 1.0', `Content-Type: multipart/alternative; boundary="${corte}"`, '', ''].join('\r\n') +
-    parte('text/plain', texto) + parte('text/html', html) + `--${corte}--\r\n`
+    parte(corte, 'text/plain', texto) + pagina + `--${corte}--\r\n`
 }
 
 export function criarCorreio({ servidor, porta = 465, usuario, senha, remetente, nome = 'LABS Mais Basquete', prazo = 20_000, tlsExtra = {} } = {}) {
@@ -65,20 +71,74 @@ export function criarCorreio({ servidor, porta = 465, usuario, senha, remetente,
     conferir: () => conversar(null) }
 }
 
-const pagina = (cabeca, meio, fim) => `<!doctype html><html lang="pt-BR"><body style="margin:0;background:#f3f1ee;padding:28px 14px;font-family:Arial,Helvetica,sans-serif;color:#1b1714"><table role="presentation" width="100%" style="max-width:480px;margin:auto;background:#fff;border-radius:14px"><tr><td style="padding:28px"><p style="margin:0 0 22px;font-size:20px"><b style="font-size:24px">LABS</b> Mais Basquete</p><p style="margin:0;font-size:17px;line-height:1.5">${cabeca}</p>${meio}<p style="margin:0;font-size:14px;line-height:1.5;color:#655c55">${fim}</p></td></tr></table></body></html>`
-const comCodigo = (assunto, cabeca, codigo, fim) => ({ assunto, texto: `${cabeca}\n\n${codigo}\n\n${fim}`, html: pagina(cabeca, `<p style="margin:22px 0;font-size:36px;font-weight:bold;letter-spacing:8px;color:#b9430a">${codigo}</p>`, fim) })
-/** Nada do que a pessoa escreveu (nome, por exemplo) entra no e-mail: ele não serve para levar recado de terceiros. */
+const SITE = 'labs.maisbasquete.com.br', F = 'font-family:Arial,Helvetica,sans-serif'
+/**
+ * O primeiro nome, para o cumprimento. O nome é texto livre de quem criou a conta, e a carta pode ir para o e-mail de outra pessoa:
+ * só passa uma palavra curta, feita de letras. Assim ele não leva link, telefone nem recado de terceiros.
+ */
+export const primeiroNome = n => { const p = String(n ?? '').trim().split(/\s+/)[0] ?? ''; return /^\p{L}[\p{L}'’-]{1,19}$/u.test(p) ? p : '' }
+const ola = nome => { const n = primeiroNome(nome); return n ? `Olá, ${n}!` : 'Olá!' }
+/** A carta inteira, em tabelas e com o estilo em cada parte, porque é o que os leitores de e-mail entendem. [resumo]: a linha que aparece na lista de mensagens. */
+const pagina = ({ titulo, resumo, meio, fim }) => `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${titulo}</title></head><body style="margin:0;padding:0;background:#eceef1">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0">${resumo}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eceef1"><tr><td align="center" style="padding:28px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:16px;overflow:hidden">
+<tr><td bgcolor="#0d0f12" style="background:#0d0f12;padding:24px 32px 20px"><img src="cid:logo@labs" width="210" height="37" alt="LABS Mais Basquete" style="display:block;border:0;color:#ffffff;${F};font-size:20px;font-weight:bold"></td></tr>
+<tr><td bgcolor="#ff6a16" style="background:#ff6a16;height:4px;line-height:4px;font-size:0">&nbsp;</td></tr>
+<tr><td style="padding:32px 32px 8px;${F};color:#14161a"><h1 style="margin:0 0 18px;font-size:24px;line-height:1.25;font-weight:bold">${titulo}</h1>${meio}</td></tr>
+<tr><td style="padding:8px 32px 28px;${F}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="#f5f6f8" style="background:#f5f6f8;border-radius:10px;padding:14px 16px;font-size:14px;line-height:1.5;color:#4b515b">${fim}</td></tr></table></td></tr>
+<tr><td style="padding:18px 32px 24px;border-top:1px solid #e4e6ea;${F};font-size:13px;line-height:1.6;color:#6a707b"><b style="color:#14161a">LABS Mais Basquete</b><br>Treino de basquete pela câmera do celular<br><a href="https://${SITE}" style="color:#b9430a">${SITE}</a><br><br>Mensagem automática sobre a sua conta. Precisa de ajuda? Responda este e-mail.</td></tr>
+</table></td></tr></table></body></html>`
+const reais = c => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }).replace(/\s/g, ' '), data = t => new Date(t).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })
+const P = t => `<p style="margin:0 0 14px;font-size:16px;line-height:1.55">${t}</p>`
+const caixa = c => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0 20px"><tr><td align="center" bgcolor="#fff3ea" style="background:#fff3ea;border:1px solid #ffcfae;border-radius:12px;padding:20px 8px"><div style="font-size:13px;color:#7a4a2c;padding-bottom:6px">Seu código</div><div style="font-size:36px;line-height:1.2;font-weight:bold;letter-spacing:8px;color:#14161a;font-family:'Courier New',Courier,monospace">${c}</div></td></tr></table>`
+const lista = l => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 10px">${l.map(x => `<tr><td width="20" valign="top" style="padding:0 0 12px;font-size:16px;line-height:1.5;color:#ff6a16;font-weight:bold">•</td><td style="padding:0 0 12px;font-size:16px;line-height:1.5;color:#14161a">${x}</td></tr>`).join('')}</table>`
+const tabela = l => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0 18px;border:1px solid #e4e6ea;border-radius:12px">${l.map(([k, v], i) => `<tr><td style="padding:12px 16px;font-size:15px;color:#6a707b${i ? ';border-top:1px solid #e4e6ea' : ''}">${k}</td><td align="right" style="padding:12px 16px;font-size:15px;font-weight:bold;color:#14161a${i ? ';border-top:1px solid #e4e6ea' : ''}">${v}</td></tr>`).join('')}</table>`
+const botao = b => `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:4px 0 22px"><tr><td bgcolor="#ff6a16" style="background:#ff6a16;border-radius:10px"><a href="${b.link}" style="display:inline-block;padding:14px 26px;font-size:16px;font-weight:bold;color:#14161a;text-decoration:none">${b.texto}</a></td></tr></table>`
+const RODAPE = `LABS Mais Basquete\nhttps://${SITE}\nMensagem automática sobre a sua conta. Precisa de ajuda? Responda este e-mail.`
+const carta = ({ assunto, titulo = assunto, nome, resumo, frases, codigo, dados = [], acao, itens = [], fim }) => ({ assunto,
+  texto: [titulo, ola(nome), ...frases, ...(codigo ? [codigo] : []), ...(dados.length ? [dados.map(([k, v]) => `${k}: ${v}`).join('\n')] : []), ...(acao ? [`${acao.texto}: ${acao.link}`] : []), ...itens.map(i => `- ${i}`), fim, RODAPE].join('\n\n'),
+  html: pagina({ titulo, resumo: resumo ?? frases[0], meio: P(ola(nome)) + frases.map(P).join('') + (codigo ? caixa(codigo) : '') + (dados.length ? tabela(dados) : '') + (acao ? botao(acao) : '') + (itens.length ? lista(itens) : ''), fim }) })
+const VALE = 'O código vale por 15 minutos. Não passe este código para ninguém: nós nunca pedimos por telefone nem por mensagem.'
+const ESQUECI = 'abra o app, toque em "Já tenho conta" e depois em "Esqueci a senha" para criar outra'
+/** Do que a pessoa escreveu, só o primeiro nome entra, e filtrado (primeiroNome): a carta não serve para levar recado de terceiros. */
 export const CARTAS = {
-  senha: c => comCodigo('Código para criar uma senha nova', 'Digite este código no app para criar uma senha nova:', c, 'Vale por 15 minutos. Não passe este código para ninguém. Se não foi você que pediu, ignore: a sua senha continua a mesma.'),
-  email: c => comCodigo('Confirme o seu e-mail', 'Digite este código no app para confirmar o seu e-mail:', c, 'Vale por 15 minutos. Não passe este código para ninguém. Se você não criou uma conta no app, ignore este e-mail.'),
+  senha: (c, nome) => carta({ assunto: 'Código para criar uma senha nova', titulo: 'Criar uma senha nova', nome, codigo: c, resumo: 'Use o código no app para criar uma senha nova.',
+    frases: ['Recebemos um pedido para criar uma senha nova na sua conta. Digite este código no app:'], fim: `${VALE} Se não foi você que pediu, ignore este e-mail: a sua senha continua a mesma.` }),
+  email: (c, nome) => carta({ assunto: 'Confirme o seu e-mail', nome, codigo: c, resumo: 'Use o código no app para confirmar o seu e-mail.',
+    frases: ['Falta só um passo para proteger a sua conta. Digite este código no app para confirmar o seu e-mail:'], fim: `${VALE} Se você não criou uma conta no app, ignore este e-mail.` }),
+  /** Vai para o endereço novo, que ainda pode ser de outra pessoa: sem nome. */
+  novo: c => carta({ assunto: 'Confirme o seu novo e-mail', codigo: c, resumo: 'Use o código no app para trocar o e-mail da conta.',
+    frases: ['Este endereço foi escolhido como o novo e-mail de uma conta do LABS Mais Basquete. Digite este código no app para concluir a troca:'], fim: `${VALE} Se não foi você, ignore este e-mail: nada muda.` }),
+  /** Vai para o endereço antigo. */
+  emailTrocado: nome => carta({ assunto: 'O e-mail da sua conta foi trocado', nome, frases: ['O e-mail da sua conta no LABS Mais Basquete acabou de ser trocado. A partir de agora, a entrada no app é com o endereço novo, e este deixa de receber mensagens da conta.'],
+    fim: 'Se foi você, está tudo certo. Se não foi, responda este e-mail agora para a gente ajudar.' }),
   /** Conta criada. [porTecnico]: quem criou foi o técnico, ao cadastrar o atleta. */
-  criada: porTecnico => {
-    const a = porTecnico ? 'O seu técnico criou uma conta para você no LABS Mais Basquete com este e-mail.' : 'Boas-vindas! A sua conta no LABS Mais Basquete foi criada com este e-mail.'
-    const p = [porTecnico ? 'Para entrar, abra o app, toque em "Já tenho conta" e use este e-mail e a senha que o técnico passou.' : 'Para entrar em outro celular, toque em "Já tenho conta" e use este e-mail e a sua senha.',
-      'Os seus treinos ficam guardados na conta. Ela abre em um celular por vez.', 'Se esquecer a senha, toque em "Esqueci a senha" na entrada do app.']
-    const f = 'Nunca pedimos a sua senha por e-mail. Se você não esperava esta conta, responda este e-mail para avisar.'
-    return { assunto: 'A sua conta no LABS Mais Basquete foi criada', texto: `${a}\n\n${p.join('\n\n')}\n\n${f}`,
-      html: pagina(`<b>${a}</b>`, `<div style="margin:18px 0 22px">${p.map(x => `<p style="margin:0 0 12px;font-size:16px;line-height:1.5">${x}</p>`).join('')}</div>`, f) }
+  criada: (porTecnico, nome) => carta({ assunto: 'A sua conta no LABS Mais Basquete foi criada', titulo: porTecnico ? 'A sua conta está pronta' : 'Boas-vindas ao LABS', nome,
+    frases: [porTecnico ? 'O seu técnico criou uma conta para você no LABS Mais Basquete com este e-mail.' : 'A sua conta no LABS Mais Basquete foi criada com este e-mail. Agora é só treinar: o app conta as suas cestas pela câmera do celular.'],
+    itens: [porTecnico ? 'Para entrar, abra o app, toque em "Já tenho conta" e use este e-mail e a senha que o técnico passou.' : 'Para entrar em outro celular, toque em "Já tenho conta" e use este e-mail e a sua senha.',
+      'Os seus treinos ficam guardados na conta. Ela abre em um celular por vez.', 'Se esquecer a senha, toque em "Esqueci a senha" na entrada do app.'],
+    fim: 'Nunca pedimos a sua senha por e-mail. Se você não esperava esta conta, responda este e-mail para avisar.' }),
+  /** Pagamento recebido. [semConta]: comprou com um e-mail que ainda não tem conta (ou não foi confirmado): o plano espera por ela. */
+  compra: ({ nome, plano, vagas, valor, forma, vence, renovou, semConta }) => carta({ assunto: renovou ? 'Renovação confirmada' : 'Compra confirmada', nome,
+    frases: [renovou ? 'Recebemos o pagamento da renovação do seu plano. Obrigado por continuar treinando com a gente!' : 'Recebemos o seu pagamento. Obrigado pela compra e bom treino!',
+      ...(semConta ? ['Para liberar o plano, abra o app, crie uma conta com este mesmo e-mail (ou entre na sua) e confirme o e-mail com o código que enviamos.'] : [])],
+    dados: [['Plano', plano], ...(vagas > 1 ? [['Jogadores', vagas]] : []), ...(valor ? [['Valor', reais(valor)]] : []), ...(forma ? [['Pagamento', forma]] : []), ['Válido até', data(vence)]],
+    fim: 'O pagamento é processado pela Greenn, que envia o comprovante. Para ver o seu plano, abra Ajustes e toque em Conta e plano. Não reconhece esta compra? Responda este e-mail.' }),
+  /** [dias]: -1 vence amanhã, 0 vence hoje, 1 a 3 vencido. [acaba]: VIP ou assinatura cancelada, que não renova. [semCobranca]: plano dado pelo master, sem Greenn. */
+  vencimento: ({ nome, plano, time, vence, dias, acaba, semCobranca }) => {
+    const quando = dias < 0 ? 'vence amanhã' : dias === 0 ? 'vence hoje' : dias === 1 ? 'venceu ontem' : `venceu há ${dias} dias`, resta = 3 - dias
+    const volta = `a conta passa para o plano grátis${time ? ', e os atletas do time também' : ''}`
+    return carta({ assunto: acaba ? `O seu plano ${dias < 0 ? 'termina amanhã' : 'termina hoje'}` : `O seu plano ${quando}`, nome,
+      frases: acaba ? [`Passando para lembrar que o seu plano ${dias < 0 ? 'termina amanhã' : 'termina hoje'}. Depois disso, ${volta}.`, 'Se quiser continuar com tudo liberado, é só escolher um plano.']
+        : semCobranca ? [dias <= 0 ? `Passando para lembrar que o seu plano ${quando}.` : `O seu plano ${quando}.`, `${dias <= 0 ? 'O app continua liberado por 3 dias depois do vencimento' : resta > 0 ? `O app continua liberado por mais ${resta === 1 ? '1 dia' : `${resta} dias`} depois de hoje` : 'Hoje é o último dia com tudo liberado'}. Depois disso, ${volta}.`, 'Se quiser continuar com tudo liberado, é só escolher um plano.']
+        : dias <= 0 ? [`Passando para lembrar que o seu plano ${quando}.`, 'Se o seu pagamento é automático no cartão, não precisa fazer nada: a renovação acontece sozinha. Se é por Pix ou boleto, use a cobrança enviada pela Greenn.']
+        : [`O seu plano ${quando} e ainda não recebemos o pagamento da renovação. Pode ter sido só um imprevisto com o cartão ou com o boleto.`,
+          resta > 0 ? `O app continua liberado por mais ${resta === 1 ? '1 dia' : `${resta} dias`} depois de hoje. Sem o pagamento, ${volta}.` : `Hoje é o último dia com tudo liberado. Sem o pagamento, amanhã ${volta}.`],
+      dados: [['Plano', plano], [dias > 0 ? 'Venceu em' : acaba ? 'Termina em' : 'Vence em', data(vence)]], acao: { texto: acaba || semCobranca ? 'Ver os planos' : 'Renovar o plano', link: `https://${SITE}/#planos` },
+      itens: ['Nada é apagado: os seus treinos e o histórico continuam guardados na conta.', ...(acaba || semCobranca ? [] : ['Se a Greenn já enviou a cobrança, pague por ela, para não assinar duas vezes.'])],
+      fim: `${dias > 0 && !semCobranca ? 'Se você já pagou, desconsidere este aviso: a confirmação pode levar algumas horas. ' : ''}Ficou alguma dúvida? Responda este e-mail que a gente ajuda.` })
   },
-  trocada: () => { const a = 'A senha da sua conta no app foi trocada agora.', f = 'Se foi você, está tudo certo. Se não foi, abra o app, toque em "Já tenho conta" e depois em "Esqueci a senha" para criar outra.'; return { assunto: 'A sua senha foi trocada', texto: `${a}\n\n${f}`, html: pagina(a, '<p style="margin:0 0 16px"></p>', f) } },
+  trocada: (nome, porTecnico) => carta({ assunto: 'A sua senha foi trocada', nome, frases: [porTecnico ? 'O seu técnico trocou a senha da sua conta no LABS Mais Basquete. Peça a ele a senha nova.' : 'A senha da sua conta no LABS Mais Basquete foi trocada agora.'],
+    fim: porTecnico ? `Prefere uma senha só sua? No app, ${ESQUECI.replace('abra o app, ', '')}.` : `Se foi você, está tudo certo. Se não foi, ${ESQUECI}.` }),
 }

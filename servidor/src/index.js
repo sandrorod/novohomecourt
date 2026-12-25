@@ -9,7 +9,11 @@ import { senhaVazada } from './seguranca.js'
 
 // Aceita aspas, ponto e vírgula e espaços que costumam vir junto ao colar no painel.
 const semAspas = v => String(v ?? '').trim().replace(/^["']+|["']+$/g, '').trim()
-const db = new pg.Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_SSL === '1' ? { rejectUnauthorized: false } : undefined })
+// Um conjunto só de conexões, reaproveitadas por todos os pedidos: nunca passa de [max], por mais gente que use. Sem conexão livre em 8 s, o pedido
+// recebe "tente de novo" em vez de ficar preso, e consulta travada é cortada em 20 s para devolver a conexão.
+const db = new pg.Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_SSL === '1' ? { rejectUnauthorized: false } : undefined,
+  max: Math.min(80, Math.max(2, parseInt(process.env.DATABASE_CONEXOES) || 20)), connectionTimeoutMillis: 8000, idleTimeoutMillis: 30_000, statement_timeout: 20_000, idle_in_transaction_session_timeout: 20_000, keepAlive: true })
+db.on('error', e => console.error('banco: uma conexão parada caiu:', e.message)) // sem isto, a queda de uma conexão derruba o servidor inteiro
 await migrate(db)
 let greennPlanos = {}
 try { greennPlanos = JSON.parse(semAspas(process.env.GREENN_PLANOS) || '{}') } catch { console.error('GREENN_PLANOS não é um JSON válido') }
@@ -33,6 +37,9 @@ try { await app.prepararMaster(semAspas(process.env.MASTER_SENHA)) } catch (e) {
 try { const n = await app.mastersSemConta(); if (n) console.log(`Master: ${n} e-mail(s) sem conta. Coloque o e-mail em primeiro em MASTER_EMAILS, defina MASTER_SENHA e faça o Deploy`) } catch (e) { console.error('masters:', e.message) }
 const limpar = () => app.limpar().catch(e => console.error('limpeza:', e.message))
 limpar(); setInterval(limpar, 86_400_000).unref()
+// Todo dia às 6h de Brasília: avisa por e-mail quem está com o plano vencendo ou vencido.
+const varrer = () => app.varreduraDoDia().catch(e => console.error('vencimentos:', e.message))
+setTimeout(varrer, 30_000).unref(); setInterval(varrer, 5 * 60_000).unref()
 // Preços da lojinha: relidos na página de cada produto a cada 6 horas.
 setTimeout(app.relerLoja, 60_000).unref(); setInterval(app.relerLoja, 6 * 3600_000).unref()
 const porta = Number(process.env.PORT || 3000)
