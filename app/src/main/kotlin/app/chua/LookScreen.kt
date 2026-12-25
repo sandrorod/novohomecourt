@@ -117,28 +117,34 @@ import kotlinx.coroutines.withContext
 
 private fun luma(c: Int) = (.2126f * (c shr 16 and 255) + .7152f * (c shr 8 and 255) + .0722f * (c and 255)) / 255f
 
-/** Cor feita à mão: matiz, intensidade e brilho, com a prévia e o código. [team] mostra a opção de guardar para o time. */
-@Composable private fun ColorMaker(title: String, start: Int, team: Boolean, close: () -> Unit, done: (Int, Boolean) -> Unit) {
+/** Cor feita à mão: matiz, intensidade e brilho, com a prévia e o código. [team] mostra a opção de guardar para o time. [fit] acerta a cor que vai ser usada. */
+@Composable internal fun ColorMaker(title: String, start: Int, team: Boolean, close: () -> Unit, fit: (Int) -> Int = { it }, done: (Int, Boolean) -> Unit) {
     val hsv0 = remember { FloatArray(3).also { android.graphics.Color.colorToHSV(0xFF000000.toInt() or start, it) } }
     var h by remember { mutableFloatStateOf(hsv0[0]) }; var s by remember { mutableFloatStateOf(hsv0[1]) }; var v by remember { mutableFloatStateOf(hsv0[2]) }
     var keep by remember { mutableStateOf(true) }
     val c = android.graphics.Color.HSVToColor(floatArrayOf(h, s, v)) and 0xFFFFFF
     var hex by remember { mutableStateOf("%06X".format(start and 0xFFFFFF)) }
     LaunchedEffect(c) { if (hex.toIntOrNull(16) != c) hex = "%06X".format(c) }
-    AlertDialog(close, { TextButton({ done(c, team && keep) }) { Text("Usar esta cor") } }, dismissButton = { TextButton(close) { Text("Cancelar") } },
-        title = { Text(title) }, text = { Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(56.dp).clip(CircleShape).background(Color(0xFF000000 or c.toLong())).border(1.dp, Rule, CircleShape))
-                OutlinedTextField(hex, { t -> hex = t.uppercase().filter { it in "0123456789ABCDEF" }.take(6); if (hex.length == 6) hex.toInt(16).let { n -> val q = FloatArray(3); android.graphics.Color.colorToHSV(0xFF000000.toInt() or n, q); h = q[0]; s = q[1]; v = q[2] } },
-                    Modifier.padding(start = 14.dp).width(130.dp), singleLine = true, prefix = { Text("#") }, label = { Text("Código") }) }
-            @Composable fun Bar(name: String, value: Float, max: Float, brush: androidx.compose.ui.graphics.Brush, set: (Float) -> Unit) {
-                Text(name, Modifier.padding(top = 14.dp), fontSize = 14.sp, color = Soft)
-                Box(Modifier.fillMaxWidth().height(36.dp), Alignment.Center) {
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(10.dp).clip(RoundedCornerShape(5.dp)).background(brush))
-                    Slider(value, set, valueRange = 0f..max, colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.Transparent, inactiveTrackColor = Color.Transparent)) } }
-            Bar("Cor", h, 360f, androidx.compose.ui.graphics.Brush.horizontalGradient((0..6).map { Color.hsv(it * 60f % 360f, 1f, 1f) })) { h = it }
-            Bar("Intensidade", s, 1f, androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.hsv(h, 0f, v), Color.hsv(h, 1f, v)))) { s = it }
-            Bar("Brilho", v, 1f, androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Black, Color.hsv(h, s, 1f)))) { v = it }
+    // Código pela metade não é cor: o botão espera os seis. Completo, o teclado sai da frente.
+    val used = fit(c); val whole = hex.length == 6; val focus = androidx.compose.ui.platform.LocalFocusManager.current; val side = wide()
+    @Composable fun Code() = Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(56.dp).clip(CircleShape).background(Color(0xFF000000 or used.toLong())).border(1.dp, Rule, CircleShape))
+        OutlinedTextField(hex, { t -> hex = t.uppercase().filter { it in "0123456789ABCDEF" }.take(6); if (hex.length == 6) { hex.toInt(16).let { n -> val q = FloatArray(3); android.graphics.Color.colorToHSV(0xFF000000.toInt() or n, q); h = q[0]; s = q[1]; v = q[2] }; focus.clearFocus() } },
+            Modifier.padding(start = 14.dp).width(130.dp), singleLine = true, isError = !whole, prefix = { Text("#") }, label = { Text("Código") }, keyboardActions = androidx.compose.foundation.text.KeyboardActions { focus.clearFocus() }) }
+    @Composable fun Bar(name: String, value: Float, max: Float, brush: androidx.compose.ui.graphics.Brush, set: (Float) -> Unit) {
+        Text(name, Modifier.padding(top = if (side) 2.dp else 14.dp), fontSize = 14.sp, color = Soft)
+        Box(Modifier.fillMaxWidth().height(if (side) 32.dp else 36.dp), Alignment.Center) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(10.dp).clip(RoundedCornerShape(5.dp)).background(brush))
+            Slider(value, { set(it); if (hex.length < 6) hex = "%06X".format(c) }, valueRange = 0f..max, modifier = Modifier.semantics { contentDescription = name }, colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.Transparent, inactiveTrackColor = Color.Transparent)) } }
+    @Composable fun Bars() { Bar("Cor", h, 360f, androidx.compose.ui.graphics.Brush.horizontalGradient((0..6).map { Color.hsv(it * 60f % 360f, 1f, 1f) })) { h = it }
+        Bar("Intensidade", s, 1f, androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.hsv(h, 0f, v), Color.hsv(h, 1f, v)))) { s = it }
+        Bar("Brilho", v, 1f, androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Black, Color.hsv(h, s, 1f)))) { v = it } }
+    @Composable fun Note() { val t = if (!whole) "O código tem 6 letras ou números." else if (used != c) "Ela fica um pouco mais escura para o nome aparecer bem, como na amostra." else null
+        if (t != null) Text(t, Modifier.padding(top = 10.dp), color = if (whole) Soft else Miss, fontSize = 13.sp, lineHeight = 18.sp) }
+    AlertDialog(close, { TextButton({ done(used, team && keep) }, enabled = whole) { Text("Usar esta cor") } }, if (side) Modifier.width(560.dp) else Modifier, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = !side), dismissButton = { TextButton(close) { Text("Cancelar") } },
+        title = { Text(title) }, text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+            // Deitado, o código fica ao lado das barras: tudo à vista.
+            if (side) Row { Column(Modifier.width(214.dp)) { Code(); Note() }; Column(Modifier.weight(1f).padding(start = 14.dp)) { Bars() } } else { Code(); Bars(); Note() }
             if (team) Row(Modifier.padding(top = 12.dp).clickable { keep = !keep }, verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(keep, { keep = it }); Text("Guardar esta cor para usar de novo", fontSize = 15.sp) }
         } })

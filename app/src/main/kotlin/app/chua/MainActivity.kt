@@ -182,7 +182,7 @@ class MainActivity : ComponentActivity() {
     key(light) { ChuaTheme {
     // Sem conta, o app abre em entrar ou criar conta. Um treino em andamento nunca é interrompido.
     val gate = account.enabled && !account.signedIn && screen == Screen.Tabs
-    LaunchedEffect(gate) { if (gate) { tab = 0; aba.value = null } } // quem entra começa pelo início
+    LaunchedEffect(gate) { if (gate) { tab = 0; aba.value = null; planning = null } } // quem entra começa pelo início
     val make: () -> Unit = { planning = if (!account.admin) Planning(own = true) else if (store.player == NOBODY) Planning() else account.memberOf(store.player)?.let { m -> Planning(own = true, owner = m.id) } }
     if (gate) WelcomeScreen(store, account) else if (account.signedIn && account.mustAccept && screen == Screen.Tabs) TermsScreen(account) else when (val s = screen) {
         is Screen.Shoot -> key(s) { ShootScreen(s.drill, s.players, s.video, store, coach, s.rec) { id -> screen = if (id == null) origin else Screen.Detail(id, origin) } }
@@ -222,7 +222,7 @@ class MainActivity : ComponentActivity() {
     if (screen !is Screen.Shoot && screen !is Screen.Moves && screen !is Screen.Guide && message == null) flash?.let { m -> key(m.key) { FlashScreen(account, m) { flash = null } } }
     block?.let { b -> if (b.choose) ChooseDialog(b, store, { block = null }, { block = null; tab = 3; aba.value = Page.PLAYERS; screen = Screen.Tabs }) { p -> store.select(p); block = null; after?.invoke() } else BlockDialog(b, { block = null }) { block = null; screen = Screen.Plans(screen) } }
     if (account.kicked) AlertDialog({ account.kicked = false }, { TextButton({ account.kicked = false }) { Text("Entendi") } }, title = { Text("Conta aberta em outro celular") },
-        text = { Text("Sua conta só fica aberta em um celular por vez. Os treinos deste aparelho continuam salvos aqui; entre de novo em Ajustes, Conta, para voltar a usá-la neste celular.") })
+        text = { Text("Sua conta só fica aberta em um celular por vez. Os treinos deste aparelho continuam salvos aqui. Para voltar a usá-la neste celular, toque em “Já tenho conta”.") })
     // O motivo vem antes do pedido do Android.
     if (pending != null && !asked) AlertDialog({ pending = null }, { TextButton({ asked = true; ask.launch(Manifest.permission.CAMERA) }) { Text("Continuar") } }, dismissButton = { TextButton({ pending = null }) { Text("Agora não") } },
         title = { Text("Ligar a câmera") }, text = { Text("O app usa a câmera para ver a bola, o aro e os seus movimentos, e contar por você. A imagem é analisada no celular e não é enviada para ninguém.") })

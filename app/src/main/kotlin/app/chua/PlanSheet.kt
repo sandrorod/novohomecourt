@@ -123,9 +123,8 @@ else Box(Modifier.fillMaxWidth().clipToBounds()) { val foot = .97f
             Act(Ic.POWER, if (plan.active) "Desativar treino" else "Ativar treino", if (plan.active) "Some do celular dos atletas até você ativar de novo" else "Volta a aparecer no celular dos atletas") { if (!busy) { busy = true; scope.launch { val r = account.setPlanActive(plan, !plan.active); erro = if (r.ok) null else r.message; busy = false } } }
             Act(Ic.TRASH, "Apagar treino", null, Miss) { asking = true }; Spacer(Modifier.height(16.dp)) }
     } }
-    if (asking) AlertDialog({ asking = false }, { TextButton({ asking = false; scope.launch { val r = account.deletePlan(plan); if (r.ok) close() else erro = r.message } }) { Text("Apagar", color = Miss) } }, dismissButton = { TextButton({ asking = false }) { Text("Cancelar") } },
-        title = { Text("Apagar “${plan.title}”?") }, text = { Text("O treino some da lista dos atletas. O que eles já fizeram continua no histórico.") })
+    if (asking) DropPlan(account, plan, { asking = false }) { close() }
 }
 @Composable private fun Title(text: String, label: String, click: () -> Unit) = Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 20.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) { Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge); TextButton(click) { Text("Mudar", Modifier.semantics { contentDescription = label }, color = Ball, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) } }
-@Composable private fun Act(icon: Ic, text: String, note: String?, color: Color = Ink, click: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(onClick = click).heightIn(min = 56.dp).padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(icon, color, 22)
+@Composable internal fun Act(icon: Ic, text: String, note: String?, color: Color = Ink, click: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(onClick = click).heightIn(min = 56.dp).padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(icon, color, 22)
     Column(Modifier.padding(start = 16.dp)) { Text(text, color = color, fontSize = 16.sp, fontWeight = FontWeight.Medium); if (note != null) Text(note, color = Soft, fontSize = 13.sp, lineHeight = 17.sp) } }

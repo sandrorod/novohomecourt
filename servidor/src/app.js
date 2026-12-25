@@ -1317,8 +1317,8 @@ export function criarApp(db, opcoes = {}) {
   async function avisarQueChegou(t, membro) {
     for (const p of (await planosDoTime(t.id)).filter(p => p.ativo && p.membros.includes(membro)).slice(0, 5)) await avisarTreino(t, p, [membro], 'Treino novo', 'Seu técnico tem um treino para você.')
   }
-  /** A cor da capa que a pessoa escolheu. Mudar só a cor não avisa ninguém. */
-  const pintar = async (id, b) => { if (Number.isInteger(b?.cor) && b.cor >= 0 && b.cor < 12) await q('UPDATE chua_planos_treino SET cor=$2 WHERE id=$1', [id, b.cor]) }
+  /** A cor da capa que a pessoa escolheu: 0 a 11, uma das prontas do app; 0x1000000 + RRGGBB, uma criada por ela. Mudar só a cor não avisa ninguém. */
+  const pintar = async (id, b) => { if (Number.isInteger(b?.cor) && (b.cor >= 0 && b.cor < 12 || b.cor >= 0x1000000 && b.cor <= 0x1FFFFFF)) await q('UPDATE chua_planos_treino SET cor=$2 WHERE id=$1', [id, b.cor]) }
   app.post('/time/planos', rota(async (req, res) => {
     const { t } = await admin(req); barra(`plano:${req.conta}`, 60, 3600_000); const n = await planoOk(t, req.body ?? {})
     if ((await um('SELECT COUNT(*)::int AS n FROM chua_planos_treino WHERE time_id=$1', [t.id])).n >= LIMITES.planos) throw new Erro(409, 'muitos_treinos', `O time já tem ${LIMITES.planos} treinos. Apague os que não usa mais.`)

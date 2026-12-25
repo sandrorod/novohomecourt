@@ -55,7 +55,7 @@ class PlanSpot { var shown by mutableStateOf<Long?>(null); var unfolded by mutab
  * [full]: a página com todos os treinos, sem recolher nem esconder.
  */
 @Composable fun CoachPlansCard(account: Account, store: Store, player: Player, open: (Drill, CoachPlan) -> Unit, create: (() -> Unit)?, modifier: Modifier = Modifier, all: (() -> Unit)? = null, full: Boolean = false, edit: ((Planning) -> Unit)? = null, spot: PlanSpot = remember { PlanSpot() }, picked: () -> Unit = {}, pad: androidx.compose.ui.unit.Dp = 0.dp) {
-    val scope = rememberCoroutineScope(); var apagar by remember { mutableStateOf<CoachPlan?>(null) }; var erro by remember { mutableStateOf<String?>(null) }
+    var apagar by remember { mutableStateOf<CoachPlan?>(null) }
     val every = account.plansFor(player)
     if (every.isEmpty() && create == null && !full) return
     val turns = every.associate { plan -> plan.id to remember(store.version, plan, player.id) { account.turn(plan, player) } }
@@ -66,7 +66,6 @@ class PlanSpot { var shown by mutableStateOf<Long?>(null); var unfolded by mutab
     val list = every
     var shown by spot::shown; var unfolded by spot::unfolded; val openList = full || unfolded; val coach = account.admin && player == NOBODY
     Column(modifier.fillMaxWidth()) {
-        erro?.let { Text(it, Modifier.padding(vertical = 6.dp), color = Miss, fontSize = 14.sp) }
         if (!openList || list.isEmpty()) { if (full && list.isEmpty()) Text("Nenhum treino ainda.", Modifier.padding(vertical = 8.dp), color = Soft, fontSize = 15.sp); return@Column }
         // Dois à vista; os outros, rolando dentro da caixa.
         val heights = spot.heights; val sc = spot.scroll; val dens = androidx.compose.ui.platform.LocalDensity.current
@@ -86,7 +85,7 @@ class PlanSpot { var shown by mutableStateOf<Long?>(null); var unfolded by mutab
                     Text(listOfNotNull(plan.by, plan.team, paceText(plan.times, plan.days), if (t.times > 0) "feito ${n(t.times, "vez", "vezes")}" else null).joinToString(" · "), Modifier.weight(1f), color = Soft, fontSize = 13.sp)
                     // Só quem criou muda ou apaga: o jogador, os treinos dele; os do técnico, não.
                 }
-                if (plan.mine && edit != null) Row(Modifier.padding(bottom = 4.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) { Tool(Ic.EDIT, "Editar treino") { edit(Planning(plan, own = true)) }; Tool(Ic.TRASH, "Apagar", Miss) { apagar = plan } }
+                if (plan.mine && edit != null) Row(Modifier.padding(bottom = 4.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) { Tool(Ic.EDIT, "Editar treino") { edit(Planning(plan, own = true)) }; Tool(Ic.TRASH, "Apagar treino", Miss) { apagar = plan } }
                 if (player != NOBODY) { val mark = store.chosenPlan(player.id) == plan.id
                     Row(Modifier.padding(top = 4.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) { Tool(if (mark) Ic.CLOSE else Ic.PLAY, if (mark) "Deixar de seguir" else "Escolher este treino", if (mark) Ink else Ball) { store.choosePlan(player.id, if (mark) null else plan.id); if (!mark) picked() } } }
                 // Gravar: cada exercício deste treino começa gravando (vale neste celular).
@@ -108,9 +107,13 @@ class PlanSpot { var shown by mutableStateOf<Long?>(null); var unfolded by mutab
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp)) { for (c in 0 until cols) Column(Modifier.weight(1f)) { list.forEachIndexed { i, plan -> if (i % cols == c) key(plan.id) { one(plan) } } } }
         }
     }
-    apagar?.let { plan -> AlertDialog({ apagar = null }, { TextButton({ apagar = null; scope.launch { val r = account.deletePlan(plan); erro = if (r.ok) null else r.message } }) { Text("Apagar", color = Miss) } }, dismissButton = { TextButton({ apagar = null }) { Text("Cancelar") } },
-        title = { Text("Apagar “${plan.title}”?") }, text = { Text("O que você já fez continua no histórico.") }) }
+    apagar?.let { plan -> DropPlan(account, plan, { apagar = null }) }
 }
+
+/** Pergunta e apaga um treino. Sem internet, diz o que houve e continua aberta. [done]: já apagado. */
+@Composable internal fun DropPlan(account: Account, plan: CoachPlan, close: () -> Unit, done: () -> Unit = {}) { val scope = rememberCoroutineScope(); var busy by remember { mutableStateOf(false) }; var erro by remember { mutableStateOf<String?>(null) }
+    AlertDialog({ if (!busy) close() }, { TextButton({ busy = true; erro = null; scope.launch { val r = account.deletePlan(plan); if (r.ok) { kotlinx.coroutines.delay(300) /* o segundo toque de um toque duplo não passa para a tela de trás */; close(); done() } else { busy = false; erro = r.message } } }, enabled = !busy) { Text(if (busy) "Apagando…" else "Apagar", color = Miss) } }, dismissButton = { TextButton(close, enabled = !busy) { Text("Cancelar") } },
+        title = { Text("Apagar “${plan.title}”?") }, text = { Column { Text(if (plan.mine || plan.owner != null) "O que já foi feito continua no histórico." else "O treino some da lista dos atletas. O que eles já fizeram continua no histórico."); erro?.let { Text(it, Modifier.padding(top = 10.dp), color = Miss) } } }) }
 
 /** Botão de ação com nome, para as listas de treinos. */
 @Composable private fun Tool(icon: Ic, text: String, color: Color = Ink, click: () -> Unit) = Row(Modifier.clip(RoundedCornerShape(10.dp)).background(Raised).clickable(onClick = click).heightIn(min = 44.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {

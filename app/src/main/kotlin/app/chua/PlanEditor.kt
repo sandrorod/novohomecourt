@@ -62,7 +62,8 @@ private fun many(v: Int, one: String, more: String) = "$v ${if (v == 1) one else
     val team = account.members.filter { it.invite == "aceito" }
     val athletes = remember { mutableStateListOf<Long>().apply { old?.let { p -> addAll(p.members.filter { id -> team.any { it.id == id } }) } ?: what.preselect?.let { add(it) } } }
     val clock = remember { mutableStateMapOf<String, Int>().apply { old?.let { putAll(it.clock) } } }
-    var color by remember { mutableIntStateOf(old?.let { courtIndex(it) } ?: ((account.plans + account.own).size % Courts.size)) }
+    var color by remember { mutableIntStateOf(old?.let { paintCode(it) } ?: ((account.plans + account.own).size % Courts.size)) }
+    val court = paintOf(color) ?: Courts[0]; var asking by remember { mutableStateOf(false) }
     // Veio de "Mudar os atletas": a lista abre sozinha, mas só na chegada.
     var direct by remember { mutableStateOf(what.at == 1) }
     var timing by remember { mutableStateOf<Drill?>(null) }; var counting by remember { mutableStateOf<Drill?>(null) }
@@ -89,30 +90,29 @@ private fun many(v: Int, one: String, more: String) = "$v ${if (v == 1) one else
         busy = true; scope.launch { val d = if (times == 0) 0 else days; val t = clock.filterKeys { it.removeSuffix(":rep") in drills }
             val r = if (own) account.saveOwnPlan(old?.id, title.trim().ifBlank { free("Meu treino") }, drills.toList(), times, d, t, what.owner, color) else account.savePlan(old?.id, title.trim().ifBlank { free("Treino do técnico") }, drills.toList(), athletes.toList(), times, d, t, color)
             busy = false; if (r.ok) { told = if (own) null else notices(r); if (told == null) close() } else { erro = r.message; scroll.animateScrollTo(0) } } }
-    Sheet(if (page == At.MAIN) Courts[color] else Ground) { Column(Modifier.widthIn(max = 960.dp).fillMaxSize()) { when (page) {
+    Sheet(if (page == At.MAIN) court else Ground) { Column(Modifier.widthIn(max = 960.dp).fillMaxSize()) { when (page) {
         At.MAIN -> {
             val focus = LocalFocusManager.current; val big = TextStyle(color = Color.White, fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp)
-            SheetBody(scroll, { SheetTop(Courts[color], Drills.byId(drills.firstOrNull() ?: "ritmo"), { IconBtn(Ic.CLOSE, "Cancelar", box = 42, color = Color.White, fill = Color.Black.copy(alpha = .25f), click = back)
+            SheetBody(scroll, { SheetTop(court, Drills.byId(drills.firstOrNull() ?: "ritmo"), { IconBtn(Ic.CLOSE, "Cancelar", box = 42, color = Color.White, fill = Color.Black.copy(alpha = .25f), click = back)
                     Text(if (old != null) "Editar treino" else if (whose != null) "Treino de ${shortName(whose)}" else if (own) "Meu treino novo" else "Treino novo do time", Modifier.weight(1f).padding(horizontal = 12.dp), color = Color.White.copy(alpha = .88f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }) {
                     BasicTextField(title, { title = it.replace('\n', ' ').take(60) }, Modifier.fillMaxWidth().semantics { contentDescription = "Nome do treino" }, textStyle = big, cursorBrush = SolidColor(Color.White), maxLines = 4,
                         keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), keyboardActions = androidx.compose.foundation.text.KeyboardActions { focus.clearFocus() },
-                        decorationBox = { inner -> Box { if (title.isEmpty()) Text("Nome do treino", style = big.copy(color = Color.White.copy(alpha = .62f))); inner() } })
-                    // A cor da quadra é a capa do treino no celular de todos.
-                    Row(Modifier.offset(x = (-7).dp).padding(top = 8.dp)) { Courts.forEachIndexed { i, c -> Box(Modifier.size(36.dp, 44.dp).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, role = Role.RadioButton) { focus.clearFocus(); color = i }.semantics { selected = i == color; contentDescription = "Cor ${CourtNames[i]}" }, Alignment.Center) {
-                        Box(Modifier.size(24.dp).border(if (i == color) 3.dp else 1.5.dp, Color.White.copy(alpha = if (i == color) 1f else .5f), androidx.compose.foundation.shape.CircleShape).padding(if (i == color) 2.dp else 1.dp).background(c, androidx.compose.foundation.shape.CircleShape)) } } } } }, { m -> BigButton(if (drills.isEmpty()) "Escolher exercícios" else if (busy) "Salvando…" else "Salvar treino", Modifier.fillMaxWidth().then(m)) { if (drills.isEmpty()) page = At.DRILLS else save() } }, {
+                        decorationBox = { inner -> Box { if (title.isEmpty()) Text("Nome do treino", style = big.copy(color = Color.White.copy(alpha = .62f))); inner() } }) } }, { m -> BigButton(if (drills.isEmpty()) "Escolher exercícios" else if (busy) "Salvando…" else "Salvar treino", Modifier.fillMaxWidth().then(m)) { if (drills.isEmpty()) page = At.DRILLS else save() } }, {
                 gone?.let { (_, id, _) -> Row(Modifier.fillMaxWidth().background(Raised).padding(start = 18.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) { Text("Tirou ${Drills.byId(id).name}", Modifier.weight(1f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); TextButton(::undo) { Text("Desfazer", color = Ball, fontWeight = FontWeight.SemiBold) } } } }) {
                 erro?.let { Text(it, Modifier.padding(horizontal = 18.dp).padding(top = 12.dp), color = Miss, fontSize = 15.sp, lineHeight = 20.sp) }
                 Spacer(Modifier.height(6.dp)); val pace = @Composable { Pace(times, days, own && whose == null, { focus.clearFocus() }) { t, d -> times = t; days = d } }
-                if (!own) People(account, team, athletes, direct) { focus.clearFocus(); direct = false }; pace()
+                if (!own) People(account, team, athletes, direct) { focus.clearFocus(); direct = false }; pace(); Paint(color, { focus.clearFocus() }) { color = it }
                 if (drills.isEmpty()) { Text("Exercícios", Modifier.padding(horizontal = 18.dp).padding(top = 24.dp), style = MaterialTheme.typography.titleLarge)
                     Text("Escolha na ordem em que ${if (own && whose == null) "você vai" else "o atleta vai"} treinar. Depois dá para trocar de lugar.", Modifier.padding(horizontal = 18.dp).padding(top = 3.dp, bottom = 20.dp), color = Soft, fontSize = 15.sp, lineHeight = 20.sp)
                 } else { val all = drills.map { Drills.byId(it).at(clock[it]).reps(clock["$it:rep"]) }
                     Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 18.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(many(drills.size, "exercício", "exercícios"), style = MaterialTheme.typography.titleLarge); lasts(all)?.let { Text(it, color = Soft, fontSize = 14.sp) } }
                         TextButton({ page = At.DRILLS }) { Glyph(Ic.PLUS, Ball, 20); Text("Adicionar", Modifier.padding(start = 6.dp), color = Ball, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) } }
-                    Ordered(all, Courts[color], scroll, { from, to -> drills.add(to, drills.removeAt(from)) }, ::drop, { timing = Drills.byId(it.id) }, { counting = Drills.byId(it.id) })
-                    if (drills.size > 1) Text("Segure nos pontos e arraste para mudar a ordem.", Modifier.padding(horizontal = 18.dp, vertical = 12.dp), color = Soft, fontSize = 13.sp) } } }
+                    Ordered(all, court, scroll, { from, to -> drills.add(to, drills.removeAt(from)) }, ::drop, { timing = Drills.byId(it.id) }, { counting = Drills.byId(it.id) })
+                    if (drills.size > 1) Text("Segure nos pontos e arraste para mudar a ordem.", Modifier.padding(horizontal = 18.dp, vertical = 12.dp), color = Soft, fontSize = 13.sp) }
+                if (old != null) { HorizontalDivider(Modifier.padding(top = 12.dp), color = Rule); Act(Ic.TRASH, "Apagar treino", null, Miss) { asking = true }; Spacer(Modifier.height(12.dp)) } } }
         At.DRILLS -> Library(drills, group, { group = it }, grids, ::drop) { page = At.MAIN }
     } } }
+    if (asking && old != null) DropPlan(account, old, { asking = false }) { close() }
     if (quit) AlertDialog({ quit = false }, { TextButton({ quit = false; close() }) { Text("Sair sem salvar", color = Miss) } }, dismissButton = { TextButton({ quit = false }) { Text("Continuar") } }, title = { Text("Sair sem salvar?") }, text = { Text("O que você mudou neste treino se perde.") })
     told?.let { AlertDialog({ told = null; close() }, { TextButton({ told = null; close() }) { Text("Entendi") } }, title = { Text("Treino salvo") }, text = { Text(it, fontSize = 15.sp, lineHeight = 21.sp) }) }
     timing?.let { d -> TimeDialog(d, clock[d.id], { timing = null }) { v -> if (v == null) clock.remove(d.id) else clock[d.id] = v; timing = null } }
@@ -159,6 +159,17 @@ private val Paces = listOf(Triple("Sem limite", 0, 0), Triple("Todo dia", 1, 1),
                     Text(shortName(m.name), Modifier.padding(top = 4.dp, start = 2.dp, end = 2.dp), color = Ink, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) } } } }
         HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = Rule)
     } }
+/** A cor da capa, a mesma no celular de todos: uma das prontas ou uma criada na hora. */
+@Composable private fun Paint(now: Int, touch: () -> Unit, set: (Int) -> Unit) = Column(Modifier.fillMaxWidth()) { var making by remember { mutableStateOf(false) }; val made = now shr 24 == 1; val round = androidx.compose.foundation.shape.CircleShape
+    Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) { Text("Cor do treino", Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.SemiBold); TextButton({ touch(); making = true }) { Text("Criar cor", color = Ball, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) } }
+    @Composable fun RowScope.Dot(name: String, on: Boolean, fill: Modifier, click: () -> Unit) = Box(Modifier.weight(1f).height(52.dp).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, role = Role.RadioButton) { touch(); click() }.semantics { selected = on; contentDescription = name }, Alignment.Center) {
+        Box(Modifier.size(42.dp).border(if (on) 3.dp else 0.dp, if (on) Ink else Color.Transparent, round).padding(if (on) 6.dp else 2.dp).clip(round).then(fill).border(1.dp, Color.White.copy(alpha = .16f), round), Alignment.Center) { if (on) Glyph(Ic.CHECK, Color.White, 16) } }
+    // A última é a criada; enquanto não há, mostra todas as cores juntas.
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) { val per = if (maxWidth > 560.dp) 12 else 6
+        Column { (0..Paints.size).chunked(per).forEach { l -> Row(Modifier.fillMaxWidth()) { for (i in l) if (i < Paints.size) Dot("Cor ${PaintNames[i]}", i == now, Modifier.background(Paints[i])) { set(i) }
+            else Dot(if (made) "Cor criada, mudar" else "Criar uma cor", made, if (made) Modifier.background(paintOf(now)!!) else Modifier.background(androidx.compose.ui.graphics.Brush.sweepGradient((0..6).map { Color.hsv(it * 60f % 360f, .85f, .95f) }))) { making = true } } } } }
+    HorizontalDivider(Modifier.padding(start = 18.dp, end = 18.dp, top = 8.dp), color = Rule)
+    if (making) ColorMaker("Cor do treino", (paintOf(now) ?: Paints[0]).let { with(it) { ((red * 255).roundToInt() shl 16) or ((green * 255).roundToInt() shl 8) or (blue * 255).roundToInt() } }, false, { making = false }, ::readable) { c, _ -> set(MADE or c); making = false } }
 @Composable private fun Done(text: String, click: () -> Unit) { HorizontalDivider(color = Rule); BigButton(text, Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), click = click) }
 
 /** Os escolhidos, na ordem. Os pontos à direita arrastam; a lista acompanha quando se chega à borda da tela. */

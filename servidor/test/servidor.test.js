@@ -635,7 +635,8 @@ test('cor do treino: guarda a escolhida, ignora a inválida e não avisa ningué
     const a = (await conta(S, 'ana@exemplo.com')).token, novo = await S.chamar('POST', '/eu/planos', { titulo: 'A', exercicios: ['x'], cor: 3 }, a)
     const id = novo.json.id, ver = r => r.json.meus_treinos.find(t => t.id === id).cor
     assert.equal(ver(novo), 3); assert.equal(ver(await S.chamar('PATCH', `/eu/planos/${id}`, { cor: 1 }, a)), 1)
-    for (const cor of [99, -1, '2', 1.5, null]) assert.equal(ver(await S.chamar('PATCH', `/eu/planos/${id}`, { cor }, a)), 1)
+    assert.equal(ver(await S.chamar('PATCH', `/eu/planos/${id}`, { cor: 0x1ABCDEF }, a)), 0x1ABCDEF); await S.chamar('PATCH', `/eu/planos/${id}`, { cor: 1 }, a)
+    for (const cor of [99, -1, 0xFFFFFF, 0x2000000, '2', 1.5, null]) assert.equal(ver(await S.chamar('PATCH', `/eu/planos/${id}`, { cor }, a)), 1)
     assert.equal('cor' in (await S.chamar('POST', '/eu/planos', { titulo: 'B', exercicios: ['x'] }, a)).json.meus_treinos.find(t => t.titulo === 'B'), false)
     const t = (await conta(S, 'tec@exemplo.com')).token; await S.compra('tec@exemplo.com', 'plano-time-10', 'assC', 'paid', S.relogio.t + 10 * DIA)
     const membro = (await S.chamar('POST', '/time/membros', { nome: 'Bia', email: 'bia@exemplo.com', senha: 'segredo1' }, t)).json.id, b = (await S.chamar('POST', '/entrar', { email: 'bia@exemplo.com', senha: 'segredo1' })).json.token

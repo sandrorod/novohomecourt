@@ -150,8 +150,8 @@ object Big { const val COUNT = 132; const val RESULT = 68; const val LIVE = 48; 
     Switch(on, set, colors = SwitchDefaults.colors(checkedTrackColor = Ball, checkedThumbColor = Color.White))
 }
 
-@Composable fun BigButton(text: String, modifier: Modifier = Modifier, strong: Boolean = true, click: () -> Unit) = Surface(
-    click, modifier.heightIn(min = 56.dp), shape = RoundedCornerShape(14.dp), color = if (strong) Ball else Raised, contentColor = if (strong) Color.White else Ink) {
+@Composable fun BigButton(text: String, modifier: Modifier = Modifier, strong: Boolean = true, tint: Color = Ink, click: () -> Unit) = Surface(
+    click, modifier.heightIn(min = 56.dp), shape = RoundedCornerShape(14.dp), color = if (strong) Ball else Raised, contentColor = if (strong) Color.White else tint) {
     Box(Modifier.padding(horizontal = 8.dp, vertical = 14.dp), Alignment.Center) { Fit(text, 16f, weight = FontWeight.SemiBold) }
 }
 

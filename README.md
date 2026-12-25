@@ -6,6 +6,11 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.41
+
+- Quem montou um treino vê "Apagar treino" ao lado de "Editar treino", na tela inicial, e também no fim da edição (`DropPlan` em `CoachPlans.kt`). O histórico fica.
+- Cor do treino: 11 cores prontas ou qualquer uma, em "Criar cor". O app escurece as claras demais para o nome branco se ler (`readable` em `PlanCovers.kt`). O servidor guarda em `cor`.
+
 ## Novidades da 0.40
 
 - Mensagem flash: na tela fica só a imagem e o X para fechar. O toque na imagem abre o link direto, sem os botões "Abrir" e "Ler a mensagem". Na mensagem aberta pelo sininho, a imagem e os links do texto também abrem no toque.
