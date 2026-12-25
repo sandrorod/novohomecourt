@@ -126,8 +126,10 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
 /* visitas ao vivo */
 .vivo{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px 44px;align-items:end;padding:22px 24px;margin-bottom:16px}.vivo>div>b{display:block;font-size:64px;line-height:1;letter-spacing:-.04em;font-weight:700}.vivo p{margin-top:6px}
 .vivo figure{margin:0}.mins{display:flex;align-items:flex-end;gap:2px;height:96px;border-bottom:1px solid var(--linha)}.mins i{flex:1;height:100%;display:flex;align-items:flex-end}.mins i::before{content:"";width:100%;max-width:20px;height:var(--h);background:var(--or);border-radius:4px 4px 0 0}.mins i:hover::before{background:var(--link)}.vivo figcaption{display:flex;justify-content:space-between;gap:12px;margin-top:6px}
-.tres{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:16px}.tres .folha{padding:18px 20px}.tres .folha h2{padding:0;margin:0}.tres ul{list-style:none;padding:0;margin-top:12px;display:grid;gap:12px}.tres li{display:grid;grid-template-columns:1fr auto;gap:5px 12px}.tres li b{font-weight:600}.tres li i{grid-column:1/-1;height:6px;border-radius:3px;background:var(--raised);overflow:hidden}.tres li i::before{content:"";display:block;height:100%;width:var(--l);background:var(--or);border-radius:3px}
-@media(max-width:899px){.tres{grid-template-columns:1fr;gap:12px}.vivo{grid-template-columns:1fr;padding:18px}}
+.calor{margin-top:16px;padding:18px 20px 20px}.cab-mapa{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:16px}.cab-mapa h2{padding:0;margin:0 auto 0 0}.cab-mapa .filtros{margin:0;background:var(--raised);border-radius:10px;padding:2px}.mapa{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:24px}#mpQuadro{overflow:hidden;border:1px solid var(--line);border-radius:12px;margin-inline:auto;position:relative;background:var(--raised)}#mpQuadro iframe{border:0;display:block;transform-origin:0 0}
+.mapa-l ul{list-style:none;padding:0;margin-top:12px;display:grid;gap:12px}.escala{display:flex;align-items:center;gap:8px;margin:12px 0 20px}.escala i{flex:1;height:8px;border-radius:4px;background:linear-gradient(90deg,#ffe98a,#ffb52e 35%,#f4511e 65%,#9c0012)}
+.tres{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:16px}.tres .folha{padding:18px 20px}.tres .folha h2{padding:0;margin:0}.tres ul{list-style:none;padding:0;margin-top:12px;display:grid;gap:12px}.tres li,.mapa-l li{display:grid;grid-template-columns:1fr auto;gap:5px 12px}.tres li b,.mapa-l li b{font-weight:600}.tres li i,.mapa-l li i{grid-column:1/-1;height:6px;border-radius:3px;background:var(--raised);overflow:hidden}.tres li i::before,.mapa-l li i::before{content:"";display:block;height:100%;width:var(--l);background:var(--or);border-radius:3px}
+@media(max-width:899px){.mapa{grid-template-columns:1fr}.calor{padding:16px 14px}.cab-mapa h2{width:100%}.cab-mapa .filtros{width:100%}.cab-mapa .filtros button{flex:1;padding-inline:6px}.tres{grid-template-columns:1fr;gap:12px}.vivo{grid-template-columns:1fr;padding:18px}}
 /* downloads: cabe na tela do celular */
 .tab.dl{width:100%}.ips td{white-space:normal!important}.ips td{padding-left:42px}@media(max-width:600px){.tab .ips td{padding-inline:12px}}
 </style>
@@ -166,7 +168,9 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
         <figure><div class="mins" id="vsMin" role="img"></div><figcaption class="suave mini"><span>30 min atrás</span><span>ao mesmo tempo, por minuto</span><span>agora</span></figcaption></figure></div>
       <div class="tres"><div class="folha"><h2>Onde estão na página</h2><ul id="vsPartes"></ul></div><div class="folha"><h2>De onde vieram, agora</h2><ul id="vsOrig"></ul></div><div class="folha"><h2>De onde vieram, em 7 dias</h2><ul id="vsSem"></ul></div></div>
       <div class="folha"><div class="rola"><table class="tab dl"><thead><tr><th>Dia</th><th class="num">Pessoas</th><th class="num">Visitas</th><th class="num">Baixaram</th></tr></thead><tbody id="vsDias"></tbody></table></div></div>
-      <p class="suave mini" style="margin-top:12px;max-width:80ch">Conta quem está com a página aberta na tela; quem troca de aba ou fecha sai em segundos. Pessoas: cada navegador conta uma vez por dia. Visitas: cada vez que a página foi aberta.</p></section>
+      <div class="folha calor"><div class="cab-mapa"><h2>Mapa de calor</h2><div class="filtros" role="group" data-mapa="modo" aria-label="O que mostrar"><button type="button" data-v="tempo" aria-pressed="true">Mais tempo</button><button type="button" data-v="toques" aria-pressed="false">Mais cliques</button></div><div class="filtros" role="group" data-mapa="periodo" aria-label="Período"><button type="button" data-v="hora" aria-pressed="false">Última hora</button><button type="button" data-v="dia" aria-pressed="true">Último dia</button><button type="button" data-v="semana" aria-pressed="false">Última semana</button></div><div class="filtros" role="group" data-mapa="tela" aria-label="Aparelho"><button type="button" data-v="c" aria-pressed="true">Celular</button><button type="button" data-v="p" aria-pressed="false">Computador</button></div></div>
+        <div class="mapa"><div id="mpQuadro"></div><div class="mapa-l"><p id="mpFrase" role="status"></p><p class="escala suave mini"><span>menos</span><i></i><span>mais</span></p><h3 id="mpT"></h3><ul id="mpLista"></ul></div></div></div>
+      <p class="suave mini" style="margin-top:12px;max-width:80ch">Conta quem está com a página aberta na tela; quem troca de aba ou fecha sai em segundos. Pessoas: cada navegador conta uma vez por dia. Visitas: cada vez que a página foi aberta. No mapa, o tempo para de contar depois de 30 segundos sem mexer na página.</p></section>
     <section data-painel="downloads" hidden><div class="topo"><h1>Downloads</h1><span class="suave" id="dlTotal"></span></div>
       <p class="suave" id="dlSobre" style="margin:0 0 16px;max-width:70ch"></p>
       <div class="folha"><div class="rola"><table class="tab dl"><thead><tr><th>Dia</th><th class="num">Pessoas</th><th class="num">Toques</th></tr></thead><tbody id="dlDias"></tbody></table></div></div></section>
@@ -247,7 +251,7 @@ function ligarAbas(nav, mudou) {
   return ir
 }
 let pagina = ''
-const irPagina = ligarAbas($('#menu'), n => { pagina = n; if (n === 'visitas') verVisitas(); if (n === 'mensagens' && token) listarMsgs().catch(() => {}); if (n === 'registro' && token) abrirParte(rg.parte); if (n === 'loja' && token) listarLoja().catch(err => aviso(err.message)); if (n === 'seguranca' && token) listarBloqueios().catch(err => aviso(err.message)); $$('[data-painel]').forEach(s => s.hidden = s.dataset.painel !== n) })
+const irPagina = ligarAbas($('#menu'), n => { pagina = n; if (n === 'visitas') { mp.feito = 0; verVisitas() } if (n === 'mensagens' && token) listarMsgs().catch(() => {}); if (n === 'registro' && token) abrirParte(rg.parte); if (n === 'loja' && token) listarLoja().catch(err => aviso(err.message)); if (n === 'seguranca' && token) listarBloqueios().catch(err => aviso(err.message)); $$('[data-painel]').forEach(s => s.hidden = s.dataset.painel !== n) })
 
 // O olho mostra ou esconde a senha digitada, em qualquer campo de senha.
 document.addEventListener('click', e => { const b = e.target.closest('.olho'); if (!b) return
@@ -312,6 +316,28 @@ $('#bqDoms').onclick = async e => { const b = e.target.closest('[data-dom]'); if
   try { await api('DELETE', `/bloqueios/dominios/${encodeURIComponent(b.dataset.dom)}`); await listarBloqueios() } catch (err) { aviso(err.message) } }
 $('#bqForm').onsubmit = async e => { e.preventDefault(); const i = $('#bqDom')
   try { await api('POST', '/bloqueios/dominios', { dominio: i.value }); i.value = ''; aviso('Domínio bloqueado'); await listarBloqueios() } catch (err) { aviso(err.message) } }
+// Mapa de calor: a própria LP, aberta aqui dentro com ?mapa=1, desenha os pontos por cima dela.
+const mp = { modo: 'tempo', periodo: 'dia', tela: 'c', dados: null, vez: 0, feito: 0 }
+const mpTempo = n => n < 60 ? `${n} s` : n < 3600 ? `${Math.floor(n / 60)} min${n % 60 ? ` ${n % 60} s` : ''}` : `${Math.floor(n / 3600)} h ${Math.floor(n % 3600 / 60)} min`
+function mpQuadro() { // celular: 390 de largura; computador: 1280, encolhido até caber
+  const q = $('#mpQuadro'), larg = mp.tela === 'c' ? 390 : 1280, alt = mp.tela === 'c' ? 760 : 820, cabe = q.parentElement.clientWidth - (innerWidth >= 900 ? 284 : 0), k = Math.min(1, cabe / larg)
+  let f = q.firstElementChild; if (!f || f.dataset.tela !== mp.tela) { q.replaceChildren(); f = document.createElement('iframe'); f.dataset.tela = mp.tela; f.title = 'Página de vendas com o mapa de calor'; f.src = (/-api\./.test(location.host) ? 'https://labs.maisbasquete.com.br' : '') + '/?mapa=1'; q.append(f) }
+  f.style.width = larg + 'px'; f.style.height = alt + 'px'; f.style.transform = `scale(${k})`; q.style.width = larg * k + 'px'; q.style.height = alt * k + 'px'
+}
+function mpDesenha() {
+  const d = mp.dados; if (!d) return; const tempo = mp.modo === 'tempo', l = tempo ? d.partes.map(x => ({ nome: x.nome, n: x.n, t: mpTempo(x.n) })) : d.alvos.map(x => ({ nome: x.nome, onde: x.onde, n: x.n, t: x.n.toLocaleString('pt-BR') })), m = Math.max(1, ...l.map(x => x.n))
+  $('#mpFrase').textContent = tempo ? (l.length ? `Ficam mais tempo em “${l[0].nome}”.` : 'Ainda não há tempo medido neste período.') : d.total ? `${d.total.toLocaleString('pt-BR')} clique${d.total === 1 ? '' : 's'}${l.length ? `. O campeão é “${l[0].nome}”` : ''}.` : 'Ninguém clicou neste período.'
+  $('#mpT').textContent = l.length ? tempo ? 'Tempo em cada parte' : 'Mais clicados' : ''
+  $('#mpLista').innerHTML = l.map(x => `<li><span>${esc(x.nome)}${x.onde ? `<small>${esc(x.onde)}</small>` : ''}</span><b>${x.t}</b><i style="--l:${x.n / m * 100}%"></i></li>`).join('')
+  const f = $('#mpQuadro iframe'); f?.contentWindow?.postMessage({ labs: 'mapa', modo: mp.modo, pontos: tempo ? d.tempo : d.toques, partes: tempo ? d.partes.map(x => ({ parte: x.parte, texto: `${x.nome}: ${mpTempo(x.n)}` })) : [] }, '*')
+}
+async function verMapa() {
+  const vez = ++mp.vez; mp.feito = Date.now(); mpQuadro()
+  try { const d = await api('GET', `/visitas/mapa?periodo=${mp.periodo}&tela=${mp.tela}`); if (vez !== mp.vez) return; mp.dados = d; mpDesenha() } catch (err) { if (vez === mp.vez) $('#mpFrase').textContent = err.message }
+}
+addEventListener('message', e => { if (e.data?.labs === 'pronto' && e.source === $('#mpQuadro iframe')?.contentWindow) mpDesenha() })
+addEventListener('resize', () => { if (pagina === 'visitas' && token) mpQuadro() })
+$$('[data-mapa]').forEach(g => g.onclick = e => { const b = e.target.closest('button'); if (!b) return; mp[g.dataset.mapa] = b.dataset.v; g.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); if (g.dataset.mapa === 'modo') mpDesenha(); else verMapa() })
 // Visitas da LP: atualiza sozinho a cada 5 segundos, só com esta aba na tela.
 let vsVez = 0
 async function verVisitas() {
@@ -325,7 +351,7 @@ async function verVisitas() {
     $('#vsMin').innerHTML = r.minutos.map((n, i) => `<i title="${frase(n, i)}" style="--h:${n / alto * 100}%"></i>`).join(''); $('#vsMin').setAttribute('aria-label', `Últimos 30 minutos: no máximo ${Math.max(...r.minutos)} ao mesmo tempo`)
     $('#vsPartes').innerHTML = linhas(r.partes, 'Ninguém agora'); $('#vsOrig').innerHTML = linhas(r.origens, 'Ninguém agora'); $('#vsSem').innerHTML = linhas(r.semana, 'Nenhuma visita ainda')
     $('#vsDias').innerHTML = r.dias.map(d => `<tr><td>${d.dia.split('-').reverse().join('/')}</td><td class="num">${num(d.pessoas)}</td><td class="num">${num(d.visitas)}</td><td class="num">${num(d.baixaram)}</td></tr>`).join('') || '<tr><td colspan="4" class="suave">Nenhuma visita ainda</td></tr>'
-    $('#vsHora').textContent = 'Ao vivo'
+    $('#vsHora').textContent = 'Ao vivo'; if (Date.now() - mp.feito > 60_000) verMapa()
   } catch (err) { if (vez !== vsVez) return; $('#vsHora').textContent = 'Sem conexão, tentando de novo' }
   setTimeout(() => { if (vez === vsVez) verVisitas() }, 5000)
 }

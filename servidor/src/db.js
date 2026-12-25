@@ -37,6 +37,17 @@ CREATE TABLE IF NOT EXISTS chua_visitas (
   visitas INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (dia, origem)
 );
+CREATE TABLE IF NOT EXISTS chua_mapa (
+  bloco INTEGER NOT NULL,
+  tela TEXT NOT NULL,
+  tipo TEXT NOT NULL,
+  parte TEXT NOT NULL,
+  x INTEGER NOT NULL DEFAULT 0,
+  y INTEGER NOT NULL DEFAULT 0,
+  nome TEXT NOT NULL DEFAULT '',
+  n INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (bloco, tela, tipo, parte, x, y, nome)
+);
 CREATE TABLE IF NOT EXISTS chua_travas (
   chave TEXT PRIMARY KEY,
   vezes INTEGER NOT NULL DEFAULT 0,

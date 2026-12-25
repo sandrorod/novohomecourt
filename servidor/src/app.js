@@ -140,6 +140,7 @@ export function criarApp(db, opcoes = {}) {
   app.limpar = async () => {
     const t = agora()
     await q('DELETE FROM chua_acessos WHERE em<$1', [t - 183 * DIA])
+    await visitas.apagarVelhos()
     await q('DELETE FROM chua_downloads_ips WHERE dia<$1', [diaDe(t - 183 * DIA)])
     await q('DELETE FROM chua_master_acoes WHERE em<$1', [t - 366 * DIA])
     await q('DELETE FROM chua_master_sessoes WHERE expira_em<$1', [t])
@@ -483,7 +484,7 @@ export function criarApp(db, opcoes = {}) {
   const painel = express.Router(); painel.param('id', soNumero)
   painel.get('/', (_req, res) => {
     const nonce = crypto.randomBytes(16).toString('base64')
-    res.type('html').set('Content-Security-Policy', `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; connect-src 'self'; img-src blob:; media-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`)
+    res.type('html').set('Content-Security-Policy', `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; connect-src 'self'; img-src blob:; media-src blob:; frame-src 'self' https://labs.maisbasquete.com.br; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`)
       .send(PAGINA_MASTER.replaceAll('<script>', `<script nonce="${nonce}">`))
   })
   painel.post('/entrar', rota(async (req, res) => {
@@ -754,7 +755,7 @@ export function criarApp(db, opcoes = {}) {
     await apagarConta(c.id); await anotar(req, 'apagou_conta', c.id)
     res.json({ ok: true })
   }))
-  painel.get('/visitas', master(visitas.ver))
+  painel.get('/visitas', master(visitas.ver)); painel.get('/visitas/mapa', master(visitas.mapa))
   /** Quem baixou num dia: os IPs, do último para o primeiro. sem_ip = toques de antes de o IP ser guardado, ou sem endereço conhecido. */
   painel.get('/downloads/:dia', master(async (req, res) => {
     const t = /^\d{4}-\d{2}-\d{2}$/.test(req.params.dia) ? Date.parse(req.params.dia) : NaN

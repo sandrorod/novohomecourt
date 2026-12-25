@@ -1792,6 +1792,30 @@ test('visitas da LP: ao vivo por parte e origem, totais do dia, sem IP e só par
   } finally { S.fechar() }
 })
 
+test('mapa de calor da LP: tempo e cliques por período e aparelho, sem aceitar número inventado', async () => {
+  const S = await servidor(), id = 'pessoa000001'
+  const visita = async corpo => { await fetch(`${S.base}/visita`, { method: 'POST', headers: { 'content-type': 'text/plain', 'user-agent': 'Mozilla/5.0 (Linux; Android 14) Mobile Chrome/130' }, body: JSON.stringify(corpo) }); await new Promise(ok => setTimeout(ok, 5)) }
+  try {
+    const { token } = (await S.chamar('POST', '/lps/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json
+    const ver = async (periodo, tela = 'c') => (await S.chamar('GET', `/lps/visitas/mapa?periodo=${periodo}&tela=${tela}`, undefined, token)).json
+    await visita({ id: 'desconhecido1', tela: 'c', fim: 1, t: { 'planos.1': 5 }, k: [['planos', 1, 1, 'X']] }) // quem não estava na página não conta
+    await visita({ id, v: 1, novo: 1, parte: 'topo', tela: 'c' }); S.relogio.t += 10_000
+    await visita({ id, parte: 'planos', tela: 'c', t: { 'planos.1': 8, 'planos.2': 6, 'topo.0': 999, 'outra.1': 5, 'planos.10': 5, 'planos.3': -4, '__proto__.1': 3 }, k: [['planos', 25, 90, ' Quero o  anual '], ['fixa', 25, 50, 'Baixe e Teste Grátis'], ['planos', 50, 1, 'fora'], ['nada', 1, 1, ''], 'lixo', null] })
+    let r = await ver('hora')
+    assert.deepEqual(r.partes, [{ parte: 'topo', nome: 'Capa', n: 12 }, { parte: 'planos', nome: 'Planos', n: 8 }]) // 999 vira o que cabia em 10 s
+    assert.deepEqual(r.tempo.sort(), [['planos', 0, 1, 8], ['planos', 0, 2, 6], ['topo', 0, 0, 12]])
+    assert.deepEqual([r.total, r.toques.length], [2, 2]); assert.deepEqual(r.alvos.map(a => [a.nome, a.onde, a.n]).sort(), [['Baixe e Teste Grátis', 'Botão fixo', 1], ['Quero o anual', 'Planos', 1]])
+    assert.equal((await ver('hora', 'p')).total, 0)
+    // Mais tarde: a hora esquece, o dia e a semana lembram. Os cliques da saída também entram.
+    S.relogio.t += 3 * 3600_000; await visita({ id: 'pessoa000002', v: 1, parte: 'topo', tela: 'c' }); await visita({ id: 'pessoa000002', fim: 1, tela: 'c', k: [['planos', 25, 90, 'Quero o anual']] })
+    assert.deepEqual([(await ver('hora')).total, (await ver('dia')).total, (await ver('semana')).alvos[0].n], [1, 3, 2])
+    S.relogio.t += 2 * DIA; const e = (await S.chamar('POST', '/lps/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json.token, de = async p => (await S.chamar('GET', `/lps/visitas/mapa?periodo=${p}`, undefined, e)).json.total
+    assert.deepEqual([await de('dia'), await de('semana')], [0, 3])
+    S.relogio.t += 7 * DIA; await S.app.limpar(); assert.equal((await S.db.query('SELECT * FROM chua_mapa')).rows.length, 0)
+    assert.equal((await S.chamar('GET', '/lps/visitas/mapa')).status, 401)
+  } finally { S.fechar() }
+})
+
 test('downloads da LP: banco fora do ar não impede o download', async () => {
   const S = await servidor()
   try {

@@ -537,14 +537,23 @@ $('ano').textContent=new Date().getFullYear();
 // Quem vende (Decreto 7.962/2013, art. 2º): 'Nome ou razão social · CNPJ ou CPF · endereço · e-mail de contato'. Vazio: não aparece.
 const FORNECEDOR='';
 {const f=document.querySelector('#fornecedor');f.textContent=FORNECEDOR;f.hidden=!FORNECEDOR}
-// Visitas: avisa o painel que há alguém na página e em que parte. O código é sorteado a cada abertura e não fica guardado; a marca do dia serve para contar a pessoa uma vez só.
-{const id=Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>(x%36).toString(36)).join(''),partes=[...document.querySelectorAll('main>section[id]')];
+// Visitas: avisa o painel que há alguém na página, em que parte, por quanto tempo e onde tocou. O código é sorteado a cada abertura e não fica guardado; a marca do dia serve para contar a pessoa uma vez só.
+// Com ?mapa=1 dentro do painel, a página não conta nada: só mostra o mapa de calor.
+if(/[?&]mapa=1/.test(location.search)&&parent!==window){const s=document.createElement('script');s.src='/mapa.js?v=1';document.body.append(s)}
+else{const id=Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>(x%36).toString(36)).join(''),partes=[...document.querySelectorAll('main>section[id]')];
 let de='';try{const u=new URLSearchParams(location.search).get('utm_source');de=u||(document.referrer&&new URL(document.referrer).host!==location.host?new URL(document.referrer).host:'')}catch{}
 let novo=0;try{const d=new Date().toLocaleDateString('en-CA');if(localStorage.getItem('labs_visita')!==d){novo=1;localStorage.setItem('labs_visita',d)}}catch{}
-let ult=0,parte='',primeira=true;const manda=o=>{try{navigator.sendBeacon('/visita',JSON.stringify({id,...o}))}catch{}};
+let ult=0,parte='',primeira=true,tempo={},toques=[],mexeu=Date.now();
+const manda=o=>{try{navigator.sendBeacon('/visita',JSON.stringify({id,tela:innerWidth<=860?'c':'p',t:tempo,k:toques,...o}))}catch{}tempo={};toques=[]};
 const vejo=()=>{let p=partes[0];for(const s of partes)if(s.getBoundingClientRect().top<=innerHeight/2)p=s;return p.id};
-const bate=()=>{if(document.hidden)return;const p=vejo(),t=Date.now();if(p===parte&&t-ult<20000)return;parte=p;ult=t;manda({parte:p,de,...(primeira?{v:1,novo}:{})});primeira=false};
-bate();setInterval(bate,4000);document.addEventListener('visibilitychange',()=>{if(document.hidden){ult=0;manda({fim:1})}else bate()})}
+const bate=()=>{if(document.hidden)return;const p=vejo(),t=Date.now();if(p===parte&&t-ult<20000&&toques.length<15)return;parte=p;ult=t;manda({parte:p,de,...(primeira?{v:1,novo}:{})});primeira=false};
+bate();setInterval(bate,4000);document.addEventListener('visibilitychange',()=>{if(document.hidden){ult=0;manda({fim:1})}else{mexeu=Date.now();bate()}});
+// Tempo: a cada segundo, soma 1 às faixas (um décimo da parte) no meio da tela. Meio minuto sem mexer, para de somar.
+for(const n of['scroll','pointerdown','pointermove','keydown'])addEventListener(n,()=>{mexeu=Date.now()},{passive:true,capture:true});
+setInterval(()=>{if(document.hidden||Date.now()-mexeu>30000)return;const a=innerHeight*.15,z=innerHeight*.85;for(const s of partes){const r=s.getBoundingClientRect();if(r.bottom<a||r.top>z)continue;for(let i=0;i<10;i++){const c=r.top+r.height*(i+.5)/10;if(c>=a&&c<=z)tempo[s.id+'.'+i]=(tempo[s.id+'.'+i]||0)+1}}},1000);
+addEventListener('click',e=>{if(!e.isTrusted||toques.length>=20||!(e.target instanceof Element)||e.target.closest('dialog'))return;const s=e.target.closest('main>section[id]'),f=e.target.closest('.fixa'),c=s||f||e.target.closest('header,footer');if(!c)return;
+const b=e.target.closest('a,button,summary,[role=button]'),r=c.getBoundingClientRect(),o=e.detail?{x:e.clientX,y:e.clientY}:(q=>({x:q.left+q.width/2,y:q.top+q.height/2}))(e.target.getBoundingClientRect()),lim=(v,m)=>Math.max(0,Math.min(m-1,Math.floor(v*m)));
+toques.push([s?s.id:f?'fixa':c.matches('header')?'menu':'rodape',lim((o.x-r.left)/r.width,50),lim((o.y-r.top)/r.height,100),b?(b.getAttribute('aria-label')||b.textContent).replace(/\s+/g,' ').trim().slice(0,40):''])},true)}
 // Download: na primeira vez neste navegador o link leva ?novo=1, para o painel contar pessoas e não toques. A marca não sai daqui.
 document.querySelectorAll('[data-baixa]').forEach(a=>a.addEventListener('click',()=>{let novo=false;try{novo=localStorage.getItem('labs_baixou')!=='1';localStorage.setItem('labs_baixou','1')}catch{}a.href=novo?'/baixar?novo=1':'/baixar'}));
 // Links do checkout: vêm do servidor (GREENN_LINKS), os mesmos do app. No time, um link por pacote de jogadores. Sem link, o botão leva ao download.
