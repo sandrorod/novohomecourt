@@ -1202,7 +1202,7 @@ test('vozes: cada família vai para o seu serviço e só aparece a que está lig
   try {
     assert.equal((await S.chamar('GET', '/vozes')).json.ativo, false)
     process.env.VOZES_URL = `http://127.0.0.1:${a.address().port}`
-    assert.deepEqual((await S.chamar('GET', '/vozes')).json.vozes.map(v => v.nome), ['Amigo ágil', 'Narrador', 'Alegre'])
+    assert.deepEqual((await S.chamar('GET', '/vozes')).json.vozes.map(v => v.nome), ['Técnico', 'Narrador', 'Alegre'])
     const c = (await conta(S, 'voz2@teste.dev')).token
     assert.equal((await S.chamar('POST', '/voz', { voz: 'narrador', texto: 'Oi' }, c)).status, 200)
     assert.equal((await S.chamar('POST', '/voz', { voz: 'pf_dora', texto: 'Oi' }, c)).status, 503)
@@ -1880,4 +1880,21 @@ test('vozes gravadas: toda frase da lista tem o áudio nas vozes entregues', () 
   const vozes = readdirSync(raiz, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name)
   assert.ok(vozes.length && falas.length > 300)
   for (const v of vozes) { const tem = new Set(readdirSync(new URL(`${v}/`, raiz))), falta = falas.filter(f => !tem.has(arquivoFala(f))); assert.deepEqual(falta.slice(0, 5), [], `${v}: faltam ${falta.length}`) }
+})
+
+test('raio-x do arremesso: fechado para todos, liberado só na conta escolhida no painel', async () => {
+  const S = await servidor()
+  try {
+    const m = (await S.chamar('POST', '/master/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json.token
+    const a = await conta(S, 'raiox1@exemplo.com'), b = await conta(S, 'raiox2@exemplo.com'), id = (await S.chamar('GET', '/eu', undefined, a.token)).json.conta.id
+    assert.equal((await S.chamar('GET', '/eu', undefined, a.token)).json.conta.raiox, false)
+    assert.equal((await S.chamar('POST', `/master/contas/${id}/raiox`, { liberar: true }, a.token)).status, 401)
+    assert.equal((await S.chamar('POST', `/master/contas/${id}/raiox`, { liberar: 'sim' }, m)).status, 400)
+    assert.equal((await S.chamar('POST', `/master/contas/${id}/raiox`, { liberar: true }, m)).status, 200)
+    assert.equal((await S.chamar('GET', '/eu', undefined, a.token)).json.conta.raiox, true)
+    assert.equal((await S.chamar('GET', '/eu', undefined, b.token)).json.conta.raiox, false)
+    assert.equal((await S.chamar('GET', `/master/contas/${id}`, undefined, m)).json.raiox, true)
+    await S.chamar('POST', `/master/contas/${id}/raiox`, { liberar: false }, m)
+    assert.equal((await S.chamar('GET', '/eu', undefined, a.token)).json.conta.raiox, false)
+  } finally { S.fechar() }
 })

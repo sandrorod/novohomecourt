@@ -17,7 +17,7 @@ import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.unit.dp
 
 /** Os ícones do app, todos no mesmo traço e numa grade de 24. */
-enum class Ic { BELL, HISTORY, EDIT, TRASH, POWER, PLUS, PEOPLE, LIST, TUNE, CAMERA, THEME, CARD, USER, SHIELD, HELP, INFO, GRIP, NEXT, DOWN, RESEND, CLOSE, CHECK, FILE, OUT, KEY, SEND, BACK, ARC, ARCS, BODY, VOICE, MUTE, NET, FIRE, WHISTLE, SIDE, DOWN_FILE, PHOTO, MAIL, GOOGLE, APPLE, CHIP, TRIPOD, FRAME, SUN, PLAY, BAG, ALL, SEARCH, CLOCK, SHIRT }
+enum class Ic { BELL, HISTORY, EDIT, TRASH, POWER, PLUS, PEOPLE, LIST, TUNE, CAMERA, THEME, CARD, USER, SHIELD, HELP, INFO, GRIP, NEXT, DOWN, RESEND, CLOSE, CHECK, FILE, OUT, KEY, SEND, BACK, ARC, ARCS, BODY, VOICE, MUTE, NET, FIRE, WHISTLE, SIDE, DOWN_FILE, PHOTO, MAIL, GOOGLE, APPLE, CHIP, TRIPOD, FRAME, SUN, PLAY, BAG, ALL, SEARCH, CLOCK, SHIRT, PAUSE }
 
 fun DrawScope.glyph(i: Ic, c: Color) {
     val u = size.minDimension / 24f; val st = Stroke(1.8f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -27,6 +27,7 @@ fun DrawScope.glyph(i: Ic, c: Color) {
     fun arc(x: Float, y: Float, r: Float, from: Float, sweep: Float) = drawArc(c, from, sweep, false, Offset((x - r) * u, (y - r) * u), Size(2 * r * u, 2 * r * u), style = st)
     fun box(x: Float, y: Float, w: Float, h: Float, r: Float) = drawRoundRect(c, Offset(x * u, y * u), Size(w * u, h * u), CornerRadius(r * u), style = st)
     when (i) {
+        Ic.PAUSE -> { l(9f, 6f, 9f, 18f); l(15f, 6f, 15f, 18f) }
         Ic.BELL -> { drawPath(Path().apply { moveTo(5 * u, 17 * u); lineTo(19 * u, 17 * u); cubicTo(17.2f * u, 15 * u, 17.2f * u, 13 * u, 17.2f * u, 10.4f * u); cubicTo(17.2f * u, 3.4f * u, 6.8f * u, 3.4f * u, 6.8f * u, 10.4f * u); cubicTo(6.8f * u, 13 * u, 6.8f * u, 15 * u, 5 * u, 17 * u); close() }, c, style = st); arc(12f, 18.4f, 2.2f, 10f, 160f) }
         Ic.HISTORY -> { arc(12.5f, 12f, 8f, -150f, 300f); l(4.6f, 4.6f, 5.2f, 8.4f, 9f, 7.8f); l(12.5f, 7.6f, 12.5f, 12.4f, 15.8f, 14.2f) }
         Ic.EDIT -> { l(4.5f, 19.5f, 5.6f, 15.2f, 16.4f, 4.4f, 19.6f, 7.6f, 8.8f, 18.4f, close = true); l(14f, 6.8f, 17.2f, 10f) }

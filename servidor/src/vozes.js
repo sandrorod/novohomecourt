@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 
 /** As do gerador de vídeo vêm primeiro; depois, as do Kokoro que falam português do Brasil. */
 export const VOZES = [
-  { id: 'amigo-agil', nome: 'Amigo ágil', tipo: 'masculina', estilo: 'Jovem, simpático e rápido', modelo: 'pocket' },
+  { id: 'amigo-agil', nome: 'Técnico', tipo: 'masculina', estilo: 'Jovem, simpático e rápido', modelo: 'pocket' },
   { id: 'narrador', nome: 'Narrador', tipo: 'masculina', estilo: 'Conta como uma história', modelo: 'pocket' },
   { id: 'alegre', nome: 'Alegre', tipo: 'feminina', estilo: 'Animada', modelo: 'pocket' },
   { id: 'pf_dora', nome: 'Dora', tipo: 'feminina', estilo: 'Natural e clara' },

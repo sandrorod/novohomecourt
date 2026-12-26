@@ -556,15 +556,15 @@ export function criarApp(db, opcoes = {}) {
     const times = await q("SELECT t.nome, m.ativo, m.convite FROM chua_membros m JOIN chua_times t ON t.id=m.time_id WHERE m.conta_id=$1", [c.id])
     return { id: c.id, email: c.email, nome: c.nome, criada_em: c.criada_em, plano, treinos: tr?.n ?? 0, ultimo_treino: tr?.ultimo ? Number(tr.ultimo) : null,
       jogadores: daqui ? dentro.length : 1, inativos: daqui ? dentro.filter(m => !m.ativo).length : 0,
-      foto: await fotoDe(c.id), celular: login ? login.aparelho || 'celular' : null, time: t ? { nome: t.nome, atletas } : null, times, master: masters.has(c.email) }
+      foto: await fotoDe(c.id), celular: login ? login.aparelho || 'celular' : null, time: t ? { nome: t.nome, atletas } : null, times, master: masters.has(c.email), raiox: !!c.raiox }
   }
   painel.get('/contas', master(async (req, res) => {
     const busca = `%${limpa(req.query.busca)}%`
-    const cs = await q("SELECT id, email, nome, criada_em FROM chua_contas WHERE lower(email) LIKE $1 OR lower(nome) LIKE $1 ORDER BY id DESC LIMIT 500", [busca])
+    const cs = await q("SELECT id, email, nome, criada_em, raiox FROM chua_contas WHERE lower(email) LIKE $1 OR lower(nome) LIKE $1 ORDER BY id DESC LIMIT 500", [busca])
     const total = (await um('SELECT COUNT(*)::int AS n FROM chua_contas')).n
     res.json({ total, contas: await Promise.all(cs.map(contaMaster)) })
   }))
-  const contaOu404 = async id => { const c = await um('SELECT id, email, nome, criada_em FROM chua_contas WHERE id=$1', [id]); if (!c) throw new Erro(404, 'sem_conta', 'Conta não encontrada'); return c }
+  const contaOu404 = async id => { const c = await um('SELECT id, email, nome, criada_em, raiox FROM chua_contas WHERE id=$1', [id]); if (!c) throw new Erro(404, 'sem_conta', 'Conta não encontrada'); return c }
   painel.get('/contas/:id', master(async (req, res) => {
     const c = await contaOu404(req.params.id)
     const assinaturas = (await assinaturasDe(c.id)).map(a => ({ id: a.id, origem: a.codigo.startsWith('vip:') ? 'vip' : a.codigo.startsWith('manual:') ? 'manual' : 'greenn', plano: a.plano, vagas: a.vagas, status: a.status, vence_em: Number(a.vence_em) }))
@@ -685,6 +685,12 @@ export function criarApp(db, opcoes = {}) {
     if (c.id !== req.master) await q('DELETE FROM chua_master_sessoes WHERE conta_id=$1', [c.id])
     res.json({ ok: true })
   }))
+  // Função em teste: o Raio-X do arremesso só aparece no app das contas liberadas aqui.
+  painel.post('/contas/:id/raiox', master(async (req, res) => {
+    const c = await contaOu404(req.params.id); if (typeof req.body?.liberar !== 'boolean') throw new Erro(400, 'dados_invalidos', 'Diga se é para liberar ou tirar')
+    await q('UPDATE chua_contas SET raiox=$2 WHERE id=$1', [c.id, req.body.liberar]); await anotar(req, req.body.liberar ? 'liberou_raiox' : 'tirou_raiox', c.id)
+    res.json({ ok: true, raiox: req.body.liberar })
+  }))
   painel.post('/contas/:id/desconectar', master(async (req, res) => {
     const c = await contaOu404(req.params.id)
     await q('UPDATE chua_logins SET ativo=false WHERE conta_id=$1', [c.id]); await q('DELETE FROM chua_aparelhos WHERE conta_id=$1', [c.id]); await anotar(req, 'desconectou', c.id)
@@ -696,7 +702,7 @@ export function criarApp(db, opcoes = {}) {
     res.json({ autorizacoes: await autorizacoesDe(b ? "(lower(COALESCE(email,'')) LIKE $1 OR lower(COALESCE(nome,'')) LIKE $1 OR lower(COALESCE(responsavel,'')) LIKE $1)" : '$1=$1', [`%${b}%`]) })
   }))
   // A página Registros: 20 por página, com busca e tipo. parte = autorizacoes, painel (o que o master fez) ou greenn.
-  const GRUPOS = { conta: ['editou_conta', 'trocou_senha', 'desconectou', 'apagou_conta', 'tirou_foto', 'criou_conta'], plano: ['definiu_plano', 'deu_plano', 'tirou_plano'], pagamento: ['incluiu_pagamento', 'editou_pagamento', 'apagou_pagamento'], mensagem: ['enviou_mensagem', 'reenviou_mensagem', 'apagou_mensagem'], acesso: ['entrou', 'ligou_2fa'] }
+  const GRUPOS = { conta: ['editou_conta', 'trocou_senha', 'liberou_raiox', 'tirou_raiox', 'desconectou', 'apagou_conta', 'tirou_foto', 'criou_conta'], plano: ['definiu_plano', 'deu_plano', 'tirou_plano'], pagamento: ['incluiu_pagamento', 'editou_pagamento', 'apagou_pagamento'], mensagem: ['enviou_mensagem', 'reenviou_mensagem', 'apagou_mensagem'], acesso: ['entrou', 'ligou_2fa'] }
   // ---------- bloqueios: IPs que tentaram e-mail temporário e domínios a mais que o master bloqueou
   const bloqueio = r => ({ id: r.id, ip: r.ip, email: r.email, motivo: r.motivo, em: Number(r.em), liberado_em: r.liberado_em == null ? null : Number(r.liberado_em), liberado_por: r.liberado_por, ativo: r.liberado_em == null && Number(r.em) > agora() - DIA })
   painel.get('/bloqueios', master(async (_req, res) => {
@@ -1159,7 +1165,7 @@ export function criarApp(db, opcoes = {}) {
   const pagamentosDe = async contaId => (await q('SELECT * FROM chua_pagamentos WHERE conta_id=$1 ORDER BY pago_em DESC, id DESC LIMIT 100', [contaId])).map(r => pagamentoPublico(r))
 
   async function eu(id) {
-    const c = await um('SELECT id, email, nome, altura, visual, criada_em, sem_senha, email_confirmado_em FROM chua_contas WHERE id=$1', [id]); c.foto = await fotoDe(id)
+    const c = await um('SELECT id, email, nome, altura, visual, criada_em, sem_senha, email_confirmado_em, raiox FROM chua_contas WHERE id=$1', [id]); c.foto = await fotoDe(id)
     c.criada_em = new Date(c.criada_em).getTime()
     // Sem envio de e-mail não há o que confirmar. Compra esperando: foi paga com este e-mail e só é liberada depois da confirmação.
     c.confirmar_email = !!correio && c.email_confirmado_em == null; delete c.email_confirmado_em

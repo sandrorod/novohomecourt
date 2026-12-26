@@ -97,7 +97,9 @@ enum class Page(val title: String, val icon: Ic) {
                     Line(Ic.USER, "Trocar o e-mail", note = account.email) { edit = null; mail = true }; Line(Ic.KEY, if (account.noPassword) "Criar uma senha" else "Trocar a senha", last = true) { edit = null; key = true } } } }) }
 }
 
-/** Escolha da voz que fala no treino: as do próprio celular (grátis) ou as naturais do servidor do LABS Mais Basquete. */
+/** A voz do Técnico, gravada no servidor. O código é o antigo nome dela. */ const val TEC = "amigo-agil"
+
+/** Escolha da voz que fala no treino: duas do próprio celular ou a do Técnico, gravada no servidor. */
 @Composable private fun VoicePage(store: Store, account: Account) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     var list by remember { mutableStateOf<Pair<Boolean, List<VoiceOpt>>?>(null) }; var failed by remember { mutableStateOf(false) }
@@ -124,21 +126,22 @@ enum class Page(val title: String, val icon: Ic) {
         if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Ball)
         else IconBtn(Ic.PLAY, "Ouvir $label", box = 40, fill = androidx.compose.ui.graphics.Color.Transparent, color = if (playing == id) Ball else Soft, click = play)
         Box(Modifier.size(28.dp), Alignment.Center) { if (store.voiceId == id) Glyph(Ic.CHECK, Ball, 20) } }
-    Pack("No celular") {
-        Line(null, "Padrão do celular", note = "Funciona sem internet", last = phone.isEmpty(), end = { Ends("", false, "a voz padrão") { listenPhone(null, "") } }) { store.pickVoice("", ""); listenPhone(null, "") }
-        phone.forEachIndexed { i, v -> val id = "tts:${v.name}"; val name = "Voz ${i + 1}"
-            val note = listOfNotNull(if (v.isNetworkConnectionRequired) "Natural, usa internet" else "Sem internet", if (v.locale.country != "BR") "português de Portugal" else null, if (v.quality >= android.speech.tts.Voice.QUALITY_HIGH) "alta qualidade" else null).joinToString(" · ")
-            Line(null, name, note = note, last = i == phone.lastIndex, end = { Ends(id, false, name) { listenPhone(v, id) } }) { store.pickVoice(id, name); listenPhone(v, id) } } }
-    Text("Grátis. As de internet soam mais naturais; as outras funcionam em qualquer lugar.", Modifier.padding(start = 4.dp, top = 8.dp), color = Soft, fontSize = 13.sp, lineHeight = 18.sp)
+    // Só três opções: as duas primeiras do celular e a do Técnico. Quem tinha outra passa para a Voz 1.
+    val two = phone.take(2)
+    LaunchedEffect(two) { two.firstOrNull()?.let { v -> if (store.voiceId != TEC && two.none { "tts:${it.name}" == store.voiceId }) store.pickVoice("tts:${v.name}", "Voz 1") } }
+    Pack("Vozes do celular") {
+        if (two.isEmpty()) Line(null, "Voz 1", note = "Funciona sem internet", last = true, end = { Ends("", false, "Voz 1") { listenPhone(null, "") } }) { store.pickVoice("", ""); listenPhone(null, "") }
+        two.forEachIndexed { i, v -> val id = "tts:${v.name}"; val name = "Voz ${i + 1}"
+            Line(null, name, note = if (v.isNetworkConnectionRequired) "Natural, usa internet" else "Funciona sem internet", last = i == two.lastIndex, end = { Ends(id, false, name) { listenPhone(v, id) } }) { store.pickVoice(id, name); listenPhone(v, id) } } }
     val l = list
-    Pack("Vozes naturais do LABS Mais Basquete") {
+    Pack("Voz do LABS Mais Basquete") {
         when {
-            failed -> Line(null, "Sem conexão agora", note = "Abra de novo com internet para ver estas vozes.", last = true, end = {}, click = null)
+            failed -> Line(null, "Sem conexão agora", note = "Abra de novo com internet para ver esta voz.", last = true, end = {}, click = null)
             l == null -> Line(null, "Carregando…", last = true, end = {}, click = null)
-            !l.first -> Line(null, "Ainda não disponíveis", note = "Serão ligadas em breve.", last = true, end = {}, click = null)
-            !account.signedIn -> Line(Ic.USER, "Entre na sua conta", note = "Estas vozes funcionam com a conta do LABS Mais Basquete.", last = true, end = {}, click = null)
-            else -> l.second.forEachIndexed { i, v -> Line(null, v.name, note = "${v.style} · ${v.kind}", last = i == l.second.lastIndex, end = { Ends(v.id, loading == v.id, v.name) { listen(v) } }) { store.pickVoice(v.id, v.name); listen(v) } }
+            !l.first -> Line(null, "Ainda não disponível", note = "Será ligada em breve.", last = true, end = {}, click = null)
+            !account.signedIn -> Line(Ic.USER, "Entre na sua conta", note = "Esta voz funciona com a conta do LABS Mais Basquete.", last = true, end = {}, click = null)
+            else -> l.second.filter { it.id == TEC }.let { t -> t.forEachIndexed { i, v -> Line(null, v.name, note = "${v.style} · ${v.kind}", last = i == t.lastIndex, end = { Ends(v.id, loading == v.id, v.name) { listen(v) } }) { store.pickVoice(v.id, v.name); listen(v) } } }
         }
     }
-    Text("Feitas no servidor do LABS Mais Basquete, sem custo. Cada frase precisa de internet na primeira vez; depois fica guardada no celular.", Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp), color = Soft, fontSize = 13.sp, lineHeight = 18.sp)
+    Text("Cada frase precisa de internet na primeira vez; depois fica guardada no celular.", Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp), color = Soft, fontSize = 13.sp, lineHeight = 18.sp)
 }

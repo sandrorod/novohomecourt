@@ -6,6 +6,11 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.42
+
+- Raio-X do arremesso (`XRay.kt`, `XRayScreen.kt` e, no motor, `Form.kt`): a cada arremesso, três fotos (Preparação, Soltura e Finalização) com o esqueleto e os ângulos, nota estimada, câmera lenta, comparação entre dois arremessos e resumo do treino. Pela câmera ou num vídeo da galeria. As fotos ficam só no celular. Função fechada: só aparece nas contas liberadas no painel master, em Conta > "Raio-X do arremesso" (coluna `raiox`).
+- Vozes do treino: ficaram Voz 1, Voz 2 e Técnico (a antiga Amigo ágil; o código dela no servidor continua `amigo-agil`).
+
 ## Novidades da 0.41
 
 - Quem montou um treino vê "Apagar treino" ao lado de "Editar treino", na tela inicial, e também no fim da edição (`DropPlan` em `CoachPlans.kt`). O histórico fica.

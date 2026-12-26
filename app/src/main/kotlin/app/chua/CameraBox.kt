@@ -49,7 +49,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * analisada é a mesma fração da tela. [onFrame] roda numa thread própria, um quadro por vez.
  */
 @OptIn(ExperimentalCamera2Interop::class)
-@Composable fun CameraBox(front: Boolean, zoom: Float, rotation: Int, onZoomMax: (Float) -> Unit, onError: (String) -> Unit, /** Distância focal em fração do lado maior da imagem, quando o aparelho informa. */ onLens: (Float) -> Unit = {}, onFrame: (Frame) -> Unit) {
+@Composable fun CameraBox(front: Boolean, zoom: Float, rotation: Int, onZoomMax: (Float) -> Unit, onError: (String) -> Unit, /** Distância focal em fração do lado maior da imagem, quando o aparelho informa. */ onLens: (Float) -> Unit = {}, /** Recebe antes a imagem no tamanho original, na linha da câmera. */ raw: ((List<FrameMaker.Plane>, android.graphics.Rect, Int, Long) -> Unit)? = null, onFrame: (Frame) -> Unit) {
     val ctx = LocalContext.current; val owner = LocalLifecycleOwner.current
     val view = remember { PreviewView(ctx).apply { scaleType = PreviewView.ScaleType.FIT_CENTER; implementationMode = PreviewView.ImplementationMode.COMPATIBLE } }
     var camera by remember { mutableStateOf<Camera?>(null) }
@@ -80,7 +80,7 @@ import java.util.concurrent.atomic.AtomicInteger
                 an.setAnalyzer(exec) { img ->
                     val f = try {
                         val t = img.imageInfo.timestamp / 1_000_000
-                        if (t - last < 25) null else { last = t; FrameMaker.from(img.planes.map { FrameMaker.Plane(it.buffer, it.rowStride, it.pixelStride) }, img.cropRect, img.imageInfo.rotationDegrees, t) }
+                        if (t - last < 25) null else { last = t; val p = img.planes.map { FrameMaker.Plane(it.buffer, it.rowStride, it.pixelStride) }; if (!gone) runCatching { raw?.invoke(p, img.cropRect, img.imageInfo.rotationDegrees, t) }; FrameMaker.from(p, img.cropRect, img.imageInfo.rotationDegrees, t) }
                     } finally { img.close() }
                     if (f != null && !gone && waiting.get() < 4) { waiting.incrementAndGet(); try { work.execute { try { if (!gone) frame(f) } finally { waiting.decrementAndGet() } } } catch (_: RejectedExecutionException) { } }
                 }

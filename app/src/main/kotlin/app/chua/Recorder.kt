@@ -51,6 +51,7 @@ class Recorder(private val ctx: Context, fw: Int, fh: Int, private val cut: Bool
 
     /** Três ou mais cestas seguidas: a bola do vídeo aparece em chamas. */
     @Volatile var fire = false
+    /** Desenho a mais por cima da imagem, em pixels do quadro (Raio-X). */ @Volatile var over: ((Canvas, Int, Int, Long) -> Unit)? = null
     @Volatile var made = 0; @Volatile var total = 0; @Volatile var goal: Int? = null; @Volatile var spot: String? = null
     /** Com dois jogadores: nome, cestas e arremessos de cada um. */ @Volatile var duo: List<Triple<String, Int, Int>>? = null
     /** Último arremesso: arco em larguras de aro a partir do aro, se entrou e quando (relógio do aparelho). */
@@ -109,7 +110,7 @@ class Recorder(private val ctx: Context, fw: Int, fh: Int, private val cut: Bool
     private val reel = Reel<Bit>(write = ::put); private var wrote = false; private var lastUs = -1L
     private fun draw(b: Bitmap, fw: Int, fh: Int, t: Long, st: EngineState?) {
         val c = surface.lockHardwareCanvas()
-        try { c.save(); c.scale(w / fw.toFloat(), h / fh.toFloat()); c.drawBitmap(b, 0f, 0f, null); st?.let { scene(c, it) }; c.restore(); hud(c) }
+        try { c.save(); c.scale(w / fw.toFloat(), h / fh.toFloat()); c.drawBitmap(b, 0f, 0f, null); over?.invoke(c, fw, fh, t); st?.let { scene(c, it) }; c.restore(); hud(c) }
         finally { sent.addLast(longArrayOf(System.nanoTime() / 1000, t)); surface.unlockCanvasAndPost(c) }
         drain(false); audio?.let { runCatching { it.feed((t - first) * 1000 - LAG) }.onFailure { audio = null } }
     }

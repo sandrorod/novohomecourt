@@ -18,9 +18,9 @@ import kotlin.math.max
 object FrameMaker {
     class Plane(val b: ByteBuffer, val row: Int, val px: Int)
 
-    fun from(planes: List<Plane>, crop: Rect, rotation: Int, tMs: Long): Frame {
+    fun from(planes: List<Plane>, crop: Rect, rotation: Int, tMs: Long, /** Lado maior, em pontos. */ cap: Int = 640): Frame {
         val cw = crop.width() and 1.inv(); val ch = crop.height() and 1.inv()
-        val step = max(1, (max(cw, ch) + 639) / 640)
+        val step = max(1, (max(cw, ch) + cap - 1) / cap)
         val sw = cw / step; val sh = ch / step
         val turn = rotation == 90 || rotation == 270
         val w = if (turn) sh else sw; val h = if (turn) sw else sh
@@ -56,8 +56,9 @@ fun Frame.toBitmap(reuse: Bitmap?): Bitmap {
     return bmp
 }
 
-fun Frame.toNv21(): ByteArray {
-    val ew = w and 1.inv(); val eh = h and 1.inv()
+/** [by]: largura e altura múltiplas disto. O detector de corpo recusa um recorte de largura que não seja múltipla de 4. */
+fun Frame.toNv21(by: Int = 2): ByteArray {
+    val ew = w - w % by; val eh = h - h % by
     val out = ByteArray(ew * eh * 3 / 2)
     for (j in 0 until eh) System.arraycopy(y, j * w, out, j * ew, ew)
     var o = ew * eh
@@ -66,7 +67,7 @@ fun Frame.toNv21(): ByteArray {
 }
 
 /** Lê um vídeo da galeria quadro a quadro, no ritmo real (pulando quadros se o aparelho não der conta) ou o mais rápido possível. */
-class VideoFrames(private val ctx: Context, private val uri: Uri) {
+class VideoFrames(private val ctx: Context, private val uri: Uri, /** Recebe antes a imagem no tamanho original. */ private val raw: ((List<FrameMaker.Plane>, Rect, Int, Long) -> Unit)? = null) {
     val length: Long get() { val m = MediaMetadataRetriever(); return try { m.setDataSource(ctx, uri); m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L } catch (t: RuntimeException) { 0L } finally { m.release() } }
     /** Um quadro só, perto de [ms]. */
     fun at(ms: Long): Frame? { var r: Frame? = null; read(false, ms) { r = it; it.tMs < ms }; return r }
@@ -118,6 +119,5 @@ class VideoFrames(private val ctx: Context, private val uri: Uri) {
             }
         } finally { runCatching { codec?.stop() }; codec?.release(); ex.release() }
     }
-    private fun convert(img: Image, rot: Int, t: Long) =
-        FrameMaker.from(img.planes.map { FrameMaker.Plane(it.buffer, it.rowStride, it.pixelStride) }, img.cropRect, rot, t)
+    private fun convert(img: Image, rot: Int, t: Long): Frame { val p = img.planes.map { FrameMaker.Plane(it.buffer, it.rowStride, it.pixelStride) }; raw?.invoke(p, img.cropRect, rot, t); return FrameMaker.from(p, img.cropRect, rot, t) }
 }

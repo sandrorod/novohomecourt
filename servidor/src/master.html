@@ -298,7 +298,7 @@ $('#entrar').onsubmit = async e => {
 $('#voltar2').onclick = () => { $('#etapa2').hidden = true; $('#entrar').hidden = false; $('#senha').focus() }
 $('#sair').onclick = async () => { try { await api('POST', '/sair') } catch {} token = ''; sessionStorage.removeItem('chuaMaster'); fechar(); mostrar() }
 
-const ACOES = { apagou_mensagem_do_painel: 'Apagou mensagem do painel', incluiu_pagamento: 'Incluiu pagamento', editou_pagamento: 'Alterou pagamento', apagou_pagamento: 'Apagou pagamento', editou_conta: 'Alterou os dados', definiu_plano: 'Mudou o plano', tirou_foto: 'Tirou a foto', deu_plano: 'Deu plano', deu_vip: 'Deu VIP', tirou_vip: 'Tirou o VIP', tirou_plano: 'Tirou o plano', enviou_mensagem: 'Enviou a mensagem', reenviou_mensagem: 'Reenviou a mensagem', apagou_mensagem: 'Apagou a mensagem', trocou_senha: 'Trocou a senha', entrou: 'Entrou no painel', liberou_ip: 'Liberou o IP', bloqueou_dominio: 'Bloqueou o domínio', desbloqueou_dominio: 'Desbloqueou o domínio' }
+const ACOES = { liberou_raiox: 'Liberou o Raio-X do arremesso', tirou_raiox: 'Tirou o Raio-X do arremesso', apagou_mensagem_do_painel: 'Apagou mensagem do painel', incluiu_pagamento: 'Incluiu pagamento', editou_pagamento: 'Alterou pagamento', apagou_pagamento: 'Apagou pagamento', editou_conta: 'Alterou os dados', definiu_plano: 'Mudou o plano', tirou_foto: 'Tirou a foto', deu_plano: 'Deu plano', deu_vip: 'Deu VIP', tirou_vip: 'Tirou o VIP', tirou_plano: 'Tirou o plano', enviou_mensagem: 'Enviou a mensagem', reenviou_mensagem: 'Reenviou a mensagem', apagou_mensagem: 'Apagou a mensagem', trocou_senha: 'Trocou a senha', entrou: 'Entrou no painel', liberou_ip: 'Liberou o IP', bloqueou_dominio: 'Bloqueou o domínio', desbloqueou_dominio: 'Desbloqueou o domínio' }
 const acao = t => { const [k, ...r] = String(t).replace(/^(\w*mensagem\w*) (\d+)/, '$1 nº $2').split(' '); return esc((ACOES[k] || (k[0] || '').toUpperCase() + k.slice(1).replace(/_/g, ' ')) + (r.length ? ': ' + r.join(' ').replace(/(pro|time)_(mensal|anual)|vip_time|\bvip\b/g, m => PLANOS[m] || VIPS[m]) : '')).replace(': nº', ' nº').replace('::', ':') }
 async function listarBloqueios() {
   const r = await api('GET', '/bloqueios'), ativos = r.ips.filter(b => b.ativo)
@@ -478,6 +478,7 @@ async function abrir(id) {
   <section data-parte="conta"><div class="campos"><label>Nome<input id="cNome" maxlength="40"></label><label>E-mail<input id="cEmail" type="email"></label></div><div class="linha"><button class="bt" id="salvarConta">Salvar dados</button>${c.foto ? '<button class="bt perigo" id="tirarFoto">Tirar a foto</button>' : ''}</div>
     <div class="risca"><div class="linha"><label>Nova senha, com 8 caracteres ou mais<span class="senha"><input id="novaSenha" type="password" autocomplete="new-password">${OLHO}</span></label><button class="bt leve" id="trocarSenha">Trocar senha</button></div></div>
     <div class="risca"><p>${c.celular ? 'Aberta em ' + esc(c.celular) : 'Nenhum celular conectado'}</p>${c.celular ? '<div><button class="bt leve" id="desconectar">Desconectar celular</button></div>' : ''}</div>
+    <div class="risca"><h3>Raio-X do arremesso</h3><p class="suave mini">Função em teste. O botão só aparece no app das contas liberadas aqui, em até 1 minuto. Agora: <b>${c.raiox ? 'liberado' : 'fechado'}</b>.</p><div><button class="bt ${c.raiox ? 'leve' : ''}" id="raiox">${c.raiox ? 'Tirar o acesso' : 'Liberar para esta conta'}</button></div></div>
     <details class="risca"><summary>Autorizações (${c.autorizacoes.length})</summary><ul class="lista">${c.autorizacoes.map(a => autorizacao(a)).join('') || '<li class="suave">Nenhuma registrada.</li>'}</ul></details>
     <div class="risca"><h3>Apagar conta</h3><p class="suave mini">Apaga a conta, o time dela e os treinos. Não dá para desfazer. Os registros das compras e das autorizações ficam guardados.</p><div class="linha"><label>Digite o e-mail para confirmar<input id="confirma" autocomplete="off"></label><button class="bt perigo" id="apagar">Apagar</button></div></div></section>
   </div>`
@@ -526,6 +527,7 @@ async function abrir(id) {
   $('#novoPg').onclick = () => form(null)
   D.querySelectorAll('tr[data-pg]').forEach(tr => tr.onclick = () => form(c.pagamentos.find(p => p.id === +tr.dataset.pg)))
   $('#trocarSenha').onclick = () => feito(api('POST', `/contas/${id}/senha`, { senha: $('#novaSenha').value }), 'Senha trocada; o celular foi desconectado')
+  $('#raiox').onclick = () => feito(api('POST', `/contas/${id}/raiox`, { liberar: !c.raiox }), c.raiox ? 'Acesso tirado' : 'Raio-X liberado')
   if (c.celular) $('#desconectar').onclick = async () => await confirmar('Desconectar o celular?', 'A pessoa precisa entrar de novo com e-mail e senha.', 'Desconectar') && feito(api('POST', `/contas/${id}/desconectar`), 'Celular desconectado')
   $('#apagar').onclick = async () => {
     if ($('#confirma').value.trim().toLowerCase() !== c.email) return aviso('Digite o e-mail exato da conta')

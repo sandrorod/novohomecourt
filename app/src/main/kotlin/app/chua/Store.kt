@@ -35,7 +35,7 @@ private const val AGAIN = 3 * 3600_000L
 const val GUEST = -1L
 
 /** Tudo fica no aparelho. Cada arremesso é gravado na hora, então fechar o app não perde o treino. */
-class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 7) {
+class Store(private val ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 7) {
     private val prefs = ctx.getSharedPreferences("ajustes", Context.MODE_PRIVATE)
     private val resolver = ctx.contentResolver
     init { prefs.getString("hora_certa", null)?.split("|")?.let { if (it.size == 2 && it[0].toIntOrNull()?.let { b -> b >= 0 && b == boot() } == true) TrueTime.gap = it[1].toLongOrNull() } }
@@ -78,7 +78,7 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 7) {
     fun dropColor(c: Int) { teamColors = teamColors.filter { it != c }; prefs.edit().putString("cores_time", teamColors.joinToString(",") { "%06x".format(it) }).apply() }
     /** Voz escolhida em Ajustes: vazio = a padrão do celular; "tts:nome" = outra voz do celular; senão, uma voz natural do servidor. */
     var voiceId by mutableStateOf(prefs.getString("voz_id", "") ?: ""); private set
-    var voiceName by mutableStateOf(prefs.getString("voz_nome", "") ?: ""); private set
+    var voiceName by mutableStateOf(if (voiceId == TEC) "Técnico" else prefs.getString("voz_nome", "") ?: ""); private set
     fun pickVoice(id: String, name: String) { voiceId = id; voiceName = name; prefs.edit().putString("voz_id", id).putString("voz_nome", name).apply() }
     private val lightP = flag("claro", false)
     /** Tema claro; o escuro é o padrão. */
@@ -146,7 +146,7 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 7) {
     /** O convidado de um desafio joga e aparece no placar, mas não é jogador da conta: nada dele fica guardado. */
     fun forgetGuests() { writableDatabase.run { execSQL("DELETE FROM shot WHERE session IN (SELECT id FROM session WHERE player=$GUEST)"); delete("session", "player=$GUEST", null) } }
     /** Conta excluída: apaga jogadores, treinos e arremessos deste celular e recomeça com um jogador novo. */
-    fun wipe() { writableDatabase.run { delete("shot", null, null); delete("session", null, null); delete("player", null, null) }; select(addPlayer("Jogador 1", 170)) }
+    fun wipe() { XRays.wipe(ctx); writableDatabase.run { delete("shot", null, null); delete("session", null, null); delete("player", null, null) }; select(addPlayer("Jogador 1", 170)) }
     /** Apaga treinos do histórico. O servidor é avisado na próxima sincronia, e o treino apagado ainda conta no limite da semana. */
     fun deleteSessions(ids: Collection<Long>) {
         if (ids.isEmpty()) return
@@ -157,6 +157,7 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 7) {
             for (id in ids) {
                 query("SELECT player,work,round,start,drill FROM session WHERE id=$id AND round IS NOT NULL") { c -> laps += (0..4).map { c.getString(it) } }
                 query("SELECT player,drill,start,uid FROM session WHERE id=$id") { c -> if (c.getLong(2) > week) used += Triple(c.getLong(0), c.getString(1), c.getLong(2)); c.getString(3)?.let { gone += it } }
+                query("SELECT id FROM shot WHERE session=$id") { c -> XRays.drop(ctx, c.getLong(0)) }
                 db.delete("shot", "session=$id", null); db.delete("session", "id=$id", null)
             }
             db.setTransactionSuccessful()
@@ -208,7 +209,7 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 7) {
     fun setMade(shot: Long, made: Boolean) { writableDatabase.update("shot", ContentValues().apply { put("made", if (made) 1 else 0) }, "id=$shot", null); writableDatabase.execSQL("UPDATE session SET synced=0 WHERE id=(SELECT session FROM shot WHERE id=$shot)") }
     /** Refaz os pontos do desafio depois de uma correção no histórico. */
     fun rescore(session: Long) { val l = shots(session); writableDatabase.update("session", ContentValues().apply { put("score", app.chua.core.Contest.score(l.map { it.made }).toFloat()); put("synced", 0) }, "id=$session", null); version++ }
-    fun deleteShot(id: Long) { writableDatabase.delete("shot", "id=$id", null) }
+    fun deleteShot(id: Long) { XRays.drop(ctx, id); writableDatabase.delete("shot", "id=$id", null) }
 
     fun sessions(player: Long): List<Session> {
         version
@@ -217,6 +218,7 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 7) {
             Session(it.getLong(0), it.getLong(1), it.getString(2), it.getLong(3), it.getInt(4), if (it.isNull(5)) null else it.getFloat(5), it.getInt(6), it.getInt(7), it.getString(8).orEmpty(), it.work(9))
         }
     }
+    /** Quando o treino começou. */ fun startOf(session: Long): Long = query("SELECT start FROM session WHERE id=$session") { it.getLong(0) }.firstOrNull() ?: 0L
     fun shots(session: Long) = readShots("session=$session ORDER BY id")
     fun recentShots(player: Long, limit: Int) = readShots("session IN (SELECT id FROM session WHERE player=$player) ORDER BY id DESC LIMIT $limit")
     private fun readShots(where: String): List<SavedShot> {
