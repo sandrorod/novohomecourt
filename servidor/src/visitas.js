@@ -73,18 +73,19 @@ export function criarVisitas({ q, agora, limite, meuIp }) {
     limpar(); const l = [...vivos.values()], hoje = diaDe(agora()), m = Math.floor(agora() / MIN)
     const conta = f => Object.entries(l.reduce((s, v) => (s[f(v)] = (s[f(v)] ?? 0) + 1, s), {}))
     const partes = Object.keys(PARTES), linhas = await q('SELECT dia, origem, pessoas, visitas FROM chua_visitas WHERE dia>$1 ORDER BY dia DESC', [hoje - 30])
-    const baixou = new Map((await q('SELECT dia, pessoas FROM chua_downloads WHERE dia>$1', [hoje - 30])).map(d => [d.dia, d.pessoas]))
+    const baixas = await q('SELECT dia, pessoas, toques FROM chua_downloads'), baixou = new Map(baixas.map(d => [d.dia, d])), desde = n => baixas.reduce((s, d) => s + (d.dia >= n ? d.pessoas : 0), 0)
     const dias = new Map(), semana = {}
     for (const r of linhas) {
       const d = dias.get(r.dia) ?? { pessoas: 0, visitas: 0 }; d.pessoas += r.pessoas; d.visitas += r.visitas; dias.set(r.dia, d)
       if (r.dia > hoje - 7) semana[r.origem] = (semana[r.origem] ?? 0) + r.visitas
     }
-    res.json({ agora: l.length, celular: l.filter(v => v.celular).length,
+    for (const b of baixas) if (b.dia > hoje - 30 && !dias.has(b.dia)) dias.set(b.dia, { pessoas: 0, visitas: 0 }) // dia de antes de contar as visitas
+    res.json({ agora: l.length, baixados: { hoje: desde(hoje), semana: desde(hoje - 6), total: desde(0) }, celular: l.filter(v => v.celular).length,
       partes: conta(v => v.parte).sort((a, b) => partes.indexOf(a[0]) - partes.indexOf(b[0])).map(([k, n]) => ({ nome: PARTES[k], n })),
       origens: conta(v => v.origem).sort((a, b) => b[1] - a[1]).map(([nome, n]) => ({ nome, n })),
       minutos: Array.from({ length: 30 }, (_, i) => i === 29 ? Math.max(l.length, minutos.get(m) ?? 0) : minutos.get(m - 29 + i) ?? 0),
       semana: Object.entries(semana).sort((a, b) => b[1] - a[1]).map(([nome, n]) => ({ nome, n })),
-      dias: [...dias].map(([dia, d]) => ({ dia: new Date(dia * DIA).toISOString().slice(0, 10), ...d, baixaram: baixou.get(dia) ?? 0 })) })
+      dias: [...dias].sort((a, b) => b[0] - a[0]).map(([dia, d]) => ({ dia: new Date(dia * DIA).toISOString().slice(0, 10), ...d, baixaram: baixou.get(dia)?.pessoas ?? 0, toques: baixou.get(dia)?.toques ?? 0 })) })
   }
   /** Mapa de calor: onde ficam mais tempo e onde mais tocam, na última hora, no último dia ou na última semana. */
   const mapa = async (req, res) => {

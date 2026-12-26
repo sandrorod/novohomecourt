@@ -1794,7 +1794,7 @@ test('visitas da LP: ao vivo por parte e origem, totais do dia, sem IP e só par
   try {
     const { token } = (await S.chamar('POST', '/lps/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json
     const ver = async () => (await S.chamar('GET', '/lps/visitas', undefined, token)).json
-    assert.deepEqual({ ...(await ver()), minutos: 0 }, { agora: 0, celular: 0, partes: [], origens: [], minutos: 0, semana: [], dias: [] })
+    assert.deepEqual({ ...(await ver()), minutos: 0 }, { agora: 0, celular: 0, partes: [], origens: [], minutos: 0, semana: [], dias: [], baixados: { hoje: 0, semana: 0, total: 0 } })
     assert.equal(await visita({ id: id(1), v: 1, novo: 1, parte: 'planos', de: 'l.instagram.com' }), 204)
     await visita({ id: id(2), v: 1, novo: 1, parte: 'topo', de: '' }, PC); await visita({ id: id(3), v: 1, novo: 0, parte: '__proto__', de: 'www.google.com' })
     // O que não conta: robô, código inválido, corpo que não é JSON.
@@ -1802,12 +1802,15 @@ test('visitas da LP: ao vivo por parte e origem, totais do dia, sem IP e só par
     let r = await ver()
     assert.deepEqual([r.agora, r.celular, r.minutos.length, r.minutos.at(-1)], [3, 2, 30, 3])
     assert.deepEqual(r.partes, [{ nome: 'Capa', n: 2 }, { nome: 'Planos', n: 1 }]); assert.deepEqual(r.origens.map(o => o.nome).sort(), ['Busca', 'Direto', 'Instagram'])
-    assert.deepEqual(r.dias, [{ dia: '2026-12-18', pessoas: 2, visitas: 3, baixaram: 0 }])
+    assert.deepEqual(r.dias, [{ dia: '2026-12-18', pessoas: 2, visitas: 3, baixaram: 0, toques: 0 }])
     // Continua na página: muda de parte e não soma visita. Fechou: sai na hora. Sumiu: sai em 50 segundos.
     S.relogio.t += 40_000; await visita({ id: id(1), parte: 'baixar' }); await visita({ id: id(2), fim: 1 })
     r = await ver(); assert.equal(r.agora, 2); assert.deepEqual(r.partes.map(x => x.nome), ['Capa', 'Baixar']); assert.equal(r.dias[0].visitas, 3)
     S.relogio.t += 20_000; assert.equal((await ver()).agora, 1)
     S.relogio.t += 60_000; r = await ver(); assert.equal(r.agora, 0); assert.equal(Math.max(...r.minutos), 3)
+    // Downloads aparecem na mesma tabela, também em dia sem visita contada.
+    await S.db.query('INSERT INTO chua_downloads(dia, pessoas, toques) VALUES($1,4,6),($2,1,2)', [Math.floor(S.relogio.t / DIA), Math.floor(S.relogio.t / DIA) - 8])
+    r = await ver(); assert.deepEqual(r.baixados, { hoje: 4, semana: 4, total: 5 }); assert.deepEqual(r.dias.map(d => [d.dia, d.visitas, d.baixaram, d.toques]), [['2026-12-18', 3, 4, 6], ['2026-12-10', 0, 1, 2]])
     // Muita gente ao mesmo tempo não trava o painel nem o download, que têm outro limite.
     for (let i = 0; i < 700; i += 50) await Promise.all(Array.from({ length: 50 }, (_, k) => fetch(`${S.base}/visita`, { method: 'POST', body: JSON.stringify({ id: id(100 + i + k), v: 1 }), headers: { 'user-agent': CEL } })))
     r = await ver(); assert.equal(r.agora, 700)

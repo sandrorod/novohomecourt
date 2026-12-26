@@ -26,7 +26,7 @@ main{padding:34px clamp(16px,3.4vw,48px) 80px;max-width:1280px}
 @media(min-width:900px){body.dentro{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
  #trilho{position:sticky;top:0;height:100vh;padding:26px 14px 16px;display:flex;flex-direction:column}#trilho strong{padding:0 12px 24px}#menu{display:grid;gap:4px}#trilho .fim{margin-top:auto;display:grid;grid-template-columns:auto auto 1fr;align-items:center}#eu{grid-column:1/-1;padding:0 12px 8px}#sair{justify-self:end}}
 @media(max-width:899px){#trilho{display:flex;align-items:center;padding:4px 8px 4px 16px;position:sticky;top:0;z-index:2}#trilho .fim{margin-left:auto;display:flex;align-items:center}#eu{display:none}
- #menu{position:fixed;inset:auto 0 0;z-index:3;background:var(--trilho);display:grid;grid-template-columns:repeat(8,1fr);padding:6px 2px calc(6px + env(safe-area-inset-bottom))}#menu svg{width:25px;height:25px}#menu button{flex-direction:column;gap:0;justify-content:center;font-size:0;line-height:0;min-height:50px;padding:0 1px;text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis}main{padding-top:22px;padding-bottom:110px}}
+ #menu{position:fixed;inset:auto 0 0;z-index:3;background:var(--trilho);display:grid;grid-template-columns:repeat(7,1fr);padding:6px 2px calc(6px + env(safe-area-inset-bottom))}#menu svg{width:25px;height:25px}#menu button{flex-direction:column;gap:0;justify-content:center;font-size:0;line-height:0;min-height:50px;padding:0 1px;text-align:center;min-width:0;overflow:hidden;text-overflow:ellipsis}main{padding-top:22px;padding-bottom:110px}}
 body:not(.dentro) #trilho{display:flex;align-items:center;justify-content:space-between;padding:10px 20px;position:static;height:auto}body:not(.dentro) main{max-width:none}body:not(.dentro) #trilho strong{padding:0}body:not(.dentro) #trilho .fim{display:flex;margin:0}
 /* campos e botões */
 input,select,textarea{background:var(--pop);border:1px solid var(--linha);border-radius:8px;padding:0 12px;height:44px;width:100%}
@@ -131,6 +131,7 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
 .mapa-l{padding:20px 24px;min-width:0}.mapa-l h3{font-size:15px;margin:0}.mapa-l>p{margin:4px 0 14px}.mapa-l ul{list-style:none;padding:0;margin:0}.mapa-l li{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(36px,1fr) 78px;gap:0 14px;align-items:center;min-height:34px;padding:4px 0;border-top:1px solid var(--line);font-size:14px}.mapa-l li span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mapa-l li small{display:block;overflow:hidden;text-overflow:ellipsis}.mapa-l li b{font-weight:600;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.mapa-l li i{height:6px;border-radius:3px;background:var(--raised);overflow:hidden}.mapa-l li i::before{content:"";display:block;height:100%;width:var(--l);background:var(--or);border-radius:3px}
 .tres{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:16px}.tres .folha{padding:18px 20px}.tres .folha h2{padding:0;margin:0}.tres ul{list-style:none;padding:0;margin-top:12px;display:grid;gap:12px}.tres li{display:grid;grid-template-columns:1fr auto;gap:5px 12px}.tres li b{font-weight:600}.tres li i{grid-column:1/-1;height:6px;border-radius:3px;background:var(--raised);overflow:hidden}.tres li i::before{content:"";display:block;height:100%;width:var(--l);background:var(--or);border-radius:3px}
 @media(max-width:899px){.mapa{grid-template-columns:minmax(0,1fr)}.mapa-p{border-right:0;border-bottom:1px solid var(--line);padding:16px}.mapa-l{padding:16px}.cab-mapa{padding:14px 16px}.cab-mapa h2{width:100%}.cab-mapa .filtros{width:100%}.cab-mapa .filtros button{flex:1;padding-inline:4px;min-height:38px;white-space:nowrap}.tres{grid-template-columns:1fr;gap:12px}.vivo{grid-template-columns:1fr;padding:18px}}
+.cab-dias{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 20px;padding:16px 16px 10px}.cab-dias h2{padding:0;margin:0}.num .dia{flex-direction:row-reverse;gap:6px;min-height:32px}#vsDias tr[data-dia]{cursor:pointer}#vsDias .ips td{padding-left:16px}@media(max-width:600px){.cab-dias{padding-inline:12px}#vsDias .ips td{padding-left:12px}}
 /* downloads: cabe na tela do celular */
 .tab.dl{width:100%}.ips td{white-space:normal!important}.ips td{padding-left:42px}@media(max-width:600px){.tab .ips td{padding-inline:12px}}
 </style>
@@ -140,7 +141,6 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
   <nav role="tablist" aria-label="Painel" id="menu" hidden>
     <button role="tab" data-aba="contas"><svg viewBox="0 0 24 24" width="21" height="21"><circle cx="9" cy="8" r="3.6"/><path d="M2.5 20c.6-4 3.200-5.800 6.500-5.800s5.900 1.800 6.500 5.800M16 4.800a3.500 3.500 0 0 1 0 6.500M18.500 14.800c1.700.9 2.700 2.600 3 5.200"/></svg>Contas</button>
     <button role="tab" data-aba="visitas"><svg viewBox="0 0 24 24" width="21" height="21"><path d="M4 20V11M9.300 20V4.500M14.700 20v-6.500M20 20V8"/></svg>Visitas</button>
-    <button role="tab" data-aba="downloads"><svg viewBox="0 0 24 24" width="21" height="21"><path d="M12 3.500v11.500m-5-5 5 5 5-5M5 20.500h14"/></svg>Downloads</button>
     <button role="tab" data-aba="pagamentos"><svg viewBox="0 0 24 24" width="21" height="21"><rect x="2.500" y="5" width="19" height="14" rx="2.500"/><path d="M2.500 10h19M6.500 15h3"/></svg>Pagamentos</button>
     <button role="tab" data-aba="mensagens"><svg viewBox="0 0 24 24" width="21" height="21"><path d="M4 5h16v11.500H10.500L6 20v-3.500H4z"/></svg>Mensagens</button>
     <button role="tab" data-aba="loja"><svg viewBox="0 0 24 24" width="21" height="21"><path d="M4 9.5h16l-1.300 10H5.300zM8.500 9.500V7a3.500 3.500 0 0 1 7 0v2.500"/></svg>Lojinha</button>
@@ -168,13 +168,10 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
       <div class="folha vivo"><div><b id="vsN">0</b><p id="vsT">pessoas na página agora</p><p class="suave mini" id="vsC"></p></div>
         <figure><div class="mins" id="vsMin" role="img"></div><figcaption class="suave mini"><span>30 min atrás</span><span>ao mesmo tempo, por minuto</span><span>agora</span></figcaption></figure></div>
       <div class="tres"><div class="folha"><h2>Onde estão na página</h2><ul id="vsPartes"></ul></div><div class="folha"><h2>De onde vieram, agora</h2><ul id="vsOrig"></ul></div><div class="folha"><h2>De onde vieram, em 7 dias</h2><ul id="vsSem"></ul></div></div>
-      <div class="folha"><div class="rola"><table class="tab dl"><thead><tr><th>Dia</th><th class="num">Pessoas</th><th class="num">Visitas</th><th class="num">Baixaram</th></tr></thead><tbody id="vsDias"></tbody></table></div></div>
+      <div class="folha"><div class="cab-dias"><h2>Dia a dia</h2><p class="suave mini" id="vsBaixou"></p></div><div class="rola"><table class="tab dl"><thead><tr><th>Dia</th><th class="num">Pessoas</th><th class="num">Visitas</th><th class="num">Baixaram</th></tr></thead><tbody id="vsDias"></tbody></table></div></div>
       <div class="folha calor"><div class="cab-mapa"><h2>Mapa de calor</h2><div class="filtros" role="group" data-mapa="modo" aria-label="O que mostrar"><button type="button" data-v="tempo" aria-pressed="true">Mais tempo</button><button type="button" data-v="toques" aria-pressed="false">Mais cliques</button></div><div class="filtros" role="group" data-mapa="periodo" aria-label="Período"><button type="button" data-v="hora" aria-pressed="false">Última hora</button><button type="button" data-v="dia" aria-pressed="true">Último dia</button><button type="button" data-v="semana" aria-pressed="false">Última semana</button></div><div class="filtros" role="group" data-mapa="tela" aria-label="Aparelho"><button type="button" data-v="c" aria-pressed="true">Celular</button><button type="button" data-v="p" aria-pressed="false">Computador</button></div></div>
         <div class="mapa"><div class="mapa-p"><div id="mpQuadro"></div><p class="escala suave mini"><span>menos</span><i></i><span>mais</span></p></div><div class="mapa-l"><h3 id="mpT"></h3><p id="mpFrase" class="suave mini" role="status"></p><ul id="mpLista"></ul></div></div></div>
-      <p class="suave mini" style="margin-top:12px;max-width:80ch">Conta quem está com a página aberta na tela; quem troca de aba ou fecha sai em segundos. Pessoas: cada navegador conta uma vez por dia. Visitas: cada vez que a página foi aberta. No mapa, o tempo para de contar depois de 30 segundos sem mexer na página.</p></section>
-    <section data-painel="downloads" hidden><div class="topo"><h1>Downloads</h1><span class="suave" id="dlTotal"></span></div>
-      <p class="suave" id="dlSobre" style="margin:0 0 16px;max-width:70ch"></p>
-      <div class="folha"><div class="rola"><table class="tab dl"><thead><tr><th>Dia</th><th class="num">Pessoas</th><th class="num">Toques</th></tr></thead><tbody id="dlDias"></tbody></table></div></div></section>
+      <p class="suave mini" style="margin-top:12px;max-width:80ch">Conta quem está com a página aberta na tela; quem troca de aba ou fecha sai em segundos. Pessoas: cada navegador conta uma vez por dia. Visitas: cada vez que a página foi aberta. Baixaram: quem tocou em baixar; o mesmo navegador conta uma vez só, e não dá para saber se a pessoa instalou. No mapa, o tempo para de contar depois de 30 segundos sem mexer na página.</p></section>
     <section data-painel="pagamentos" hidden><div class="topo"><h1>Pagamentos</h1><span class="suave" id="recebido"></span></div>
       <div class="folha"><div class="rola"><table class="tab"><thead><tr><th>Data</th><th>Conta</th><th>Plano</th><th>Situação</th><th>Forma</th><th class="num">Valor</th></tr></thead><tbody id="pagamentos"></tbody></table></div></div><p class="suave mini" style="margin-top:12px">Para incluir ou corrigir um pagamento, abra a conta.</p></section>
     <section data-painel="mensagens" hidden><div class="topo"><h1>Mensagens</h1><button class="bt" id="novaMsg"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Nova mensagem</button></div>
@@ -340,7 +337,7 @@ addEventListener('message', e => { if (e.data?.labs === 'pronto' && e.source ===
 addEventListener('resize', () => { if (pagina === 'visitas' && token) mpQuadro() })
 $$('[data-mapa]').forEach(g => g.onclick = e => { const b = e.target.closest('button'); if (!b) return; mp[g.dataset.mapa] = b.dataset.v; g.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); if (g.dataset.mapa === 'modo') mpDesenha(); else verMapa() })
 // Visitas da LP: atualiza sozinho a cada 5 segundos, só com esta aba na tela.
-let vsVez = 0
+let vsVez = 0, vsTab = '', vsAberto = ''
 async function verVisitas() {
   const vez = ++vsVez; if (pagina !== 'visitas' || !token) return
   if (!document.hidden) try {
@@ -351,18 +348,21 @@ async function verVisitas() {
     const alto = Math.max(4, ...r.minutos), frase = (n, i) => `${n} pessoa${n === 1 ? '' : 's'}, ${i === 29 ? 'agora' : `${29 - i} min atrás`}`
     $('#vsMin').innerHTML = r.minutos.map((n, i) => `<i title="${frase(n, i)}" style="--h:${n / alto * 100}%"></i>`).join(''); $('#vsMin').setAttribute('aria-label', `Últimos 30 minutos: no máximo ${Math.max(...r.minutos)} ao mesmo tempo`)
     $('#vsPartes').innerHTML = linhas(r.partes, 'Ninguém agora'); $('#vsOrig').innerHTML = linhas(r.origens, 'Ninguém agora'); $('#vsSem').innerHTML = linhas(r.semana, 'Nenhuma visita ainda')
-    $('#vsDias').innerHTML = r.dias.map(d => `<tr><td>${d.dia.split('-').reverse().join('/')}</td><td class="num">${num(d.pessoas)}</td><td class="num">${num(d.visitas)}</td><td class="num">${num(d.baixaram)}</td></tr>`).join('') || '<tr><td colspan="4" class="suave">Nenhuma visita ainda</td></tr>'
+    const b = r.baixados; $('#vsBaixou').textContent = `Baixaram: ${num(b.hoje)} hoje, ${num(b.semana)} em 7 dias, ${num(b.total)} no total. Toque no número para ver os IPs.`
+    // A tabela só é refeita quando muda, e o dia aberto continua aberto.
+    const tab = r.dias.map(d => `<tr${d.toques ? ` data-dia="${d.dia}"` : ''}><td>${d.dia.split('-').reverse().join('/')}</td><td class="num">${num(d.pessoas)}</td><td class="num">${num(d.visitas)}</td><td class="num">${d.toques ? `<button class="dia" type="button" aria-expanded="false" aria-label="${num(d.baixaram)} baixaram. Ver os IPs"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>${num(d.baixaram)}</button>` : '0'}</td></tr>`).join('') || '<tr><td colspan="4" class="suave">Nenhuma visita ainda</td></tr>'
+    if (tab !== vsTab) { vsTab = tab; $('#vsDias').innerHTML = tab; if (vsAberto) abrirDia(vsAberto) }
     $('#vsHora').textContent = 'Ao vivo'; if (Date.now() - mp.feito > 60_000) verMapa()
   } catch (err) { if (vez !== vsVez) return; $('#vsHora').textContent = 'Sem conexão, tentando de novo' }
   setTimeout(() => { if (vez === vsVez) verVisitas() }, 5000)
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && pagina === 'visitas') verVisitas() })
-$('#dlDias').onclick = async e => {
-  const tr = e.target.closest('tr[data-dia]'); if (!tr) return
-  const b = tr.querySelector('.dia'), aberto = b.getAttribute('aria-expanded') === 'true'
-  $('#dlDias').querySelectorAll('.ips').forEach(x => x.remove()); $('#dlDias').querySelectorAll('.dia').forEach(x => x.setAttribute('aria-expanded', 'false'))
-  if (aberto) return
-  b.setAttribute('aria-expanded', 'true'); const l = document.createElement('tr'); l.className = 'ips'; l.innerHTML = '<td colspan="3"><p class="suave">Carregando…</p></td>'; tr.after(l)
+$('#vsDias').onclick = e => { const tr = e.target.closest('tr[data-dia]'); if (tr) abrirDia(vsAberto === tr.dataset.dia ? '' : tr.dataset.dia) }
+/** Mostra os IPs de quem baixou no dia, logo abaixo dele; vazio fecha. */
+async function abrirDia(dia) {
+  vsAberto = dia; $$('#vsDias .ips').forEach(x => x.remove()); $$('#vsDias .dia').forEach(x => x.setAttribute('aria-expanded', 'false'))
+  const tr = dia && $(`#vsDias tr[data-dia="${dia}"]`); if (!tr) return
+  tr.querySelector('.dia').setAttribute('aria-expanded', 'true'); const l = document.createElement('tr'); l.className = 'ips'; l.innerHTML = '<td colspan="4"><p class="suave">Carregando…</p></td>'; tr.after(l)
   const hora = ms => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }), vezes = n => `${n} toque${n === 1 ? '' : 's'}`
   try { const r = await api('GET', `/downloads/${tr.dataset.dia}`)
     l.firstChild.innerHTML = (r.ips.length ? `<ul>${r.ips.map(i => `<li><b>${esc(i.ip)}</b><span class="suave">${i.toques === 1 ? `às ${hora(i.ultimo)}` : `${vezes(i.toques)}, ${hora(i.primeiro) === hora(i.ultimo) ? 'às' : `de ${hora(i.primeiro)} a`} ${hora(i.ultimo)}`}</span></li>`).join('')}</ul>` : '')
@@ -373,10 +373,6 @@ async function carregar() {
   try {
     const r = await api('GET', '/resumo')
     $('#numeros').textContent = `${r.treinos.toLocaleString('pt-BR')} treino${r.treinos === 1 ? '' : 's'} salvo${r.treinos === 1 ? '' : 's'}`
-    const d = r.downloads, gente = n => `${n.toLocaleString('pt-BR')} pessoa${n === 1 ? '' : 's'}`
-    $('#dlTotal').textContent = `${gente(d.pessoas)} baix${d.pessoas === 1 ? 'ou' : 'aram'} pela página`
-    $('#dlSobre').textContent = `Hoje: ${gente(d.hoje)}. Últimos 7 dias: ${gente(d.semana)}. Quem baixa de novo no mesmo navegador conta uma vez só. O número é de quem tocou em baixar: não dá para saber se a pessoa instalou. Toque em um dia para ver os IPs.`
-    $('#dlDias').innerHTML = d.dias.map(x => `<tr data-dia="${x.dia}"><td><button class="dia" type="button" aria-expanded="false"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>${x.dia.split('-').reverse().join('/')}</button></td><td class="num">${x.pessoas.toLocaleString('pt-BR')}</td><td class="num">${x.toques.toLocaleString('pt-BR')}</td></tr>`).join('') || '<tr><td colspan="3" class="suave">Nenhum download ainda</td></tr>'
     $('#recebido').textContent = `${reais(r.recebido_centavos)} recebidos pela Greenn`
     $('#pagamentos').innerHTML = linhasPagamento(r.pagamentos, true) || '<tr><td colspan="6" class="suave">Nenhum pagamento ainda</td></tr>'
     $('#erradas').textContent = r.senhas_erradas_24h || 'Nenhuma'
