@@ -11,7 +11,8 @@ import { medidas, semRastro, pdfPerigoso, ladoDoVideo } from '../src/midia.js'
 import { criarIdentidade } from '../src/identidade.js'
 import { EXERCICIOS, resumoDoTreino } from '../src/exercicios.js'
 import { enderecoInterno, linkOk, centavos, lerPagina, buscar, semSite, proximoLink, acharLink, dadosDoTexto, direto, nomeDoLink, resumo } from '../src/loja.js'
-import { readFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { readFileSync, readdirSync, mkdirSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { arquivoFala } from '../src/vozes.js'
 import { lerParcelas } from '../src/parcelas.js'
 import { tmpdir } from 'node:os'
 import { execFileSync } from 'node:child_process'
@@ -30,7 +31,7 @@ async function servidor(mais = {}, opcoes = {}) {
   const { Pool } = mem.adapters.createPg(); const db = process.env.PGLITE ? new (await import(process.env.PGLITE)).PGlite() : new Pool() // PGLITE: o Postgres de verdade, para conferir o SQL
   await migrate(db)
   const relogio = { t: Date.parse('2026-12-18T12:00:00Z') }
-  const app = criarApp(db, { greennSegredo: TOKEN, greennPlanos: { ...PLANOS, ...mais }, masters: ['chefe@exemplo.com'], meuIp: async () => null, agora: () => relogio.t, mx: async () => [], ...opcoes })
+  const app = criarApp(db, { greennSegredo: TOKEN, greennPlanos: { ...PLANOS, ...mais }, masters: ['chefe@exemplo.com'], gravadas: null, meuIp: async () => null, agora: () => relogio.t, mx: async () => [], ...opcoes })
   if (opcoes.semMaster !== true) await app.prepararMaster('segredo1')
   const s = app.listen(0); const base = `http://127.0.0.1:${s.address().port}`
   const chamar = async (metodo, caminho, corpo, token, ip) => {
@@ -1856,4 +1857,27 @@ test('LP: oferece a mesma versão do app e o botão passa pela contagem', () => 
   const lp = ler('site/index.html'), versao = ler('app/build.gradle.kts').match(/versionName = "([\d.]+)"/)[1]
   assert.deepEqual([...lp.matchAll(/Versão (\d+\.\d+)/g)].map(m => m[1]).filter(v => v !== versao), []); assert.ok(lp.includes(`Versão ${versao}`))
   assert.equal(lp.match(/data-baixa href="\/baixar"/g).length, 2); assert.ok(!lp.includes('.apk"'))
+})
+
+test('vozes gravadas: saem do arquivo sem serviço ligado e sem gastar o limite; frase não gravada fica com a voz do celular', async () => {
+  const pasta = mkdtempSync(`${tmpdir()}/vozes-`), som = Buffer.alloc(900, 5)
+  mkdirSync(`${pasta}/amigo-agil`); writeFileSync(`${pasta}/amigo-agil/${arquivoFala('Bora treinar!')}`, som)
+  const S = await servidor({}, { gravadas: pasta })
+  try {
+    const l = (await S.chamar('GET', '/vozes')).json; assert.equal(l.ativo, true); assert.deepEqual(l.vozes.map(v => v.id), ['amigo-agil'])
+    const { token } = await conta(S, 'voz4@exemplo.com'), pede = b => fetch(`${S.base}/voz`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify(b) })
+    const r = await pede({ voz: 'amigo-agil', texto: '  Bora   treinar! ' })
+    assert.equal(r.status, 200); assert.equal(r.headers.get('content-type'), 'audio/mp4'); assert.deepEqual(Buffer.from(await r.arrayBuffer()), som)
+    assert.equal((await S.db.query('SELECT * FROM chua_vozes_uso')).rows.length, 0)
+    assert.equal((await pede({ voz: 'amigo-agil', texto: 'Vez de Ana' })).status, 503)
+    assert.equal((await pede({ voz: 'narrador', texto: 'Bora treinar!' })).status, 503)
+    assert.equal((await S.chamar('POST', '/voz', { voz: 'amigo-agil', texto: 'Bora treinar!' })).status, 401)
+  } finally { S.fechar(); rmSync(pasta, { recursive: true }) }
+})
+
+test('vozes gravadas: toda frase da lista tem o áudio nas vozes entregues', () => {
+  const raiz = new URL('../vozes/', import.meta.url), falas = readFileSync(new URL('falas.txt', raiz), 'utf8').split('\n').filter(Boolean)
+  const vozes = readdirSync(raiz, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name)
+  assert.ok(vozes.length && falas.length > 300)
+  for (const v of vozes) { const tem = new Set(readdirSync(new URL(`${v}/`, raiz))), falta = falas.filter(f => !tem.has(arquivoFala(f))); assert.deepEqual(falta.slice(0, 5), [], `${v}: faltam ${falta.length}`) }
 })

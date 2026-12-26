@@ -201,14 +201,14 @@ DATABASE_URL=postgres://... GREENN_SEGREDO=... npm start
 
 Em Ajustes > Durante o treino > Voz, o jogador escolhe entre as vozes do próprio celular (as do Google, inclusive as naturais, que usam internet) e as vozes naturais do servidor, feitas pelo Kokoro: modelo aberto, licença Apache 2.0, sem custo por frase. Em português do Brasil: Dora (feminina), Alex e Santa (masculinas).
 
-**Vozes do gerador de vídeo** (Amigo ágil, Narrador e Alegre): app `chua-vozes`, build path `/vozes`, e `VOZES_URL` no `chua-api`. Passo a passo em `vozes/LEIA-ME.md`.
+**Amigo ágil** já vem gravado: as 412 frases do app estão em `vozes/amigo-agil/` e vão junto com o `chua-api`, sem outro serviço, sem variável e sem custo. Frase que não estiver gravada sai na voz do celular. Para gravar frases novas: `ferramentas/vozes/LEIA-ME.md`.
 
 Para ligar também as do Kokoro no Easypanel:
 1. No projeto, **+ Service > App**, nome `chua-voz`. Em **Source**, escolha **Docker Image** e use `ghcr.io/remsky/kokoro-fastapi-cpu:latest`. Não precisa de domínio: só o `chua-api` fala com ele. Clique em **Deploy** e espere ficar verde (a primeira vez baixa uns 2 GB). Ele usa cerca de 1,5 GB de memória.
 2. Em `chua-api` > **Environment**: `VOZ_URL=http://chua-voz:8880` (o nome do serviço, se for outro, troque aqui). Salve e clique em **Deploy**.
 
-No app só aparecem as vozes que estão ligadas. Sem `VOZES_URL` e sem `VOZ_URL`, a lista mostra as vozes do servidor como "ainda não disponíveis" e as do celular continuam funcionando.
+No app só aparecem as vozes que estão ligadas. Sem `VOZ_URL`, aparece só o Amigo ágil, e as do celular continuam funcionando.
 
-- `POST /voz` (com login) devolve o MP3 da frase. Cada frase é gerada uma vez por voz e guardada em `chua_vozes`; o mesmo texto para outro jogador sai do banco, sem gerar de novo.
+- `POST /voz` (com login) devolve o áudio da frase. Frase gravada sai do arquivo, sem gastar o limite. Nas vozes do Kokoro, cada frase é gerada uma vez por voz e guardada em `chua_vozes`; o mesmo texto para outro jogador sai do banco, sem gerar de novo.
 - Frases novas: até 40 mil letras por conta por dia (`chua_vozes_uso`), para ninguém ocupar o servidor de voz sozinho.
 - No celular, cada frase ouvida fica guardada (até 60 MB). Frase nova espera até 2,5 s; se o servidor demorar, fala com a voz do celular e a frase fica pronta para a próxima vez.

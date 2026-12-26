@@ -907,7 +907,7 @@ export function criarApp(db, opcoes = {}) {
     res.json({ ok: true, apagadas: n })
   }))
 
-  const vozesLogado = rotasVozes({ app, q, um, rota, agora, Erro, barra, falar: opcoes.falar })
+  const vozesLogado = rotasVozes({ app, q, um, rota, agora, Erro, barra, falar: opcoes.falar, gravadas: opcoes.gravadas })
   const relerLoja = rotasLoja({ app, painel, q, um, master, rota, anotar, agora, Erro, barra, ipDe, ler: opcoes.lerLink })
   app.relerLoja = () => relerLoja().catch(e => console.error('lojinha:', e.message))
   app.use('/master', painel); app.use('/lps', painel)
