@@ -6,6 +6,12 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.44
+
+- Raio-X, análise do corpo redesenhada (`XRayParts.kt`): um quadro só com Pernas, Braço, Tronco e Ritmo. Cada medida é o desenho da articulação sobre a faixa ideal, com um número, quanto faltou ou passou e uma dica. No treino, cada arremesso é um ponto na borda: cheio se entrou, vazado se errou.
+- Telas de análise do Raio-X com uma nota grande no topo e o que corrigir, espaços na grade de 8 e poucos tamanhos de letra (13, 16, 28 e 64).
+- Raio-X, pés: cada pé no seu círculo, linha pontilhada entre os calcanhares e seta para onde o pé aponta, ao vivo e nas fotos. Área nova "Pés" com a abertura e o alinhamento de um pé com o outro (`FormReader.toes`), medidos na base logo antes da soltura, e os pés de perto.
+
 ## Novidades da 0.43
 
 - Raio-X, na câmera: o corpo e os ângulos são marcados em tempo real, com liga e desliga (na tela do Raio-X e no menu da câmera). O modelo carrega enquanto se procura o aro, e jogador mais longe também é marcado.

@@ -90,8 +90,11 @@ object XRays {
     fun load(c: Context, id: Long): XShot? = runCatching { val o = JSONObject(File(dir(c, id), "d.json").readText())
         fun by(k: String) = o.getJSONObject(k).let { j -> Phase.entries.filter { j.has(it.name) }.associateWith { j.getDouble(it.name).toFloat() } }
         val f = o.getJSONObject("fotos"); val q = o.getJSONArray("quadros"); val m = o.getJSONArray("medidas")
-        XShot(id, o.getLong("sessao"), o.getLong("inicio"), o.getBoolean("direita"), o.getInt("nota"), (0 until m.length()).map { m.getJSONObject(it).let { k -> Check(k.getString("id"), k.getString("nome"), k.getDouble("v").toFloat(), k.getString("un"), k.getDouble("de").toFloat(), k.getDouble("ate").toFloat(), k.getDouble("vale").toFloat(), k.getInt("peso"), k.getString("dica").ifEmpty { null }) } },
-            Phase.entries.filter { f.has(it.name) }.associateWith { frame(f.getJSONObject(it.name)) }, by("cotovelo"), by("joelho"), (0 until q.length()).map { frame(q.getJSONObject(it)) }) }.getOrNull()
+        val saved = (0 until m.length()).map { m.getJSONObject(it).let { k -> Check(k.getString("id"), k.getString("nome"), k.getDouble("v").toFloat(), k.getString("un"), k.getDouble("de").toFloat(), k.getDouble("ate").toFloat(), k.getDouble("vale").toFloat(), k.getInt("peso"), k.getString("dica").ifEmpty { null }) } }; val photos = Phase.entries.filter { f.has(it.name) }.associateWith { frame(f.getJSONObject(it.name)) }; val frames = (0 until q.length()).map { frame(q.getJSONObject(it)) }
+        // Os guardados antes de a direção dos pés existir ganham a medida aqui, pelos pontos que já tinham. A nota deles não muda.
+        val feet = if (saved.isEmpty() || saved.any { it.id == "pes_direcao" }) null else photos[Phase.RELEASE]?.let { z -> FormReader.feet(frames.map { Stance(it.t.toLong(), it.p) }, z.t.toLong()) }
+        XShot(id, o.getLong("sessao"), o.getLong("inicio"), o.getBoolean("direita"), o.getInt("nota"), saved + listOfNotNull(feet),
+            photos, by("cotovelo"), by("joelho"), frames) }.getOrNull()
     /** Os Raio-X de um treino, na ordem dos arremessos. O número do arremesso pode ser reaproveitado pelo banco: vale só se for do mesmo treino. */
     fun of(c: Context, s: Session, shots: List<SavedShot>): List<Pair<SavedShot, XShot?>> = shots.map { it to load(c, it.id)?.takeIf { x -> x.session == s.id && x.began == s.start } }
     fun any(c: Context) = root(c).list()?.any { it.toLongOrNull() != null } == true
@@ -128,7 +131,7 @@ class XRay(private val ctx: Context, /** Vídeo da galeria: ninguém está esper
         val s = sight(); if (s != null && s !== looked) { looked = s; choose(s)?.let { p -> val n = floatArrayOf(p.cx / s.f.w, p.y1 / s.f.h, p.h / s.f.h); val a = aim
             if (a == null || off(a, n, fw, fh)) aim = n } }
         val a = aim ?: return; val ph = a[2] * fh; val half = .72f * ph
-        val x0 = (a[0] * fw - half).toInt().coerceIn(0, fw - 2); val x1 = (a[0] * fw + half).toInt().coerceIn(x0 + 2, fw); val y0 = (a[1] * fh - 1.42f * ph).toInt().coerceIn(0, fh - 2); val y1 = (a[1] * fh + .1f * ph).toInt().coerceIn(y0 + 2, fh)
+        val x0 = (a[0] * fw - half).toInt().coerceIn(0, fw - 2); val x1 = (a[0] * fw + half).toInt().coerceIn(x0 + 2, fw); val y0 = (a[1] * fh - 1.42f * ph).toInt().coerceIn(0, fh - 2); val y1 = (a[1] * fh + .14f * ph).toInt().coerceIn(y0 + 2, fh)
         if (x1 - x0 < 48 || y1 - y0 < 64) return
         // Do recorte em pé para a imagem como o sensor a entrega.
         val cw = crop.width(); val ch = crop.height()

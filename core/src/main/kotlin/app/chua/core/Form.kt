@@ -48,6 +48,25 @@ object FormReader {
     private fun lift(s: Stance, right: Boolean, torso: Float): Float? { val w = s[if (right) 16 else 15]; val h = s[if (right) 12 else 11]; return if (w == null || h == null) null else (h.y - w.y) / torso }
     private fun median(l: List<Float>) = l.sorted().let { it[it.size / 2] }
 
+    /** Quantos graus um pé vira para o lado: negativo para a esquerda da imagem. [len]: o tamanho do pé visto de lado, na mesma escala.
+     * De frente ou de costas, a câmera achata o pé: por isso vale só quanto ele anda para o lado, comparado com o tamanho dele. */
+    private fun toe(s: Stance, right: Boolean, len: Float): Float? { val h = s[if (right) 30 else 29]; val t = s[if (right) 32 else 31]; if (h == null || t == null || h.to(t) < .2f * len) return null
+        return Math.toDegrees(kotlin.math.asin(((t.x - h.x) / len).coerceIn(-1f, 1f).toDouble())).toFloat() }
+    /** Quanto um pé está virado em relação ao outro; 0 é paralelo. Os dois apontam sempre para o mesmo lado da quadra: com o pé quase deitado na imagem, não dá para saber se vem ou se vai. */
+    fun toes(s: Stance, len: Float): Float? { val a = toe(s, false, len); val b = toe(s, true, len); if (a == null || b == null) return null
+        // Um pé para cada lado não é jeito de arremessar: a imagem foi mal lida, e é melhor não medir.
+        return abs(a - b).takeIf { it <= 110f } }
+
+    /** A base de onde a pessoa sobe: os quadros logo antes da soltura. O joelho mais dobrado pode ser ainda a última passada, com os pés longe um do outro. */
+    private fun stand(l: List<Stance>, release: Long) = l.filter { it.tMs in release - 450..release - 80 }
+
+    /** O alinhamento dos pés na base do arremesso, com a bola solta em [release]. Serve também para os arremessos guardados antes de esta medida existir. */
+    fun feet(l: List<Stance>, release: Long): Check? { val torso = l.mapNotNull { s -> val a = s.mid(11, 12); val b = s.mid(23, 24); if (a == null || b == null) null else a.to(b) }.filter { it > 1f }.ifEmpty { return null }.let(::median)
+        val soles = l.flatMap { s -> listOfNotNull(s[29]?.let { h -> s[31]?.to(h) }, s[30]?.let { h -> s[32]?.to(h) }) }.sorted(); /* O pé tem uns 15% da altura e o tronco, uns 29%. */ val len = maxOf(.5f * torso, soles.getOrNull(soles.size * 9 / 10) ?: 0f)
+        // A mediana dos quadros, porque a ponta do pé é o ponto que mais treme.
+        val v = median(stand(l, release).mapNotNull { toes(it, len) }.ifEmpty { return null }); val pts = (1f - maxOf(0f, v - 30f) / 50f).coerceIn(0f, 1f)
+        return Check("pes_direcao", "Alinhamento dos pés", v, "°", 0f, 30f, pts, 5, if (pts >= .8f) null else "Os pés apontam para lados diferentes. Vire os dois para a cesta.") }
+
     /** Tira o tremor: cada junta vira a mediana dela com os quadros vizinhos. */
     fun calm(l: List<Stance>): List<Stance> = l.mapIndexed { i, s -> val near = listOfNotNull(l.getOrNull(i - 1), s, l.getOrNull(i + 1)).filter { abs(it.tMs - s.tMs) <= 130 }
         if (near.size < 3) s else Stance(s.tMs, s.p.mapValues { (k, v) -> val q = near.mapNotNull { it[k] }; if (q.size < 3) v else Pt(median(q.map { it.x }), median(q.map { it.y })) }) }
@@ -104,8 +123,10 @@ object FormReader {
         val dropped = after.size > high.size; val hold = (high.lastOrNull()?.tMs ?: release.tMs) - release.tMs
         check("segura", "Braço no alto depois da soltura", if (dropped || hold >= 350) hold / 1000f else null, "s", .35f, 9f, .35f, 15, "Segure o braço no alto até a bola chegar ao aro.", "")
         // A base só dá para medir com o jogador de frente ou de costas: de lado, um pé cobre o outro.
-        val s1 = set[11]; val s2 = set[12]; val f1 = set[27]; val f2 = set[28]; val shoulders = if (s1 != null && s2 != null) abs(s1.x - s2.x) else 0f
-        check("base", "Abertura dos pés", if (f1 == null || f2 == null || shoulders < .42f * torso) null else (abs(f1.x - f2.x) / shoulders).takeIf { it >= .2f /* um pé cobrindo o outro: a pessoa está virada */ }, "x", .7f, 1.7f, .7f, 10, "Abra mais os pés, na largura dos ombros.", "Os pés estão abertos demais. Deixe na largura dos ombros.")
+        // Só de frente ou de costas: de lado, os ombros quase somem e a conta não vale.
+        val width = stand(l, release.tMs).mapNotNull { s -> val s1 = s[11]; val s2 = s[12]; val f1 = s[27]; val f2 = s[28]; if (s1 == null || s2 == null || f1 == null || f2 == null) null else abs(s1.x - s2.x).takeIf { it >= .42f * torso }?.let { abs(f1.x - f2.x) / it } }
+        check("base", "Abertura dos pés", if (width.isEmpty()) null else median(width).takeIf { it >= .2f /* um pé cobrindo o outro: a pessoa está virada */ }, "x", .7f, 1.7f, .7f, 10, "Abra mais os pés, na largura dos ombros.", "Os pés estão abertos demais. Deixe na largura dos ombros.")
+        feet(l, release.tMs)?.let { c += it }
         if (c.count { it.id == "joelho" || it.id == "cotovelo" || it.id == "inclinacao" } < 2) return null
         val score = (100f * c.sumOf { (it.points * it.weight).toDouble() } / c.sumOf { it.weight }).toFloat().roundToInt()
         // Impulso: quanto os pés saíram do chão, comparado com a altura da pessoa em pé. Informa, mas não vale nota.
