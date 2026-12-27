@@ -6,6 +6,15 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.43
+
+- Raio-X, na câmera: o corpo e os ângulos são marcados em tempo real, com liga e desliga (na tela do Raio-X e no menu da câmera). O modelo carrega enquanto se procura o aro, e jogador mais longe também é marcado.
+- Raio-X, análise: até oito fotos por arremesso, rolando para o lado; áreas que abrem e fecham (Pernas, Braço, Tronco e Ritmo); em cada medida, o que a pessoa fez, o ideal e quanto faltou ou passou (`Check.ideal`, `Check.gapText` em `Form.kt`).
+- Raio-X, treino: "Acertos e erros" compara os certos com os errados; a lista filtra Todos, Certos ou Errados sem mudar o número do arremesso.
+- Raio-X, comparar: tela refeita, com os dois arremessos parados no mesmo momento e as medidas dos dois em volta do ideal.
+- "Sem limite" aparece inteiro na escolha de quantos arremessos.
+- As bibliotecas do APK vão comprimidas (`useLegacyPackaging`): o arquivo ficou menor.
+
 ## Novidades da 0.42
 
 - Raio-X do arremesso (`XRay.kt`, `XRayScreen.kt` e, no motor, `Form.kt`): a cada arremesso, três fotos (Preparação, Soltura e Finalização) com o esqueleto e os ângulos, nota estimada, câmera lenta, comparação entre dois arremessos e resumo do treino. Pela câmera ou num vídeo da galeria. As fotos ficam só no celular. Função fechada: só aparece nas contas liberadas no painel master, em Conta > "Raio-X do arremesso" (coluna `raiox`).

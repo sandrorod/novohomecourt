@@ -79,7 +79,7 @@ private sealed interface Screen {
     data object Tabs : Screen
     data class Shoot(val drill: Drill, val players: List<Player>, val video: Uri? = null, /** Treino com gravação ligada. */ val rec: Boolean = false, val xray: Boolean = false) : Screen
     /** Raio-X do arremesso: a entrada, um treino, um arremesso ou dois lado a lado. */
-    data class Ray(val session: Long? = null, val shot: Long? = null, val other: Long? = null) : Screen
+    data class Ray(val session: Long? = null, val shot: Long? = null, val other: Long? = null, /** A comparação foi aberta pelo resumo do treino, e volta para ele. */ val whole: Boolean = false) : Screen
     data class Intro(val drill: Drill, /** O treino do técnico de que ele faz parte. */ val plan: CoachPlan? = null, val from: Screen = Tabs) : Screen
     data class Guide(val drill: Drill) : Screen
     data object Messages : Screen
@@ -192,11 +192,11 @@ class MainActivity : ComponentActivity() {
     val make: () -> Unit = { planning = if (!account.admin) Planning(own = true) else if (store.player == NOBODY) Planning() else account.memberOf(store.player)?.let { m -> Planning(own = true, owner = m.id) } }
     if (gate) WelcomeScreen(store, account) else if (account.signedIn && account.mustAccept && screen == Screen.Tabs) TermsScreen(account) else when (val s = screen) {
         is Screen.Shoot -> key(s) { ShootScreen(s.drill, s.players, s.video, store, coach, s.rec, s.xray) { id -> screen = if (id == null) origin else if (s.xray) Screen.Ray(id) else Screen.Detail(id, origin) } }
-        is Screen.Ray -> { val back = { screen = if (s.other != null) Screen.Ray(s.session, s.shot) else if (s.shot != null) Screen.Ray(s.session) else if (s.session != null) Screen.Ray() else Screen.Tabs }
+        is Screen.Ray -> { val back = { screen = if (s.other != null && !s.whole) Screen.Ray(s.session, s.shot) else if (s.shot != null) Screen.Ray(s.session) else if (s.session != null) Screen.Ray() else Screen.Tabs }
             LaunchedEffect(account.canLab) { if (!account.canLab && !BuildConfig.TEST) screen = Screen.Tabs }; BackHandler { back() }; val rolls = remember { mutableMapOf<Screen, ScrollState>() }
             key(s.session, s.shot, s.other != null) { Page(rolls.getOrPut(Screen.Ray(s.session, s.shot, s.other)) { ScrollState(0) }) { val ses = s.session; val one = s.shot
-                if (ses == null) XRayHome(store, back, { screen = Screen.Ray(it) }, { ray(null, true) }) { ray(it, false) } else if (one == null) XRaySession(store, ses, back, { screen = Screen.Ray(ses, it) }) { a, b -> screen = Screen.Ray(ses, a, b) }
-                else XRayShot(store, ses, one, s.other, back) { a, b -> screen = Screen.Ray(ses, a, b) } } } }
+                if (ses == null) XRayHome(store, back, { screen = Screen.Ray(it) }, { ray(null, true) }) { ray(it, false) } else if (one == null) XRaySession(store, ses, back, { screen = Screen.Ray(ses, it) }) { a, b -> screen = Screen.Ray(ses, a, b, true) }
+                else XRayShot(store, ses, one, s.other, back) { a, b -> screen = Screen.Ray(ses, a, b, s.whole && b != null) } } } }
         is Screen.Intro -> { BackHandler { screen = s.from }; IntroScreen(store, coach, s.drill, { screen = s.from }, { screen = Screen.Past(s.drill, s) }) { start(s.drill, s.plan) } }
         is Screen.Guide -> key(s) { WarmScreen(s.drill, store.player, store, coach) { screen = origin } }
         is Screen.Messages -> { LaunchedEffect(account.signedIn) { if (!account.signedIn) screen = Screen.Tabs }; BackHandler { screen = Screen.Tabs }; Box(Modifier.fillMaxSize().background(Ground).safeDrawingPadding()) { TabPage({ TopBar("Mensagens", { screen = Screen.Tabs }) }) { MessagesScreen(account) { message = it } } } }
@@ -374,7 +374,7 @@ fun shortName(n: String): String { val w = n.trim().split(Regex("\\s+")).filter 
     val hero = @Composable { m: Modifier -> Column(m.clip(RoundedCornerShape(20.dp)).background(Card)) {
         // Em teste: só nas contas liberadas no painel.
         if (account.canLab) Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Abrir o Raio-X do arremesso", onClick = ray).background(Ball).padding(horizontal = if (side) 14.dp else 18.dp, vertical = if (side) 8.dp else 13.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(Ic.BODY, Color.White, 24)
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Fit("Raio-X do arremesso", 17f, color = Color.White, weight = FontWeight.Bold); if (!side) Fit("Três fotos, ângulos do corpo e nota", 13f, color = Color.White) }; Glyph(Ic.NEXT, Color.White, 20) }
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Fit("Raio-X do arremesso", 17f, color = Color.White, weight = FontWeight.Bold); if (!side) Fit("Até oito fotos, ângulos e nota", 13f, color = Color.White) }; Glyph(Ic.NEXT, Color.White, 20) }
         Scene(free, if (side) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().height(236.dp), run = true, foot = .93f, scale = .86f)
         Column(Modifier.padding(horizontal = if (side) 14.dp else 18.dp).padding(top = if (side) 8.dp else 12.dp, bottom = if (side) 12.dp else 18.dp)) {
             Text("Arremesso livre", color = Ink, fontWeight = FontWeight.Bold, fontSize = if (side) 19.sp else 22.sp, letterSpacing = (-.2).sp)

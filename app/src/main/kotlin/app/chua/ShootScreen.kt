@@ -187,7 +187,7 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
         for ((id, q) in box.feet) { if (g.shots.none { it.shot.id == id && it.shot.x == null }) continue; g.place(id, locate(q) ?: continue) } }
     val eyes = remember { Eyes(ctx) { main.execute { place() } }.also { box.eyes = it } }
     DisposableEffect(Unit) { onDispose { eyes.close() } }
-    val xr = remember { if (xray) XRay(ctx, video != null) { eyes.sight }.also { x -> box.over = x::paint } else null }; val tags = rememberTextMeasurer(); var shownT by remember { mutableLongStateOf(0L) }
+    val xr = remember { if (xray) XRay(ctx, video != null) { eyes.sight }.also { x -> x.show = store.text(XRAY_LIVE) != "0"; box.over = x::paint } else null }; val tags = rememberTextMeasurer(); var shownT by remember { mutableLongStateOf(0L) }
     DisposableEffect(Unit) { onDispose { box.over = null; xr?.close() } }
     /** Sem linhas reconhecidas, tenta de novo daqui a pouco (aí já vale a estimativa). */
     fun retry() { android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ place() }, 6500) }
@@ -290,9 +290,11 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
             if (TestFlags.rec) { box.wantRec = true; main.execute { recording = true } }
             try {
                 var end: Frame? = null; var skipped = 0
-                VideoFrames(ctx, video, xr?.let { it::raw }).read(realTime = false, late = { t -> reel.lead(t) < if (box.wantRec) -400 else 60 }) { f ->
+                VideoFrames(ctx, video, xr?.let { it::raw }).read(realTime = false, late = { t -> (xr == null || box.wantRec) && reel.lead(t) < if (box.wantRec) -400 else 60 }) { f ->
                     // Gravando com a análise atrasada: este quadro só é mostrado e gravado, sem passar pela contagem. Assim o vídeo salvo não picota.
                     val st = reel.state; if (box.wantRec && st != null && reel.lead(f.tMs) < 60 && skipped < 3) { skipped++; reel.ready += Ready(f.tMs, draw.submit(java.util.concurrent.Callable { f.toBitmap(null) }), st) } else { skipped = 0; ahead(f, draw) }; end = f
+                    // Raio-X de vídeo: ninguém espera na quadra. Num celular lento, o vídeo anda mais devagar para o recorte não perder o jogador. A imagem toda é olhada a cada 420 a 600 ms (Looks), então o prazo é maior que isso.
+                    if (xr != null && !box.wantRec) { val stop = SystemClock.elapsedRealtime() + 6000; while (isActive && !eyes.broken && (eyes.sight?.f?.tMs ?: 0L) < f.tMs - 750 && SystemClock.elapsedRealtime() < stop) Thread.sleep(5) }
                     while (isActive && game?.finished != true && (reel.lead(f.tMs) > Looks.MAX || reel.ready.size > 100)) Thread.sleep(5)
                     isActive && game?.finished != true }
                 // Vídeo cortado logo depois da cesta: segue parado no último quadro para o lance ser decidido.

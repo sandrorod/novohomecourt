@@ -32,6 +32,8 @@ class FormTest {
         assertTrue(f.right); assertEquals(550f, f.at.getValue(Phase.SET).tMs.toFloat(), 60f); assertEquals(1000f, f.at.getValue(Phase.RELEASE).tMs.toFloat(), 60f); assertEquals(1330f, f.at.getValue(Phase.FINISH).tMs.toFloat(), 60f)
         assertEquals(110f, f.knee.getValue(Phase.SET), 6f); assertEquals(172f, f.elbow.getValue(Phase.RELEASE), 10f); assertEquals(3f, f["inclinacao"]!!.value, 1f); assertTrue("nota ${f.score}", f.score >= 90); assertTrue(f.checks.all { it.tip == null }) }
     @Test fun relogioDoMotorPodeErrar() { for (d in listOf(-200L, -100L, 100L, 250L)) { val f = FormReader.read(shot(), 1000 + d)!!; assertEquals("$d", 1000f, f.at.getValue(Phase.RELEASE).tMs.toFloat(), 60f) } }
+    @Test fun costumeSoDesempata() { assertTrue(FormReader.read(shot(), 1000, habit = 45f)!!.right); assertFalse(FormReader.read(shot(right = false), 1000, habit = 5f)!!.right); assertTrue(FormReader.read(shot(), 1000)!!.lean > 0f) }
+    @Test fun corpoDeCabecaParaBaixoNaoVale() { val l = shot(); val turned = Stance(l[2].tMs, l[2].p.mapValues { Pt(it.value.x, 1000f - it.value.y) }); val got = FormReader.sane(l.take(2) + turned + l.drop(3), 1000); assertEquals(l.size - 1, got.size); assertTrue(got.none { it === turned }) }
     @Test fun canhoto() { assertFalse(FormReader.read(shot(right = false), 1000)!!.right) }
     @Test fun apontaCadaDefeito() {
         fun bad(l: List<Stance>) = FormReader.read(l, 1000)!!.checks.filter { it.tip != null }.map { it.id }
@@ -45,6 +47,16 @@ class FormTest {
         // Antes da subida, outra cena com o jogador em outro lugar; no meio, uma leitura absurda.
         val l = shot().map { s -> if (s.tMs < 400) Stance(s.tMs, s.p.mapValues { Pt(it.value.x + 400, it.value.y - 30) }) else if (s.tMs == 700L) Stance(s.tMs, s.p.mapValues { Pt(it.value.x, if (it.key >= 25) 380f else it.value.y) }) else s }
         val f = FormReader.read(l, 1000)!!; assertEquals(110f, f.knee.getValue(Phase.SET), 6f); assertTrue(f.at.getValue(Phase.SET).tMs in 450..650) }
+    @Test fun idealEQuantoFaltou() {
+        fun c(v: Float, u: String, a: Float, b: Float) = Check("", "", v, u, a, b, 1f, 1, null)
+        assertEquals("Passou 16°", c(156f, "°", 95f, 140f).gapText); assertEquals("Faltou 12°", c(83f, "°", 95f, 140f).gapText); assertEquals("No ideal", c(140.4f, "°", 95f, 140f).gapText); assertEquals("95° a 140°", c(1f, "°", 95f, 140f).ideal)
+        assertEquals("até 10°", c(3f, "°", 0f, 10f).ideal); assertEquals("0,35 s ou mais", c(.2f, "s", .35f, 9f).ideal); assertEquals("Faltou 0,15 s", c(.2f, "s", .35f, 9f).gapText) }
+    @Test fun momentosEmOrdemESemRepetir() {
+        val t = (-1200..800 step 50).toList(); val m = FormReader.moments(t, t.map { true }, -500, 330)
+        assertEquals(listOf("Início", "Preparação", "Subida", "Armação", "Soltura", "Bola no ar", "Finalização", "Queda"), m.map { it.title }); assertEquals(m.size, m.map { it.frame }.toSet().size); assertEquals(0, t[m.first { it.phase == Phase.RELEASE }.frame])
+        // Poucos quadros ou corpo não lido: mostra menos, sem inventar.
+        assertEquals(listOf("Preparação", "Soltura", "Finalização"), FormReader.moments(listOf(-500, 0, 330), listOf(true, true, true), -500, 330).map { it.title })
+        assertEquals(emptyList<Moment>(), FormReader.moments(t, t.map { false }, -500, 330)) }
     @Test fun regularidade() { fun s(a: Float) = listOf("joelho" to a, "cotovelo" to 170f)
         assertNull(FormReader.steady(listOf(s(1f), s(2f)))); assertEquals(100, FormReader.steady(listOf(s(110f), s(110f), s(110f)))); assertTrue(FormReader.steady(listOf(s(90f), s(120f), s(150f)))!! < 60) }
 }
