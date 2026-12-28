@@ -46,10 +46,14 @@ class Snap(val t: Long, val w: Int, val h: Int, val nv: ByteArray, val ox: Float
 /** Um quadro guardado do Raio-X: [t] em ms a partir da soltura e as juntas em pixels da própria foto. */
 class XFrame(val t: Int, val w: Int, val h: Int, val p: Map<Int, Pt>) { /** As juntas para desenhar: só as que a imagem mostra. */ val seen by lazy { FormReader.visible(p) } }
 /** O Raio-X guardado de um arremesso. */
-class XShot(val id: Long, val session: Long, val began: Long, val right: Boolean, val score: Int, val checks: List<Check>, val photos: Map<Phase, XFrame>, val elbow: Map<Phase, Float>, val knee: Map<Phase, Float>, val frames: List<XFrame>) {
+class XShot(val id: Long, val session: Long, val began: Long, val right: Boolean, val score: Int, private val read: List<Check>, val photos: Map<Phase, XFrame>, val elbow: Map<Phase, Float>, val knee: Map<Phase, Float>, val frames: List<XFrame>,
+    /** O instante mais alto do salto. */ val peak: Int? = null, /** Altura da pessoa, em cm. */ val tall: Int = 170, /** Para onde ficava a cesta, em graus a partir da câmera; nulo: não deu para saber. */ var basket: Float? = null) {
+    /** As medidas. Quando só a direção de cada pé deu para ler, a diferença entre eles vem dela: a tabela não pode dizer que falta o que o desenho mostra. */
+    val checks by lazy { read + listOfNotNull(aims?.takeIf { read.isNotEmpty() && read.none { it.id == "pes_direcao" } }?.let { FormReader.apartCheck(kotlin.math.abs(it.left - it.right)) }) }
     operator fun get(id: String) = checks.firstOrNull { it.id == id }
     /** As fotos para mostrar, do começo do movimento à queda. */
     val moments by lazy { FormReader.moments(frames.map { it.t }, frames.map { it.p.size >= 10 }, photos[Phase.SET]?.t, photos[Phase.FINISH]?.t) }
+    /** Para que lado cada pé apontava na hora de subir, em relação à cesta. */ val aims by lazy { photos[Phase.RELEASE]?.let { z -> FormReader.aims(frames.map { Stance(it.t.toLong(), it.p) }, z.t.toLong(), basket) }?.let { a -> read.firstOrNull { it.id == "pes_direcao" }?.let { a.spread(it.value) } ?: a } }
     /** O joelho em cada quadro da câmera lenta. */ val bends by lazy { FormReader.knees(frames.map { Stance(it.t.toLong(), it.p) }, right) }
 }
 
@@ -79,7 +83,7 @@ object XRays {
     private fun write(c: Context, x: XShot, tmp: File, photos: Map<Phase, ByteArray>, moves: List<ByteArray>) {
         for ((p, b) in photos) File(tmp, "f${p.ordinal}.jpg").writeBytes(b); moves.forEachIndexed { i, b -> File(tmp, "m$i.jpg").writeBytes(b) }
         fun by(m: Map<Phase, Float>) = JSONObject().also { o -> for ((k, v) in m) o.put(k.name, v.toDouble()) }
-        File(tmp, "d.json").writeText(JSONObject().apply { put("sessao", x.session); put("inicio", x.began); put("direita", x.right); put("nota", x.score); put("cotovelo", by(x.elbow)); put("joelho", by(x.knee))
+        File(tmp, "d.json").writeText(JSONObject().apply { put("sessao", x.session); put("inicio", x.began); put("direita", x.right); put("nota", x.score); put("altura", x.tall); x.peak?.let { put("auge", it) }; x.basket?.let { put("cesta", it.toDouble()) }; put("cotovelo", by(x.elbow)); put("joelho", by(x.knee))
             put("medidas", JSONArray().also { a -> for (k in x.checks) a.put(JSONObject().put("id", k.id).put("nome", k.name).put("v", k.value.toDouble()).put("un", k.unit).put("de", k.lo.toDouble()).put("ate", k.hi.toDouble()).put("vale", k.points.toDouble()).put("peso", k.weight).put("dica", k.tip ?: "")) })
             put("fotos", JSONObject().also { o -> for ((p, f) in x.photos) o.put(p.name, JSONObject().put(f)) }); put("quadros", JSONArray().also { a -> for (f in x.frames) a.put(JSONObject().put(f)) }) }.toString())
         val to = dir(c, x.id); to.deleteRecursively(); tmp.renameTo(to)
@@ -92,13 +96,15 @@ object XRays {
     fun load(c: Context, id: Long): XShot? = runCatching { val o = JSONObject(File(dir(c, id), "d.json").readText())
         fun by(k: String) = o.getJSONObject(k).let { j -> Phase.entries.filter { j.has(it.name) }.associateWith { j.getDouble(it.name).toFloat() } }
         val f = o.getJSONObject("fotos"); val q = o.getJSONArray("quadros"); val m = o.getJSONArray("medidas")
-        val saved = (0 until m.length()).map { m.getJSONObject(it).let { k -> Check(k.getString("id"), k.getString("nome"), k.getDouble("v").toFloat(), k.getString("un"), k.getDouble("de").toFloat(), k.getDouble("ate").toFloat(), k.getDouble("vale").toFloat(), k.getInt("peso"), k.getString("dica").ifEmpty { null }) } }; val photos = Phase.entries.filter { f.has(it.name) }.associateWith { frame(f.getJSONObject(it.name)) }; val frames = (0 until q.length()).map { frame(q.getJSONObject(it)) }
+        val saved = (0 until m.length()).map { m.getJSONObject(it).let { k -> Check(k.getString("id"), if (k.getString("id") == "impulso") "Altura do salto" else k.getString("nome"), k.getDouble("v").toFloat(), k.getString("un"), k.getDouble("de").toFloat(), k.getDouble("ate").toFloat(), k.getDouble("vale").toFloat(), k.getInt("peso"), k.getString("dica").ifEmpty { null }) } }; val photos = Phase.entries.filter { f.has(it.name) }.associateWith { frame(f.getJSONObject(it.name)) }; val frames = (0 until q.length()).map { frame(q.getJSONObject(it)) }
         // Os guardados antes de a direção dos pés existir ganham a medida aqui, pelos pontos que já tinham. A nota deles não muda.
         val feet = if (saved.isEmpty() || saved.any { it.id == "pes_direcao" }) null else photos[Phase.RELEASE]?.let { z -> FormReader.feet(frames.map { Stance(it.t.toLong(), it.p) }, z.t.toLong()) }
         XShot(id, o.getLong("sessao"), o.getLong("inicio"), o.getBoolean("direita"), o.getInt("nota"), saved + listOfNotNull(feet),
-            photos, by("cotovelo"), by("joelho"), frames) }.getOrNull()
+            photos, by("cotovelo"), by("joelho"), frames, if (o.has("auge")) o.getInt("auge") else null, o.optInt("altura", 170), if (o.has("cesta")) o.getDouble("cesta").toFloat() else null) }.getOrNull()
     /** Os Raio-X de um treino, na ordem dos arremessos. O número do arremesso pode ser reaproveitado pelo banco: vale só se for do mesmo treino. */
-    fun of(c: Context, s: Session, shots: List<SavedShot>): List<Pair<SavedShot, XShot?>> = shots.map { it to load(c, it.id)?.takeIf { x -> x.session == s.id && x.began == s.start } }
+    fun of(c: Context, s: Session, shots: List<SavedShot>): List<Pair<SavedShot, XShot?>> = shots.map { it to load(c, it.id)?.takeIf { x -> x.session == s.id && x.began == s.start }?.also { x ->
+        // Guardado antes de a direção da cesta existir: se a bola subiu quase reta na imagem, a câmera estava atrás, na linha da cesta.
+        if (x.basket == null && it.arc.size > 3 && it.arc.maxOf { p -> p.first } - it.arc.minOf { p -> p.first } < 1.5f && it.arc.first().second > 0f) x.basket = 0f } }
     fun any(c: Context) = root(c).list()?.any { it.toLongOrNull() != null } == true
 }
 
@@ -181,7 +187,7 @@ class XRay(private val ctx: Context, /** Vídeo da galeria: ninguém está esper
         val q = (t - a.tMs).toFloat() / (b.tMs - a.tMs); val m = (0..32).mapNotNull { k -> val x = a[k]; val y = b[k]; if (x == null || y == null) null else k to (x.first + (y.first - x.first) * q to x.second + (y.second - x.second) * q) }.toMap(); Body(m, m.keys, t, false) }
 
     // ---- a medida de cada arremesso
-    private class Job(val height: Int) { var id: Long? = null; var session = 0L; var began = 0L; var out: Triple<Form, List<Pair<Snap, Stance>>, Map<Phase, Snap>>? = null; var done = false; var dead = false; /** Apagado pela pessoa. */ @Volatile var gone = false }
+    private class Job(val height: Int, val basket: Float?) { var id: Long? = null; var session = 0L; var began = 0L; var out: Triple<Form, List<Pair<Snap, Stance>>, Map<Phase, Snap>>? = null; var done = false; var dead = false; /** Apagado pela pessoa. */ @Volatile var gone = false }
     @Volatile private var measuring = false
     /** De que braço cada pessoa vem arremessando neste treino. */ private val arms = HashMap<Int, ArrayList<Float>>()
     private val worker = Executors.newSingleThreadExecutor { Thread(it).apply { priority = 4 } }
@@ -196,11 +202,11 @@ class XRay(private val ctx: Context, /** Vídeo da galeria: ninguém está esper
     /** Resultado de cada arremesso deste treino; nulo = o corpo não apareceu bem. */ val results = mutableStateMapOf<Long, XShot?>()
 
     /** Um arremesso foi decidido: separa os quadros dele, antes que saiam da memória, e começa a medir. [fw]: largura do quadro em que o motor viu os pés. */
-    fun take(s: Shot, height: Int, fw: Int) { if (closed) return
+    fun take(s: Shot, height: Int, fw: Int, /** Para onde fica a cesta (Placer.aim). */ basket: Float? = null) { if (closed) return
         // No vídeo, a leitura espera a fila andar; na câmera, com a fila cheia, este arremesso fica sem medida.
         if (film) { val stop = SystemClock.elapsedRealtime() + 30_000; while (!closed && waiting.get() >= 3 && SystemClock.elapsedRealtime() < stop) Thread.sleep(25) }
         val leave = minOf(s.startMs, s.arc.firstOrNull()?.tMs ?: s.startMs); val span = leave - 1350..leave + 1300
-        val job = Job(height); synchronized(jobs) { jobs[s] = job }; if (waiting.get() >= 3) { job.done = true; return }; val first = synchronized(ring) { ring.filter { it.t in span } }; waiting.incrementAndGet(); main.execute { XRays.busy++ }
+        val job = Job(height, basket); synchronized(jobs) { jobs[s] = job }; if (waiting.get() >= 3) { job.done = true; return }; val first = synchronized(ring) { ring.filter { it.t in span } }; waiting.incrementAndGet(); main.execute { XRays.busy++ }
         fun over() { waiting.decrementAndGet(); main.execute { XRays.busy = (XRays.busy - 1).coerceAtLeast(0) } }
         try { worker.execute { try {
             // O braço no alto depois da soltura ainda pode estar chegando da câmera.
@@ -216,7 +222,7 @@ class XRay(private val ctx: Context, /** Vídeo da galeria: ninguém está esper
             // Os pontos de cada quadro, para refinar a leitura no computador (BodyBench).
             if (BuildConfig.TEST) for ((_, z) in seen) android.util.Log.d("Corpo", "$leave ${z.tMs} " + z.p.entries.joinToString(" ") { "${it.key} ${it.value.x.toInt()} ${it.value.y.toInt()}" })
             val form = FormReader.read(seen.map { it.second }, leave, height, FormReader.habit(arms[s.who].orEmpty()))?.takeIf { mine(it, s.from, fw, got.firstOrNull()?.fw ?: fw) }?.also { arms.getOrPut(s.who) { ArrayList() } += it.lean }
-            if (BuildConfig.TEST) android.util.Log.d("Chua", "raio-x ${pick.size} quadros, ${seen.size} corpos em ${SystemClock.elapsedRealtime() - t0} ms, soltura ${form?.at?.get(Phase.RELEASE)?.tMs?.minus(leave)} nota ${form?.score} " + form?.checks?.joinToString { "${it.id}=${it.text}" })
+            if (BuildConfig.TEST) android.util.Log.d("Chua", "raio-x ${pick.size} quadros, ${seen.size} corpos em ${SystemClock.elapsedRealtime() - t0} ms, soltura ${form?.at?.get(Phase.RELEASE)?.tMs?.minus(leave)} nota ${form?.score} cesta ${basket?.toInt()} pés ${FormReader.aims(seen.map { it.second }, form?.at?.get(Phase.RELEASE)?.tMs ?: leave, basket)?.let { "${it.left.toInt()}/${it.right.toInt()} ${it.way}" }} " + form?.checks?.joinToString { "${it.id}=${it.text}" })
             if (form != null) { val calm = FormReader.calm(seen.map { it.second }); val ok = FormReader.sane(seen.map { it.second }, leave).mapTo(HashSet()) { it.tMs }
                 // Leitura absurda (um corpo minúsculo na tabela, por exemplo): na câmera lenta fica só a foto.
                 job.out = Triple(form, seen.mapIndexed { i, q -> q.first to if (q.first.t in ok) calm[i] else Stance(q.first.t, emptyMap()) }.map { (q, z) -> q to (form.at.values.firstOrNull { it.tMs == z.tMs } ?: z) }, form.at.mapValues { (_, z) -> got.minBy { abs(it.t - z.tMs) } }) }
@@ -229,7 +235,7 @@ class XRay(private val ctx: Context, /** Vídeo da galeria: ninguém está esper
     private fun keep(j: Job) { val id = synchronized(j) { if (!j.done || j.dead) return; val i = j.id ?: return; j.dead = true; i }
         val o = j.out; j.out = null; if (o == null) { main.execute { if (!j.gone) results[id] = null }; return }; val (form, seen, shots) = o; val zero = form.at.getValue(Phase.RELEASE).tMs
         fun f(s: Snap, z: Stance) = XFrame((z.tMs - zero).toInt(), s.w, s.h, z.p.mapValues { Pt((it.value.x - s.ox) / s.s, (it.value.y - s.oy) / s.s) })
-        val x = XShot(id, j.session, j.began, form.right, form.score, form.checks, form.at.mapValues { (p, z) -> f(shots.getValue(p), z) }, form.elbow, form.knee, seen.map { (s, z) -> f(s, z) })
+        val x = XShot(id, j.session, j.began, form.right, form.score, form.checks, form.at.mapValues { (p, z) -> f(shots.getValue(p), z) }, form.elbow, form.knee, seen.map { (s, z) -> f(s, z) }, form.peak?.let { (it - zero).toInt() }, j.height, j.basket)
         val ok = runCatching { XRays.save(ctx, x, shots.mapValues { it.value.jpeg(88) }, seen.map { it.first.jpeg(74) }) { j.gone } }.getOrDefault(false)
         main.execute { if (!j.gone) { full = !ok; results[id] = if (ok) x else null }; XRays.version++ } }
 

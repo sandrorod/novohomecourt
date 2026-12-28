@@ -182,6 +182,7 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
     LaunchedEffect(Unit) { if (autoRec && video == null) { recording = true; box.wantRec = true } }
     fun toggleRec() { recNote = null; recording = !recording; box.wantRec = recording }
     /** Lugar de cada arremesso no mapa. Marcado uma vez, não muda mais: as linhas da quadra podem ser refeitas depois. */
+    /** Para onde o arremessador via a cesta, para saber se os pés apontam para ela. */ fun aim(s: Shot) = s.from?.let { box.placer.aim(it, box.w, box.h, box.zoom) }
     fun locate(q: Feet) = box.placer.where(q, box.w, box.h, box.zoom, box.eyes?.court, !store.sideView)
     fun place() { val g = game ?: return
         for ((id, q) in box.feet) { if (g.shots.none { it.shot.id == id && it.shot.x == null }) continue; g.place(id, locate(q) ?: continue) } }
@@ -223,7 +224,7 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
         if (st.cuts != box.cuts) { if (st.cuts > 0) { eyes.cut(); box.placer.cut() }; box.cuts = st.cuts }
         eyes.drain { e.see(it); box.placer.see(it) }
         fun fly(s: Shot, h: Hoop, c: Int) { if (BuildConfig.TEST) android.util.Log.d("Chua", "adiantado ${s.result} aro ${s.rimMs(h)} visto ${f.tMs} folga ${reel.lead(f.tMs)}")
-            xr?.take(s, players[0].heightCm, f.w); reel.flies += Fly(s, h, s.arc.map { ArcPoint((it.x - h.cx) / h.w, (it.y - h.cy) / h.w, it.tMs) }, s.rimMs(h), c, s.from?.let { q -> locate(q) }) }
+            xr?.take(s, players[0].heightCm, f.w, aim(s)); reel.flies += Fly(s, h, s.arc.map { ArcPoint((it.x - h.cx) / h.w, (it.y - h.cy) / h.w, it.tMs) }, s.rimMs(h), c, s.from?.let { q -> locate(q) }) }
         st.finished?.let { fly(it, st.hoop, st.cuts) }
         if (!show) return
         eyes.offer(f, st.busy, st.hoop.takeIf { st.hoopSeen })
@@ -262,7 +263,7 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
         // Corte no vídeo: nada do que foi desenhado na cena anterior vale nesta.
         if (st.cuts != box.cuts) { if (st.cuts > 0) { eyes.cut(); box.placer.cut(); box.rec?.let { it.last = it.last?.copy(first = emptyList()) }; main.execute { lastArc = null }; box.scene = g.shots.size + if (st.finished != null) 1 else 0 }; box.cuts = st.cuts }
         eyes.drain { e.see(it); box.placer.see(it) }
-        st.finished?.let { s -> xr?.take(s, players[0].heightCm, f.w); scored(s, st.hoop, g, f.tMs) }
+        st.finished?.let { s -> xr?.take(s, players[0].heightCm, f.w, aim(s)); scored(s, st.hoop, g, f.tMs) }
         film(f.w, f.h, g) { it.frame(f, st) }
     }
     fun freeze(f: Frame) { stillPic = f.toBitmap(null); still = f; dims = f.w to f.h }
@@ -302,7 +303,7 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
                 end?.let { f -> for (i in 1..45) if (isActive) ahead(Frame(f.w, f.h, f.y, f.u, f.v, f.tMs + i * 33L), draw, show = false)
                     eyes.drain { box.engine?.see(it) }
                     // O que só o modelo de visão viu no fim do vídeo também conta.
-                    box.engine?.let { e -> e.close(f.tMs + 1500).forEach { s -> val h = reel.ready.lastOrNull()?.st?.hoop ?: box.found!!.hoop; xr?.take(s, players[0].heightCm, f.w); reel.flies += Fly(s, h, s.arc.map { ArcPoint((it.x - h.cx) / h.w, (it.y - h.cy) / h.w, it.tMs) }, s.rimMs(h), box.cuts, s.from?.let { q -> locate(q) }) } } }
+                    box.engine?.let { e -> e.close(f.tMs + 1500).forEach { s -> val h = reel.ready.lastOrNull()?.st?.hoop ?: box.found!!.hoop; xr?.take(s, players[0].heightCm, f.w, aim(s)); reel.flies += Fly(s, h, s.arc.map { ArcPoint((it.x - h.cx) / h.w, (it.y - h.cy) / h.w, it.tMs) }, s.rimMs(h), box.cuts, s.from?.let { q -> locate(q) }) } } }
             } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (t: Throwable) { if (BuildConfig.TEST) android.util.Log.e("Chua", "vídeo", t); error = "A leitura do vídeo parou no meio. Tente um MP4 gravado pela câmera do celular." }
             finally { reel.ended = true; draw.shutdown() }
         } }

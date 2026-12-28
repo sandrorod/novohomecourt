@@ -95,6 +95,13 @@ class Placer(/** Vídeo da galeria pode ter sido cortado ou aproximado; a câmer
         return if (c != null && est != null) Pt((c.x + est.x) / 2f, (c.y + est.y) / 2f) else c ?: est
     }
 
+    /** Para onde fica a cesta, para quem está em [q]: em graus a partir da linha que vai da câmera até ele. 0 é bem atrás dele, positivo para a direita da imagem. Nulo quando não dá para saber: pés fora da imagem ou embaixo da cesta. */
+    @Synchronized fun aim(q: Feet, w: Int, h: Int, zoom: Float): Float? { if (w <= 0 || q.hoop.w < 5f || q.h < 24f) return null
+        val f = focal(w, h, zoom); val c = eye(); val k = scale(); val turn = atan((q.x - w / 2f) / f) - atan((q.hoop.cx - w / 2f) / f); val low = (q.y - q.hoop.cy) - q.hoop.w * (RIM - c) / WIDE
+        val a = if (low > 4f) f * c / low else null; val b = f * TALL / q.h; val near = (if (a != null && a / b in .6f..1.7f) sqrt(a * b) else b) * k; val far = f * WIDE / q.hoop.w * k
+        val y = far - near * cos(turn); val x = near * sin(turn); if (hypot(x, y) < 1.5f) return null
+        return Math.toDegrees((atan2(-x, y) - turn).toDouble()).toFloat() }
+
     /** [view]: câmera em relação à quadra, se as linhas foram reconhecidas. */
     @Synchronized fun locate(q: Feet, w: Int, h: Int, zoom: Float, view: CourtView?, behind: Boolean = true): Pt? {
         if (w <= 0 || q.hoop.w < 5f) return null

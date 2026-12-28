@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextMeasurer
@@ -42,6 +43,8 @@ import androidx.compose.ui.unit.sp
 import app.chua.core.Check
 import app.chua.core.FormReader
 import app.chua.core.Phase
+import app.chua.core.Together
+import app.chua.core.Track
 import app.chua.core.Pt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -76,8 +79,6 @@ fun DrawScope.xbody(p: Map<Int, Offset>, right: Boolean, m: TextMeasurer?, groun
     for ((a, b) in BONES) { val x = p[a] ?: continue; val y = p[b] ?: continue; drawLine(Color.Black, x, y, w * 1.9f, StrokeCap.Round, alpha = .35f); drawLine(if (a in arm && b in arm) Ball else bone, x, y, w, StrokeCap.Round) }
     p[23]?.let { a -> p[24]?.let { b -> val e = (b - a) * .35f; drawLine(Gold, a - e, b + e, w * 1.3f, StrokeCap.Round) } }
     p[0]?.let { n -> val ear = mid(7, 8) ?: n; drawCircle(bone, torso * .2f, (n + ear) / 2f, style = Stroke(w)) }
-    if (ground && soles.size == 2) for ((a, b) in soles) { val d = b - a; val u = d / d.getDistance(); val tip = a + u * maxOf(d.getDistance() * 1.35f, torso * .22f); val n = Offset(-u.y, u.x); val e = torso * .09f
-        for ((k, t) in listOf(Color.Black.copy(alpha = .35f) to w * 1.9f, Gold to w)) { drawLine(k, a, tip, t, StrokeCap.Round); drawLine(k, tip, tip - u * e + n * e * .8f, t, StrokeCap.Round); drawLine(k, tip, tip - u * e - n * e * .8f, t, StrokeCap.Round) } }
     for ((k, o) in p) if (k in 11..16 || k in 23..28) drawCircle(bone, w * .95f, o)
     if (angles) for ((q, hue) in listOf((if (right) Triple(12, 14, 16) else Triple(11, 13, 15)) to tones.first, (if (right) Triple(24, 26, 28) else Triple(23, 25, 27)) to tones.second)) { if (hue == tones.second && q.first >= 23 && FormReader.facing(p.mapValues { Pt(it.value.x, it.value.y) })) continue // de costas, a dobra não aparece na imagem: o ângulo desenhado seria falso
         if (q.first <= 12 && !FormReader.shows(p.mapValues { Pt(it.value.x, it.value.y) }, right)) continue
@@ -202,9 +203,10 @@ internal fun bends(x: XShot, p: Phase?, i: Int?): Pair<Float?, Float?> { val f =
 /** Os pés de perto, na base de onde a pessoa sobe; sem essa foto, na da preparação. */
 @Composable private fun FeetShot(x: XShot) { val c = LocalContext.current; val out = x.photos[Phase.RELEASE]?.t; val k = if (out == null) null else x.frames.indices.filter { x.frames[it].t in out - 450..out - 80 && XRays.move(c, x.id, it).exists() }.minByOrNull { abs(x.frames[it].t - (out - 250)) }
     val f = (if (k != null) x.frames[k] else x.photos[Phase.SET]) ?: return; val l = listOf(27, 28, 29, 30, 31, 32).mapNotNull { f.p[it] }; if (l.size < 4) return; val img = picture(if (k != null) XRays.move(c, x.id, k) else XRays.photo(c, x.id, Phase.SET))
-    Canvas(Modifier.padding(bottom = 24.dp).widthIn(max = 420.dp).fillMaxWidth().aspectRatio(1.9f).clip(RoundedCornerShape(12.dp)).background(Color(0xFF17191C)).semantics { contentDescription = "Os pés antes de subir, com setas para onde apontam" }) { val r = size.width / size.height
+    Column(Modifier.padding(bottom = 24.dp).widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF17191C))) { Canvas(Modifier.fillMaxWidth().aspectRatio(1.9f).semantics { contentDescription = "Os pés antes de subir" }) { val r = size.width / size.height
         val x0 = l.minOf { it.x }; val x1 = l.maxOf { it.x }; val y0 = l.minOf { it.y }; val y1 = l.maxOf { it.y }; val h = maxOf((y1 - y0) * 2.2f, (x1 - x0) * 1.9f / r, f.h * .2f).coerceAtMost(minOf(f.h.toFloat(), f.w / r)); val w = h * r
-        shot(img, f, floatArrayOf(((x0 + x1) / 2 - w / 2).coerceIn(0f, (f.w - w).coerceAtLeast(0f)), ((y0 + y1) / 2 - h * .55f).coerceIn(0f, (f.h - h).coerceAtLeast(0f)), w, h), x.right, null, 12f) } }
+        shot(img, f, floatArrayOf(((x0 + x1) / 2 - w / 2).coerceIn(0f, (f.w - w).coerceAtLeast(0f)), ((y0 + y1) / 2 - h * .55f).coerceIn(0f, (f.h - h).coerceAtLeast(0f)), w, h), x.right, null, 12f) }
+        Soles(x, x["pes_direcao"]?.let(::tone) ?: Color.White, Modifier.fillMaxWidth().height(116.dp)) } }
 
 /** Ao trocar de arremesso começa do zero: o corpo novo não aparece sobre as fotos do anterior. */
 @Composable private fun SlowKeyed(l: List<Pair<String, XShot>>, wide: Boolean) = androidx.compose.runtime.key(l.map { it.second.id }) { Slow(l, wide) }
@@ -214,27 +216,29 @@ internal fun bends(x: XShot, p: Phase?, i: Int?): Pair<Float?, Float?> { val f =
     val clips = produceState<List<List<ImageBitmap?>>?>(null, ids) { value = withContext(Dispatchers.IO) { l.map { (_, x) -> x.frames.indices.map { i -> decode(XRays.move(ctx, x.id, i), l.size > 1)?.asImageBitmap() } } } }.value
     if (clips == null) { Box(Modifier.fillMaxWidth().height(200.dp), Alignment.Center) { CircularProgressIndicator(color = Ball) }; return }
     if (clips.any { c -> c.isEmpty() || c.count { it == null } > c.size / 3 }) { Text("A câmera lenta fica guardada só nos arremessos mais recentes. As fotos e as medidas continuam aqui.", color = Soft, fontSize = 13.sp, lineHeight = 20.sp); return }
-    val from = l.minOf { it.second.frames.first().t }; val to = l.maxOf { it.second.frames.last().t }; var t by remember(ids) { mutableFloatStateOf(from.toFloat()) }; var play by remember(ids) { mutableStateOf(true) }; var pose by remember(ids) { mutableStateOf<Phase?>(null) }; var bones by remember { mutableStateOf(true) }; var speed by remember { mutableFloatStateOf(.25f) }
+    // Dois arremessos no mesmo compasso: começam, soltam e terminam juntos, mesmo que um seja mais rápido.
+    val beat = remember(ids) { Together(l.map { (_, x) -> Track(x.frames.first().t, x.frames.last().t, x.photos.mapValues { it.value.t }) }) }; val from = if (l.size > 1) beat.from else l[0].second.frames.first().t; val to = if (l.size > 1) beat.to else l[0].second.frames.last().t; val own = { i: Int, v: Float -> if (l.size > 1) beat.own(i, v) else v }
+     var t by remember(ids) { mutableFloatStateOf(from.toFloat()) }; var play by remember(ids) { mutableStateOf(true) }; var pose by remember(ids) { mutableStateOf<Phase?>(null) }; var bones by remember { mutableStateOf(true) }; var speed by remember { mutableFloatStateOf(.25f) }
     LaunchedEffect(play, speed, ids) { var last = 0L; while (play) withFrameMillis { n -> if (last > 0) { t += (n - last) * speed; if (t > to + 250) t = from.toFloat() }; last = n } }
     // O recorte fica no quadril do jogador, pela média dos quadros vizinhos: não treme, não corta a pessoa nem sobra faixa vazia.
     val mids = remember(ids) { l.map { (_, x) -> val h = x.frames.map { f -> listOfNotNull(f.p[23], f.p[24]).takeIf { it.isNotEmpty() }?.map { it.x / f.w }?.average()?.toFloat() }; h.indices.map { i -> (maxOf(0, i - 4)..minOf(h.lastIndex, i + 4)).mapNotNull { h[it] }.takeIf { it.isNotEmpty() }?.average()?.toFloat() ?: .5f } } }
     val show = @Composable { w: Modifier -> Row(w, Arrangement.spacedBy(8.dp)) { l.forEachIndexed { i, (name, x) -> val ratio = if (l.size > 1) .62f else .78f
-        /* Parado num momento, cada arremesso mostra o seu próprio quadro dele. */ val at = pose?.let { x.photos[it]?.t?.toFloat() } ?: t; val k = x.frames.indices.minBy { abs(x.frames[it].t - at) }; val f = x.frames[k]; val bh = minOf(f.h.toFloat(), f.w / ratio); val box = floatArrayOf(((if (pose != null) listOfNotNull(f.p[23], f.p[24]).map { it.x }.takeIf { it.isNotEmpty() }?.average()?.toFloat() else null) ?: (mids[i][k] * f.w)).let { (it - bh * ratio / 2).coerceIn(0f, (f.w - bh * ratio).coerceAtLeast(0f)) }, f.h - bh, bh * ratio, bh)
-        Column(Modifier.weight(1f)) { Canvas(Modifier.fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(12.dp)).background(Color(0xFF17191C)).clickable(onClickLabel = if (play) "Pausar" else "Tocar") { play = !play; pose = null }) { shot(clips.getOrNull(i)?.getOrNull(k), f, box, x.right, m, if (l.size > 1) 12f else 15f, bones, tones(x, pose), pose != null || FormReader.raised(f.p, x.right)) }
+        /* Parado num momento, cada arremesso mostra o seu próprio quadro dele. */ val at = pose?.let { x.photos[it]?.t?.toFloat() } ?: own(i, t); val k = x.frames.indices.minBy { abs(x.frames[it].t - at) }; val f = x.frames[k]; val bh = minOf(f.h.toFloat(), f.w / ratio); val box = floatArrayOf(((if (pose != null) listOfNotNull(f.p[23], f.p[24]).map { it.x }.takeIf { it.isNotEmpty() }?.average()?.toFloat() else null) ?: (mids[i][k] * f.w)).let { (it - bh * ratio / 2).coerceIn(0f, (f.w - bh * ratio).coerceAtLeast(0f)) }, f.h - bh, bh * ratio, bh)
+        Column(Modifier.weight(1f)) { if (l.size > 1) Fit(name, 13f, Modifier.padding(bottom = 4.dp), color = Soft, min = 9f)
+            Canvas(Modifier.fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(12.dp)).background(Color(0xFF17191C)).clickable(onClickLabel = if (play) "Pausar" else "Tocar") { play = !play; pose = null }) { shot(clips.getOrNull(i)?.getOrNull(k), f, box, x.right, m, if (l.size > 1) 12f else 15f, bones, tones(x, pose), pose != null || FormReader.raised(f.p, x.right)) }
         } } } }
     val hand = @Composable { Row(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) { IconBtn(if (play) Ic.PAUSE else Ic.PLAY, if (play) "Pausar" else "Tocar", box = 44) { play = !play; pose = null }
         Slider(t.coerceIn(from.toFloat(), to.toFloat()), { play = false; pose = null; t = it }, Modifier.weight(1f).padding(horizontal = 8.dp), valueRange = from.toFloat()..to.toFloat(), colors = SliderDefaults.colors(thumbColor = Ball, activeTrackColor = Ball, inactiveTrackColor = Raised))
-        Text(if (pose != null) "parado" else if (abs(t) < 35) "soltura" else "%.2f s %s\nda soltura".format(br, abs(t) / 1000, if (t < 0) "antes" else "depois"), Modifier.width(92.dp), minLines = 2, color = Soft, fontSize = 13.sp, textAlign = TextAlign.End) }
+        Text(if (pose != null) "parado" else if (l.size > 1) (if (t < (beat.marks[Phase.SET] ?: -400) - 40) "início" else if (t < (beat.marks[Phase.SET] ?: -400) + 60) "preparação" else if (t < -35) "subida" else if (t < 35) "soltura" else if (t < (beat.marks[Phase.FINISH] ?: 330) + 60) "finalização" else "queda") else if (abs(t) < 35) "soltura" else "%.2f s %s\nda soltura".format(br, abs(t) / 1000, if (t < 0) "antes" else "depois"), Modifier.width(92.dp), minLines = if (l.size > 1) 1 else 2, color = Soft, fontSize = 13.sp, textAlign = TextAlign.End) }
     // Os momentos principais param a imagem; no lado a lado, os dois no mesmo ponto do movimento.
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { for (p in Phase.entries) if (l.all { it.second.photos[p] != null }) Chip(p.title, pose == p) { if (pose == p) { pose = null; play = true } else { pose = p; play = false; t = l[0].second.photos.getValue(p).t.toFloat() } }
-        val steps = listOf(.12f to "0,1×", .25f to "0,25×", .5f to "0,5×", 1f to "1×"); Chip("Velocidade ${steps.first { it.first == speed }.second}", false) { speed = steps[(steps.indexOfFirst { it.first == speed } + 1) % steps.size].first }; Chip(if (bones) "Esconder corpo" else "Mostrar corpo", false) { bones = !bones } } }
+    FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { for (p in Phase.entries) if (l.all { it.second.photos[p] != null }) Chip(p.title, pose == p) { if (pose == p) { pose = null; play = true } else { pose = p; play = false; t = (if (l.size > 1) beat.marks[p] else l[0].second.photos[p]?.t)?.toFloat() ?: 0f } }
+        val steps = listOf(.12f to "0,1×", .25f to "0,25×", .5f to "0,5×", 1f to "1×"); Chip(steps.first { it.first == speed }.second, false) { speed = steps[(steps.indexOfFirst { it.first == speed } + 1) % steps.size].first }; Chip("Corpo", bones) { bones = !bones } } }
     // Deitado, a imagem e os controles ficam lado a lado e cabem juntos na tela.
     if (wide) Row(verticalAlignment = Alignment.CenterVertically) { show(Modifier.width(if (l.size > 1) 250.dp else 210.dp)); Column(Modifier.weight(1f).padding(start = 16.dp)) { hand() } }
     else Column { show(Modifier.widthIn(max = if (l.size > 1) 640.dp else 360.dp).fillMaxWidth()); hand() } }
 
 // ---------------------------------------------------------------- telas
 
-private const val SHOULDER = "100% é a largura dos seus ombros."
 /** Uma medida de um arremesso só. */
 private fun one(c: Check) = BodyPart(c, if (c.weight == 0) Ink else tone(c), if (c.weight == 0) null else c.gapText, c.tip)
 /** O que falta numa área, em poucas palavras. */
@@ -243,15 +247,41 @@ private fun status(l: List<Check>): String { val k = l.filter { it.weight > 0 };
     val calm = if (k.count { it.gap == 0f } * 5 >= k.size * 4) "Quase sempre no ideal" else "Perto do ideal"
     val w = k.filter { it.tip != null }.groupBy { it.id }.values.maxByOrNull { g -> g.sumOf { ((1 - it.points) * it.weight).toDouble() } } ?: return calm; val of = k.count { it.id == w[0].id }
     return if (w.size * 5 <= of) calm else "Ajuste: ${w[0].name.lowercase()}" }
-/** A régua da medida: a faixa boa acesa e um ponto por arremesso. */
-@Composable private fun Range(l: List<Check>, modifier: Modifier = Modifier) { val c = l[0]; val most = l.maxOf { it.value }
-    val top = if (c.unit == "s" && c.hi > 5f) maxOf(c.lo * 2.4f, most * 1.1f) else if (c.unit == "°" && c.hi > 60f) 180f else maxOf(c.hi * 2f, most * 1.1f); val base = if (c.unit == "°" && c.hi > 60f) 30f else 0f
-    Canvas(modifier.fillMaxWidth().height(12.dp).semantics { contentDescription = l.joinToString(". ") { "${it.text}, ${it.gapText}" } + ". Ideal: ${c.ideal}" }) { fun x(v: Float) = ((v - base) / (top - base)).coerceIn(0f, 1f) * size.width
-        val h = 5.dp.toPx(); val y = (size.height - h) / 2
-        drawRoundRect(Raised, Offset(0f, y), Size(size.width, h), CornerRadius(h / 2)); drawRoundRect(Make, Offset(x(c.lo), y), Size(x(minOf(c.hi, top)) - x(c.lo), h), CornerRadius(h / 2), alpha = .5f)
-        // No lado a lado: círculo para o primeiro, losango para o segundo. Valores iguais ficam encostados, sem um cobrir o outro.
-        val r = size.height / 2; val at = l.map { x(it.value).coerceIn(r, size.width - r) }.toMutableList(); if (at.size == 2 && abs(at[0] - at[1]) < 2 * r) { val m = ((at[0] + at[1]) / 2).coerceIn(2 * r, size.width - 2 * r); val k = if (at[0] <= at[1]) 1 else -1; at[0] = m - k * r; at[1] = m + k * r }
-        l.forEachIndexed { i, q -> val o = Offset(at[i], r); if (i == 0) { drawCircle(Card, r + 1.5.dp.toPx(), o); drawCircle(tone(q), r, o) } else for ((e, c) in listOf(r + 2.dp.toPx() to Card, r to tone(q))) drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(o.x, o.y - e); lineTo(o.x + e, o.y); lineTo(o.x, o.y + e); lineTo(o.x - e, o.y); close() }, c) } } }
+/** A faixa boa, curta para caber na coluna da tabela. */
+private fun lean(c: Check): String { val t = c.ideal; return if (c.weight == 0) "–" else if (t.endsWith(" ou mais")) "mín. " + t.removeSuffix(" ou mais") else if (t.startsWith("até")) t else { val (a, b) = t.split(" a "); a.trimEnd('s', '°', '%', ' ') + "–" + b } }
+/** Todas as medidas dos dois arremessos numa tabela: o que é, um valor de cada e o ideal. */
+@Composable private fun Versus(a: Take, b: Take) = Column(Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(12.dp)).background(Card).padding(horizontal = 16.dp, vertical = 8.dp)) {
+    @Composable fun Line(name: String, cells: List<Pair<String, Color>>, ideal: String, head: Boolean = false, say: String? = null) = Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).then(if (say != null) Modifier.clearAndSetSemantics { contentDescription = say } else Modifier), verticalAlignment = Alignment.CenterVertically) {
+        Fit(name, 13f, Modifier.weight(1.85f), color = if (head) Soft else Ink, min = 9f)
+        for ((t, c) in cells) Fit(t, if (head) 13f else 14f, Modifier.weight(.85f), color = c, weight = FontWeight.SemiBold, min = 9f, align = TextAlign.End); Fit(ideal, 13f, Modifier.weight(1.1f).padding(start = 8.dp), color = Soft, min = 9f, align = TextAlign.End) }
+    fun short(t: Take) = t.name.replace("Arremesso", "Arr.")
+    Line("Medida", listOf(short(a) to Ink, short(b) to Ink), "Ideal", head = true)
+    HorizontalDivider(color = Rule); Line("Nota do movimento", listOf(a, b).map { "${it.x.score}" to scoreTone(it.x.score) }, "100", say = "Nota do movimento: ${a.name}, ${a.x.score}. ${b.name}, ${b.x.score}.")
+    var any = false
+    for (id in AREAS.flatMap { it.third }) { val l = listOf(a.x[id], b.x[id]); val c = l.firstNotNullOfOrNull { it } ?: continue; HorizontalDivider(color = Rule); if (l.any { it != null && it.weight > 0 && it.gap != 0f }) any = true
+        Line(brief(c), l.map { q -> if (q == null) "–" to Soft else ((if (q.weight == 0 || q.gap == 0f) "" else if (q.gap < 0) "↓ " else "↑ ") + q.text) to (if (q.weight == 0) Ink else tone(q)) }, lean(c), say = brief(c) + ". " + listOf(a, b).zip(l).joinToString(" ") { (t, q) -> "${t.name}: ${q?.text ?: "sem medida"}${if (q != null && q.weight > 0) ", ${q.gapText}" else ""}." } + if (c.weight > 0) " Ideal ${c.ideal}." else "") }
+    val notes = listOfNotNull("↑ passou do ideal, ↓ faltou.".takeIf { any }, "Abertura dos pés: 100% é a largura dos ombros.".takeIf { a.x["base"] != null || b.x["base"] != null }); if (notes.isNotEmpty()) { HorizontalDivider(color = Rule); Text(notes.joinToString(" "), Modifier.padding(vertical = 8.dp), color = Soft, fontSize = 12.sp, lineHeight = 16.sp) } }
+
+/** Quais arremessos aparecem ao escolher: 0 todos, 1 certos, 2 errados. */ private val wanted = mutableStateOf(0)
+/** Escolher um arremesso para comparar, entre todos, só os certos ou só os errados. [not]: o que não pode ser escolhido. */
+@Composable private fun PickShot(r: Run, now: Long?, not: Long?, /** O que está do outro lado: escolher ele inverte os dois. */ across: Long?, close: () -> Unit, pick: (Long) -> Unit) = Sheet("Escolha o arremesso", close) { var only by wanted
+    val l = r.l.withIndex().filter { it.value.second != null && it.value.first.id != not }; val hits = l.count { it.value.first.made }
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { for ((k, t) in listOf(0 to "Todos ${l.size}", 1 to "Certos $hits", 2 to "Errados ${l.size - hits}")) Chip(t, only == k) { only = k } }
+    val seen = l.filter { only == 0 || it.value.first.made == (only == 1) }; if (seen.isEmpty()) Text(if (only == 1) "Nenhum outro arremesso certo medido neste treino." else "Nenhum outro arremesso errado medido neste treino.", Modifier.padding(vertical = 24.dp), color = Soft, fontSize = 14.sp, lineHeight = 20.sp)
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) { seen.forEachIndexed { n, (i, q) -> val (s, x) = q; if (n > 0) HorizontalDivider(color = Rule)
+        Row(Modifier.fillMaxWidth().clickable { close(); pick(s.id) }.heightIn(min = 56.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { Canvas(Modifier.size(16.dp)) { mark(s.made, center, 6.dp.toPx()) }
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text("Arremesso ${i + 1}", fontSize = 16.sp, fontWeight = if (s.id == now) FontWeight.Bold else FontWeight.Medium); Text(shotNote(s, x), color = Soft, fontSize = 13.sp) }
+            if (s.id == now || s.id == across) Text(if (s.id == now) "na tela" else "do outro lado", Modifier.padding(end = 12.dp), color = Soft, fontSize = 13.sp); Text("${x!!.score}", color = scoreTone(x.score), fontSize = 16.sp, fontWeight = FontWeight.SemiBold) } } } }
+/** Certo ou errado e a altura do salto. */
+private fun shotNote(s: SavedShot, x: XShot?) = (if (s.made) "Certo" else "Errado") + (x?.get("impulso")?.let { ", salto de ${it.text}" } ?: "")
+/** Os dois arremessos da comparação: tocar num deles troca por outro, certo ou errado. */
+@Composable private fun Duel(r: Run, a: Long, b: Long, modifier: Modifier, set: (Long, Long) -> Unit) { var side by remember { mutableStateOf<Int?>(null) }
+    Row(modifier, Arrangement.spacedBy(8.dp)) { listOf(a, b).forEachIndexed { n, id -> val i = r.l.indexOfFirst { it.first.id == id }; val (s, x) = r.l.getOrNull(i) ?: return@forEachIndexed
+        Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Card).clickable(onClickLabel = "Trocar o arremesso") { side = n }.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) { Fit("Arremesso ${i + 1}", 16f, Modifier.weight(1f), color = Ink, weight = FontWeight.SemiBold, min = 11f); Glyph(Ic.DOWN, Soft, 18) }
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) { Canvas(Modifier.size(10.dp)) { mark(s.made, center, 4.dp.toPx()) }; Fit(if (s.made) "Certo" else "Errado", 13f, Modifier.weight(1f).padding(start = 8.dp), color = Soft, min = 9f); if (x != null) { Text("Nota", Modifier.padding(end = 4.dp), color = Soft, fontSize = 13.sp, maxLines = 1); Text("${x.score}", color = scoreTone(x.score), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1) } } } } }
+    side?.let { n -> PickShot(r, if (n == 0) a else b, null, if (n == 0) b else a, { side = null }) { if (it == (if (n == 0) b else a)) set(b, a) else if (n == 0) set(it, b) else set(a, it) } } }
+/** Os dois que a pessoa escolheu em cada treino. */ private val chosen = androidx.compose.runtime.mutableStateMapOf<Long, Pair<Long, Long>>()
 
 /** Liga e desliga o corpo ao vivo; sem nada guardado, ligado. */ const val XRAY_LIVE = "raiox_vivo"
 
@@ -316,9 +346,12 @@ private const val ESTIMATE = "As medidas são estimativas feitas pela imagem, em
         Hero("Nota média", r.score, if (bad != null && r.score!! >= 90 && bad.size * 3 < r.seen.size) "Movimento muito perto do ideal. Só em ${bad.size} ${if (bad.size == 1) "arremesso" else "arremessos"} vale ajustar: ${bad[0].name.replaceFirstChar { it.lowercase() }}." else if (bad == null) "Tudo dentro do ideal. Mantenha o movimento e aumente a distância aos poucos." else bad.groupBy { it.tip }.maxBy { it.value.size }.key!!)
         // O mesmo jogador, um erro e um acerto: é a comparação que qualquer um entende. Sem os dois, o melhor e o pior; com um só, ele mesmo.
         val pair = run { val e = r.l.withIndex().filter { it.value.second != null }; fun take(q: IndexedValue<Pair<SavedShot, XShot?>>) = Take("Arremesso ${q.index + 1}", q.value.first.made, q.value.second!!)
+            val mine = chosen[id]?.toList()?.mapNotNull { k -> e.firstOrNull { it.value.first.id == k } }?.takeIf { it.size == 2 }
             val ok = e.filter { it.value.first.made }.maxByOrNull { it.value.second!!.score }; val no = e.filter { !it.value.first.made }.minByOrNull { it.value.second!!.score }
-            if (ok != null && no != null) listOf(take(no), take(ok)) else if (e.size > 1) { val lo = e.minBy { it.value.second!!.score }; val hi = e.last { q -> q !== lo && q.value.second!!.score == e.filter { it !== lo }.maxOf { it.value.second!!.score } }; listOf(take(lo), take(hi)) } else listOf(take(e[0])) }
-        Lesson(pair, side, Modifier.padding(top = 24.dp))
+            if (mine != null) mine.map(::take) else if (ok != null && no != null) listOf(take(no), take(ok)) else if (e.size > 1) { val lo = e.minBy { it.value.second!!.score }; val hi = e.last { q -> q !== lo && q.value.second!!.score == e.filter { it !== lo }.maxOf { it.value.second!!.score } }; listOf(take(lo), take(hi)) } else listOf(take(e[0])) }
+        if (pair.size > 1) { Text("Compare dois arremessos", Modifier.padding(start = 4.dp, top = 24.dp), fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Duel(r, pair[0].x.id, pair[1].x.id, Modifier.fillMaxWidth().padding(top = 8.dp)) { a, b -> chosen[id] = a to b } }
+        Lesson(pair, side, Modifier.padding(top = if (pair.size > 1) 8.dp else 24.dp))
+        if (pair.size > 1) BigButton("Abrir a comparação completa", Modifier.fillMaxWidth().padding(top = 8.dp), strong = false) { compare(pair[0].x.id, pair[1].x.id) }
         Facts(basic + listOfNotNull(steady(r.seen)?.let { Triple("Regularidade", "Quanto o movimento se repete", "$it%") }))
         val a = r.l.filter { it.first.made }.mapNotNull { it.second }; val b = r.l.filter { !it.first.made }.mapNotNull { it.second }
         fun mean(l: List<XShot>, k: String): Check? { val v = l.mapNotNull { it[k] }; return v.firstOrNull()?.let { Check(k, it.name, v.map { c -> c.value }.average().toFloat(), it.unit, it.lo, it.hi, v.map { c -> c.points }.average().toFloat(), it.weight, null) } }
@@ -344,8 +377,7 @@ private const val ESTIMATE = "As medidas são estimativas feitas pela imagem, em
         val areas = AREAS.map { (k, name, ids) -> Triple(k, name, ids.mapNotNull(::part)) }.filter { it.third.isNotEmpty() }
         Pack("Medidas de cada parte") { areas.forEachIndexed { n, (k, name, l) -> val all = r.seen.flatMap { x -> x.checks.filter { c -> l.any { it.c.id == c.id } } }; AreaRow(k, k, name, status(all), worth(all), n == areas.lastIndex) { Parts(l, side) } } }
         Text("Em verde, a faixa ideal. Cada ponto é um arremesso: cheio entrou, vazado errou.", Modifier.padding(start = 4.dp, top = 8.dp), color = Soft, fontSize = 13.sp, lineHeight = 20.sp)
-        // A melhor e a pior nota são a comparação que mais ensina.
-        if (r.seen.size > 1) { val hi = r.seen.maxBy { it.score }; val lo = r.seen.minBy { it.score }.takeIf { it !== hi } ?: r.seen.last(); BigButton("Comparar o melhor com o pior", Modifier.fillMaxWidth().padding(top = 8.dp), strong = false) { compare(hi.id, lo.id) }; Text("A maior e a menor nota do movimento, mesmo que as duas bolas tenham entrado.", Modifier.padding(top = 8.dp, start = 4.dp), color = Soft, fontSize = 13.sp, lineHeight = 20.sp) } }
+    }
     // O número é o da ordem do treino e não muda com o filtro.
     val shown = r.l.withIndex().filter { (_, q) -> when (only) { 1 -> q.first.made; 2 -> !q.first.made; else -> true } }
     if (r.l.any { it.first.x != null }) Fold("mapa", "De onde você arremessou", null, pad = true) { CourtMap(emptyMap(), null, dots = r.l.map { it.first }) }
@@ -356,7 +388,7 @@ private const val ESTIMATE = "As medidas são estimativas feitas pela imagem, em
             if (n > 0) HorizontalDivider(color = Rule)
             Column(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().then(if (x != null) Modifier.clickable(onClickLabel = if (on) "Fechar" else "Ver as fotos") { opened["t${s.id}"] = !on } else Modifier).heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { Canvas(Modifier.size(16.dp)) { mark(s.made, center, 6.dp.toPx()) }
-                    Column(Modifier.padding(start = 8.dp, end = 8.dp).weight(1f)) { Text("Arremesso ${i + 1}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text((if (s.made) "Certo" else "Errado") + if (x == null && XRays.busy == 0) ", corpo fora da imagem" else "", color = Soft, fontSize = 13.sp, lineHeight = 20.sp) }
+                    Column(Modifier.padding(start = 8.dp, end = 8.dp).weight(1f)) { Text("Arremesso ${i + 1}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text(shotNote(s, x) + if (x == null && XRays.busy == 0) ", não deu para ler o corpo" else "", color = Soft, fontSize = 13.sp, lineHeight = 20.sp) }
                     if (x != null) { Text("Nota ${x.score}", color = scoreTone(x.score), fontSize = 16.sp, fontWeight = FontWeight.Bold); Glyph(Ic.DOWN, Soft, 18, Modifier.padding(start = 8.dp).rotate(if (on) 180f else 0f)) } else Text("Sem nota", color = Soft, fontSize = 13.sp) }
                 if (on && x != null) { Strip(x, 118.dp, Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(210.dp), small = true); BigButton("Ver a análise completa", Modifier.fillMaxWidth().padding(16.dp), strong = false) { open(x.id) } } } } }
     Fine(ESTIMATE)
@@ -369,23 +401,12 @@ private const val ESTIMATE = "As medidas são estimativas feitas pela imagem, em
     fun name(k: Long) = "Arremesso ${r.l.indexOfFirst { it.first.id == k } + 1}"
     val list = r.l.filter { it.second != null }.map { it.first.id }
     if (other != null) { val z = r.l.firstOrNull { it.first.id == other }?.second ?: return; val zs = r.l.first { it.first.id == other }.first
-        // Mesmas duas colunas de cima a baixo: escolha, nota, imagem e medidas.
-        val two = listOf(Triple(id, s, x), Triple(other, zs, z))
-        val top = @Composable { m: Modifier -> Row(m, Arrangement.spacedBy(8.dp)) { two.forEachIndexed { n, (k, q, y) -> Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Card).padding(16.dp)) { var open by remember { mutableStateOf(false) }
-            Box { Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Trocar o arremesso") { open = true }.heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) { Fit(name(k), 16f, Modifier.weight(1f), weight = FontWeight.SemiBold, min = 10f); Glyph(Ic.DOWN, Soft, 18) }
-                val pick = list.filter { it != two[1 - n].first }; Menu(open, pick.map { it to name(it) + if (r.l.first { v -> v.first.id == it }.first.made) ", certo" else ", errado" }, k, { open = false }) { open = false; if (n == 0) go(it, other) else go(id, it) } }
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.Bottom) { Num("${y.score}", 28, scoreTone(y.score)); Text("movimento", Modifier.weight(1f).padding(start = 4.dp, bottom = 4.dp), color = Soft, fontSize = 13.sp); Text(if (q.made) "Certo" else "Errado", Modifier.padding(bottom = 4.dp), color = if (q.made) Make else Miss, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) } } } } }
-        top(Modifier.fillMaxWidth()); Lesson(listOf(Take(name(id), s.made, x), Take(name(other), zs.made, z)), side, Modifier.padding(top = 8.dp)); Text("Câmera lenta", Modifier.padding(top = 24.dp, bottom = 8.dp), fontSize = 16.sp, fontWeight = FontWeight.SemiBold); SlowKeyed(listOf(name(id) to x, name(other) to z), side)
-        val same = AREAS.map { (_, n, ids) -> n to ids.mapNotNull { k -> x[k]?.let { a -> z[k]?.let { b -> a to b } } } }.filter { it.second.isNotEmpty() }
+        Duel(r, id, other, Modifier.fillMaxWidth()) { a, b -> chosen[session] = a to b; go(a, b) }; Lesson(listOf(Take(name(id), s.made, x), Take(name(other), zs.made, z)), side, Modifier.padding(top = 8.dp)); Text("Câmera lenta", Modifier.padding(top = 24.dp, bottom = 8.dp), fontSize = 16.sp, fontWeight = FontWeight.SemiBold); SlowKeyed(listOf(name(id) to x, name(other) to z), side)
         // O que mais separa os dois, pesando cada medida.
         FormReader.apart(x.checks, z.checks)?.let { (a, b) -> val first = a.points > b.points; val best = if (first) name(id) else name(other); val worse = if (first) name(other) else name(id); val good = if (first) a else b; val bad = if (first) b else a
-            Column(Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(12.dp)).background(Card).padding(16.dp)) { Text("O que mais pesou: ${a.name.lowercase()}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("O ideal é ${a.ideal}. $best ${if (good.gap == 0f) "ficou no ideal, com ${good.text}" else "chegou mais perto, com ${good.text}"}. $worse ficou com ${bad.text}, ${bad.gapText.replaceFirstChar(Char::lowercase)}." + (bad.tip?.let { " $it" } ?: ""), Modifier.padding(top = 4.dp), color = Soft, fontSize = 13.sp, lineHeight = 24.sp) } }
-        Text("Na régua, a parte verde é o ideal. Círculo: ${name(id)}. Losango: ${name(other)}." + if ((x["base"] == null) != (z["base"] == null)) " Os dois parecem filmados de ângulos diferentes: compare com cuidado." else "", Modifier.padding(top = 16.dp, start = 4.dp), color = Soft, fontSize = 13.sp, lineHeight = 20.sp)
-        for ((area, l) in same) Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(Card).padding(horizontal = 16.dp, vertical = 16.dp)) { Text(area, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            l.forEachIndexed { n, (a, b) -> if (n > 0) HorizontalDivider(Modifier.padding(top = 16.dp), color = Rule)
-                Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) { @Composable fun Side(c: Check, end: Boolean) = Column(Modifier.width(92.dp), horizontalAlignment = if (end) Alignment.End else Alignment.Start) { Fit(c.text, 28f, color = if (c.weight == 0) Ink else tone(c), weight = FontWeight.Bold, min = 12f); if (c.weight > 0) Fit(c.gapText, 13f, color = tone(c), min = 8f) }
-                    Side(a, false); Column(Modifier.weight(1f).padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) { Text(a.name, fontSize = 13.sp, lineHeight = 20.sp, textAlign = TextAlign.Center); if (a.weight > 0) Text("Ideal ${a.ideal}", Modifier.padding(top = 4.dp), color = Soft, fontSize = 13.sp, textAlign = TextAlign.Center) }; Side(b, true) }
-                if (a.weight > 0) Range(listOf(a, b), Modifier.padding(top = 8.dp)); if (a.unit == "x") Text(SHOULDER, Modifier.padding(top = 8.dp), color = Soft, fontSize = 13.sp) } }
+            Column(Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(12.dp)).background(Card).padding(16.dp)) { Text("O que mais pesou", color = Soft, fontSize = 13.sp); Fit(a.name, 16f, Modifier.padding(top = 2.dp), weight = FontWeight.SemiBold); Text("O ideal é ${a.ideal}. $best ${if (good.gap == 0f) "ficou no ideal, com ${good.text}" else "chegou mais perto, com ${good.text}"}. $worse ficou com ${bad.text}, ${bad.gapText.replaceFirstChar(Char::lowercase)}." + (bad.tip?.let { " $it" } ?: ""), Modifier.padding(top = 4.dp), color = Soft, fontSize = 13.sp, lineHeight = 24.sp) } }
+        Versus(Take(name(id), s.made, x), Take(name(other), zs.made, z))
+        if ((x["base"] == null) != (z["base"] == null)) Text("Os dois parecem filmados de ângulos diferentes: compare com cuidado.", Modifier.padding(top = 8.dp, start = 4.dp), color = Soft, fontSize = 13.sp, lineHeight = 20.sp)
         Fine(ESTIMATE); return }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) { Box(Modifier.weight(1f)) { Hero(if (s.made) "Certo" else "Errado", x.score, x.checks.filter { it.tip != null }.maxByOrNull { (1 - it.points) * it.weight }?.tip ?: if (s.made) "Movimento dentro do ideal." else "O corpo fez o movimento certo. O erro foi na força ou na direção da bola.", note = "A nota é do movimento do corpo, não da cesta. Braço ${if (x.right) "direito" else "esquerdo"}" + if (s.x != null && s.y != null) ", a %.1f m do aro".format(br, hypot(s.x, s.y)) else "", tone = if (s.made) Make else Miss) }
         val k = list.indexOf(id); if (list.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { IconBtn(Ic.BACK, "Arremesso anterior", box = 48) { go(list[(k - 1 + list.size) % list.size], null) }; IconBtn(Ic.NEXT, "Próximo arremesso", box = 48) { go(list[(k + 1) % list.size], null) } } }
@@ -397,7 +418,7 @@ private const val ESTIMATE = "As medidas são estimativas feitas pela imagem, em
         Text("Em verde, a faixa ideal.", Modifier.padding(start = 4.dp, top = 8.dp), color = Soft, fontSize = 13.sp, lineHeight = 20.sp)
     if (s.arc.size > 3) Fold("bola", "Caminho da bola", null, pad = true) { BallPath(s, Modifier.fillMaxWidth().height(180.dp)); Text("A linha é o caminho da bola até o aro, que é o traço." + (if (s.arc.first().second <= -.4f) " A saída da mão não apareceu na imagem: a linha começa onde a bola foi vista." else "") + if (s.arc.maxOf { it.first } - s.arc.minOf { it.first } < 1.6f) " Com a câmera atrás do jogador, ela fica quase reta para cima." else "", Modifier.padding(top = 8.dp), color = Soft, fontSize = 13.sp, lineHeight = 20.sp) }
     Fold("lenta", "Câmera lenta", null, pad = true) { SlowKeyed(listOf(name(id) to x), side) }
-    if (list.size > 1) BigButton("Comparar com outro arremesso", Modifier.fillMaxWidth().padding(top = 16.dp), strong = false) { go(id, r.seen.filter { it.id != id }.maxBy { it.score }.id) }
+    if (list.size > 1) { var pick by remember { mutableStateOf(false) }; BigButton("Comparar com outro arremesso", Modifier.fillMaxWidth().padding(top = 16.dp), strong = false) { pick = true }; if (pick) PickShot(r, null, id, null, { pick = false }) { go(id, it) } }
     Fine(ESTIMATE)
 }
 

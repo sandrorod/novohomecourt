@@ -6,6 +6,14 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.46
+
+- Raio-X, direção dos pés: em vez de setas para cima ou para baixo, o app diz se cada pé está reto para a cesta ou virado para a esquerda ou para a direita, com um desenho visto de cima, e se isso pode pesar no arremesso (`FormReader.aims`, `Aims`). A direção da cesta vem do lugar do jogador e do aro na imagem (`Placer.aim`) e fica guardada com o arremesso. De lado para a câmera, ou com a cesta de lado, o app avisa que não dá para ver.
+- Raio-X, altura do salto: cena própria na linha de Pés, Joelho e Braço, com o chão, os pés no ponto mais alto e os centímetros; aparece também na lista e na tabela.
+- Raio-X, comparar: a pessoa escolhe os dois arremessos, com filtro de certos e errados. Todas as medidas numa tabela só. Títulos em uma linha e valores sempre à mesma distância deles.
+- Câmera lenta de dois arremessos no mesmo compasso: começam, preparam, soltam e terminam juntos, mesmo que um seja mais rápido (`Together`).
+- Raio-X, instante da soltura: visto de costas, alguns arremessos marcavam a soltura até meio segundo tarde, com o jogador já caindo. Agora ela sai na subida ou no alto do salto (`crest`), e a preparação vem do ponto mais baixo do quadril quando o joelho não aparece bem (`squat`). O salto conta o pé que subiu menos. Conferido quadro a quadro em dez arremessos de um vídeo (`solturaNuncaEhNaQueda`).
+
 ## Novidades da 0.45
 
 - Contagem: a análise de vídeo espera o modelo em todo quadro que ele olha, então o mesmo vídeo dá sempre o mesmo resultado, em qualquer celular (num lento, passa mais devagar). Num corte, o motor fecha a cena com o que já viu. Regras novas: bola caindo sobre o aro segura o fechamento (`coming`), bola que some na rede e reaparece logo embaixo entrou (`through`), bola que desce ao lado da rede não entrou. O fechamento conta da hora em que a bola foi vista no aro, não da prevista, e uma segunda bola que não poderia ter caído do aro até ali é ignorada (`stray`). Na bancada, imitando o app: 66 de 66 em cinco vídeos, os mesmos do ajuste; no emulador, 30 de 30 em dois deles; em três fora do ajuste, igual à 0.44 e um arremesso a mais (`ferramentas/bancada.sh` com `CHUA_MODELO=1 CHUA_FOLGA=3000 CHUA_QUADRO=1`).

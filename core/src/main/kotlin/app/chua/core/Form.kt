@@ -33,9 +33,35 @@ class Check(val id: String, val name: String, val value: Float, val unit: String
 
 /** Raio-X de um arremesso. Tudo é medido na imagem, em duas dimensões: são estimativas, e a posição da câmera pesa. */
 class Form(/** Braço que arremessa: direito ou esquerdo do jogador. */ val right: Boolean, val at: Map<Phase, Stance>,
-    val elbow: Map<Phase, Float>, val knee: Map<Phase, Float>, val checks: List<Check>, val score: Int, /** Quanto a imagem apontou para o braço direito (positivo) ou para o esquerdo (negativo), sem contar o costume. */ val lean: Float = 0f) {
+    val elbow: Map<Phase, Float>, val knee: Map<Phase, Float>, val checks: List<Check>, val score: Int, /** Quanto a imagem apontou para o braço direito (positivo) ou para o esquerdo (negativo), sem contar o costume. */ val lean: Float = 0f, /** O instante mais alto do salto. */ val peak: Long? = null) {
     operator fun get(id: String) = checks.firstOrNull { it.id == id }
 }
+
+/** Para onde cada pé aponta, em graus, para quem arremessa: 0 é a cesta, negativo é a esquerda dele e positivo, a direita. */
+class Aims(val left: Float, val right: Float) {
+    enum class Way { STRAIGHT, SAME, APART, FAR }
+    val mean get() = (left + right) / 2
+    /** O mesmo rumo, com [gap] graus entre um pé e o outro: a tela não pode mostrar uma diferença no desenho e outra no número. */ fun spread(gap: Float) = if (left <= right) Aims(mean - gap / 2, mean + gap / 2) else Aims(mean + gap / 2, mean - gap / 2)
+    /** Quanto isso pesa: retos; os dois um pouco para o mesmo lado, que é um jeito comum de arremessar; cada um para um lado; ou os dois virados demais. */
+    val way get() = if (abs(left - right) > 30f) Way.APART else if (abs(mean) > 60f /* a medida erra uns 15 graus: só acusa o que passa muito */) Way.FAR else if (abs(left) <= STRAIGHT && abs(right) <= STRAIGHT) Way.STRAIGHT else if (abs(mean) <= STRAIGHT) Way.STRAIGHT else Way.SAME
+    companion object { /** Até aqui, na imagem, o pé está reto. */ const val STRAIGHT = 15f
+        /** O ponto do pé treme alguns graus: o número vai de 5 em 5. */ fun round(v: Float) = (abs(v) / 5f).roundToInt() * 5 } }
+
+/** Um arremesso na comparação: o primeiro e o último instante guardados e quando cada momento acontece, com a soltura no zero. */
+class Track(val first: Int, val last: Int, val marks: Map<Phase, Int>)
+/** Põe dois arremessos no mesmo compasso: começam juntos, preparam, soltam e terminam juntos, mesmo que um seja mais rápido. */
+class Together(private val l: List<Track>) {
+    private val keys = Phase.entries.filter { p -> l.all { p in it.marks } }
+    private val own = l.map { t -> keys.map { t.marks.getValue(it) } }
+    /** Onde cada momento cai na linha comum: a média dos dois. */
+    val marks: Map<Phase, Int> = keys.mapIndexed { i, p -> p to own.map { it[i] }.average().roundToInt() }.toMap()
+    private val at = keys.map { marks.getValue(it) }
+    /** Só o trecho que os dois têm: ninguém começa antes nem fica rodando sozinho no fim. */
+    val from: Int = if (at.isEmpty()) l.maxOf { it.first } else at.first() - l.indices.minOf { own[it].first() - l[it].first }.coerceAtLeast(0)
+    val to: Int = if (at.isEmpty()) l.minOf { it.last } else at.last() + l.indices.minOf { l[it].last - own[it].last() }.coerceAtLeast(0)
+    /** O instante do arremesso [i] que corresponde a [t] na linha comum. */
+    fun own(i: Int, t: Float): Float { if (at.isEmpty()) return t; val o = own[i]; if (t <= at.first()) return o.first() + (t - at.first()); if (t >= at.last()) return o.last() + (t - at.last())
+        val k = at.indices.last { at[it] <= t }.coerceAtMost(at.size - 2); return o[k] + (t - at[k]) * (o[k + 1] - o[k]) / (at[k + 1] - at[k]).coerceAtLeast(1) } }
 
 object FormReader {
     /** A medida que mais separa dois arremessos, ou nenhuma. Um que passou e outro que faltou são movimentos opostos, mesmo com nota parecida. */
@@ -98,11 +124,26 @@ object FormReader {
     /** A base de onde a pessoa sobe: os quadros logo antes da soltura. O joelho mais dobrado pode ser ainda a última passada, com os pés longe um do outro. */
     private fun stand(l: List<Stance>, release: Long) = l.filter { it.tMs in release - 450..release - 80 }.let { z -> z.filter { planted(it.p) }.takeIf { it.size >= 3 && it.size * 2 > z.size /* arremesso no meio da passada: não houve base */ }.orEmpty() }
 
+    private fun sole(l: List<Stance>): Float? { val torso = l.mapNotNull { s -> val a = s.mid(11, 12); val b = s.mid(23, 24); if (a == null || b == null) null else a.to(b) }.filter { it > 1f }.ifEmpty { return null }.let(::median)
+        val soles = l.flatMap { s -> listOfNotNull(s[29]?.let { h -> s[31]?.to(h) }, s[30]?.let { h -> s[32]?.to(h) }) }.sorted(); /* O pé tem uns 15% da altura e o tronco, uns 29%. */ return maxOf(.5f * torso, soles.getOrNull(soles.size * 9 / 10) ?: 0f) }
+    /**
+     * Para que lado cada pé aponta em relação à cesta. [basket]: para onde a cesta fica, em graus a partir da linha que vai da câmera ao jogador; 0 é bem atrás dele, positivo para a direita da imagem.
+     * De frente ou de costas para a câmera, o quanto o pé anda para o lado diz o ângulo. De lado, ou com a cesta de lado, a imagem não distingue o pé que vem do que vai: melhor não dizer nada.
+     */
+    fun aims(l: List<Stance>, release: Long, basket: Float?): Aims? { if (basket == null) return null; val len = sole(l) ?: return null; val z = stand(l, release).filter { facing(it.p) }; if (z.size < 3) return null
+        val front = z.count { back(it.p) } * 2 < z.size; fun norm(d: Float) = ((d % 360) + 540) % 360 - 180
+        val goal = norm(basket - if (front) 180f else 0f); if (abs(goal) > 55f) return null
+        fun way(h: Int, t: Int): Float? { val v = z.mapNotNull { s -> val a = s[h]; val b = s[t]; if (a == null || b == null) null else Math.toDegrees(kotlin.math.asin(((b.x - a.x) / len).coerceIn(-1f, 1f).toDouble())).toFloat() }; if (v.size < 3) return null
+            // Medida que pula de um quadro para o outro não vale.
+            val q = v.sorted(); if (q[q.size * 3 / 4] - q[q.size / 4] > 25f) return null; val m = median(v); return if (front) norm(-m - goal) else norm(m - goal) }
+        return Aims(way(29, 31) ?: return null, way(30, 32) ?: return null) }
+
     /** O alinhamento dos pés na base do arremesso, com a bola solta em [release]. Serve também para os arremessos guardados antes de esta medida existir. */
-    fun feet(l: List<Stance>, release: Long): Check? { val torso = l.mapNotNull { s -> val a = s.mid(11, 12); val b = s.mid(23, 24); if (a == null || b == null) null else a.to(b) }.filter { it > 1f }.ifEmpty { return null }.let(::median)
-        val soles = l.flatMap { s -> listOfNotNull(s[29]?.let { h -> s[31]?.to(h) }, s[30]?.let { h -> s[32]?.to(h) }) }.sorted(); /* O pé tem uns 15% da altura e o tronco, uns 29%. */ val len = maxOf(.5f * torso, soles.getOrNull(soles.size * 9 / 10) ?: 0f)
+    fun feet(l: List<Stance>, release: Long): Check? { val len = sole(l) ?: return null
         // A mediana dos quadros, porque a ponta do pé é o ponto que mais treme.
-        val v = median(stand(l, release).mapNotNull { toes(it, len) }.ifEmpty { return null }); val pts = (1f - maxOf(0f, v - 30f) / 50f).coerceIn(0f, 1f)
+        val v = median(stand(l, release).mapNotNull { toes(it, len) }.ifEmpty { return null }); return apartCheck(v) }
+    /** A diferença entre os dois pés, em graus, como medida. */
+    fun apartCheck(v: Float): Check { val pts = (1f - maxOf(0f, v - 30f) / 50f).coerceIn(0f, 1f)
         return Check("pes_direcao", "Alinhamento dos pés", v, "°", 0f, 30f, pts, 5, if (pts >= .8f) null else "Os pés apontam para lados diferentes. Vire os dois para a cesta.") }
 
     private val PAIRS = listOf(11 to 12, 13 to 14, 15 to 16, 23 to 24, 25 to 26, 27 to 28, 29 to 30, 31 to 32)
@@ -154,6 +195,13 @@ object FormReader {
         return parts.maxByOrNull { p -> p.count { it.tMs in leave - 400..leave + 250 } * 100 + p.size }.orEmpty() }
 
     /** Lê o arremesso. [leave]: quando a bola saiu da mão, segundo o motor (pode errar algumas dezenas de milissegundos). [heightCm]: altura do jogador. [habit]: o braço dos arremessos anteriores da mesma pessoa, positivo para o direito; desempata quando a imagem deixa dúvida. */
+    /** O alto do salto, pelo quadril: só existe se ele sobe e depois volta a descer. Ficar em pé não conta. */
+    private fun crest(l: List<Stance>, torso: Float): Long? { val h = l.mapNotNull { s -> s.mid(23, 24)?.let { s.tMs to it.y } }; val m = h.minByOrNull { it.second } ?: return null
+        val before = h.filter { it.first < m.first }.maxOfOrNull { it.second } ?: return null; val after = h.filter { it.first in m.first..m.first + 600 }.maxOf { it.second }
+        return m.first.takeIf { before - m.second > .3f * torso && after - m.second > .3f * torso } }
+    /** O ponto mais baixo do quadril antes de subir, para quando a imagem não mostra a dobra do joelho. */
+    private fun squat(l: List<Stance>, torso: Float): Stance? { val h = l.filter { it.mid(23, 24) != null }; if (h.size < 4) return null; val y = h.map { it.mid(23, 24)!!.y }; if (y.max() - y.min() < .2f * torso) return null
+        return h.last { it.mid(23, 24)!!.y >= y.max() - .05f * torso } }
     fun read(all: List<Stance>, leave: Long, heightCm: Int = 170, habit: Float = 0f): Form? {
         val l = calm(sane(all.sortedBy { it.tMs }.filter { it.tMs in leave - 1800..leave + 1300 }, leave)); if (l.size < 6 || l.last().tMs - l.first().tMs < 850 /* só um pedaço do movimento */) return null
         val torsos = l.mapNotNull { s -> val a = s.mid(11, 12); val b = s.mid(23, 24); if (a == null || b == null) null else a.to(b) }.filter { it > 1f }; if (torsos.size < 4) return null
@@ -172,9 +220,11 @@ object FormReader {
         val lean = (a - b).coerceIn(-60f, 60f); fun peak(r: Boolean) = near.filter { (lift(it, r, torso) ?: -9f) > .2f }.mapNotNull { elbow(it, r) }.maxOrNull() ?: 0f
         val right = if (habit != 0f && peak(habit > 0f) >= 130f) a - b + habit >= 0f else a >= b
         // Soltura: primeiro quadro com a mão acima do ombro e o braço quase no máximo da extensão.
-        val up = near.filter { (lift(it, right, torso) ?: -9f) > .2f && elbow(it, right) != null }; val top = up.maxOf { elbow(it, right)!! }
+        // Quem salta solta a bola subindo ou no alto, nunca caindo. De costas, o braço ainda parece subir depois da queda, e sem este limite a soltura saía meio segundo tarde.
+        val crest = crest(near, torso); val hands = near.filter { (lift(it, right, torso) ?: -9f) > .2f && elbow(it, right) != null }
+        val up = hands.filter { crest == null || it.tMs <= crest + 70 }.takeIf { q -> q.any { elbow(it, right)!! >= 130f } } ?: hands; val top = up.maxOf { elbow(it, right)!! }
         // De costas, o braço parece esticado ainda na frente do corpo: a soltura é quando ele chega lá esticado e com a mão no alto.
-        val tall = up.maxOf { lift(it, right, torso)!! }; val first = (up.firstOrNull { elbow(it, right)!! >= top - 25f && lift(it, right, torso)!! >= tall - .15f } ?: up.first { elbow(it, right)!! >= top - 25f }).tMs
+        val tall = up.maxOf { lift(it, right, torso)!! }; val first = (up.firstOrNull { elbow(it, right)!! >= top - 25f && lift(it, right, torso)!! >= tall - (if (crest != null) .22f else .15f) } ?: up.first { elbow(it, right)!! >= top - 25f }).tMs
         val rise = up.filter { it.tMs in first..first + 130 }; val most = rise.maxOf { elbow(it, right)!! }
         if (top < 110f) return null // não esticou o braço: não é um arremesso
         val release = rise.first { elbow(it, right)!! >= most - 10f }
@@ -186,7 +236,10 @@ object FormReader {
         val before = rest.filter { (lift(it, right, torso) ?: 0f) < .6f * tall }.takeIf { it.size >= 2 } ?: rest
         val folds = l.map { it.tMs }.zip(knees(l, right)).toMap(); fun fold(s: Stance) = folds[s.tMs]
         val bent = before.filter { fold(it) != null }; val span = bent.map { fold(it)!! }.let { if (it.isEmpty()) 0f else it.max() - it.min() }
-        val set = (if (bent.isNotEmpty() && span >= 10f) bent.minOf { fold(it)!! }.let { m -> /* a última vez embaixo: é dali que ela sobe */ val z = bent.last { fold(it)!! <= m + 10f }.tMs; bent.filter { it.tMs in z - 220..z }.minByOrNull { fold(it)!! } } else before.filter { elbow(it, right) != null }.minByOrNull { elbow(it, right)!! }) ?: before.last()
+        val picked = (if (bent.isNotEmpty() && span >= 10f) bent.minOf { fold(it)!! }.let { m -> /* a última vez embaixo: é dali que ela sobe */ val z = bent.last { fold(it)!! <= m + 10f }.tMs; bent.filter { it.tMs in z - 220..z }.minByOrNull { fold(it)!! } } else squat(before.filter { it.tMs >= release.tMs - 900 }, torso) ?: before.filter { elbow(it, right) != null }.minByOrNull { elbow(it, right)!! }) ?: before.last()
+        // De costas, a dobra do joelho treme na imagem. Num arremesso com salto, se o quadril já subiu bastante, a preparação foi antes: vale o ponto mais baixo dele.
+        val deep = if (crest != null && facing(picked.p)) squat(before.filter { it.tMs >= release.tMs - 900 }, torso) else null
+        val set = deep?.takeIf { d -> (picked.mid(23, 24)?.y ?: d.mid(23, 24)!!.y) < d.mid(23, 24)!!.y - .2f * torso && d.tMs < picked.tMs } ?: picked
         // Finalização: o braço que continua no alto depois de a bola sair.
         val after = l.filter { it.tMs > release.tMs }; val high = after.takeWhile { (lift(it, right, torso) ?: .3f) > .1f }
         val finish = high.filter { it.tMs - release.tMs >= 120 && elbow(it, right) != null }.minByOrNull { abs(it.tMs - release.tMs - 330) } ?: high.lastOrNull() ?: after.firstOrNull()
@@ -215,13 +268,16 @@ object FormReader {
         val width = stand(l, release.tMs).mapNotNull { s -> val s1 = s[11]; val s2 = s[12]; val f1 = s[27]; val f2 = s[28]; if (s1 == null || s2 == null || f1 == null || f2 == null) null else abs(s1.x - s2.x).takeIf { it >= .42f * torso }?.let { abs(f1.x - f2.x) / it } }
         check("base", "Abertura dos pés", if (width.isEmpty()) null else median(width).takeIf { it >= .2f /* um pé cobrindo o outro: a pessoa está virada */ }, "x", .7f, 1.7f, .7f, 10, "Abra mais os pés, na largura dos ombros.", "Os pés estão abertos demais. Deixe na largura dos ombros.")
         feet(l, release.tMs)?.let { c += it }
-        if (c.count { it.id == "joelho" || it.id == "cotovelo" || it.id == "inclinacao" } < 2) return null
+        // De costas, o braço aponta para a câmera e o cotovelo não aparece. Com o salto à vista, três medidas quaisquer já contam a história.
+        if (c.count { it.id == "joelho" || it.id == "cotovelo" || it.id == "inclinacao" } < 2 && (crest == null || c.size < 3)) return null
         val score = (100f * c.sumOf { (it.points * it.weight).toDouble() } / c.sumOf { it.weight }).toFloat().roundToInt()
         // Impulso: quanto os pés saíram do chão, comparado com a altura da pessoa em pé. Informa, mas não vale nota.
-        val stand = l.mapNotNull { s -> val n = s[0]; val f = s.mid(27, 28); if (n == null || f == null) null else f.y - n.y }.maxOrNull(); val floor = before.mapNotNull { it.mid(27, 28)?.y }.let { if (it.size < 3) null else median(it) }
-        val air = l.filter { it.tMs in release.tMs - 250..release.tMs + 350 }.mapNotNull { it.mid(27, 28)?.y }.minOrNull()
-        if (stand != null && stand > 0 && floor != null && air != null) { val cm = (floor - air) / (stand / .9f) * heightCm; if (cm in 3f..90f) c += Check("impulso", "Impulso", cm, " cm", 0f, 90f, 1f, 0, null) }
-        return Form(right, at, elbows, knees, c, score, lean)
+        // Vale o pé que subiu menos: levantar uma perna não é saltar mais alto.
+        val stand = l.mapNotNull { s -> val n = s[0]; val f = s.mid(27, 28); if (n == null || f == null) null else f.y - n.y }.maxOrNull(); val ground = listOf(27, 28).map { k -> before.mapNotNull { it[k]?.y }.let { if (it.size < 3) null else median(it) } }; var peak: Long? = null
+        fun rise(s: Stance): Float? { val u = (ground[0] ?: return null) - (s[27]?.y ?: return null); val v = (ground[1] ?: return null) - (s[28]?.y ?: return null); return minOf(u, v) }
+        val apex = l.filter { it.tMs in release.tMs - 250..release.tMs + 350 && rise(it) != null }.maxByOrNull { rise(it)!! }
+        if (stand != null && stand > 0 && apex != null) { val cm = rise(apex)!! / (stand / .9f) * heightCm; if (cm in -10f..90f) { c += Check("impulso", "Altura do salto", cm.coerceAtLeast(0f), " cm", 0f, 90f, 1f, 0, null); peak = apex.tMs } }
+        return Form(right, at, elbows, knees, c, score, lean, peak)
     }
 
     /** Os momentos do arremesso, do começo à queda. [t]: instante de cada quadro, com a soltura no zero; [ok]: se o corpo foi lido nele. Só entra momento com quadro por perto, e nunca o mesmo duas vezes. */

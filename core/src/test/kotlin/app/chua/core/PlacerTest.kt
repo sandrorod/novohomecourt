@@ -21,4 +21,9 @@ class PlacerTest {
     @Test fun ladoDireito() = check(Pt(9f, 3.5f), false, listOf(Pt(0f, 4.6f), Pt(2f, 5f), Pt(1f, 3f)), 1.2f)
     @Test fun ladoEsquerdo() = check(Pt(-9f, 3.5f), false, listOf(Pt(0f, 4.6f), Pt(-2f, 5f), Pt(-1f, 3f)), 1.2f)
     @Test fun semPe() { for (b in listOf(true, false)) assertTrue(Placer(false).where(feet(Pt(0f, 10f), 1.3f, Pt(1f, 5f), false), w, h, 1f, null, b) != null) }
+    /** A direção da cesta para quem arremessa, a partir da linha da câmera até ele. */
+    @Test fun direcaoDaCesta() { fun a(c: Pt, p: Pt) = Placer(false).aim(feet(c, 1.3f, p), w, h, 1f)!!
+        assertTrue(kotlin.math.abs(a(Pt(0f, 10f), Pt(0f, 4.6f))) < 4f)
+        for (p in listOf(Pt(1.5f, 5f), Pt(-1.5f, 4f), Pt(2f, 4.5f))) { val c = Pt(0f, 10f); val ray = Math.toDegrees(kotlin.math.atan2((p.x - c.x).toDouble(), (c.y - p.y).toDouble())); val goal = Math.toDegrees(kotlin.math.atan2(-p.x.toDouble(), p.y.toDouble()))
+            val real = -(goal - ray) /* no mapa o x cresce para a esquerda da imagem */; val got = a(c, p); println("$p direção real $real medida $got"); assertTrue("$p $real $got", kotlin.math.abs(got - real) < 12f) } }
 }

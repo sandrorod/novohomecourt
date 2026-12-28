@@ -106,4 +106,33 @@ class FormTest {
     /** Uma passada larga, com os dois pés no chão, também não é base. */
     @Test fun passadaLargaNaoEhBase() { fun legs(gap: Float) = mapOf(25 to Pt(100f, 100f), 27 to Pt(100f, 150f), 26 to Pt(100f + gap, 100f), 28 to Pt(100f + gap, 150f))
         assertTrue(FormReader.planted(legs(25f))); assertTrue(FormReader.planted(legs(50f))); assertFalse(FormReader.planted(legs(72f))) }
+    /** De costas ([front] falso) ou de frente para a câmera, com os pés virados na imagem. */
+    private fun based(l: Double, r: Double, front: Boolean) = (0..10).map { k -> val s = if (front) 1 else -1; val up = if (front) 1 else -1
+        val feet = listOf(Triple(l, 29, 50f * s), Triple(r, 30, -50f * s)).flatMap { (d, h, x) -> val a = Math.toRadians(d); listOf(h to Pt(250f + x, 800f), h + 2 to Pt((250 + x + 100 * Math.sin(a)).toFloat(), (800 + up * 25 * Math.cos(a)).toFloat())) }
+        Stance(k * 50L, mapOf(11 to Pt(250f + 50 * s, 300f), 12 to Pt(250f - 50 * s, 300f), 23 to Pt(250f + 20 * s, 500f), 24 to Pt(250f - 20 * s, 500f)) + feet) }
+    @Test fun paraOndeOsPesApontam() { fun a(l: Double, r: Double, front: Boolean, b: Float?) = FormReader.aims(based(l, r, front), 500, b)
+        a(0.0, 0.0, false, 0f)!!.let { assertEquals(0f, it.left, 2f); assertEquals(Aims.Way.STRAIGHT, it.way) }
+        a(-30.0, -30.0, false, 0f)!!.let { assertEquals("de costas, a esquerda da imagem é a dele", -30f, it.left, 3f); assertEquals(Aims.Way.SAME, it.way) }
+        a(30.0, 30.0, false, 30f)!!.let { assertEquals("cesta à direita: os pés estão retos para ela", 0f, it.right, 3f) }
+        a(30.0, 30.0, true, 180f)!!.let { assertEquals("de frente, a direita da imagem é a esquerda dele", -30f, it.left, 3f) }
+        assertEquals(Aims.Way.APART, a(-25.0, 25.0, false, 0f)!!.way); assertEquals(Aims.Way.FAR, a(-70.0, -70.0, false, 0f)!!.way); a(-30.0, -10.0, false, 0f)!!.spread(8f).let { assertEquals(8f, it.right - it.left, .1f); assertEquals(-20f, it.mean, 3f) }
+        assertNull("cesta de lado", a(0.0, 0.0, false, 90f)); assertNull("sem a cesta", a(0.0, 0.0, false, null)); assertEquals(30, Aims.round(-28f)) }
+    @Test fun saltoTemOInstanteMaisAlto() { val f = FormReader.read(shot(), 1000)!!; assertTrue("${f["impulso"]?.text}", f["impulso"]!!.value > 3f); assertTrue("${f.peak}", f.peak!! in 750L..1350L) }
+    /** De costas e com salto: o braço só parece esticar de todo depois da queda. A soltura continua sendo no alto. */
+    @Test fun solturaNuncaEhNaQueda() { val l = (0..2000 step 40).map { t -> // quadril: em pé, agacha até 600, sobe até o alto em 1100 e cai até 1450
+            val hip = if (t <= 600) 300 + 25 * t / 600f else if (t <= 1100) 325 - 85 * (t - 600) / 500f else if (t <= 1450) 240 + 65 * (t - 1100) / 350f else 300f; val foot = 400 - maxOf(0f, 290 - hip)
+            val up = if (t < 700) -.6f else if (t < 950) -.6f + 1.1f * (t - 700) / 250f else if (t < 1450) .5f else .85f; val sh = hip - 80
+            val bend = if (t < 950) 14f else if (t < 1450) 5f else 1f // o quanto o cotovelo sai da linha entre o ombro e a mão
+            fun arm(x: Float, k: Int) = Pt(x + k * bend, sh - up * 40) to Pt(x, sh - up * 80)
+            val (el, wl) = arm(80f, -1); val (er, wr) = arm(120f, 1)
+            Stance(t.toLong(), mapOf(0 to Pt(100f, sh - 25), 11 to Pt(80f, sh), 12 to Pt(120f, sh), 13 to el, 14 to er, 15 to wl, 16 to wr, 23 to Pt(88f, hip), 24 to Pt(112f, hip), 25 to Pt(86f, (hip + foot) / 2), 26 to Pt(114f, (hip + foot) / 2), 27 to Pt(80f, foot), 28 to Pt(120f, foot))) }
+        val f = FormReader.read(l, 1100)!!; assertTrue("soltura ${f.at[Phase.RELEASE]?.tMs}", f.at.getValue(Phase.RELEASE).tMs in 860L..1180L); assertTrue("preparação ${f.at[Phase.SET]?.tMs}", f.at.getValue(Phase.SET).tMs in 440L..760L)
+        // Uma perna levantada não aumenta o salto.
+        val kick = l.map { s -> if (s.tMs < 1000) s else Stance(s.tMs, s.p + (27 to Pt(s.p[27]!!.x, s.p[27]!!.y - 40))) }; assertEquals(f["impulso"]!!.value, FormReader.read(kick, 1100)!!["impulso"]!!.value, 3f) }
+    /** Um rápido e um lento: começam, soltam e terminam juntos. */
+    @Test fun doisNoMesmoCompasso() { val a = Track(-1300, 1200, mapOf(Phase.SET to -500, Phase.RELEASE to 0, Phase.FINISH to 300)); val b = Track(-900, 1000, mapOf(Phase.SET to -700, Phase.RELEASE to 0, Phase.FINISH to 360)); val t = Together(listOf(a, b))
+        assertEquals(-600, t.marks[Phase.SET]); for ((i, k) in listOf(a, b).withIndex()) { for (p in Phase.entries) assertEquals(k.marks.getValue(p).toFloat(), t.own(i, t.marks.getValue(p).toFloat()), 1f); assertTrue(t.own(i, t.from.toFloat()) >= k.first - 1); assertTrue(t.own(i, t.to.toFloat()) <= k.last + 1) }
+        assertEquals("o mais curto começa no seu primeiro quadro", -900f, t.own(1, t.from.toFloat()), 1f); assertEquals(1000f, t.own(1, t.to.toFloat()), 1f)
+        var last = -9999f; for (x in t.from..t.to step 10) { val v = t.own(0, x.toFloat()); assertTrue(v >= last); last = v }
+        val c = Together(listOf(Track(-500, 400, emptyMap()), Track(-300, 600, emptyMap()))); assertEquals(-300, c.from); assertEquals(400, c.to); assertEquals(5f, c.own(0, 5f), 0f) }
 }
