@@ -31,8 +31,10 @@ class Eyes(ctx: Context, private val onCourt: () -> Unit) {
     fun offer(f: Frame, busy: Boolean = false, h: Hoop? = null) { if (vision.busy) return
         var w = looks.next(f.tMs, busy && h != null); if (w == Looks.What.NONE) return; if (w == Looks.What.NEAR && h == null) { if (f.tMs - looks.last < 190) return; w = Looks.What.FULL }
         if (vision.offer(f, if (w == Looks.What.NEAR) Looks.around(h!!, f.w, f.h) else null) { ready += it; if (!it.near) { sight = it; fit(it) } }) looks.did(f.tMs, w) }
-    /** Vídeo da galeria, com a análise adiantada: espera a olhada em andamento, por no máximo [maxMs]. */
-    fun catchUp(f: Frame, maxMs: Long) { val end = SystemClock.elapsedRealtime() + maxMs; while (vision.busy && f.tMs - looks.last >= 33 && !closed && SystemClock.elapsedRealtime() < end) Thread.sleep(3) }
+    /** Vídeo da galeria: espera a olhada em andamento, por no máximo [maxMs]. Assim o motor recebe sempre as mesmas olhadas nos mesmos quadros, e o resultado não depende da velocidade do celular. */
+    fun catchUp(maxMs: Long) { val end = SystemClock.elapsedRealtime() + maxMs; while (vision.busy && !closed && SystemClock.elapsedRealtime() < end) Thread.sleep(3) }
+    /** O que ainda estava sendo olhado, esperando no máximo [maxMs]. */
+    fun rest(maxMs: Long): List<Sight> { val end = SystemClock.elapsedRealtime() + maxMs; while (vision.busy && !closed && SystemClock.elapsedRealtime() < end) Thread.sleep(3); return ArrayList<Sight>().also { l -> drain { l += it } } }
     fun now(f: Frame): Sight? = vision.see(f)?.also { sight = it; fit(it) }
     fun drain(each: (Sight) -> Unit) { while (true) each(ready.poll() ?: return) }
 

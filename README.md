@@ -6,6 +6,18 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.45
+
+- Contagem: a análise de vídeo espera o modelo em todo quadro que ele olha, então o mesmo vídeo dá sempre o mesmo resultado, em qualquer celular (num lento, passa mais devagar). Num corte, o motor fecha a cena com o que já viu. Regras novas: bola caindo sobre o aro segura o fechamento (`coming`), bola que some na rede e reaparece logo embaixo entrou (`through`), bola que desce ao lado da rede não entrou. O fechamento conta da hora em que a bola foi vista no aro, não da prevista, e uma segunda bola que não poderia ter caído do aro até ali é ignorada (`stray`). Na bancada, imitando o app: 66 de 66 em cinco vídeos, os mesmos do ajuste; no emulador, 30 de 30 em dois deles; em três fora do ajuste, igual à 0.44 e um arremesso a mais (`ferramentas/bancada.sh` com `CHUA_MODELO=1 CHUA_FOLGA=3000 CHUA_QUADRO=1`).
+- Arcos: seguem a bola vista, quadro a quadro, desde a mão (`Flight.snap`, `Flight.grow`). Se a curva contraria a bola, nenhum arco é desenhado.
+- Raio-X, leitura do corpo: modelo maior do ML Kit para medir cada arremesso; braços e pernas trocados num quadro voltam ao lugar (`FormReader.sides`), junta que pula sai, e o corpo só é desenhado quando parece um corpo. Os ângulos aparecem só durante o arremesso.
+- Raio-X, medidas: o braço do arremesso é o que fica no alto depois da soltura; de costas, o joelho é medido pela altura do quadril; o que a câmera não mostrou (preparação cortada, cotovelo de frente ou de costas) não é medido nem descontado (`FormTest`). `BodyBench` relê no computador os corpos gravados pela versão de prova.
+- Raio-X, análise em cenas (`XRayLesson.kt`): Pés, Joelho, Tronco, Braço, Mão e Resultado. A foto chega perto da parte, o ideal aparece ao lado do que a pessoa fez, com uma palavra e uma dica. No treino, um erro e um acerto lado a lado.
+- Raio-X, textos que não se contradizem: a comparação e o resumo escolhem a mesma medida (`FormReader.apart`), cada dica diz de qual arremesso fala, um pé no ar não conta como base (`planted`) e braço que a leitura perdeu não é mostrado (`reaches`). "Faltou" e "Passou" viraram "a menos" e "a mais".
+- Raio-X, o que a câmera não mostra: de costas, o braço escondido atrás do corpo não é desenhado (`visible`) e o cotovelo só é medido quando aparece (`shows`); sem medida, não conta na nota. O braço do arremesso segue o costume da pessoa (`habit`): uma leitura ruim não troca direita por esquerda. A abertura dos pés aparece em porcentagem da largura dos ombros.
+- Toque numa foto do jogador para ver em tela cheia, passar para o lado e aproximar.
+- "Sem limite" virou "LIVRE", e os botões da preparação ficam numa linha só, que rola.
+
 ## Novidades da 0.44
 
 - Raio-X, análise do corpo redesenhada (`XRayParts.kt`): um quadro só com Pernas, Braço, Tronco e Ritmo. Cada medida é o desenho da articulação sobre a faixa ideal, com um número, quanto faltou ou passou e uma dica. No treino, cada arremesso é um ponto na borda: cheio se entrou, vazado se errou.

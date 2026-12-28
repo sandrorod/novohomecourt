@@ -16,7 +16,7 @@ private val CURTA = DateTimeFormatter.ofPattern("dd/MM")
 fun LocalDate.near(today: LocalDate = LocalDate.now()): String = when (this) { today -> "hoje"; today.plusDays(1) -> "amanhã"; today.minusDays(1) -> "ontem"; else -> "em " + format(CURTA) }
 
 /** Quantas vezes o treino pode ser feito. 0 = sem limite. */
-fun paceText(times: Int, days: Int): String = if (times <= 0 || days <= 0) "Sem limite" else (if (times == 1) "1 vez" else "$times vezes") + when (days) { 1 -> " por dia"; 7 -> " por semana"; 14 -> " a cada 2 semanas"; 30 -> " por mês"; else -> " a cada $days dias" }
+fun paceText(times: Int, days: Int): String = if (times <= 0 || days <= 0) "Livre" else (if (times == 1) "1 vez" else "$times vezes") + when (days) { 1 -> " por dia"; 7 -> " por semana"; 14 -> " a cada 2 semanas"; 30 -> " por mês"; else -> " a cada $days dias" }
 
 /**
  * Em que pé está um treino do técnico para um atleta.

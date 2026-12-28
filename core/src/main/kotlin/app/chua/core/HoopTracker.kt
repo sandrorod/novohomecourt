@@ -32,6 +32,8 @@ class HoopTracker(private var x: Float, private var y: Float, private val marked
     /** Salto ao reencontrar o aro num lugar diferente do previsto; zero no caso normal. */
     var jumpX = 0f; private set
     var jumpY = 0f; private set
+    /** O salto deste quadro veio de reconhecer a tabela na imagem, e não de uma correção do modelo. */
+    var found = false; private set
 
     /** Aprende a tabela num quadro qualquer, mesmo que não seja o primeiro que vai chegar. */
     fun learn(f: Frame) { look = HoopLook(f, x, y, marked); grab(f); first = State() }
@@ -73,7 +75,7 @@ class HoopTracker(private var x: Float, private var y: Float, private val marked
     private fun shift(dx: Float, dy: Float) { x += dx; y += dy; refX += dx; refY += dy; pendX += dx; pendY += dy }
 
     fun update(f: Frame): Pair<Float, Float> {
-        jumpX = pendX; jumpY = pendY; pendX = 0f; pendY = 0f
+        found = false; jumpX = pendX; jumpY = pendY; pendX = 0f; pendY = 0f
         val r = follow(f); past.addLast(Past(f.tMs, r.first, r.second, cumX, cumY, locked)); while (past.size > 90) past.removeFirst()
         return r
     }
@@ -118,7 +120,7 @@ class HoopTracker(private var x: Float, private var y: Float, private val marked
         // Com o modelo por perto, a aparência só antecipa o que ele vai confirmar: tem de ser do tamanho já visto.
         if (guided && size / w !in .8f..1.25f) return
         why = "aparência %.2f tam %.0f".format(hit.score, size)
-        jumpX += hit.x - x; jumpY += hit.y - y; x = hit.x; y = hit.y; flip = hit.flip; if (!guided || abs(size / w - 1f) > .12f) w = size; scale = w / marked
+        found = true; jumpX += hit.x - x; jumpY += hit.y - y; x = hit.x; y = hit.y; flip = hit.flip; if (!guided || abs(size / w - 1f) > .12f) w = size; scale = w / marked
         locked = true; lost = 0; age = 0
         // Se o recorte original ainda encaixa, ele é mais exato que a miniatura.
         if (!guided && !flip && abs(scale - 1f) < .08f) first?.let { o ->

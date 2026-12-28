@@ -110,6 +110,8 @@ class Duo(hoop: Hoop, model: Frame? = null, guided: Boolean = false, val players
         x.finished?.let { take(it, -1) }; y.finished?.let { take(it, 1) }
         return x.copy(finished = queue.removeFirstOrNull(), mate = y.copy(finished = null), busy = x.busy || y.busy) }
     override fun see(s: Sight) { players.see(s, spot); a.see(s); b.see(s) }
+    // Os dois motores fecham a mesma cena, um depois do outro: a olhada buscada pelo primeiro serve para os dois.
+    override fun late(from: () -> List<Sight>) { var got = emptyList<Sight>(); a.pending = { from().also { got = it } }; b.pending = { got.also { got = emptyList() } } }
     override fun close(now: Long): List<Shot> { a.flush(now)?.let { take(it, -1) }; b.flush(now)?.let { take(it, 1) }; return queue.toList().also { queue.clear() } }
 
     private fun take(s: Shot, lane: Int) {

@@ -132,7 +132,7 @@ private fun many(v: Int, one: String, more: String) = "$v ${if (v == 1) one else
     Column(Modifier.weight(1f).padding(end = 12.dp)) { Text(name, color = Ink, fontSize = 16.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis); if (note != null) Text(note, color = Soft, fontSize = 13.sp, lineHeight = 17.sp) }
     if (one) { if (on) Glyph(Ic.CHECK, Ball, 22) } else Box(Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)).background(if (on) Ball else Color.Transparent).border(1.5.dp, if (on) Ball else Soft, RoundedCornerShape(6.dp)), Alignment.Center) { if (on) Glyph(Ic.CHECK, Color.White, 16) } }
 
-private val Paces = listOf(Triple("Sem limite", 0, 0), Triple("Todo dia", 1, 1), Triple("Dia sim, dia não", 1, 2), Triple("1 vez por semana", 1, 7), Triple("2 vezes por semana", 2, 7), Triple("3 vezes por semana", 3, 7))
+private val Paces = listOf(Triple("Livre", 0, 0), Triple("Todo dia", 1, 1), Triple("Dia sim, dia não", 1, 2), Triple("1 vez por semana", 1, 7), Triple("2 vezes por semana", 2, 7), Triple("3 vezes por semana", 3, 7))
 /** Com que frequência: um select em que só uma opção vale. "Outra" mostra os contadores embaixo. */
 @Composable private fun Pace(times: Int, days: Int, mine: Boolean, touch: () -> Unit, set: (Int, Int) -> Unit) { var open by remember { mutableStateOf(false) }; val now = Paces.firstOrNull { it.second == times && (times == 0 || it.third == days) }; var other by remember { mutableStateOf(now == null) }
     Column {

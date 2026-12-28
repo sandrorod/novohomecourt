@@ -26,6 +26,7 @@ import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.pose.Pose
 import com.google.mlkit.vision.pose.PoseDetection
+import com.google.mlkit.vision.pose.accurate.AccuratePoseDetectorOptions
 import com.google.mlkit.vision.pose.defaults.PoseDetectorOptions
 import org.json.JSONArray
 import org.json.JSONObject
@@ -43,12 +44,13 @@ class Snap(val t: Long, val w: Int, val h: Int, val nv: ByteArray, val ox: Float
 }
 
 /** Um quadro guardado do Raio-X: [t] em ms a partir da soltura e as juntas em pixels da própria foto. */
-class XFrame(val t: Int, val w: Int, val h: Int, val p: Map<Int, Pt>)
+class XFrame(val t: Int, val w: Int, val h: Int, val p: Map<Int, Pt>) { /** As juntas para desenhar: só as que a imagem mostra. */ val seen by lazy { FormReader.visible(p) } }
 /** O Raio-X guardado de um arremesso. */
 class XShot(val id: Long, val session: Long, val began: Long, val right: Boolean, val score: Int, val checks: List<Check>, val photos: Map<Phase, XFrame>, val elbow: Map<Phase, Float>, val knee: Map<Phase, Float>, val frames: List<XFrame>) {
     operator fun get(id: String) = checks.firstOrNull { it.id == id }
     /** As fotos para mostrar, do começo do movimento à queda. */
     val moments by lazy { FormReader.moments(frames.map { it.t }, frames.map { it.p.size >= 10 }, photos[Phase.SET]?.t, photos[Phase.FINISH]?.t) }
+    /** O joelho em cada quadro da câmera lenta. */ val bends by lazy { FormReader.knees(frames.map { Stance(it.t.toLong(), it.p) }, right) }
 }
 
 /** Onde os Raio-X ficam: só neste celular e fora da cópia de segurança do Android, porque são fotos da pessoa. */
@@ -141,7 +143,10 @@ class XRay(private val ctx: Context, /** Vídeo da galeria: ninguém está esper
         val snap = Snap(t, f.w - f.w % 4, f.h - f.h % 4, f.toNv21(4), x0.toFloat(), y0.toFloat(), step.toFloat(), fw, fh)
         synchronized(ring) { ring.addLast(snap); while (ring.size > 170 || ring.first().t < t - 5200 || ring.first().t > t) ring.removeFirst() }
         follow(snap)
+        // Vídeo da galeria: ninguém espera na quadra, então o corpo é lido a cada ~65 ms do vídeo, sem buracos no desenho.
+        if (film && show && t - walked >= 60) { walked = t; val stop = SystemClock.elapsedRealtime() + 700; while (liveBusy.get() && !closed && SystemClock.elapsedRealtime() < stop) Thread.sleep(3) }
     }
+    private var walked = -999L
 
     // ---- corpo ao vivo, para desenhar por cima da imagem
     private val live = lazy { PoseDetection.getClient(PoseDetectorOptions.Builder().setDetectorMode(PoseDetectorOptions.STREAM_MODE).build()) }
@@ -156,8 +161,8 @@ class XRay(private val ctx: Context, /** Vídeo da galeria: ninguém está esper
     private val slow get() = cost > 90f
     /** A pessoa quer ver o corpo marcado na câmera. */ @Volatile var show = true
         set(v) { field = v; if (!v) synchronized(bodies) { bodies.clear() } }
-    private fun follow(s: Snap) { val t0 = SystemClock.elapsedRealtime(); if (t0 < free || (!show && (cost > 120f || (cost == 0f && reads > 0 && firstMs > 400L))) || (cost > 250f && (flying || measuring)) || !liveBusy.compareAndSet(false, true)) return
-        try { live.value.process(image(s)).addOnSuccessListener { r -> val m = joints(r, s, .5f); if (BuildConfig.TEST && !film) android.util.Log.d("Chua", "ao vivo ${s.w}x${s.h} juntas ${m.size} em ${SystemClock.elapsedRealtime() - t0} ms, custo ${cost.toInt()}"); if (!closed && m.size >= 12) { if (!flying && (synchronized(ring) { ring.lastOrNull()?.t } ?: s.t) - s.t < 350 /* leitura velha levaria o recorte para onde a pessoa já não está */) chase(m, s); synchronized(bodies) { if (show) { bodies.addLast(Body(soft(m.mapValues { it.value.x / s.fw to it.value.y / s.fh }, s), m.keys, s.t, false)); while (bodies.size > 260 || bodies.first().tMs < s.t - 7000) bodies.removeFirst() } }; if (show) beat++ } }
+    private fun follow(s: Snap) { val t0 = SystemClock.elapsedRealtime(); if ((!film && t0 < free) || (!film && !show && (cost > 120f || (cost == 0f && reads > 0 && firstMs > 400L))) || (!film && cost > 250f && (flying || measuring)) || !liveBusy.compareAndSet(false, true)) return
+        try { live.value.process(image(s)).addOnSuccessListener { r -> val m = joints(r, s, .5f); if (BuildConfig.TEST && !film) android.util.Log.d("Chua", "ao vivo ${s.w}x${s.h} juntas ${m.size} em ${SystemClock.elapsedRealtime() - t0} ms, custo ${cost.toInt()}"); if (!closed && m.size >= 12 && FormReader.whole(m)) { if (!flying && (synchronized(ring) { ring.lastOrNull()?.t } ?: s.t) - s.t < 350 /* leitura velha levaria o recorte para onde a pessoa já não está */) chase(m, s); synchronized(bodies) { if (show) { bodies.addLast(Body(soft(m.mapValues { it.value.x / s.fw to it.value.y / s.fh }, s), m.keys, s.t, false)); while (bodies.size > 260 || bodies.first().tMs < s.t - 7000) bodies.removeFirst() } }; if (show) beat++ } }
                 .addOnCompleteListener { val now = SystemClock.elapsedRealtime(); spent(now - t0); free = now + if (cost < 45f) 0L else (cost * if (cost > 250f) 2.5f else if (flying || measuring) 1.2f else .35f).toLong().coerceAtMost(2500L).coerceAtLeast(if (show) 0L else 200L /* só para o recorte seguir o jogador */); liveBusy.set(false) } } catch (_: Throwable) { liveBusy.set(false) } }
     /** Na câmera: parado, tira o tremor das juntas; em movimento rápido, acompanha na hora. */
     private fun soft(m: Map<Int, Pair<Float, Float>>, s: Snap): Map<Int, Pair<Float, Float>> { val b = bodies.lastOrNull()?.takeIf { !film && s.t - it.tMs in 1..450 } ?: return m; val tall = (aim?.get(2) ?: return m).coerceAtLeast(.05f)
@@ -169,15 +174,18 @@ class XRay(private val ctx: Context, /** Vídeo da galeria: ninguém está esper
             val y = bodies.getOrNull(bodies.size - 2)?.takeIf { z.tMs - it.tMs in 15..450 } ?: return z; val q = (minOf(age, 150L) * .7f / (z.tMs - y.tMs)).coerceIn(0f, .9f); if (q < .05f) return z
             val m = (0..32).mapNotNull { k -> val a = y[k]; val b = z[k] ?: return@mapNotNull null; k to if (a == null) b else (b.first + (b.first - a.first) * q to b.second + (b.second - a.second) * q) }.toMap(); return Body(m, m.keys, n, false) }
         val b = bodies.firstOrNull { it.tMs >= t }; val a = bodies.lastOrNull { it.tMs <= t }
-        if (a == null || b == null || a === b || b.tMs - a.tMs > 220) return listOfNotNull(a, b).minByOrNull { abs(it.tMs - t) }?.takeIf { abs(it.tMs - t) < 160 }
+        // Num corte do vídeo a pessoa aparece em outro lugar: o meio do caminho entre as duas cenas não é corpo nenhum.
+        fun hip(z: Body) = z[23] ?: z[24]
+        val far = a != null && b != null && a !== b && hip(a)?.let { p -> hip(b)?.let { q -> kotlin.math.hypot(p.first - q.first, p.second - q.second) > .06f + (b.tMs - a.tMs) / 1500f } } == true
+        if (a == null || b == null || a === b || far || b.tMs - a.tMs > 420) return listOfNotNull(a, b).minByOrNull { abs(it.tMs - t) }?.takeIf { abs(it.tMs - t) < if (far) 45 else 160 }
         val q = (t - a.tMs).toFloat() / (b.tMs - a.tMs); val m = (0..32).mapNotNull { k -> val x = a[k]; val y = b[k]; if (x == null || y == null) null else k to (x.first + (y.first - x.first) * q to x.second + (y.second - x.second) * q) }.toMap(); Body(m, m.keys, t, false) }
 
     // ---- a medida de cada arremesso
     private class Job(val height: Int) { var id: Long? = null; var session = 0L; var began = 0L; var out: Triple<Form, List<Pair<Snap, Stance>>, Map<Phase, Snap>>? = null; var done = false; var dead = false; /** Apagado pela pessoa. */ @Volatile var gone = false }
     @Volatile private var measuring = false
-    /** De que braço cada pessoa vem arremessando neste treino. */ private val arms = HashMap<Int, Float>()
+    /** De que braço cada pessoa vem arremessando neste treino. */ private val arms = HashMap<Int, ArrayList<Float>>()
     private val worker = Executors.newSingleThreadExecutor { Thread(it).apply { priority = 4 } }
-    private val still = lazy { PoseDetection.getClient(PoseDetectorOptions.Builder().setDetectorMode(PoseDetectorOptions.SINGLE_IMAGE_MODE).build()) }
+    /** O modelo grande, quadro a quadro. Num celular com pouca memória, o comum. */ private val still = lazy { if (cap > 320) PoseDetection.getClient(AccuratePoseDetectorOptions.Builder().setDetectorMode(AccuratePoseDetectorOptions.SINGLE_IMAGE_MODE).build()) else PoseDetection.getClient(PoseDetectorOptions.Builder().setDetectorMode(PoseDetectorOptions.SINGLE_IMAGE_MODE).build()) }
     private val jobs = java.util.IdentityHashMap<Shot, Job>()
     /** Medidas na fila. Cada uma segura as imagens do arremesso, então a fila é curta. */ private val waiting = java.util.concurrent.atomic.AtomicInteger()
     private val bound = java.util.concurrent.ConcurrentHashMap<Long, Job>(); private val forget: (Long) -> Unit = { id -> bound.remove(id)?.gone = true; main.execute { if (bound[id] == null) results.remove(id) } }
@@ -191,7 +199,7 @@ class XRay(private val ctx: Context, /** Vídeo da galeria: ninguém está esper
     fun take(s: Shot, height: Int, fw: Int) { if (closed) return
         // No vídeo, a leitura espera a fila andar; na câmera, com a fila cheia, este arremesso fica sem medida.
         if (film) { val stop = SystemClock.elapsedRealtime() + 30_000; while (!closed && waiting.get() >= 3 && SystemClock.elapsedRealtime() < stop) Thread.sleep(25) }
-        val leave = minOf(s.startMs, s.arc.firstOrNull()?.tMs ?: s.startMs); val span = leave - 1350..leave + 800
+        val leave = minOf(s.startMs, s.arc.firstOrNull()?.tMs ?: s.startMs); val span = leave - 1350..leave + 1300
         val job = Job(height); synchronized(jobs) { jobs[s] = job }; if (waiting.get() >= 3) { job.done = true; return }; val first = synchronized(ring) { ring.filter { it.t in span } }; waiting.incrementAndGet(); main.execute { XRays.busy++ }
         fun over() { waiting.decrementAndGet(); main.execute { XRays.busy = (XRays.busy - 1).coerceAtLeast(0) } }
         try { worker.execute { try {
@@ -199,13 +207,15 @@ class XRay(private val ctx: Context, /** Vídeo da galeria: ninguém está esper
             val end = SystemClock.elapsedRealtime() + 900; while (!closed && SystemClock.elapsedRealtime() < end && (synchronized(ring) { ring.lastOrNull()?.t } ?: 0L) < span.last) Thread.sleep(25)
             val got = first + synchronized(ring) { ring.filter { it.t in span && it.t > (first.lastOrNull()?.t ?: -1L) } }
             // Perto da soltura, quadro a quadro; no resto, um sim e um não.
-            var last = -999L; val pick = got.filter { q -> (q.t - last >= (if (slow && !film) 95 else if (q.t in leave - 400..leave + 200) 25 else 58)).also { if (it) last = q.t } }
+            var last = -999L; val pick = got.filter { q -> (q.t - last >= (if (slow && !film) 95 else if (q.t in leave - 350..leave + 450) 25 else 58)).also { if (it) last = q.t } }
             val t0 = SystemClock.elapsedRealtime()
             measuring = true
             val seen = pick.mapNotNull { q -> var n = 0; while (slow && flying && !closed && n++ < 60) Thread.sleep(25) // a bola no ar vem primeiro
                 val r = runCatching { Tasks.await(still.value.process(image(q)), 4, TimeUnit.SECONDS) }.onFailure { if (BuildConfig.TEST) android.util.Log.d("Chua", "raio-x falha ${q.w}x${q.h} ${generateSequence(it) { e -> e.cause }.last()}") }.getOrNull() ?: return@mapNotNull null; val m = joints(r, q, .45f); if (BuildConfig.TEST) android.util.Log.d("Chua", "raio-x ${q.t} ${q.w}x${q.h} juntas ${r.allPoseLandmarks.size} boas ${m.size} em ${SystemClock.elapsedRealtime() - t0}"); if (m.size < 10) null else q to Stance(q.t, m) }
             if (BuildConfig.TEST) { val good = FormReader.sane(seen.map { it.second }, leave); android.util.Log.d("Chua", "raio-x leitura: ${seen.size} corpos, ${good.size} bons, de ${good.firstOrNull()?.tMs?.minus(leave)} a ${good.lastOrNull()?.tMs?.minus(leave)}, quadris ${good.mapNotNull { it.mid(23, 24)?.x?.toInt() }.let { "${it.minOrNull()}..${it.maxOrNull()}" }}, pés do motor ${s.from?.x?.toInt()} de $fw") }
-            val form = FormReader.read(seen.map { it.second }, leave, height, ((arms[s.who] ?: 0f) / 2).coerceIn(-45f, 45f))?.takeIf { mine(it, s.from, fw, got.firstOrNull()?.fw ?: fw) }?.also { arms[s.who] = (arms[s.who] ?: 0f) + it.lean }
+            // Os pontos de cada quadro, para refinar a leitura no computador (BodyBench).
+            if (BuildConfig.TEST) for ((_, z) in seen) android.util.Log.d("Corpo", "$leave ${z.tMs} " + z.p.entries.joinToString(" ") { "${it.key} ${it.value.x.toInt()} ${it.value.y.toInt()}" })
+            val form = FormReader.read(seen.map { it.second }, leave, height, FormReader.habit(arms[s.who].orEmpty()))?.takeIf { mine(it, s.from, fw, got.firstOrNull()?.fw ?: fw) }?.also { arms.getOrPut(s.who) { ArrayList() } += it.lean }
             if (BuildConfig.TEST) android.util.Log.d("Chua", "raio-x ${pick.size} quadros, ${seen.size} corpos em ${SystemClock.elapsedRealtime() - t0} ms, soltura ${form?.at?.get(Phase.RELEASE)?.tMs?.minus(leave)} nota ${form?.score} " + form?.checks?.joinToString { "${it.id}=${it.text}" })
             if (form != null) { val calm = FormReader.calm(seen.map { it.second }); val ok = FormReader.sane(seen.map { it.second }, leave).mapTo(HashSet()) { it.tMs }
                 // Leitura absurda (um corpo minúsculo na tabela, por exemplo): na câmera lenta fica só a foto.
@@ -232,8 +242,8 @@ class XRay(private val ctx: Context, /** Vídeo da galeria: ninguém está esper
     fun paint(c: android.graphics.Canvas, w: Int, h: Int, t: Long) { if (!show) return; val b = body(t) ?: return; fun at(k: Int) = b[k]?.let { it.first * w to it.second * h }
         val a = at(12) ?: at(11) ?: return; val z = at(24) ?: at(23) ?: return; val torso = kotlin.math.hypot(a.first - z.first, a.second - z.second); if (torso < 6) return
         pen.color = android.graphics.Color.WHITE; pen.strokeWidth = (torso * .05f).coerceIn(1.5f, 6f); for ((p, q) in b.bones) c.drawLine(p.first * w, p.second * h, q.first * w, q.second * h, pen)
-        val right = (at(16)?.second ?: 9e9f) <= (at(15)?.second ?: 9e9f); ink.textSize = (torso * .3f).coerceIn(9f, 34f)
-        for ((i, j, k) in listOf(if (right) Triple(12, 14, 16) else Triple(11, 13, 15), if (right) Triple(24, 26, 28) else Triple(23, 25, 27))) { val p = at(i); val q = at(j); val r = at(k); if (p == null || q == null || r == null) continue
+        val right = (at(16)?.second ?: 9e9f) <= (at(15)?.second ?: 9e9f); if (!FormReader.raised((0..32).mapNotNull { k -> at(k)?.let { k to Pt(it.first, it.second) } }.toMap(), right)) return; val front = FormReader.facing((0..32).mapNotNull { k -> at(k)?.let { k to Pt(it.first, it.second) } }.toMap()) /* de costas, a imagem não mostra a dobra do joelho */; ink.textSize = (torso * .3f).coerceIn(9f, 34f)
+        for ((i, j, k) in listOfNotNull(if (right) Triple(12, 14, 16) else Triple(11, 13, 15), (if (right) Triple(24, 26, 28) else Triple(23, 25, 27)).takeIf { !front })) { val p = at(i); val q = at(j); val r = at(k); if (p == null || q == null || r == null) continue
             val deg = FormReader.angle(Pt(p.first, p.second), Pt(q.first, q.second), Pt(r.first, r.second))?.takeIf { it >= FormReader.LEAST } ?: continue; val s = "%.0f°".format(deg); val x = q.first + torso * .55f
             ink.style = Paint.Style.STROKE; ink.strokeWidth = ink.textSize * .16f; ink.color = android.graphics.Color.BLACK; c.drawText(s, x, q.second, ink); ink.style = Paint.Style.FILL; ink.color = 0xFF3DD68C.toInt(); c.drawText(s, x, q.second, ink) } }
 }

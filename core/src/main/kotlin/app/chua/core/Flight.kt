@@ -120,6 +120,40 @@ class Flight(val t0: Long, private val p0: Double, private val p1: Double, priva
             return l.takeIf { hand.y - l.minOf { it.y } > .5f } ?: emptyList()
         }
 
+        /**
+         * Puxa a curva [arc] para cima dos pontos em que a bola foi mesmo vista. A parábola erra um pouco quando a câmera anda
+         * ou a lente deforma; a diferença, alisada no tempo, corrige isso sem perder a forma de um voo só.
+         */
+        fun snap(arc: List<ArcPoint>, pts: List<ArcPoint>): List<ArcPoint> {
+            if (arc.size < 4) return arc
+            fun at(t: Long): Pair<Float, Float> { val k = arc.indexOfLast { it.tMs <= t }.coerceIn(0, arc.size - 2); val a = arc[k]; val b = arc[k + 1]; val u = (t - a.tMs).toFloat() / (b.tMs - a.tMs).coerceAtLeast(1); return a.x + (b.x - a.x) * u to a.y + (b.y - a.y) * u }
+            class Gap(val t: Long, val x: Float, val y: Float)
+            val near = pts.filter { it.tMs in arc.first().tMs..arc.last().tMs }.map { p -> val (x, y) = at(p.tMs); Gap(p.tMs, p.x - x, p.y - y) }.filter { hypot(it.x, it.y) < 2.4f }
+            // Só vale o que os vizinhos confirmam: um ponto sozinho fora da curva é outra coisa que parecia bola.
+            val sure = near.filter { g -> val by = near.filter { it !== g && abs(it.t - g.t) < 220 }; hypot(g.x, g.y) < .25f || by.count { hypot(it.x - g.x, it.y - g.y) < .5f + abs(it.t - g.t) / 160f } * 2 > by.size && by.isNotEmpty() }
+            if (sure.size < 3) return arc
+            for (k in listOf(1f, .6f, .3f)) {
+                val l = arc.map { a -> var sx = 0f; var sy = 0f; var sw = .15f
+                    for (g in sure) { val d = (g.t - a.tMs) / 90f; val e = kotlin.math.exp(-d * d / 2); sx += e * g.x; sy += e * g.y; sw += e }
+                    ArcPoint(a.x + k * sx / sw, a.y + k * sy / sw, a.tMs) }
+                val top = l.indices.minBy { l[it].y }
+                if ((1..top).none { l[it].y > l[it - 1].y + .06f } && (top + 1 until l.size).none { l[it].y < l[it - 1].y - .06f }) return l }
+            return arc
+        }
+
+        /** Parte da bola vista durante o arco que está mesmo perto dele: abaixo da metade, a curva é outra coisa. */
+        fun match(arc: List<ArcPoint>, pts: List<ArcPoint>): Float { if (arc.isEmpty()) return 0f
+            val l = pts.filter { it.tMs in arc.first().tMs + 30..arc.last().tMs - 30 }; if (l.size < 3) return 1f
+            return l.count { q -> val c = arc.minBy { abs(it.tMs - q.tMs) }; hypot(c.x - q.x, c.y - q.y) < 1.6f }.toFloat() / l.size }
+
+        /** Começo do arco que ficou de fora: a bola vista subindo logo antes dele, até a mão. */
+        fun grow(arc: List<ArcPoint>, pts: List<ArcPoint>, from: Long): List<ArcPoint> {
+            if (arc.size < 4) return arc; val l = ArrayDeque(arc)
+            for (p in pts.filter { it.tMs in from..arc.first().tMs - 20 }.sortedByDescending { it.tMs }) { val a = l.first(); val dt = a.tMs - p.tMs; if (dt > 260) break
+                if (p.y < a.y + .05f || hypot(p.x - a.x, p.y - a.y) > .5f + dt / 45f || abs(p.x - a.x) > .4f + dt / 60f) continue; l.addFirst(p) }
+            return l.toList()
+        }
+
         /** O que já se sabe do arco com a bola ainda no ar: só o trecho que segue a mesma curva até agora. */
         fun rising(pts: List<ArcPoint>, held: ArcPoint?): List<ArcPoint> {
             val l = pts.filter { held == null || it.tMs > held.tMs }; if (l.size < 5) return emptyList()

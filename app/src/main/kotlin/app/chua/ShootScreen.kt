@@ -216,7 +216,9 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
     /** Vídeo da galeria: analisa um quadro que só vai aparecer daqui a alguns instantes. */
     fun ahead(f: Frame, draw: java.util.concurrent.ExecutorService, show: Boolean = true) {
         box.w = f.w; box.h = f.h; box.zoom = 1f; if (reel.t0 < 0) reel.t0 = f.tMs
-        val e = box.engine ?: box.found?.let { a -> counter(a.hoop, a.f, a.guided).also { box.engine = it } } ?: return
+        val e = box.engine ?: box.found?.let { a -> counter(a.hoop, a.f, a.guided).also { n -> box.engine = n; n.late { eyes.rest(1500).onEach { box.placer.see(it) } } } } ?: return
+        // O que o modelo já viu entra antes de o motor decidir qualquer coisa neste quadro.
+        eyes.drain { e.see(it); box.placer.see(it) }
         val st = e.process(f); xr?.flying = st.inFlight || st.flying
         if (st.cuts != box.cuts) { if (st.cuts > 0) { eyes.cut(); box.placer.cut() }; box.cuts = st.cuts }
         eyes.drain { e.see(it); box.placer.see(it) }
@@ -226,8 +228,8 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
         if (!show) return
         eyes.offer(f, st.busy, st.hoop.takeIf { st.hoopSeen })
         reel.state = st.copy(finished = null); reel.ready += Ready(f.tMs, draw.submit(java.util.concurrent.Callable { f.toBitmap(null) }), st)
-        // Com a bola no ar e folga de sobra, espera o modelo terminar esta olhada: nenhum quadro do lance fica sem conferir.
-        val spare = reel.lead(f.tMs) - Looks.MIN; if (st.busy && spare > 0) eyes.catchUp(f, spare)
+        // Vídeo da galeria: ninguém espera na quadra. A análise espera o modelo em todo quadro que ele olha: o mesmo vídeo dá sempre o mesmo resultado. Num celular lento, o vídeo passa em câmera lenta, mas nenhum quadro fica sem conferir.
+        eyes.catchUp(5000)
     }
     /** O que aparece junto do quadro de [t]: o arco do lance, já conferido, crescendo com a bola. */
     fun scene(t: Long, st: EngineState?): EngineState? { if (st == null) return null
@@ -289,12 +291,11 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
             val draw = java.util.concurrent.Executors.newSingleThreadExecutor()
             if (TestFlags.rec) { box.wantRec = true; main.execute { recording = true } }
             try {
-                var end: Frame? = null; var skipped = 0
-                VideoFrames(ctx, video, xr?.let { it::raw }).read(realTime = false, late = { t -> (xr == null || box.wantRec) && reel.lead(t) < if (box.wantRec) -400 else 60 }) { f ->
-                    // Gravando com a análise atrasada: este quadro só é mostrado e gravado, sem passar pela contagem. Assim o vídeo salvo não picota.
-                    val st = reel.state; if (box.wantRec && st != null && reel.lead(f.tMs) < 60 && skipped < 3) { skipped++; reel.ready += Ready(f.tMs, draw.submit(java.util.concurrent.Callable { f.toBitmap(null) }), st) } else { skipped = 0; ahead(f, draw) }; end = f
+                var end: Frame? = null
+                VideoFrames(ctx, video, xr?.let { it::raw }).read(realTime = false) { f ->
+                    ahead(f, draw); end = f
                     // Raio-X de vídeo: ninguém espera na quadra. Num celular lento, o vídeo anda mais devagar para o recorte não perder o jogador. A imagem toda é olhada a cada 420 a 600 ms (Looks), então o prazo é maior que isso.
-                    if (xr != null && !box.wantRec) { val stop = SystemClock.elapsedRealtime() + 6000; while (isActive && !eyes.broken && (eyes.sight?.f?.tMs ?: 0L) < f.tMs - 750 && SystemClock.elapsedRealtime() < stop) Thread.sleep(5) }
+                    if (xr != null) { val stop = SystemClock.elapsedRealtime() + 6000; while (isActive && !eyes.broken && (eyes.sight?.f?.tMs ?: 0L) < f.tMs - 750 && SystemClock.elapsedRealtime() < stop) Thread.sleep(5) }
                     while (isActive && game?.finished != true && (reel.lead(f.tMs) > Looks.MAX || reel.ready.size > 100)) Thread.sleep(5)
                     isActive && game?.finished != true }
                 // Vídeo cortado logo depois da cesta: segue parado no último quadro para o lance ser decidido.
@@ -358,7 +359,7 @@ class ShootGame(val drill: Drill, private val players: List<Player>, private val
             if (frozen || video != null) shown?.let { Image(it.asImageBitmap(), "Imagem parada", Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
             Canvas(Modifier.fillMaxSize()) {
                 if (store.showSkeleton && xr == null && stage != Stage.MARK) body?.let { skeleton(it) }
-                if (xr != null && stage != Stage.MARK && (video == null || stage == Stage.LIVE)) { xr.beat; xr.body(if (video == null) null else shownT)?.let { b -> xbody(b.map(size.width, size.height), upperArm(b), tags) } }
+                if (xr != null && stage != Stage.MARK && (video == null || stage == Stage.LIVE)) { xr.beat; xr.body(if (video == null) null else shownT)?.let { b -> val at = b.map(size.width, size.height); val arm = upperArm(b); val up = FormReader.raised(at.mapValues { Pt(it.value.x, it.value.y) }, arm); xbody(at, arm, if (up) tags else null, angles = up) } }
                 val st = live; val (fw, fh) = dims
                 if (video == null && ((stage == Stage.SETUP && !manual) || stage == Stage.COUNT)) eyes.sight?.let { if (it.f.w == fw && it.f.h == fh) found(it) }
                 // O nome em cima da cabeça mostra que o app sabe quem é quem.
