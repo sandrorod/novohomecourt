@@ -1899,17 +1899,23 @@ test('raio-x do arremesso: fechado para todos, liberado só na conta escolhida n
   } finally { S.fechar() }
 })
 
-test('LP: o pixel da Meta conta visita, download e pagamento, e respeita quem desligou', () => {
+test('LP: o pixel da Meta conta visita, download e pagamento, e só para quem aceitou', () => {
   const lp = readFileSync(new URL('../../site/index.html', import.meta.url), 'utf8'), codigo = lp.match(/<script id="pixel">([\s\S]*?)<\/script>/)[1]
   class Element { constructor(baixa, plano, href) { Object.assign(this, { baixa, dataset: { plano }, href }) } closest() { return this } matches() { return this.baixa } getAttribute() { return this.href } }
-  const roda = ({ host = 'labs.maisbasquete.com.br', desligou = null, quadro = false, gpc = false }) => {
-    const carregou = [], janela = {}; let toque
-    const document = { createElement: () => ({}), getElementsByTagName: () => [{ parentNode: { insertBefore: t => carregou.push(t.src) } }], addEventListener: (_, f) => { toque = f } }
-    new Function('window', 'document', 'navigator', 'localStorage', 'location', 'self', 'top', 'Element', 'fbq', codigo)(janela, document, { globalPrivacyControl: gpc }, { getItem: () => desligou }, { hostname: host }, 1, quadro ? 2 : 1, Element, (...a) => janela.fbq(...a))
-    return { carregou, toque, fila: () => (janela.fbq?.queue ?? []).map(a => [...a]) }
+  const roda = ({ host = 'labs.maisbasquete.com.br', resposta = 'sim', quadro = false, gpc = false }) => {
+    const carregou = [], janela = {}, guardou = [], aviso = { hidden: true, addEventListener: (_, f) => { aviso.toca = f } }; let toque
+    const document = { createElement: () => ({}), getElementsByTagName: () => [{ parentNode: { insertBefore: t => carregou.push(t.src) } }], addEventListener: (n, f) => { if (n === 'click') toque = f; else f() }, getElementById: () => aviso }
+    new Function('window', 'document', 'navigator', 'localStorage', 'location', 'self', 'top', 'Element', 'fbq', codigo)(janela, document, { globalPrivacyControl: gpc }, { getItem: () => resposta, setItem: (k, v) => guardou.push([k, v]) }, { hostname: host }, 1, quadro ? 2 : 1, Element, (...a) => janela.fbq(...a))
+    return { carregou, toque, aviso, guardou, fila: () => (janela.fbq?.queue ?? []).map(a => [...a]) }
   }
   const p = roda({}); assert.deepEqual(p.carregou, ['https://connect.facebook.net/en_US/fbevents.js']); assert.deepEqual(p.fila(), [['init', '1798307670665514'], ['track', 'PageView']])
   p.toque({ target: new Element(true) }); p.toque({ target: new Element(false, 'pro_anual', 'https://pagamento.exemplo/x') }); p.toque({ target: new Element(false, 'pro_anual', '#baixar') })
   assert.deepEqual(p.fila().slice(2).map(a => a[1]), ['Lead', 'InitiateCheckout'])
-  for (const x of [{ host: 'localhost' }, { desligou: '1' }, { quadro: true }, { gpc: true }]) assert.deepEqual(roda(x).carregou, [], JSON.stringify(x))
+  for (const x of [{ host: 'localhost' }, { resposta: 'nao' }, { quadro: true }, { resposta: null, quadro: true }, { resposta: null, gpc: true }]) { const q = roda(x); assert.deepEqual(q.carregou, [], JSON.stringify(x)); assert.ok(q.aviso.hidden) }
+  assert.ok(p.aviso.hidden)
+  for (const v of ['sim', 'nao']) { // sem resposta: pergunta, e nada carrega antes do toque
+    const q = roda({ resposta: null }); assert.equal(q.aviso.hidden, false); assert.deepEqual(q.carregou, [])
+    const b = new Element(); b.dataset = { pixel: v }; q.aviso.toca({ target: b }); assert.ok(q.aviso.hidden); assert.deepEqual(q.guardou, [['labs_pixel', v]])
+    assert.deepEqual(q.fila().map(a => a[1]), v === 'sim' ? ['1798307670665514', 'PageView'] : [])
+  }
 })
