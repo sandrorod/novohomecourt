@@ -4,6 +4,17 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="App Android que conta cestas e erros pela câmera, marca de onde saiu cada arremesso e traz 93 treinos com voz guiando. Funciona sem internet.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Barlow:wght@400;500;600&display=swap">
+<script id="pixel">
+// Pixel da Meta (Facebook e Instagram). Não conta fora do site publicado, dentro do mapa de calor do painel nem para quem desligou na página de privacidade.
+(()=>{let nao=navigator.globalPrivacyControl===true;try{nao=nao||localStorage.getItem('labs_sem_pixel')==='1'}catch{}
+if(nao||self!==top||!/(^|\.)maisbasquete\.com\.br$/.test(location.hostname))return;
+!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
+fbq('init','1798307670665514');fbq('track','PageView');
+// Baixar o app conta como Lead; ir para o pagamento, como InitiateCheckout.
+document.addEventListener('click',e=>{const a=e.target instanceof Element&&e.target.closest('a');if(!a)return;
+if(a.matches('[data-baixa]'))fbq('track','Lead',{content_name:'Baixar o app'});
+else if(a.dataset.plano&&/^https:/.test(a.getAttribute('href')||''))fbq('track','InitiateCheckout',{content_name:a.dataset.plano})})})()
+</script>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f5f2ec,#0e0f11);--ink:light-dark(#141414,#efece6);--soft:light-dark(#55524c,#a9a59d);--line:light-dark(#dcd6cb,#2a2b2f);--card:light-dark(#ffffff,#17181b);--or:#ff5a1f;--orD:#e2480f;--blue:#2453d6;--night:#0e0f11;--m:max(5%,16px,(100% - 1240px)/2);
 /* Os 8 tamanhos de letra da página. */
@@ -517,7 +528,7 @@ addEventListener("scroll",cheio,{passive:true});ham.addEventListener("click",che
 
 <a class="b fixa grande gratis" data-baixa href="/baixar">Baixe e Teste Grátis</a>
 <footer class="band" style="padding-block:32px"><div class="in"><span>© <span id="ano">2026</span> LABS Mais Basquete. Todos os direitos reservados.</span>
-<span><a href="termos.html">Termos de uso</a> · <a href="privacidade.html">Privacidade</a> · <a href="privacidade.html#cookies">Sem cookies</a> · <a href="termos.html#cancelar">Cancelamento e reembolso</a> · <a href="/excluir-conta">Excluir conta</a></span>
+<span><a href="termos.html">Termos de uso</a> · <a href="privacidade.html">Privacidade</a> · <a href="privacidade.html#cookies">Cookies</a> · <a href="termos.html#cancelar">Cancelamento e reembolso</a> · <a href="/excluir-conta">Excluir conta</a></span>
 <span id="fornecedor" style="flex-basis:100%" hidden></span>
 <span style="flex-basis:100%">Algumas fotos desta página foram criadas com inteligência artificial. Os números mostrados são exemplos.</span>
 </div></footer>

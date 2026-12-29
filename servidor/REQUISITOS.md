@@ -50,7 +50,7 @@ Situação na versão 0.21.
 | Ponto | Situação |
 |---|---|
 | Política de privacidade, termos e cookies | Feito |
-| Aviso de cookies | Feito: diz a verdade, a página não usa cookies |
+| Aviso de cookies | Feito: a página de vendas usa o pixel da Meta; a política de privacidade explica e tem o botão de desligar |
 | Dados da empresa no rodapé | Falta você: preencher `FORNECEDOR` em `site/index.html` |
 | Preço e renovação claros | Feito |
 | Cancelar visível | Feito: rodapé e dúvidas da página, botão no app |
