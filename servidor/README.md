@@ -13,6 +13,10 @@ Node 22 + Postgres. **Toda tabela do banco começa com `chua_`.**
 - **Atleta de time:** tem tudo liberado enquanto está ativo e o plano do time está em dia. Se o time para de pagar, todos voltam ao próprio plano (ou ao grátis) até o time pagar de novo. Quem é removido também: volta para a própria assinatura, se estiver paga, ou para o grátis.
 - **Frequência dos treinos do técnico:** `vezes` a cada `dias`. O app não deixa refazer antes do prazo. O técnico edita, desativa e apaga o treino; apagar não mexe no histórico dos atletas.
 - **Mensagens:** o master envia texto, imagem, vídeo e arquivos para todos ou para contas escolhidas por busca, tipo de conta e situação do pagamento. Até 3 anexos: foto de 1,5 MB e 1.600 pixels de lado (o painel encolhe antes de mandar), vídeo de 10 MB e PDF de 3 MB; 500 MB no total. O painel mostra enviada, aberta e lida, 10 por página. Ao apagar, escolha entre tirar só do painel ou também do app de quem recebeu.
+- **Mensagens automáticas:** em Mensagens, Automáticas, o master cria regras e o servidor envia sozinho, com aviso no celular (`src/regrasmsg.js`, conferidas a cada 5 minutos).
+  - Quando: N dias depois de criar a conta (0 = na hora), criou a conta e não voltou, N dias sem abrir o app, N dias sem treinar. Os dias são do calendário de Brasília e cada regra tem um horário.
+  - Uma mensagem automática por pessoa por dia, fora a de boas-vindas na hora. Entre regras iguais de 3 e 7 dias, vai a mais longa que já venceu. Quem voltou e sumiu de novo recebe outra vez.
+  - A última vez no app (`vista_em`) começa a contar quando esta versão entra no ar: as contas antigas não aparecem como sumidas antes disso.
 - **Aviso de treino:** criar ou alterar um treino do técnico manda uma mensagem aos atletas dele, com o resumo e os exercícios.
 - **Autorizações:** tudo o que a pessoa autoriza ou retira fica em `chua_consentimentos`, com nome, e-mail, responsável (menor de 18 anos), versão dos termos, IP e celular. Continua guardado por 5 anos depois que a conta é excluída. O painel mostra em **Registros**.
 - **Foto de perfil:** JPG de até 150 KB e 512 pixels; o app já corta e encolhe.

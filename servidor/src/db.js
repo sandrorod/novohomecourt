@@ -11,7 +11,8 @@ CREATE TABLE IF NOT EXISTS chua_contas (
   sem_senha BOOLEAN NOT NULL DEFAULT false,
   email_confirmado_em BIGINT,
   criada_por INTEGER,
-  raiox BOOLEAN NOT NULL DEFAULT false
+  raiox BOOLEAN NOT NULL DEFAULT false,
+  vista_em BIGINT
 );
 CREATE TABLE IF NOT EXISTS chua_avisos_plano (
   chave TEXT PRIMARY KEY,
@@ -247,6 +248,26 @@ CREATE TABLE IF NOT EXISTS chua_mensagens_contas (
 );
 CREATE INDEX IF NOT EXISTS chua_mensagens_contas_conta ON chua_mensagens_contas (conta_id);
 CREATE INDEX IF NOT EXISTS chua_mensagens_contas_mensagem ON chua_mensagens_contas (mensagem_id);
+CREATE TABLE IF NOT EXISTS chua_regras (
+  id SERIAL PRIMARY KEY,
+  mensagem_id INTEGER NOT NULL,
+  gatilho TEXT NOT NULL,
+  dias INTEGER NOT NULL DEFAULT 0,
+  tipo TEXT NOT NULL DEFAULT '',
+  hora INTEGER NOT NULL DEFAULT 10,
+  repetir INTEGER NOT NULL DEFAULT 0,
+  antigas BOOLEAN NOT NULL DEFAULT true,
+  ativa BOOLEAN NOT NULL DEFAULT true,
+  valendo_desde BIGINT NOT NULL,
+  criada_em BIGINT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS chua_regras_envios (
+  regra_id INTEGER NOT NULL,
+  conta_id INTEGER NOT NULL,
+  em BIGINT NOT NULL,
+  PRIMARY KEY (regra_id, conta_id)
+);
+CREATE INDEX IF NOT EXISTS chua_regras_envios_conta ON chua_regras_envios (conta_id);
 CREATE TABLE IF NOT EXISTS chua_midias (
   id SERIAL PRIMARY KEY,
   mensagem_id INTEGER,
@@ -343,11 +364,11 @@ export async function migrate(db) {
   // Pagamentos de antes da 0.19 não diziam como foram feitos.
   const pgs = (await db.query("SELECT column_name FROM information_schema.columns WHERE table_name='chua_pagamentos'")).rows.map(r => r.column_name)
   if (pgs.length && !pgs.includes('forma')) await db.query('ALTER TABLE chua_pagamentos ADD COLUMN forma TEXT')
-  const contas = (await db.query("SELECT column_name FROM information_schema.columns WHERE table_name='chua_contas'")).rows.map(r => r.column_name), semCriador = contas.length > 0 && !contas.includes('criada_por')
+  const contas = (await db.query("SELECT column_name FROM information_schema.columns WHERE table_name='chua_contas'")).rows.map(r => r.column_name), semCriador = contas.length > 0 && !contas.includes('criada_por'), semVista = contas.length > 0 && !contas.includes('vista_em')
   // Treinos do técnico de antes da 0.20: sem limite de vezes, ativos; os feitos não diziam de qual treino eram.
   for (const [tabela, coluna, tipo] of [['chua_times', 'uniforme', 'TEXT'], ['chua_planos_treino', 'vezes', 'INTEGER NOT NULL DEFAULT 0'], ['chua_planos_treino', 'cor', 'INTEGER'], ['chua_planos_treino', 'autor_id', 'INTEGER'], ['chua_planos_treino', 'dono_id', 'INTEGER'], ['chua_planos_treino', 'dono_membro', 'INTEGER'], ['chua_planos_treino', 'tempos', "TEXT NOT NULL DEFAULT '{}'"], ['chua_planos_treino', 'dias', 'INTEGER NOT NULL DEFAULT 0'], ['chua_planos_treino', 'ativo', 'BOOLEAN NOT NULL DEFAULT true'],
     ['chua_loja_produtos', 'descricao', 'TEXT'], ['chua_loja_produtos', 'mostra_nome', 'BOOLEAN NOT NULL DEFAULT true'], ['chua_loja_produtos', 'mostra_preco', 'BOOLEAN NOT NULL DEFAULT true'], ['chua_loja_produtos', 'mostra_descricao', 'BOOLEAN NOT NULL DEFAULT true'],
-    ['chua_contas', 'sem_senha', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_contas', 'email_confirmado_em', 'BIGINT'], ['chua_contas', 'criada_por', 'INTEGER'], ['chua_contas', 'raiox', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_mensagens', 'origem', "TEXT NOT NULL DEFAULT 'master'"], ['chua_mensagens', 'oculta', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_mensagens', 'flash', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_mensagens', 'link', "TEXT NOT NULL DEFAULT ''"],
+    ['chua_contas', 'sem_senha', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_contas', 'email_confirmado_em', 'BIGINT'], ['chua_contas', 'criada_por', 'INTEGER'], ['chua_contas', 'raiox', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_contas', 'vista_em', 'BIGINT'], ['chua_mensagens', 'origem', "TEXT NOT NULL DEFAULT 'master'"], ['chua_mensagens', 'oculta', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_mensagens', 'flash', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_mensagens', 'link', "TEXT NOT NULL DEFAULT ''"],
     ['chua_consentimentos', 'responsavel', 'TEXT'], ['chua_consentimentos', 'tipo', "TEXT NOT NULL DEFAULT 'termos'"], ['chua_consentimentos', 'texto', "TEXT NOT NULL DEFAULT ''"], ['chua_consentimentos', 'permitiu', 'BOOLEAN NOT NULL DEFAULT true'],
     ['chua_consentimentos', 'menor', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_consentimentos', 'email', 'TEXT'], ['chua_consentimentos', 'nome', 'TEXT'], ['chua_consentimentos', 'aparelho', 'TEXT'], ['chua_consentimentos', 'por', 'TEXT'], ['chua_consentimentos', 'apagada_em', 'BIGINT'],
     ['chua_treinos', 'plano_id', 'INTEGER'], ['chua_treinos', 'plano_titulo', 'TEXT'], ['chua_treinos', 'plano_total', 'INTEGER'], ['chua_treinos', 'rodada', 'TEXT']]) {
@@ -358,6 +379,8 @@ export async function migrate(db) {
   // Conta que nasceu com Google ou Apple: o e-mail já foi conferido lá.
   await db.query('UPDATE chua_contas SET email_confirmado_em=0 WHERE sem_senha=true AND email_confirmado_em IS NULL')
   if (semCriador) await quemCriou(db)
+  // Antes desta coluna ninguém sabia quando a pessoa abriu o app: a contagem começa agora, para não dizer "sumiu" a quem usou ontem.
+  if (semVista) await db.query('UPDATE chua_contas SET vista_em=$1 WHERE vista_em IS NULL', [Date.now()])
   // A autorização continua guardada depois que a conta é excluída.
   await db.query('ALTER TABLE chua_consentimentos ALTER COLUMN conta_id DROP NOT NULL')
   // Autorizações de antes da 0.22 não guardavam de quem eram: completa pela conta, enquanto ela existe.

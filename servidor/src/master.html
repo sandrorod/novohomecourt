@@ -71,7 +71,9 @@ tr[data-id],tr[data-pg],tr[data-dia]{cursor:pointer}tr[data-id]:hover,tr[data-pg
 /* registros */
 .duplo.tres{grid-template-columns:repeat(3,1fr);max-width:520px}.selo{display:inline-block;border-radius:6px;padding:3px 9px;font-size:13px;font-weight:620;white-space:nowrap}.selo.sim{color:var(--ok);background:color-mix(in srgb,var(--ok) 13%,transparent)}.selo.nao{color:var(--bad);background:color-mix(in srgb,var(--bad) 13%,transparent)}
 /* mensagens */
-.flash{display:flex!important;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-block:1px solid var(--line);cursor:pointer}.flash span{display:grid;gap:2px}.flash b{font-weight:620;color:var(--ink)}.flash input:focus-visible{outline:2px solid var(--or);outline-offset:3px}
+.regra{display:flex;align-items:center;gap:16px;padding:16px 18px;border-bottom:1px solid var(--line)}.regra:last-child{border:0}.regra .abre{flex:1;min-width:0;min-height:44px;background:none;border:0;padding:0;text-align:left;display:grid;gap:2px}.regra .abre b{font-weight:620;overflow-wrap:anywhere}.regra .abre:hover b{color:var(--link)}.regra .passos{margin-top:6px}.regra .passos b{font-weight:400!important;color:inherit!important}.regra label{display:grid;place-items:center;min-width:52px;min-height:44px;cursor:pointer}.regra.pausada .abre{color:var(--soft)}
+.modelo{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 18px;border-bottom:1px solid var(--line)}.modelo:last-child{border:0}.modelo p{color:var(--soft);margin-top:2px}.modelo .bt{flex:none}
+.flash{display:flex!important;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-block:1px solid var(--line);cursor:pointer}.flash[hidden]{display:none!important}.flash span{display:grid;gap:2px}.flash b{font-weight:620;color:var(--ink)}.flash input:focus-visible{outline:2px solid var(--or);outline-offset:3px}
 .eflash{font-size:12px;font-weight:650;color:var(--link);margin-left:6px;white-space:nowrap}
 #paginas,.paginas{display:flex;align-items:center;justify-content:center;gap:14px;padding:12px;border-top:1px solid var(--line)}#paginas[hidden],.paginas[hidden]{display:none}#paginas .bt,.paginas .bt{padding:0;width:44px;display:grid;place-items:center}#paginas .bt:disabled,.paginas .bt:disabled{opacity:.35}#confApaga .pilha{display:grid;gap:8px}
 .quando{white-space:nowrap}#mensagens .passo b{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.passo b{font-weight:inherit}
@@ -92,7 +94,7 @@ dialog{border:0;color:var(--ink);background:var(--pop);padding:0}dialog::backdro
 @media(prefers-reduced-motion:no-preference){.gaveta[open]{animation:entra .22s cubic-bezier(.2,.8,.2,1)}@keyframes entra{from{transform:translateX(40px);opacity:0}}}
 .cab{display:flex;gap:12px;padding:20px 12px 12px 24px;align-items:flex-start}.cab>div{flex:1}.cab h2{font-size:21px;line-height:1.2;letter-spacing:-.02em;overflow-wrap:anywhere}.cab .suave{margin-top:3px}
 .gaveta .abas{display:flex;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line);padding:0 14px;flex:none}.gaveta .abas button{flex:none;background:none;border:0;border-bottom:2px solid transparent;min-height:44px;padding:0 10px;font-weight:550;color:var(--soft)}.gaveta .abas button[aria-selected=true]{color:var(--ink);border-color:var(--or)}
-.corpo{flex:1;overflow-y:auto;padding:22px 24px}.corpo>section{display:grid;gap:18px}.pe{padding:14px 24px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line);display:flex;gap:10px;justify-content:flex-end;align-items:center}
+.corpo{flex:1;position:relative;overflow-y:auto;padding:22px 24px}.corpo>section{display:grid;gap:18px}.pe{padding:14px 24px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line);display:flex;gap:10px;justify-content:flex-end;align-items:center}
 .campos{display:grid;grid-template-columns:1fr 1fr;gap:14px}.todo{grid-column:1/-1}.linha{display:flex;gap:10px;align-items:end;flex-wrap:wrap}.linha>label,.linha>.senha,.linha>input{flex:1 1 200px}
 .risca{border-top:1px solid var(--line);padding-top:18px;display:grid;gap:12px}
 .jogador{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;background:none;border:0;padding:0;text-align:left;font-weight:600}.jogador svg{color:var(--soft)}.jogador:hover span{color:var(--link)}
@@ -122,7 +124,7 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
 .envia-lj{padding:0;margin:0 0 16px}.envia-lj summary{padding:12px 18px;cursor:pointer;display:grid;gap:2px}.envia-lj summary span{font-size:13px}.envia-lj ol{margin:0;padding:0 18px 14px 36px;display:grid;gap:10px;line-height:1.5}.envia-lj .bt{display:inline-flex;margin:0 4px;padding:6px 12px;min-height:0}
 .fotos-lj{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;margin-top:-4px}.fotos-lj:empty{display:none}.fotos-lj button{flex:none;width:64px;height:64px;padding:0;border-radius:10px;border:2px solid var(--line);background:#fff;cursor:pointer;overflow:hidden}.fotos-lj button[aria-pressed=true]{border-color:var(--or);box-shadow:0 0 0 2px var(--or)}.fotos-lj img{width:100%;height:100%;object-fit:contain;display:block}
 .mostra-lj{border:1px solid var(--linha,#2a2b2f);border-radius:12px;padding:6px 12px 10px;display:flex;flex-wrap:nowrap;justify-content:space-between;gap:8px;min-width:0}.mostra-lj legend{padding:0 6px;font-size:13px;opacity:.75}.mostra-lj label{display:flex;gap:7px;align-items:center;min-height:36px;margin:0;white-space:nowrap;font-size:14px}
-:is(.mostra-lj,.flash) input[type=checkbox]{display:block;appearance:none;flex:none;width:38px;height:22px;min-height:0;padding:0;margin:0;border:0;border-radius:11px;background:#5b5d63;position:relative;cursor:pointer;transition:background .15s}:is(.mostra-lj,.flash) input[type=checkbox]::after,:is(.mostra-lj,.flash) input[type=checkbox]:checked::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border:0;border-radius:50%;background:#fff;transform:none;transition:transform .15s}:is(.mostra-lj,.flash) input[type=checkbox]:checked{background:var(--or)}:is(.mostra-lj,.flash) input[type=checkbox]:checked::after{transform:translateX(16px)}
+:is(.mostra-lj,.flash,.regra) input[type=checkbox]{display:block;appearance:none;flex:none;width:38px;height:22px;min-height:0;padding:0;margin:0;border:0;border-radius:11px;background:#5b5d63;position:relative;cursor:pointer;transition:background .15s}:is(.mostra-lj,.flash,.regra) input[type=checkbox]::after,:is(.mostra-lj,.flash,.regra) input[type=checkbox]:checked::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border:0;border-radius:50%;background:#fff;transform:none;transition:transform .15s}:is(.mostra-lj,.flash,.regra) input[type=checkbox]:checked{background:var(--or)}:is(.mostra-lj,.flash,.regra) input[type=checkbox]:checked::after{transform:translateX(16px)}
 /* visitas ao vivo */
 .vivo{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px 44px;align-items:end;padding:22px 24px;margin-bottom:16px}.vivo>div>b{display:block;font-size:64px;line-height:1;letter-spacing:-.04em;font-weight:700}.vivo p{margin-top:6px}
 .vivo figure{margin:0}.mins{display:flex;align-items:flex-end;gap:2px;height:96px;border-bottom:1px solid var(--linha)}.mins i{flex:1;height:100%;display:flex;align-items:flex-end}.mins i::before{content:"";width:100%;max-width:20px;height:var(--h);background:var(--or);border-radius:4px 4px 0 0}.mins i:hover::before{background:var(--link)}.vivo figcaption{display:flex;justify-content:space-between;gap:12px;margin-top:6px}
@@ -174,8 +176,10 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
       <p class="suave mini" style="margin-top:12px;max-width:80ch">Conta quem está com a página aberta na tela; quem troca de aba ou fecha sai em segundos. Pessoas: cada navegador conta uma vez por dia. Visitas: cada vez que a página foi aberta. Baixaram: quem tocou em baixar; o mesmo navegador conta uma vez só, e não dá para saber se a pessoa instalou. No mapa, o tempo para de contar depois de 30 segundos sem mexer na página.</p></section>
     <section data-painel="pagamentos" hidden><div class="topo"><h1>Pagamentos</h1><span class="suave" id="recebido"></span></div>
       <div class="folha"><div class="rola"><table class="tab"><thead><tr><th>Data</th><th>Conta</th><th>Plano</th><th>Situação</th><th>Forma</th><th class="num">Valor</th></tr></thead><tbody id="pagamentos"></tbody></table></div></div><p class="suave mini" style="margin-top:12px">Para incluir ou corrigir um pagamento, abra a conta.</p></section>
-    <section data-painel="mensagens" hidden><div class="topo"><h1>Mensagens</h1><button class="bt" id="novaMsg"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Nova mensagem</button></div>
-      <div class="folha"><div class="rola"><table class="tab"><thead><tr><th class="marca"><label><input type="checkbox" id="todasMsg" aria-label="Selecionar todas"></label></th><th>Mensagem</th><th>Para</th><th>Enviada</th><th>Aberta</th><th>Lida</th><th>Data</th></tr></thead><tbody id="mensagens"></tbody></table></div><nav id="paginas" aria-label="Páginas" hidden><button class="bt leve" id="pgAntes" aria-label="Página anterior"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.500 6l-6 6 6 6"/></svg></button><span class="suave" id="pgN" role="status"></span><button class="bt leve" id="pgDepois" aria-label="Próxima página"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.500 6l6 6-6 6"/></svg></button></nav></div>
+    <section data-painel="mensagens" hidden><div class="topo"><h1>Mensagens</h1><button class="bt" id="novaMsg"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span id="novaMsgT">Nova mensagem</span></button></div>
+      <div class="duplo" id="msModo" role="group" aria-label="Quais mensagens" style="max-width:360px;margin-bottom:16px"><button data-mm="enviadas" aria-pressed="true">Enviadas</button><button data-mm="automaticas" aria-pressed="false">Automáticas</button></div>
+      <div id="regras" hidden></div>
+      <div class="folha" id="enviadas"><div class="rola"><table class="tab"><thead><tr><th class="marca"><label><input type="checkbox" id="todasMsg" aria-label="Selecionar todas"></label></th><th>Mensagem</th><th>Para</th><th>Enviada</th><th>Aberta</th><th>Lida</th><th>Data</th></tr></thead><tbody id="mensagens"></tbody></table></div><nav id="paginas" aria-label="Páginas" hidden><button class="bt leve" id="pgAntes" aria-label="Página anterior"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.500 6l-6 6 6 6"/></svg></button><span class="suave" id="pgN" role="status"></span><button class="bt leve" id="pgDepois" aria-label="Próxima página"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.500 6l6 6-6 6"/></svg></button></nav></div>
       <div id="lote" hidden><span id="loteN" role="status"></span><button class="bt" id="loteFim">Cancelar</button><button class="bt apaga" id="loteApaga">Apagar</button></div></section>
     <section data-painel="loja" hidden><div class="topo"><h1>Lojinha</h1><span class="suave" id="ljN" role="status"></span><button class="bt" id="ljNovo"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Novo produto</button></div>
       <p class="suave" style="margin:0 0 16px">Produtos com o seu link de parceiro. No app eles aparecem separados por categoria; o toque abre o link. O preço é relido na página da loja a cada 6 horas.</p>
@@ -204,7 +208,7 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
 <dialog id="texto" aria-labelledby="txT"><form method="dialog" id="txF"><h2 id="txT"></h2><input id="txI" maxlength="40" autocomplete="off"><div><button type="button" class="bt leve" id="txN">Cancelar</button><button class="bt" id="txS">Salvar</button></div></form></dialog>
 <dialog id="conf" aria-labelledby="cfT"><h2 id="cfT"></h2><p id="cfP"></p><div><button class="bt leve" id="cfN">Cancelar</button><button class="bt perigo cheio" id="cfS"></button></div></dialog>
 <dialog id="ver" aria-label="Anexo"></dialog>
-<dialog id="confApaga" aria-labelledby="caT"><h2 id="caT"></h2><p>Quem recebeu pode continuar com ela no app, ou ela some do app de todo mundo.</p><div class="pilha"><button class="bt leve" data-de="painel">Apagar só do painel</button><button class="bt perigo cheio" data-de="todos">Apagar de todo mundo</button><button class="bt leve" data-de="">Cancelar</button></div></dialog>
+<dialog id="confApaga" aria-labelledby="caT"><h2 id="caT"></h2><p id="caP">Quem recebeu pode continuar com ela no app, ou ela some do app de todo mundo.</p><div class="pilha"><button class="bt leve" data-de="painel">Apagar só do painel</button><button class="bt perigo cheio" data-de="todos">Apagar de todo mundo</button><button class="bt leve" data-de="">Cancelar</button></div></dialog>
 <div id="aviso" popover="manual" role="status"></div>
 <script>
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)]
@@ -215,6 +219,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const reais = c => c == null ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const data = ms => ms ? new Date(ms).toLocaleDateString('pt-BR') : '—'
 const quando = ms => ms ? new Date(ms).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', ' às') : '—'
+const horaMin = d => new Date(d).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 const dia = ms => new Date(ms - 3 * 36e5).toISOString().slice(0, 10) // dia em Brasília
 const fimDoDia = d => Date.parse(d + 'T23:59:59-03:00')
 const FORMAS = ['Pix', 'Cartão de crédito', 'Cartão de débito', 'Boleto', 'Transferência', 'Dinheiro', 'Outro']
@@ -229,7 +234,7 @@ $('#entrar .senha').insertAdjacentHTML('beforeend', OLHO)
 const aviso = t => { const a = $('#aviso'); a.textContent = t; if (a.matches(':popover-open')) a.hidePopover(); a.showPopover(); clearTimeout(aviso.t); aviso.t = setTimeout(() => a.hidePopover(), 3000) }
 
 /** Pergunta antes do que não dá para desfazer. */
-function confirmar(titulo, texto, botao) { const c = $('#conf'); $('#cfT').textContent = titulo; $('#cfP').textContent = texto; $('#cfS').textContent = botao; c.showModal(); $('#cfN').focus()
+function confirmar(titulo, texto, botao, apaga = true) { const c = $('#conf'); $('#cfS').className = apaga ? 'bt perigo cheio' : 'bt'; $('#cfT').textContent = titulo; $('#cfP').textContent = texto; $('#cfS').textContent = botao; c.showModal(); $('#cfN').focus()
   return new Promise(ok => { const fim = v => { c.onclose = null; c.close(); ok(v) }; $('#cfS').onclick = () => fim(true); $('#cfN').onclick = () => fim(false); c.onclose = () => ok(false) }) }
 const inicial = t => String(t || '?').trim().split(/[\s@.]+/).filter(Boolean).slice(0, 2).map(x => x[0].toUpperCase()).join('') || '?'
 const rosto = t => `<span class="rosto" aria-hidden="true">${esc(inicial(t))}</span>`
@@ -248,8 +253,8 @@ function ligarAbas(nav, mudou) {
   bs.forEach((b, i) => { b.onclick = () => ir(b.dataset.aba); b.onkeydown = e => { const p = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (p) ir(bs[(i + p + bs.length) % bs.length].dataset.aba, true) } })
   return ir
 }
-let pagina = ''
-const irPagina = ligarAbas($('#menu'), n => { pagina = n; if (n === 'visitas') { mp.feito = 0; verVisitas() } if (n === 'mensagens' && token) listarMsgs().catch(() => {}); if (n === 'registro' && token) abrirParte(rg.parte); if (n === 'loja' && token) listarLoja().catch(err => aviso(err.message)); if (n === 'seguranca' && token) listarBloqueios().catch(err => aviso(err.message)); $$('[data-painel]').forEach(s => s.hidden = s.dataset.painel !== n) })
+let pagina = '', modoMsg = 'enviadas'
+const irPagina = ligarAbas($('#menu'), n => { pagina = n; if (n === 'visitas') { mp.feito = 0; verVisitas() } if (n === 'mensagens' && token) { listarMsgs().catch(() => {}); if (modoMsg === 'automaticas') listarRegras().catch(() => {}) } if (n === 'registro' && token) abrirParte(rg.parte); if (n === 'loja' && token) listarLoja().catch(err => aviso(err.message)); if (n === 'seguranca' && token) listarBloqueios().catch(err => aviso(err.message)); $$('[data-painel]').forEach(s => s.hidden = s.dataset.painel !== n) })
 
 // O olho mostra ou esconde a senha digitada, em qualquer campo de senha.
 document.addEventListener('click', e => { const b = e.target.closest('.olho'); if (!b) return
@@ -298,7 +303,7 @@ $('#entrar').onsubmit = async e => {
 $('#voltar2').onclick = () => { $('#etapa2').hidden = true; $('#entrar').hidden = false; $('#senha').focus() }
 $('#sair').onclick = async () => { try { await api('POST', '/sair') } catch {} token = ''; sessionStorage.removeItem('chuaMaster'); fechar(); mostrar() }
 
-const ACOES = { liberou_raiox: 'Liberou o Raio-X do arremesso', tirou_raiox: 'Tirou o Raio-X do arremesso', apagou_mensagem_do_painel: 'Apagou mensagem do painel', incluiu_pagamento: 'Incluiu pagamento', editou_pagamento: 'Alterou pagamento', apagou_pagamento: 'Apagou pagamento', editou_conta: 'Alterou os dados', definiu_plano: 'Mudou o plano', tirou_foto: 'Tirou a foto', deu_plano: 'Deu plano', deu_vip: 'Deu VIP', tirou_vip: 'Tirou o VIP', tirou_plano: 'Tirou o plano', enviou_mensagem: 'Enviou a mensagem', reenviou_mensagem: 'Reenviou a mensagem', apagou_mensagem: 'Apagou a mensagem', trocou_senha: 'Trocou a senha', entrou: 'Entrou no painel', liberou_ip: 'Liberou o IP', bloqueou_dominio: 'Bloqueou o domínio', desbloqueou_dominio: 'Desbloqueou o domínio' }
+const ACOES = { liberou_raiox: 'Liberou o Raio-X do arremesso', tirou_raiox: 'Tirou o Raio-X do arremesso', apagou_mensagem_do_painel: 'Apagou mensagem do painel', criou_regra_de_mensagem: 'Criou mensagem automática', editou_regra_de_mensagem: 'Alterou mensagem automática', ligou_regra_de_mensagem: 'Ligou mensagem automática', pausou_regra_de_mensagem: 'Pausou mensagem automática', apagou_regra_de_mensagem: 'Apagou mensagem automática', incluiu_pagamento: 'Incluiu pagamento', editou_pagamento: 'Alterou pagamento', apagou_pagamento: 'Apagou pagamento', editou_conta: 'Alterou os dados', definiu_plano: 'Mudou o plano', tirou_foto: 'Tirou a foto', deu_plano: 'Deu plano', deu_vip: 'Deu VIP', tirou_vip: 'Tirou o VIP', tirou_plano: 'Tirou o plano', enviou_mensagem: 'Enviou a mensagem', reenviou_mensagem: 'Reenviou a mensagem', apagou_mensagem: 'Apagou a mensagem', trocou_senha: 'Trocou a senha', entrou: 'Entrou no painel', liberou_ip: 'Liberou o IP', bloqueou_dominio: 'Bloqueou o domínio', desbloqueou_dominio: 'Desbloqueou o domínio' }
 const acao = t => { const [k, ...r] = String(t).replace(/^(\w*mensagem\w*) (\d+)/, '$1 nº $2').split(' '); return esc((ACOES[k] || (k[0] || '').toUpperCase() + k.slice(1).replace(/_/g, ' ')) + (r.length ? ': ' + r.join(' ').replace(/(pro|time)_(mensal|anual)|vip_time|\bvip\b/g, m => PLANOS[m] || VIPS[m]) : '')).replace(': nº', ' nº').replace('::', ':') }
 async function listarBloqueios() {
   const r = await api('GET', '/bloqueios'), ativos = r.ips.filter(b => b.ativo)
@@ -445,7 +450,7 @@ function desenhar() {
   $('#filtro').innerHTML = FILTROS.map(([k, v]) => `<button data-f="${k}" aria-pressed="${k === filtro}">${v}<b>${contas.filter(c => passa(c, k)).length}</b></button>`).join('')
   $('#lista').innerHTML = l.map(c => `<tr data-id="${c.id}"><td><div class="quem">${rosto(c.nome || c.email)}<div><button class="nome">${esc(c.nome || c.email)}</button>${c.master ? ' <span class="suave">(master)</span>' : ''}<small>${esc(c.email)}</small>${c.times.length ? `<small>${timesDe(c)}</small>` : ''}</div></div></td>
     <td>${planoTexto(c.plano)}</td><td class="num" data-l="Jogadores:">${c.jogadores}${c.plano.tipo === 'TEAM' ? ` de ${c.plano.vagas}` : ''}${c.inativos ? `<small>${c.inativos} inativo${c.inativos > 1 ? 's' : ''}</small>` : ''}</td>
-    <td class="num" data-l="Treinos:">${c.treinos}</td><td class="so-largo">${c.ultimo_treino ? quando(c.ultimo_treino) : '<span class="suave">—</span>'}</td><td class="so-largo">${c.celular ? esc(c.celular) : '<span class="suave">desconectado</span>'}</td><td class="so-largo" style="white-space:nowrap">${data(Date.parse(c.criada_em))}</td></tr>`).join('')
+    <td class="num" data-l="Treinos:">${c.treinos}</td><td class="so-largo">${c.ultimo_treino ? quando(c.ultimo_treino) : '<span class="suave">—</span>'}</td><td class="so-largo">${c.celular ? esc(c.celular) : '<span class="suave">desconectado</span>'}</td><td class="so-largo" style="white-space:nowrap">${data(Date.parse(c.criada_em))}<small>às ${horaMin(c.criada_em)}</small></td></tr>`).join('')
     || '<tr><td colspan="7" class="suave">Nenhuma conta encontrada</td></tr>'
   $('#contagem').textContent = `${l.length} de ${total} conta${total === 1 ? '' : 's'}`
 }
@@ -461,7 +466,7 @@ let visto = {}
 async function abrir(id) {
   if (visto.id !== id || !D.open) visto = { id, aba: 'plano' }
   let c; try { c = await api('GET', '/contas/' + id) } catch (err) { return aviso(err.message) }
-  D.innerHTML = `<div class="cab">${rosto(c.nome || c.email).replace('<span', '<span id="dRosto"')}<div><h2 id="dNome">${esc(c.nome || c.email)}</h2><div class="suave mini">${esc(c.email)}, desde ${data(Date.parse(c.criada_em))}</div></div><button class="icone" id="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  D.innerHTML = `<div class="cab">${rosto(c.nome || c.email).replace('<span', '<span id="dRosto"')}<div><h2 id="dNome">${esc(c.nome || c.email)}</h2><div class="suave mini">${esc(c.email)}<br>Conta criada em ${quando(Date.parse(c.criada_em))}</div></div><button class="icone" id="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <nav class="abas" role="tablist" aria-label="Conta">${[['plano', 'Plano'], ['pagar', 'Pagamentos'], ['treinos', 'Treinos'], ['time', 'Jogadores'], ['conta', 'Conta']].map(([k, v]) => `<button role="tab" data-aba="${k}">${v}</button>`).join('')}</nav>
   <div class="corpo">
   <section data-parte="plano"><p>${planoTexto(c.plano)}${c.plano.origem === 'time' ? '<small class="suave">Pago pelo time</small>' : ''}</p>
@@ -601,9 +606,16 @@ matchMedia('(max-width:760px)').onchange = desenharMsgs
 function desenharLote() { const n = marcadas.size, t = $('#todasMsg'); $('#lote').hidden = !n; $('#loteN').textContent = n === 1 ? '1 selecionada' : `${n} selecionadas`; const aqui = msgs.filter(m => marcadas.has(m.id)).length; t.checked = aqui > 0 && aqui === msgs.length; t.indeterminate = aqui > 0 && aqui < msgs.length }
 $('#todasMsg').onchange = e => { msgs.forEach(m => e.target.checked ? marcadas.add(m.id) : marcadas.delete(m.id)); desenharMsgs() }
 $('#loteFim').onclick = () => { marcadas.clear(); desenharMsgs() }
+/** Pergunta de onde apagar: '' (cancelou), 'painel' ou 'todos'. */
+function deOnde(titulo, regra = false) {
+  const c = $('#confApaga'); $('#caT').textContent = titulo
+  $('#caP').textContent = regra ? 'Ela para de enviar. A mensagem pode continuar no app de quem já recebeu, ou sumir de todo mundo.' : 'Quem recebeu pode continuar com ela no app, ou ela some do app de todo mundo.'
+  c.querySelector('[data-de=painel]').textContent = regra ? 'Apagar só a regra' : 'Apagar só do painel'; c.querySelector('[data-de=todos]').textContent = regra ? 'Apagar a regra e a mensagem' : 'Apagar de todo mundo'
+  c.returnValue = ''; c.showModal(); c.querySelector('[data-de=""]').focus()
+  return new Promise(ok => { c.onclick = e => { const b = e.target.closest('[data-de]'); if (b) c.close(b.dataset.de) }; c.onclose = () => ok(c.returnValue) })
+}
 async function apagarMsgs(ids) {
-  const c = $('#confApaga'); $('#caT').textContent = ids.length === 1 ? 'Apagar esta mensagem?' : `Apagar ${ids.length} mensagens?`; c.returnValue = ''; c.showModal(); c.querySelector('[data-de=""]').focus()
-  const de = await new Promise(ok => { c.onclick = e => { const b = e.target.closest('[data-de]'); if (b) c.close(b.dataset.de) }; c.onclose = () => ok(c.returnValue) }); if (!de) return false
+  const de = await deOnde(ids.length === 1 ? 'Apagar esta mensagem?' : `Apagar ${ids.length} mensagens?`); if (!de) return false
   try { const r = await api('POST', '/mensagens/apagar', { ids, de }); ids.forEach(id => marcadas.delete(id)); aviso((r.apagadas === 1 ? 'Mensagem apagada' : `${r.apagadas} mensagens apagadas`) + (de === 'todos' ? ' de todo mundo' : ' do painel')); await listarMsgs(); desenharLote(); return true } catch (err) { aviso(err.message); return false }
 }
 $('#loteApaga').onclick = () => apagarMsgs([...marcadas])
@@ -613,7 +625,7 @@ $('#mensagens').onclick = e => { const tr = e.target.closest('tr[data-id]'); if 
 // Os checks mudam sozinhos enquanto a página está à vista.
 let aberta = 0
 setInterval(async () => { if (!token || document.hidden || pagina !== 'mensagens') return
-  try { await listarMsgs(); if (aberta && M.open) { const m = await api('GET', '/mensagens/' + aberta), u = M.querySelector('#mQuem'); if (u) { u.innerHTML = pessoas(m); $('#mPassos').innerHTML = passosDe(m).join('') } } } catch {} }, 4000)
+  try { if (modoMsg === 'automaticas') return await listarRegras(); await listarMsgs(); if (aberta && M.open) { const m = await api('GET', '/mensagens/' + aberta), u = M.querySelector('#mQuem'); if (u) { u.innerHTML = pessoas(m); $('#mPassos').innerHTML = passosDe(m).join('') } } } catch {} }, 4000)
 const TIPOS_CONTA = [['', 'Todos os tipos'], ['FREE', 'Grátis'], ['PRO', 'Pro'], ['TEAM', 'Time'], ['ATLETA', 'Atleta de um time']]
 const SITUACOES = [['', 'Qualquer pagamento'], ['em_dia', 'Em dia'], ['atrasado', 'Atrasado'], ['cancelado', 'Cancelado, ainda vale'], ['cortesia', 'Cortesia'], ['vip', 'VIP'], ['vencido', 'Venceu'], ['nunca', 'Nunca pagou']]
 const opcoes = l => l.map(([k, v]) => `<option value="${k}">${v}</option>`).join('')
@@ -657,20 +669,22 @@ async function encolher(f) {
   throw new Error(`${f.name}: não deu para diminuir a imagem`)
 }
 function abrirPopup(html) { M.innerHTML = html; M.querySelector('[data-fechar]').onclick = () => M.close(); M.querySelector('[data-cancela]')?.addEventListener('click', () => M.close()); if (!M.open) M.showModal(); M.querySelector('.corpo').scrollTop = 0 }
-$('#novaMsg').onclick = () => {
-  const arquivos = []
-  abrirPopup(`<div class="cab"><div><h2 id="mNome">Nova mensagem</h2><div class="suave mini">Aparece no sininho do app e avisa no celular.</div></div>${X}</div>
-    <div class="corpo"><section><div id="nPara" class="escolha"></div><label>Título<input id="nTitulo" maxlength="80"></label><label>Mensagem<textarea id="nTexto" maxlength="2000"></textarea></label><p class="suave mini" style="margin-top:-8px">Um link, como https://exemplo.com.br, abre com um toque.</p>
+/** Título, texto, flash, anexos e link: o mesmo formulário para a mensagem à mão e para a automática. */
+const CONTEUDO = `<label>Título<input id="nTitulo" maxlength="80"></label><label>Mensagem<textarea id="nTexto" maxlength="2000"></textarea></label><p class="suave mini" style="margin-top:-8px">Um link, como https://exemplo.com.br, abre com um toque.</p>
     <label class="flash"><span><b>Mensagem flash</b><small id="nFlashD"></small></span><input type="checkbox" role="switch" id="nFlash" aria-describedby="nFlashD"></label>
     <label class="solta" id="nSolta">Escolher imagens, vídeos ou PDF<span>Ou arraste para cá. Até 3. Fotos diminuem sozinhas, vídeo até 10 MB, PDF até 3 MB.</span><input id="nArq" type="file" multiple accept="${Object.keys(TIPOS).join(',')}"></label><div class="anexos" id="nLista"></div>
-    <div id="nLinkA" hidden><label>Link da imagem<input id="nLink" inputmode="url" maxlength="1000" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://exemplo.com.br" aria-describedby="nLinkD"></label><p class="suave mini" id="nLinkD" style="margin-top:8px"></p></div></section></div>
-    <div class="pe"><button class="bt leve" data-cancela>Cancelar</button><button class="bt" id="nEnviar">Enviar</button></div>`)
-  const para = seletor($('#nPara')), flash = $('#nFlash')
+    <div id="nLinkA" hidden><label>Link da imagem<input id="nLink" inputmode="url" maxlength="1000" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://exemplo.com.br" aria-describedby="nLinkD"></label><p class="suave mini" id="nLinkD" style="margin-top:8px"></p></div>`
+/** Liga o formulário, já preenchido com [m]. Devolve { falta(), pronto() }: o que ainda falta, ou o conteúdo com os anexos enviados. */
+function ligarConteudo(m = {}) {
+  const flash = $('#nFlash'), arquivos = (m.midias ?? []).map(a => ({ id: a.id, f: { type: a.tipo, name: a.nome, size: a.tamanho }, url: '' }))
+  $('#nTitulo').value = m.titulo ?? ''; $('#nTexto').value = m.texto ?? ''; $('#nLink').value = m.link ?? ''; flash.checked = !!m.flash
   // O link vale para a primeira imagem, a que abre na tela toda no flash.
   const explica = () => { const n = arquivos.filter(a => TIPOS[a.f.type] === 'imagem').length; $('#nLinkA').hidden = !n
     $('#nLinkD').textContent = `Quem tocar ${n > 1 ? 'na primeira imagem' : 'na imagem'} vai direto para esse endereço. Em branco, vale o primeiro link escrito na mensagem. Vale escrever “Toque aqui” na arte.${flash.checked ? ' No flash, só a imagem aparece, na tela toda. O texto fica na mensagem, no sininho.' : ''}` }
   flash.onchange = () => { explica(); $('#nFlashD').textContent = flash.checked ? 'Abre sozinha, na tela inteira do celular, quando a pessoa está no app ou assim que ela entrar.' : 'Desligada. A mensagem chega pelo sininho, como as outras.' }; flash.onchange()
-  const desenha = () => { $('#nLista').innerHTML = arquivos.map((a, i) => `<div>${mostra(a.f.type, a.url, a.f.name) || '<b class="pdf">PDF</b>'}<span>${esc(a.f.name)}, ${tam(a.f.size)}</span><button class="bt leve" data-tira="${i}">Tirar</button></div>`).join(''); $$('[data-tira]').forEach(b => b.onclick = () => { arquivos.splice(+b.dataset.tira, 1); desenha() }); explica() }
+  const desenha = () => { if (!$('#nLista')) return; $('#nLista').innerHTML = arquivos.map((a, i) => `<div>${a.url && mostra(a.f.type, a.url, a.f.name) || `<b class="pdf">${TIPOS[a.f.type] === 'arquivo' ? 'PDF' : ''}</b>`}<span>${esc(a.f.name)}, ${tam(a.f.size)}</span><button type="button" class="bt leve" data-tira="${i}">Tirar</button></div>`).join(''); $$('#nLista [data-tira]').forEach(b => b.onclick = () => { arquivos.splice(+b.dataset.tira, 1); desenha() }); explica() }
+  for (const a of arquivos) if (TIPOS[a.f.type] !== 'arquivo') fetch(`${BASE}/midias/${a.id}`, { headers: { authorization: 'Bearer ' + token } }).then(r => r.ok ? r.blob() : null).then(b => { if (b) { a.url = URL.createObjectURL(b); urls.push(a.url); desenha() } }).catch(() => {})
+  desenha()
   const juntar = async fs => { for (let f of [...fs]) {
       if (!TIPOS[f.type]) { aviso(`${f.name}: use JPG, PNG, WebP, GIF, MP4, WebM ou PDF`); continue }
       try { f = await encolher(f) } catch (err) { aviso(err.message); continue }
@@ -679,17 +693,90 @@ $('#novaMsg').onclick = () => {
     desenha() }
   $('#nArq').onchange = e => { juntar([...e.target.files]); e.target.value = '' }
   const z = $('#nSolta'); z.ondragover = e => { e.preventDefault(); z.classList.add('em') }; z.ondragleave = () => z.classList.remove('em'); z.ondrop = e => { e.preventDefault(); z.classList.remove('em'); juntar(e.dataTransfer.files) }
+  return {
+    falta: () => !$('#nTitulo').value.trim() ? ($('#nTitulo').focus(), 'Escreva o título') : !$('#nTexto').value.trim() && !arquivos.length ? ($('#nTexto').focus(), 'Escreva a mensagem ou junte um anexo') : '',
+    pronto: async () => { const c = { titulo: $('#nTitulo').value.trim(), texto: $('#nTexto').value.trim(), flash: flash.checked, link: $('#nLinkA').hidden ? '' : $('#nLink').value.trim() }
+      for (const a of arquivos) if (!a.id) a.id = (await subir(a.f)).id // já enviado ao servidor não sobe de novo se algo falhar no meio
+      return { ...c, midias: arquivos.map(a => a.id) } } }
+}
+function novaMensagem() {
+  abrirPopup(`<div class="cab"><div><h2 id="mNome">Nova mensagem</h2><div class="suave mini">Aparece no sininho do app e avisa no celular.</div></div>${X}</div>
+    <div class="corpo"><section><div id="nPara" class="escolha"></div>${CONTEUDO}</section></div>
+    <div class="pe"><button class="bt leve" data-cancela>Cancelar</button><button class="bt" id="nEnviar">Enviar</button></div>`)
+  const para = seletor($('#nPara')), conteudo = ligarConteudo()
   $('#nEnviar').onclick = async () => {
-    const b = $('#nEnviar'), quem = para(), titulo = $('#nTitulo').value.trim(), texto = $('#nTexto').value.trim()
-    if (!quem.length) return aviso('Escolha pelo menos uma pessoa'); if (!titulo) return aviso('Escreva o título'); if (!texto && !arquivos.length) return aviso('Escreva a mensagem ou junte um anexo')
-    if (quem === 'todos' && !await confirmar('Enviar para todo mundo?', `A mensagem vai para ${total} conta${total === 1 ? '' : 's'}.`, 'Enviar')) return
+    const b = $('#nEnviar'), quem = para(), falta = conteudo.falta()
+    if (!quem.length) return aviso('Escolha pelo menos uma pessoa'); if (falta) return aviso(falta)
+    if (quem === 'todos' && !await confirmar('Enviar para todo mundo?', `A mensagem vai para ${total} conta${total === 1 ? '' : 's'}.`, 'Enviar', false)) return
     b.disabled = true; b.textContent = 'Enviando…'
-    try {
-      // Já enviado ao servidor não sobe de novo se algo falhar no meio.
-      for (const a of arquivos) if (!a.id) a.id = (await subir(a.f)).id
-      await api('POST', '/mensagens', { para: quem, titulo, texto, flash: flash.checked, link: $('#nLinkA').hidden ? '' : $('#nLink').value.trim(), midias: arquivos.map(a => a.id) }); M.close(); pg = 1; aviso(flash.checked ? 'Mensagem flash enviada' : 'Mensagem enviada'); await listarMsgs()
-    } catch (err) { aviso(err.message); b.disabled = false; b.textContent = 'Enviar' }
+    try { const c = await conteudo.pronto(); await api('POST', '/mensagens', { ...c, para: quem }); M.close(); pg = 1; aviso(c.flash ? 'Mensagem flash enviada' : 'Mensagem enviada'); await listarMsgs() } catch (err) { aviso(err.message); b.disabled = false; b.textContent = 'Enviar' }
   }
+}
+$('#novaMsg').onclick = () => modoMsg === 'automaticas' ? abrirRegra() : novaMensagem()
+
+// ---------- mensagens automáticas: a regra diz quando; o servidor envia sozinho.
+const GATILHOS = [['conta_nova', 'Criou a conta'], ['nao_voltou', 'Criou a conta e não voltou ao app'], ['sem_abrir', 'Está sem abrir o app'], ['sem_treino', 'Está sem treinar']]
+const MODELOS = [
+  { nome: 'Boas-vindas', sobre: 'Toda conta nova recebe na hora.', gatilho: 'conta_nova', dias: 0, titulo: 'Bem-vindo ao LABS', texto: 'Sua conta está pronta. Apoie o celular, escolha um exercício e faça seu primeiro treino hoje.' },
+  { nome: 'Criou a conta e não voltou', sobre: '3 dias depois de criar a conta, para quem não abriu mais o app.', gatilho: 'nao_voltou', dias: 3, titulo: 'Seu primeiro treino está esperando', texto: 'Você criou a conta e ainda não voltou. Em poucos minutos dá para fazer um treino curto e ver seus números.' },
+  { nome: 'Uma semana sem treinar', sobre: '7 dias depois do último treino.', gatilho: 'sem_treino', dias: 7, titulo: 'Faz uma semana sem treino', texto: 'Que tal voltar hoje com um treino curto? Escolha um exercício e continue de onde parou.' }]
+const nDias = n => `${n} dia${n === 1 ? '' : 's'}`
+const quandoVai = r => (r.gatilho === 'conta_nova' ? r.dias ? `${nDias(r.dias)} depois de criar a conta` : 'Na hora em que a conta é criada' : r.gatilho === 'nao_voltou' ? `Criou a conta há ${nDias(r.dias)} e não voltou` : r.gatilho === 'sem_abrir' ? `${nDias(r.dias)} sem abrir o app` : `${nDias(r.dias)} sem treinar`)
+  + (r.gatilho === 'conta_nova' && !r.dias ? '' : `, às ${r.hora}h`) + (r.repetir ? `, repete a cada ${nDias(r.repetir)}` : '') + (r.tipo ? `. Só ${TIPOS_CONTA.find(x => x[0] === r.tipo)[1].toLowerCase()}` : '')
+let regras = [], ultimaRegras = ''
+async function listarRegras() {
+  const j = await api('GET', '/regras'), texto = JSON.stringify(j); if (texto === ultimaRegras) return; ultimaRegras = texto; regras = j.regras
+  const usa = regras.map(r => r.gatilho), modelos = MODELOS.map((m, i) => [m, i]).filter(([m]) => !usa.includes(m.gatilho))
+  $('#regras').innerHTML = (regras.length ? `<div class="folha">${regras.map(r => `<div class="regra${r.ativa ? '' : ' pausada'}"><button class="abre" data-regra="${r.id}"><span><b>${esc(r.titulo)}</b>${r.flash ? ' <span class="eflash">Flash</span>' : ''}</span><small>${r.ativa ? '' : 'Pausada. '}${esc(quandoVai(r))}</small>${r.enviadas ? `<span class="passos">${passosDe(r).join('')}</span>` : '<small>Ninguém recebeu ainda</small>'}</button><label><input type="checkbox" role="switch" data-liga="${r.id}" aria-label="${esc(r.titulo)}: ligada"${r.ativa ? ' checked' : ''}></label></div>`).join('')}</div>` : '')
+    + (modelos.length ? `<div class="folha"${regras.length ? ' style="margin-top:18px"' : ''}><h2>${regras.length ? 'Outras ideias' : 'Comece por uma destas'}</h2>${modelos.map(([m, i]) => `<div class="modelo"><div><b>${m.nome}</b><p>${m.sobre}</p></div><button class="bt leve" data-modelo="${i}">Usar</button></div>`).join('')}</div>` : '')
+    + '<p class="suave mini" style="margin:14px 2px 0">Cada pessoa recebe no máximo uma mensagem automática por dia, fora a de boas-vindas.</p>'
+}
+function modoMsgVai(v) { modoMsg = v; $$('[data-mm]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mm === v)); const a = v === 'automaticas'; $('#regras').hidden = !a; $('#enviadas').hidden = a; $('#novaMsgT').textContent = a ? 'Nova regra' : 'Nova mensagem'; if (a) { marcadas.clear(); desenharMsgs(); listarRegras().catch(err => aviso(err.message)) } }
+$('#msModo').onclick = e => { const b = e.target.closest('[data-mm]'); if (b) modoMsgVai(b.dataset.mm) }
+$('#regras').onclick = e => { const a = e.target.closest('[data-regra]'), m = e.target.closest('[data-modelo]'); if (a) abrirRegra(+a.dataset.regra); if (m) abrirRegra(0, MODELOS[+m.dataset.modelo]) }
+$('#regras').onchange = async e => { const i = e.target.closest('[data-liga]'); if (!i) return; const r = regras.find(x => x.id === +i.dataset.liga), liga = i.checked
+  try { if (liga) { const p = await api('POST', '/regras/previa', r); if (p.recebem + p.depois && !await confirmar('Ligar esta regra?', vaiTexto(p, r), 'Ligar', false)) { i.checked = false; return } }
+    await api('POST', `/regras/${r.id}/ativa`, { ativa: liga }); aviso(liga ? 'Regra ligada' : 'Regra pausada') } catch (err) { i.checked = !liga; aviso(err.message) }
+  ultimaRegras = ''; listarRegras().catch(() => {}) }
+const previaTexto = (p, r) => { const mais = p.total - p.nomes.length; return `${p.total === 1 ? '1 conta já está' : `${p.total} contas já estão`} nessa situação hoje: ${p.nomes.join(', ')}${mais > 0 ? ` e mais ${mais}` : ''}. ${vaiTexto(p, r)}` }
+/** Quem recebe e quando. O servidor confere as regras a cada 5 minutos. */
+const vaiTexto = (p, r) => { const n = k => `${k} conta${k === 1 ? '' : 's'}`, q = { agora: 'nos próximos minutos', hoje: `hoje às ${r.hora}h`, amanha: `amanhã às ${r.hora}h` }[p.quando]
+  if (!p.recebem && !p.depois) return 'Nenhuma vai receber agora.'
+  return [p.recebem ? `A mensagem vai para ${n(p.recebem)} ${q}.` : '', p.depois ? `${p.recebem ? 'Mais ' : ''}${n(p.depois)} ${p.depois === 1 ? 'recebe' : 'recebem'} em outro dia, porque só vai uma mensagem automática por dia.` : ''].filter(Boolean).join(' ') }
+/** Cria ([id] 0, com um modelo ou em branco) ou altera uma regra. */
+async function abrirRegra(id = 0, modelo = {}) {
+  let r = { gatilho: 'sem_treino', dias: 7, hora: 10, repetir: 0, tipo: '', antigas: true, ativa: true, ...modelo }
+  if (id) try { r = await api('GET', '/regras/' + id) } catch (err) { return aviso(err.message) }
+  const reps = [...new Set([0, 3, 7, 15, 30, r.repetir])].sort((a, b) => a - b)
+  abrirPopup(`<div class="cab"><div><h2 id="mNome">${id ? esc(r.titulo) : 'Nova regra'}</h2><div class="suave mini">A mensagem vai sozinha para o sininho e avisa no celular.</div>${id ? `<div class="passos" style="margin-top:12px">${passosDe(r).join('')}</div>` : ''}</div>${X}</div>
+    ${id ? '<nav class="abas" role="tablist" aria-label="Regra"><button role="tab" data-aba="regra">Regra</button><button role="tab" data-aba="quem">Quem recebeu</button></nav>' : ''}
+    <div class="corpo"><section data-parte="regra"><div class="campos"><label class="todo">Enviar para quem<select id="gQuando">${opcoes(GATILHOS)}</select></label>
+      <label id="gDiasL">Há quantos dias<input id="gDias" type="number" inputmode="numeric" min="0" max="365"></label><label id="gHoraL">Horário<select id="gHora">${Array.from({ length: 16 }, (_, i) => `<option value="${i + 6}">${i + 6}h</option>`).join('')}</select></label>
+      <label>Tipo de conta<select id="gTipo">${opcoes(TIPOS_CONTA)}</select></label><label id="gRepL">Repetição<select id="gRep">${reps.map(n => `<option value="${n}">${n ? `Repetir a cada ${nDias(n)}` : 'Não repetir'}</option>`).join('')}</select></label></div>
+      <p class="suave mini" id="gPrevia" role="status"></p>
+      <label class="flash" id="gAntL"><span><b>Incluir quem já passou do prazo</b><small>Desligado, só recebe quem chegar ao prazo daqui para a frente.</small></span><input type="checkbox" role="switch" id="gAnt"></label>
+      ${CONTEUDO}${id ? '<p class="suave mini">Ao mudar a mensagem, quem já recebeu passa a ver a nova versão, sem outro aviso.</p><div class="risca"><div><button class="bt perigo" id="gApaga">Apagar regra</button></div></div>' : ''}</section>
+      ${id ? `<section data-parte="quem" hidden><ul class="lista">${pessoas(r)}</ul></section>` : ''}</div>
+    <div class="pe"><button class="bt leve" data-cancela>Cancelar</button><button class="bt" id="gSalva">${id ? 'Salvar' : 'Criar e ligar'}</button></div>`)
+  if (id) ligarAbas(M.querySelector('.abas'), n => { M.querySelectorAll('[data-parte]').forEach(s => s.hidden = s.dataset.parte !== n); M.querySelector('.pe').hidden = n !== 'regra' })('regra')
+  const conteudo = ligarConteudo(r), g = $('#gQuando'), dias = $('#gDias'); let vez = 0, espera
+  g.value = r.gatilho; dias.value = r.dias; $('#gHora').value = r.hora; $('#gTipo').value = r.tipo; $('#gRep').value = r.repetir; $('#gAnt').checked = r.antigas
+  const ler = () => ({ gatilho: g.value, dias: dias.value === '' ? null : Number(dias.value), hora: Number($('#gHora').value), tipo: $('#gTipo').value, repetir: g.value === 'conta_nova' ? 0 : Number($('#gRep').value), antigas: $('#gAnt').checked })
+  const min = () => g.value === 'conta_nova' ? 0 : 1, diasOk = v => Number.isInteger(v.dias) && v.dias >= min() && v.dias <= 365
+  const mudou = () => { const v = ler(), nova = v.gatilho === 'conta_nova'; clearTimeout(espera); ++vez
+    $('#gDiasL').firstChild.data = nova ? 'Dias depois (0 é na hora)' : 'Há quantos dias'; dias.min = min(); $('#gHoraL').hidden = nova && v.dias === 0; $('#gRepL').hidden = $('#gAntL').hidden = nova
+    const p = $('#gPrevia'); if (!diasOk(v)) { p.textContent = `Use de ${min()} a 365 dias.`; return }
+    if (nova) { p.textContent = 'Vale para as contas criadas com a regra ligada.'; return }
+    p.textContent = 'Contando as contas…'; const minha = vez; espera = setTimeout(async () => { try { const j = await api('POST', '/regras/previa', { ...v, id }); if (minha !== vez || !p.isConnected) return; p.textContent = !r.ativa ? j.total ? previaTexto({ ...j, recebem: 0, depois: 0 }, v).replace('Nenhuma vai receber agora', 'A regra está pausada') : 'Ninguém está nessa situação hoje.' : j.total ? previaTexto(j, v) : 'Ninguém está nessa situação hoje.' } catch (err) { if (minha === vez) p.textContent = err.message } }, 250) }
+  g.onchange = () => { if (Number(dias.value) < min()) dias.value = 3; mudou() }; dias.oninput = $('#gTipo').onchange = $('#gHora').onchange = $('#gRep').onchange = $('#gAnt').onchange = mudou; mudou()
+  $('#gSalva').onclick = async () => { const b = $('#gSalva'), v = ler(), falta = conteudo.falta(), nome = b.textContent
+    if (!diasOk(v)) { dias.focus(); return aviso(`Use de ${min()} a 365 dias`) } if (falta) return aviso(falta)
+    b.disabled = true
+    try { if (r.ativa && (!id || Object.keys(v).some(k => v[k] !== r[k]))) { const p = await api('POST', '/regras/previa', { ...v, id }); if (p.recebem + p.depois && !await confirmar(id ? 'Salvar a regra?' : 'Criar e ligar a regra?', vaiTexto(p, v), nome, false)) { b.disabled = false; return } }
+      b.textContent = 'Salvando…'; await api(id ? 'PUT' : 'POST', '/regras' + (id ? '/' + id : ''), { ...await conteudo.pronto(), ...v, ativa: r.ativa }); M.close(); aviso(id ? 'Regra salva' : 'Regra ligada'); ultimaRegras = ''; await listarRegras()
+    } catch (err) { aviso(err.message); b.disabled = false; b.textContent = nome } }
+  if (id) $('#gApaga').onclick = async () => { const de = r.enviadas ? await deOnde('Apagar esta regra?', true) : await confirmar('Apagar esta regra?', 'Ninguém recebeu a mensagem ainda.', 'Apagar') ? 'todos' : ''; if (!de) return
+    try { await api('DELETE', `/regras/${id}?de=${de}`); M.close(); aviso('Regra apagada'); ultimaRegras = ''; await listarRegras() } catch (err) { aviso(err.message) } }
 }
 async function subir(f) {
   const r = await fetch(`${BASE}/midias?nome=${encodeURIComponent(f.name)}`, { method: 'POST', headers: { 'content-type': f.type, authorization: 'Bearer ' + token }, body: f }), j = await r.json().catch(() => ({}))

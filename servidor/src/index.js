@@ -40,6 +40,9 @@ limpar(); setInterval(limpar, 86_400_000).unref()
 // Todo dia às 6h de Brasília: avisa por e-mail quem está com o plano vencendo ou vencido.
 const varrer = () => app.varreduraDoDia().catch(e => console.error('vencimentos:', e.message))
 setTimeout(varrer, 30_000).unref(); setInterval(varrer, 5 * 60_000).unref()
+// Mensagens automáticas: confere as regras a cada 5 minutos e envia para quem chegou no dia.
+const automaticas = () => app.enviarRegras().catch(e => console.error('mensagens automáticas:', e.message))
+setTimeout(automaticas, 45_000).unref(); setInterval(automaticas, 5 * 60_000).unref()
 // Preços da lojinha: relidos na página de cada produto a cada 6 horas.
 setTimeout(app.relerLoja, 60_000).unref(); setInterval(app.relerLoja, 6 * 3600_000).unref()
 // Parcelamento do Pro Anual: relido no checkout da Greenn a cada 10 minutos.

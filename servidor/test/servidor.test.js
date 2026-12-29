@@ -7,6 +7,7 @@ import { migrate, quemCriou, SCHEMA } from '../src/db.js'
 import { DIA, LIMITES, vagasPeloValor, vitrine, fimDoVip, VITALICIO, vigente, avisoDeVencimento } from '../src/regras.js'
 import { codigoTotp, passoTotp, senhaVazada, limitador, rede } from '../src/seguranca.js'
 import { criarPush } from '../src/push.js'
+import { aEnviar } from '../src/regrasmsg.js'
 import { medidas, semRastro, pdfPerigoso, ladoDoVideo } from '../src/midia.js'
 import { criarIdentidade } from '../src/identidade.js'
 import { EXERCICIOS, resumoDoTreino } from '../src/exercicios.js'
@@ -1918,4 +1919,112 @@ test('LP: o pixel da Meta conta visita, download e pagamento, e só para quem ac
     const b = new Element(); b.dataset = { pixel: v }; q.aviso.toca({ target: b }); assert.ok(q.aviso.hidden); assert.deepEqual(q.guardou, [['labs_pixel', v]])
     assert.deepEqual(q.fila().map(a => a[1]), v === 'sim' ? ['1798307670665514', 'PageView'] : [])
   }
+})
+
+test('mensagens automáticas: quem se encaixa, uma por dia, uma por vez e a regra mais longa', () => {
+  const t0 = Date.parse('2026-12-18T15:00:00Z'), c = (id, x) => ({ id, tipo: 'FREE', criada: t0 - 30 * DIA, vista: t0, treino: null, ...x })
+  const r = (id, gatilho, dias, x = {}) => ({ id, gatilho, dias, tipo: '', hora: 10, repetir: 0, antigas: true, ativa: true, valendo_desde: t0, ...x })
+  const ids = (rs, cs, env = [], t = t0) => aEnviar(rs, cs, env.map(([k, em, chegou = true]) => ({ regra: +k.split(':')[0], conta: +k.split(':')[1], em, chegou })), t).map(e => `${e.regra.id}:${e.conta}`)
+  const t7 = r(1, 'sem_treino', 7), t3 = r(2, 'sem_treino', 3)
+  assert.deepEqual(ids([t7], [c(1, { treino: t0 - 7 * DIA }), c(2, { treino: t0 - 6 * DIA }), c(3), c(4, { criada: t0 - 2 * DIA })]), ['1:1', '1:3'])
+  assert.deepEqual(ids([t7], [c(1, { treino: Date.parse('2026-12-12T02:30:00Z') })]), ['1:1']) // 23h30 do dia 11 em Brasília
+  assert.deepEqual(ids([t3, t7], [c(1), c(2, { treino: t0 - 4 * DIA })]), ['1:1', '2:2'])
+  assert.deepEqual(ids([t3, t7], [c(1)], [['1:1', t0 - DIA]]), []) // a de 7 já foi: não volta para a de 3
+  assert.deepEqual(ids([t7], [c(1, { treino: t0 - 8 * DIA })], [['1:1', t0 - 10 * DIA]]), ['1:1']) // voltou a treinar e parou de novo
+  assert.deepEqual(ids([{ ...t7, repetir: 5 }], [c(1), c(2)], [['1:1', t0 - 5 * DIA], ['1:2', t0 - 4 * DIA]]), ['1:1'])
+  assert.deepEqual(ids([t7, r(3, 'sem_abrir', 5)], [c(1, { vista: t0 - 9 * DIA })]), ['1:1']) // uma por dia
+  assert.deepEqual(ids([t7, r(3, 'sem_abrir', 5)], [c(1, { vista: t0 - 9 * DIA })], [['1:1', t0 - DIA]]), ['3:1'])
+  assert.deepEqual(ids([t7], [c(1)], [], Date.parse('2026-12-18T12:59:00Z')), []); assert.deepEqual(ids([t7], [c(1)], [], Date.parse('2026-12-19T01:30:00Z')), []) // 9h59 e 22h30
+  assert.deepEqual(ids([{ ...t7, ativa: false }], [c(1)]), []); assert.deepEqual(ids([{ ...t7, tipo: 'PRO' }], [c(1), c(2, { tipo: 'PRO' })]), ['1:2'])
+  assert.deepEqual(ids([{ ...t7, antigas: false }], [c(1), c(2, { treino: t0 - 7 * DIA })]), ['1:2']) // só quem chega no prazo daqui para a frente
+  const nv = r(5, 'nao_voltou', 3); assert.deepEqual(ids([nv], [c(1, { criada: t0 - 3 * DIA, vista: t0 - 3 * DIA + 3600_000 }), c(2, { criada: t0 - 3 * DIA, vista: t0 - 2 * DIA }), c(3, { criada: t0 - 2 * DIA, vista: null })]), ['5:1'])
+  const bv = r(6, 'conta_nova', 0), d2 = r(7, 'conta_nova', 2, { valendo_desde: t0 - 5 * DIA })
+  assert.deepEqual(ids([{ ...t7, ativa: false }, r(3, 'sem_abrir', 5)], [c(1, { vista: t0 - 9 * DIA })], [['1:1', t0 - 3600_000]]), []) // pausada depois de enviar: continua uma por dia
+  assert.deepEqual(ids([r(3, 'sem_abrir', 5)], [c(1, { vista: t0 - 9 * DIA })], [['9:1', t0 - 3600_000]]), []) // a regra que enviou hoje foi apagada
+  assert.deepEqual(aEnviar([t7], [c(1)], [{ regra: 1, conta: 1, em: t0 - 3600_000, chegou: false }], t0).map(e => e.antes), [t0 - 3600_000]) // marcada e não entregue: vai agora
+  assert.deepEqual(ids([{ ...t7, repetir: 1 }, r(3, 'sem_abrir', 5)], [c(1, { vista: t0 - 9 * DIA })], [['1:1', t0 - DIA]]), ['3:1']) // inédita antes de repetição
+  const s1 = r(8, 'conta_nova', 1, { valendo_desde: 0 }), s2 = { ...s1, id: 9, dias: 2 }; assert.deepEqual(ids([s2, s1, nv], [c(1, { criada: t0 - 3 * DIA, vista: null })]), ['8:1']); assert.deepEqual(ids([s1], [c(1, { criada: t0 - 5 * DIA })]), []) // em ordem e sem chegar tarde
+  assert.deepEqual(ids([{ ...bv, valendo_desde: 0 }], [c(1, { criada: t0 - DIA })]), []) // boas-vindas só no primeiro dia
+  assert.deepEqual(ids([bv], [c(1), c(2, { criada: t0 + 1 })], [], t0 + 12 * 3600_000), ['6:2']) // só conta criada depois da regra, a qualquer hora
+  assert.deepEqual(ids([bv, d2], [c(1), c(2, { criada: t0 - 2 * DIA }), c(3, { criada: t0 - DIA })]), ['7:2'])
+})
+
+test('mensagens automáticas: o master cria a regra e ela vai sozinha, com push, uma vez só', async () => {
+  const push = [], S = await servidor({}, { push: { publico: { a: 1 }, avisar: async (ps, m) => { push.push([ps.length, m]); return [] } } })
+  try {
+    const m = (await S.chamar('POST', '/master/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json.token, entra = async () => (await S.chamar('POST', '/master/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json.token
+    const M = async (a, b, c) => S.chamar(a, '/master' + b, c, await entra())
+    const ana = await conta(S, 'ana@exemplo.com'), caixa = async t => (await S.chamar('GET', '/mensagens', undefined, t)).json.mensagens
+    const base = { titulo: 'Oi', texto: 'Tudo bem?', gatilho: 'conta_nova', dias: 0 }; S.relogio.t += 1000
+    for (const [x, erro] of [[{ gatilho: 'toString' }, 'gatilho_invalido'], [{ gatilho: 'sem_treino', dias: 0 }, 'dias_invalidos'], [{ dias: 1.5 }, 'dias_invalidos'], [{ hora: 23 }, 'hora_invalida'], [{ tipo: 'X' }, 'tipo_invalido'], [{ titulo: '' }, 'sem_titulo'], [{ texto: '' }, 'sem_conteudo'], [{ gatilho: 'sem_treino', dias: 3, repetir: -1 }, 'repetir_invalido']])
+      assert.equal((await M('POST', '/regras', { ...base, ...x })).json.erro, erro)
+    assert.equal((await S.chamar('POST', '/master/regras', base, ana.token)).status, 401)
+    const bv = (await M('POST', '/regras', { ...base, titulo: 'Bem-vindo' })).json; assert.equal(bv.ativa, true)
+    const sem = (await M('POST', '/regras', { ...base, titulo: 'Bora treinar', gatilho: 'sem_treino', dias: 7, hora: 10 })).json
+    const bia = await conta(S, 'bia@exemplo.com'); assert.deepEqual((await caixa(bia.token)).map(x => x.titulo), ['Bem-vindo']); assert.equal((await caixa(ana.token)).length, 0)
+    await S.chamar('POST', '/eu/aparelho', { push: 'x'.repeat(40) }, ana.token)
+    assert.equal(await S.app.enviarRegras(), 0)
+    S.relogio.t += 5 * DIA; await S.chamar('POST', '/treinos', [{ id: 't1', exercicio: 'livre', inicio: S.relogio.t, cestas: 1, total: 2 }], bia.token)
+    S.relogio.t += 2 * DIA - 3600_000 // 8h em Brasília
+    assert.deepEqual((await M('POST', '/regras/previa', { gatilho: 'sem_treino', dias: 7 })).json, { total: 2, nomes: ['Master', 'ana'], recebem: 2, depois: 0, quando: 'hoje' })
+    assert.equal(await S.app.enviarRegras(), 0); S.relogio.t += 2 * 3600_000
+    assert.deepEqual(await Promise.all([S.app.enviarRegras(), S.app.enviarRegras()]), [2, 0]); assert.equal(await S.app.enviarRegras(), 0)
+    assert.deepEqual((await caixa(ana.token)).map(x => x.titulo), ['Bora treinar']); assert.equal((await caixa(bia.token)).length, 1); await new Promise(r => setTimeout(r, 20)); assert.deepEqual(push.at(-1), [1, sem.mensagem_id])
+    await S.chamar('POST', `/mensagens/${sem.mensagem_id}/aberta`, {}, ana.token)
+    const l = (await M('GET', '/regras')).json.regras; assert.deepEqual(l.map(x => [x.id, x.titulo, x.enviadas, x.abertas]), [[sem.id, 'Bora treinar', 2, 1], [bv.id, 'Bem-vindo', 1, 0]])
+    assert.equal((await M('GET', '/mensagens')).json.total, 0); assert.equal((await M('GET', `/mensagens/${sem.mensagem_id}`)).status, 404)
+    assert.equal((await M('GET', `/regras/${sem.id}`)).json.contas.length, 2)
+    // editar, com anexo; pausar não envia
+    const foto = (await (await fetch(`${S.base}/master/midias?nome=a.png`, { method: 'POST', headers: { 'content-type': 'image/png', authorization: `Bearer ${await entra()}` }, body: pngDe(20, 20) })).json()).id
+    const ed = (await M('PUT', `/regras/${sem.id}`, { ...base, titulo: 'Novo', gatilho: 'sem_treino', dias: 7, repetir: 2, midias: [foto], link: 'exemplo.com.br' })).json; assert.deepEqual([ed.titulo, ed.repetir, ed.midias.length, ed.link], ['Novo', 2, 1, 'https://exemplo.com.br/'])
+    assert.equal((await M('PUT', `/regras/${sem.id}`, { ...base, titulo: 'Novo', gatilho: 'sem_treino', dias: 7, repetir: 2, midias: [foto], link: 'exemplo.com.br' })).json.midias.length, 1)
+    await M('POST', `/regras/${sem.id}/ativa`, { ativa: false }); S.relogio.t += 2 * DIA; assert.equal(await S.app.enviarRegras(), 0)
+    await M('POST', `/regras/${sem.id}/ativa`, { ativa: true }); assert.equal(await S.app.enviarRegras(), 2); assert.equal((await caixa(ana.token))[0].envio, 2)
+    assert.equal((await M('PUT', `/regras/${sem.id}`, { ...base, gatilho: 'sem_treino', dias: 7 })).json.midias.length, 0)
+    // apagar: só a regra, ou também do app de quem recebeu
+    assert.equal((await M('DELETE', `/regras/${sem.id}`)).status, 200); await S.app.limpar(); assert.equal((await caixa(ana.token)).length, 1)
+    await M('DELETE', `/regras/${bv.id}?de=todos`); assert.equal((await caixa(bia.token)).length, 0); assert.equal((await M('GET', '/regras')).json.regras.length, 0)
+    assert.equal((await M('GET', '/regras/999')).status, 404)
+    assert.equal((await M('GET', '/registro?parte=painel&tipo=mensagem')).json.total >= 5, true)
+  } finally { S.fechar() }
+})
+
+test('última vez no app: só com ele aberto; quem criou e não voltou recebe, e excluir a conta leva os envios', async () => {
+  const S = await servidor()
+  try {
+    const m = (await S.chamar('POST', '/master/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json.token
+    await S.chamar('POST', '/master/regras', { titulo: 'Volta', texto: 'x', gatilho: 'nao_voltou', dias: 3, hora: 8 }, m)
+    const a = await conta(S, 'ana@exemplo.com'), b = await conta(S, 'bia@exemplo.com'), visto = async () => (await S.db.query("SELECT vista_em FROM chua_contas WHERE email='ana@exemplo.com'")).rows[0].vista_em
+    const antes = await visto(); S.relogio.t += DIA; await S.chamar('GET', '/mensagens', undefined, a.token); assert.equal(await visto(), antes)
+    await S.chamar('GET', '/eu', undefined, b.token); S.relogio.t += 2 * DIA; assert.equal(await S.app.enviarRegras(), 1 + 1) // ana e o master
+    assert.equal((await S.chamar('GET', '/mensagens', undefined, a.token)).json.mensagens.length, 1); assert.equal((await S.chamar('GET', '/mensagens', undefined, b.token)).json.mensagens.length, 0)
+    assert.equal((await S.chamar('DELETE', `/master/contas/${(await S.db.query("SELECT id FROM chua_contas WHERE email='ana@exemplo.com'")).rows[0].id}`, undefined, (await S.chamar('POST', '/master/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json.token)).status, 200); assert.equal((await S.db.query('SELECT * FROM chua_regras_envios')).rows.length, 1)
+  } finally { S.fechar() }
+})
+
+test('mensagens automáticas: servidor cai no meio, tipo de conta e regra que muda', async () => {
+  const S = await servidor()
+  try {
+    const M = async (a, b, c) => S.chamar(a, '/master' + b, c, (await S.chamar('POST', '/master/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json.token), q = async (x, p) => (await S.db.query(x, p)).rows
+    for (const n of ['ana', 'bia', 'caio']) await conta(S, `${n}@exemplo.com`)
+    S.relogio.t += 7 * DIA + 3 * 3600_000; const r = (await M('POST', '/regras', { titulo: 'Volta', texto: 'x', gatilho: 'sem_treino', dias: 7, hora: 8 })).json
+    const real = S.db.query.bind(S.db); let n = 0; S.db.query = async (x, p) => { if (/INSERT INTO chua_mensagens_contas/.test(x) && ++n === 3) throw new Error('caiu'); return real(x, p) }
+    await assert.rejects(S.app.enviarRegras()); S.db.query = real
+    const caixas = () => q('SELECT conta_id, envios FROM chua_mensagens_contas ORDER BY conta_id'); assert.equal((await caixas()).length, 2)
+    S.relogio.t += 5 * 60_000; await S.app.enviarRegras(); S.relogio.t += 6 * 60_000; await S.app.enviarRegras()
+    assert.deepEqual((await caixas()).map(x => x.envios), [1, 1, 1, 1]); assert.equal(await S.app.enviarRegras(), 0) // todas, e uma vez cada
+    // apagou a regra: outra não sai no mesmo dia; no dia seguinte, sai
+    await M('DELETE', `/regras/${r.id}`); const o = (await M('POST', '/regras', { titulo: 'Outra', texto: 'x', gatilho: 'sem_abrir', dias: 2, hora: 8 })).json
+    assert.deepEqual((({ recebem, depois }) => ({ recebem, depois }))((await M('POST', '/regras/previa', { gatilho: 'sem_abrir', dias: 2, hora: 8, id: o.id })).json), { recebem: 0, depois: 4 })
+    assert.equal(await S.app.enviarRegras(), 0); S.relogio.t += DIA; assert.equal(await S.app.enviarRegras(), 4)
+    assert.equal((await M('PUT', `/regras/${o.id}`, { titulo: 'x', texto: '', midias: [999], gatilho: 'sem_abrir', dias: 2 })).json.erro, 'sem_conteudo')
+    // pausar e ligar não tira da fila a conta nova que já esperava; PUT sem 'ativa' não religa
+    const nova = (await M('POST', '/regras', { titulo: 'Dica', texto: 'x', gatilho: 'conta_nova', dias: 5, hora: 8 })).json; await M('POST', `/regras/${o.id}/ativa`, { ativa: false })
+    assert.equal((await M('PUT', `/regras/${o.id}`, { titulo: 'x', texto: 'y', gatilho: 'sem_abrir', dias: 2 })).json.ativa, false)
+    S.relogio.t += 1000; const d = await conta(S, 'dudu@exemplo.com'); S.relogio.t += 2 * DIA; for (const ativa of [false, true]) await M('POST', `/regras/${nova.id}/ativa`, { ativa })
+    S.relogio.t += 3 * DIA; assert.equal(await S.app.enviarRegras(), 1); assert.equal((await S.chamar('GET', '/mensagens', undefined, d.token)).json.mensagens[0].titulo, 'Dica')
+    // boas-vindas por tipo: espera a conferência seguinte
+    await M('POST', '/regras', { titulo: 'Grátis', texto: 'x', gatilho: 'conta_nova', dias: 0, tipo: 'FREE' }); S.relogio.t += 1000; const e = await conta(S, 'eva@exemplo.com'), caixa = async () => (await S.chamar('GET', '/mensagens', undefined, e.token)).json.mensagens.length
+    assert.equal(await caixa(), 0); await S.app.enviarRegras(); assert.equal(await caixa(), 1)
+  } finally { S.fechar() }
 })
