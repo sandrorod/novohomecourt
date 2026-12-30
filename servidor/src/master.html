@@ -164,7 +164,7 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
     <section data-painel="contas"><div class="topo"><h1>Contas</h1><span class="suave" id="numeros"></span></div>
       <div class="barra"><input class="busca" id="busca" type="search" placeholder="Buscar por nome ou e-mail" aria-label="Buscar por nome ou e-mail"><button class="bt leve" id="atualizar">Atualizar</button></div>
       <div class="filtros" id="filtro" role="group" aria-label="Filtrar por plano"></div>
-      <div class="folha"><div class="rola"><table class="tab fixa"><thead><tr><th>Conta</th><th>Plano</th><th class="num">Jogadores</th><th class="num">Treinos</th><th>Último treino</th><th>Celular</th><th>Criada</th></tr></thead><tbody id="lista"></tbody></table></div></div>
+      <div class="folha"><div class="rola"><table class="tab fixa"><thead><tr><th>Conta</th><th>Plano</th><th class="num">Jogadores</th><th class="num">Treinos</th><th>Último treino</th><th>Celular</th><th>Criada</th></tr></thead><tbody id="lista"></tbody></table></div><nav class="paginas" id="ctPag" aria-label="Páginas de contas" hidden></nav></div>
       <p class="suave mini" id="contagem" style="margin-top:12px"></p></section>
     <section data-painel="visitas" hidden><div class="topo"><h1>Visitas</h1><span class="suave" id="vsHora" role="status"></span></div>
       <div class="folha vivo"><div><b id="vsN">0</b><p id="vsT">pessoas na página agora</p><p class="suave mini" id="vsC"></p></div>
@@ -419,12 +419,16 @@ const REGS = {
 let rg = { parte: 'autorizacoes', pagina: 1, linhas: [] }, vezRg = 0, esperaRg
 function abrirParte(parte) { const R = REGS[parte]; rg = { parte, pagina: 1, linhas: [] }; $$('[data-rp]').forEach(b => b.setAttribute('aria-pressed', b.dataset.rp === parte)); $('#rgSobre').textContent = R.sobre; $('#rgBusca').value = ''; $('#rgBusca').placeholder = R.busca
   $('#rgTipo').hidden = !R.tipos; $('#rgTipo').innerHTML = (R.tipos ?? [['', '']]).map(([v, n]) => `<option value="${v}">${n}`).join(''); $('#rgTab thead').innerHTML = `<tr>${R.cab.map(c => `<th>${c}</th>`).join('')}</tr>`; listarRg() }
+/** Página anterior, onde está e próxima. Some quando tudo cabe em uma. */
+function desenharPaginas(n, j) {
+  const seta = (d, p, l) => `<button class="bt leve" data-vai="${d}" aria-label="${l}"${j.pagina + d < 1 || j.pagina + d > j.paginas ? ' disabled' : ''}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="${p}"/></svg></button>`
+  n.hidden = j.paginas < 2; n.innerHTML = `${seta(-1, 'M14.500 6l-6 6 6 6', 'Página anterior')}<span class="suave">Página ${j.pagina} de ${j.paginas}</span>${seta(1, 'M9.500 6l6 6-6 6', 'Próxima página')}`
+}
 async function listarRg() { const v = ++vezRg, R = REGS[rg.parte]
   try { const j = await api('GET', `/registro?parte=${rg.parte}&pagina=${rg.pagina}&tipo=${$('#rgTipo').value}&busca=${encodeURIComponent($('#rgBusca').value)}`); if (v !== vezRg) return
     rg.pagina = j.pagina; rg.linhas = j.linhas; $('#rgN').textContent = `${j.total.toLocaleString('pt-BR')} ${j.total === 1 ? R.um : R.mais}`
     $('#rgTab tbody').innerHTML = j.linhas.map((a, i) => `<tr${rg.parte === 'autorizacoes' ? ` data-id="${i}" tabindex="0"` : ''}>${R.linha(a)}</tr>`).join('') || `<tr><td colspan="${R.cab.length}" class="suave">Nada encontrado</td></tr>`
-    const n = $('#rgPag'), seta = (d, p, l) => `<button class="bt leve" data-vai="${d}" aria-label="${l}"${j.pagina + d < 1 || j.pagina + d > j.paginas ? ' disabled' : ''}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="${p}"/></svg></button>`
-    n.hidden = j.paginas < 2; n.innerHTML = `${seta(-1, 'M14.500 6l-6 6 6 6', 'Página anterior')}<span class="suave">Página ${j.pagina} de ${j.paginas}</span>${seta(1, 'M9.500 6l6 6-6 6', 'Próxima página')}`
+    desenharPaginas($('#rgPag'), j)
   } catch (err) { aviso(err.message) } }
 $('#rgParte').onclick = e => { const b = e.target.closest('[data-rp]'); if (b) abrirParte(b.dataset.rp) }
 $('#rgBusca').oninput = () => { clearTimeout(esperaRg); esperaRg = setTimeout(() => { rg.pagina = 1; listarRg() }, 250) }; $('#rgTipo').onchange = () => { rg.pagina = 1; listarRg() }
@@ -436,26 +440,28 @@ $('#rgTab').onclick = e => { const a = rg.parte === 'autorizacoes' && rg.linhas[
     <dl class="fatos">${f('Pessoa', a.nome)}${f('E-mail', a.email)}${f('Idade', a.menor ? 'Menor de 18 anos' : '')}${f('Responsável', a.responsavel)}${f('Versão dos termos', a.versao)}${f('IP', a.ip)}${f('Celular', a.aparelho)}${f('Registrado por', a.por)}${f('Conta excluída em', a.apagada_em && data(a.apagada_em))}</dl></section></div>`) }
 
 // ---------- contas
-let contas = [], total = 0
+let contas = [], total = 0, ct = { pagina: 1, paginas: 1, encontradas: 0, numeros: {} }, vezCt = 0
 const planoTexto = p => `<span class="${p.atrasado ? 'atraso' : p.tipo}">${esc(p.nome)}</span>${p.vence_em ? `<small>${p.atrasado ? 'venceu em ' + data(p.vence_em) : ate(p.vence_em)}</small>` : ''}`
 const timesDe = c => c.times.map(t => `${t.convite === 'pendente' ? 'convite de' : 'atleta de'} ${esc(t.nome)}${t.convite !== 'pendente' && !t.ativo ? ' (inativo)' : ''}`).join(', ')
 async function listar() {
-  const j = await api('GET', '/contas?busca=' + encodeURIComponent($('#busca').value)); contas = j.contas; total = j.total; desenhar()
+  const v = ++vezCt, j = await api('GET', '/contas?' + new URLSearchParams({ busca: $('#busca').value, filtro, pagina: ct.pagina })); if (v !== vezCt) return
+  contas = j.contas; total = j.total; ct = j; desenhar()
 }
 let filtro = ''
 const FILTROS = [['', 'Todas'], ['FREE', 'Grátis'], ['PRO', 'Pro'], ['TEAM', 'Time'], ['ATLETA', 'Atletas de um time']]
-const passa = (c, f) => !f || (f === 'ATLETA' ? c.times.length > 0 : c.plano.tipo === f && c.plano.origem !== 'time')
 function desenhar() {
-  const l = contas.filter(c => passa(c, filtro))
-  $('#filtro').innerHTML = FILTROS.map(([k, v]) => `<button data-f="${k}" aria-pressed="${k === filtro}">${v}<b>${contas.filter(c => passa(c, k)).length}</b></button>`).join('')
-  $('#lista').innerHTML = l.map(c => `<tr data-id="${c.id}"><td><div class="quem">${rosto(c.nome || c.email)}<div><button class="nome">${esc(c.nome || c.email)}</button>${c.master ? ' <span class="suave">(master)</span>' : ''}<small>${esc(c.email)}</small>${c.times.length ? `<small>${timesDe(c)}</small>` : ''}</div></div></td>
+  $('#filtro').innerHTML = FILTROS.map(([k, v]) => `<button data-f="${k}" aria-pressed="${k === filtro}">${v}<b>${ct.numeros[k] ?? 0}</b></button>`).join('')
+  $('#lista').innerHTML = contas.map(c => `<tr data-id="${c.id}"><td><div class="quem">${rosto(c.nome || c.email)}<div><button class="nome">${esc(c.nome || c.email)}</button>${c.master ? ' <span class="suave">(master)</span>' : ''}<small>${esc(c.email)}</small>${c.times.length ? `<small>${timesDe(c)}</small>` : ''}</div></div></td>
     <td>${planoTexto(c.plano)}</td><td class="num" data-l="Jogadores:">${c.jogadores}${c.plano.tipo === 'TEAM' ? ` de ${c.plano.vagas}` : ''}${c.inativos ? `<small>${c.inativos} inativo${c.inativos > 1 ? 's' : ''}</small>` : ''}</td>
     <td class="num" data-l="Treinos:">${c.treinos}</td><td class="so-largo">${c.ultimo_treino ? quando(c.ultimo_treino) : '<span class="suave">—</span>'}</td><td class="so-largo">${c.celular ? esc(c.celular) : '<span class="suave">desconectado</span>'}</td><td class="so-largo" style="white-space:nowrap">${data(Date.parse(c.criada_em))}<small>às ${horaMin(c.criada_em)}</small></td></tr>`).join('')
     || '<tr><td colspan="7" class="suave">Nenhuma conta encontrada</td></tr>'
-  $('#contagem').textContent = `${l.length} de ${total} conta${total === 1 ? '' : 's'}`
+  const de = (ct.pagina - 1) * 20 + 1
+  $('#contagem').textContent = ct.paginas > 1 ? `${de} a ${de + contas.length - 1} de ${ct.encontradas} contas` : `${ct.encontradas} de ${total} conta${total === 1 ? '' : 's'}`
+  desenharPaginas($('#ctPag'), ct)
 }
-let espera; $('#busca').oninput = () => { clearTimeout(espera); espera = setTimeout(() => listar().catch(e => aviso(e.message)), 250) }
-$('#filtro').onclick = e => { const b = e.target.closest('[data-f]'); if (b) { filtro = b.dataset.f; desenhar(); $(`[data-f="${filtro}"]`).focus() } }; $('#atualizar').onclick = carregar
+let espera; $('#busca').oninput = () => { clearTimeout(espera); espera = setTimeout(() => { ct.pagina = 1; listar().catch(e => aviso(e.message)) }, 250) }
+$('#filtro').onclick = e => { const b = e.target.closest('[data-f]'); if (b) { filtro = b.dataset.f; ct.pagina = 1; listar().then(() => $(`[data-f="${filtro}"]`).focus()).catch(err => aviso(err.message)) } }; $('#atualizar').onclick = carregar
+$('#ctPag').onclick = e => { const b = e.target.closest('[data-vai]'); if (b) { ct.pagina += +b.dataset.vai; listar().then(() => scrollTo({ top: 0 })).catch(err => aviso(err.message)) } }
 $('#lista').onclick = e => { const tr = e.target.closest('tr[data-id]'); if (tr) abrir(tr.dataset.id) }
 
 // ---------- popup da conta

@@ -562,11 +562,19 @@ export function criarApp(db, opcoes = {}) {
       foto: await fotoDe(c.id), celular: login ? login.aparelho || 'celular' : null, time: t ? { nome: t.nome, atletas } : null, times, master: masters.has(c.email), raiox: !!c.raiox }
   }
   painel.get('/contas', master(async (req, res) => {
-    const busca = `%${limpa(req.query.busca)}%`
-    const cs = await q("SELECT id, email, nome, criada_em, raiox FROM chua_contas WHERE lower(email) LIKE $1 OR lower(nome) LIKE $1 ORDER BY id DESC LIMIT 500", [busca])
-    const total = (await um('SELECT COUNT(*)::int AS n FROM chua_contas')).n
-    res.json({ total, contas: await Promise.all(cs.map(contaMaster)) })
+    const busca = limpa(req.query.busca), filtro = String(req.query.filtro ?? ''), POR = 20
+    const todas = await q('SELECT id, email, nome, criada_em, raiox FROM chua_contas ORDER BY id DESC'), achadas = todas.filter(c => !busca || c.email.toLowerCase().includes(busca) || c.nome.toLowerCase().includes(busca))
+    const grupos = await gruposDasContas(), no = f => achadas.filter(c => !f || grupos(c.id).includes(f)), l = no(filtro)
+    const paginas = Math.max(1, Math.ceil(l.length / POR)), pagina = Math.min(paginas, Math.max(1, parseInt(req.query.pagina) || 1)) // só as contas da página são lidas por inteiro
+    res.json({ total: todas.length, encontradas: l.length, pagina, paginas, numeros: Object.fromEntries(['', 'FREE', 'PRO', 'TEAM', 'ATLETA'].map(f => [f, no(f).length])), contas: await Promise.all(l.slice((pagina - 1) * POR, pagina * POR).map(contaMaster)) })
   }))
+  /** Em que filtros da lista cada conta entra: o plano próprio (quem treina pelo plano do time não é Grátis) e ATLETA para quem está ou foi convidado para um time. */
+  async function gruposDasContas() {
+    const t = agora(), ass = new Map(); for (const a of await q('SELECT * FROM chua_assinaturas WHERE conta_id IS NOT NULL')) ass.set(a.conta_id, [...(ass.get(a.conta_id) ?? []), a])
+    const tipo = id => { const v = vigente(ass.get(id) ?? [], t); return v ? PLANOS[v.plano].tipo : null }, atletas = new Set(), pagos = new Set()
+    for (const m of await q('SELECT m.conta_id, m.convite, m.ativo, t.admin_id FROM chua_membros m JOIN chua_times t ON t.id=m.time_id WHERE m.conta_id IS NOT NULL')) { atletas.add(m.conta_id); if (m.convite === 'aceito' && m.ativo && tipo(m.admin_id) === 'TEAM') pagos.add(m.conta_id) }
+    return id => [tipo(id) ?? (pagos.has(id) ? null : 'FREE'), atletas.has(id) ? 'ATLETA' : null].filter(Boolean)
+  }
   const contaOu404 = async id => { const c = await um('SELECT id, email, nome, criada_em, raiox FROM chua_contas WHERE id=$1', [id]); if (!c) throw new Erro(404, 'sem_conta', 'Conta não encontrada'); return c }
   painel.get('/contas/:id', master(async (req, res) => {
     const c = await contaOu404(req.params.id)

@@ -2028,3 +2028,22 @@ test('mensagens automáticas: servidor cai no meio, tipo de conta e regra que mu
     assert.equal(await caixa(), 0); await S.app.enviarRegras(); assert.equal(await caixa(), 1)
   } finally { S.fechar() }
 })
+
+test('master: contas em páginas de 20, com busca e filtros valendo para todas', async () => {
+  const S = await servidor()
+  try {
+    const m = (await S.chamar('POST', '/master/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json.token, ver = async x => (await S.chamar('GET', '/master/contas?' + new URLSearchParams(x), undefined, m)).json
+    for (let i = 1; i <= 44; i++) await S.db.query('INSERT INTO chua_contas(email, senha, nome) VALUES($1,$2,$3)', [`p${i}@exemplo.com`, 'x', i % 2 ? 'Impar' : 'Par'])
+    const ids = async e => (await S.db.query('SELECT id FROM chua_contas WHERE email=$1', [e])).rows[0].id
+    const ps = await Promise.all([1, 2, 3].map(pagina => ver({ pagina }))); assert.deepEqual(ps.map(p => p.contas.length), [20, 20, 5]); assert.equal(new Set(ps.flatMap(p => p.contas.map(c => c.id))).size, 45)
+    assert.deepEqual([ps[0].total, ps[0].encontradas, ps[0].paginas, ps[0].contas[0].email], [45, 45, 3, 'p44@exemplo.com'])
+    assert.equal((await ver({ pagina: 99 })).pagina, 3); assert.equal((await ver({ pagina: -1 })).pagina, 1)
+    const b = await ver({ busca: 'PAR', pagina: 2 }); assert.deepEqual([b.total, b.encontradas, b.contas.length], [45, 44, 20]); assert.equal((await ver({ busca: 'p7@' })).encontradas, 1); assert.deepEqual((await ver({ busca: '%' })).contas, [])
+    // a primeira conta, que ficaria na última página, aparece no filtro; atleta do time pago não é Grátis
+    const tec = await ids('p1@exemplo.com'), a = await ids('p2@exemplo.com'), c = await ids('p3@exemplo.com')
+    await S.chamar('PUT', `/master/contas/${tec}/plano`, { plano: 'time_mensal', vagas: 5, vence_em: S.relogio.t + 30 * DIA }, m); await S.chamar('PUT', `/master/contas/${await ids('p4@exemplo.com')}/plano`, { plano: 'pro_mensal', vence_em: S.relogio.t + 30 * DIA }, m)
+    let t = (await S.db.query('SELECT id FROM chua_times WHERE admin_id=$1', [tec])).rows[0]?.id ?? (await S.db.query("INSERT INTO chua_times(nome, admin_id) VALUES('T',$1) RETURNING id", [tec])).rows[0].id
+    for (const [x, convite] of [[a, 'aceito'], [c, 'pendente']]) await S.db.query('INSERT INTO chua_membros(time_id, conta_id, nome, convite, ativo, criado_em) VALUES($1,$2,$3,$4,true,$5)', [t, x, 'x', convite, S.relogio.t])
+    const r = await ver({ filtro: 'TEAM' }); assert.deepEqual(r.contas.map(x => x.id), [tec]); assert.deepEqual(r.numeros, { '': 45, FREE: 42, PRO: 1, TEAM: 1, ATLETA: 2 }); assert.equal((await ver({ filtro: 'ATLETA' })).contas.length, 2)
+  } finally { S.fechar() }
+})
