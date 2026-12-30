@@ -117,25 +117,32 @@ private fun linked(t: String, color: Color = Ball) = androidx.compose.ui.text.bu
 @Composable fun MessageSheet(account: Account, m: Message, close: () -> Unit) {
     val ctx = LocalContext.current; val scroll = rememberScrollState(); val (seen, files) = remember(m.key) { m.media.partition { it.show != "arquivo" } }
     var show by remember(m.key) { mutableStateOf<Int?>(null) }
+    // Expandir: a mensagem comum cresce até a tela toda; a flash abre como no primeiro aviso, com a imagem de ponta a ponta.
+    var big by remember(m.key) { mutableStateOf(false) }; var flash by remember(m.key) { mutableStateOf(false) }
     // Fora da tela: quem fecha depressa também tem a abertura avisada.
     LaunchedEffect(m.key) { MessageJob.done(ctx, m); App.scope.launch { account.mark(m, "aberta") }; delay(1500); snapshotFlow { scroll.maxValue - scroll.value }.collect { if (it < 40) { App.scope.launch { account.mark(m, "lida") }; throw kotlinx.coroutines.CancellationException() } } }
     val full = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
-    androidx.compose.ui.window.Dialog(close, full) { BoxWithConstraints(Modifier.fillMaxSize().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClickLabel = "Fechar", onClick = close), Alignment.TopCenter) {
+    androidx.compose.ui.window.Dialog({ if (big) big = false else close() }, full) {
+        val win = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window; val pale = big && Pal.light
+        SideEffect { win?.let { w -> androidx.core.view.WindowInsetsControllerCompat(w, w.decorView).run { isAppearanceLightStatusBars = pale; isAppearanceLightNavigationBars = pale } } }
+        BoxWithConstraints(Modifier.fillMaxSize().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClickLabel = "Fechar", onClick = close), Alignment.TopCenter) {
         // O topo da mensagem fica a 6% da altura da tela.
-        Column(Modifier.padding(top = maxHeight * .12f, start = 14.dp, end = 14.dp).widthIn(max = 620.dp).fillMaxWidth().heightIn(max = maxHeight * .8f).clip(RoundedCornerShape(16.dp)).background(Card).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { }) {
+        Column((if (big) Modifier.fillMaxSize().background(Card).safeDrawingPadding() else Modifier.padding(top = maxHeight * .12f, start = 14.dp, end = 14.dp).widthIn(max = 620.dp).fillMaxWidth().heightIn(max = maxHeight * .8f).clip(RoundedCornerShape(16.dp)).background(Card)).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { }) {
             Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 10.dp, top = 12.dp, bottom = 12.dp)) {
                 Column(Modifier.weight(1f).padding(end = 8.dp)) { Text(m.title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, lineHeight = 23.sp); Text(long(m.at), Modifier.padding(top = 2.dp), color = Soft, fontSize = 13.sp, lineHeight = 17.sp) }
-                IconBtn(Ic.CLOSE, "Fechar", box = 38, color = Soft, fill = Color.Transparent, click = close) }
+                IconBtn(if (big) Ic.SHRINK else Ic.EXPAND, if (big) "Diminuir" else "Abrir na tela toda", box = 44, color = Soft, fill = Color.Transparent) { if (m.flash) flash = true else big = !big }
+                IconBtn(Ic.CLOSE, "Fechar", box = 44, color = Soft, fill = Color.Transparent, click = close) }
             HorizontalDivider(color = Rule)
-            Column(Modifier.weight(1f, fill = false).verticalScroll(scroll).padding(horizontal = 18.dp).padding(top = 14.dp, bottom = 20.dp)) {
+            Column(Modifier.weight(1f, fill = big).fillMaxWidth().verticalScroll(scroll).padding(horizontal = 18.dp).padding(top = 14.dp, bottom = 20.dp)) {
                 if (m.text.isNotBlank()) SelectionContainer { Text(remember(m.text) { linked(m.text) }, color = Ink, fontSize = 16.sp, lineHeight = 24.sp) }
                 // A imagem com link aparece grande e leva direto; as outras ficam em miniatura.
-                val hot = if (m.link.isEmpty()) null else seen.firstOrNull { it.show == "imagem" }; hot?.let { x -> picture(account, x, 1440).value?.let { pic -> Image(pic, x.name, Modifier.padding(top = if (m.text.isBlank()) 0.dp else 16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Raised).clickable(onClickLabel = "Abrir o link") { go(ctx, m.link) }.heightIn(max = 420.dp), contentScale = ContentScale.Fit) } }
+                val hot = if (m.link.isEmpty()) null else seen.firstOrNull { it.show == "imagem" }; hot?.let { x -> picture(account, x, 1440).value?.let { pic -> Image(pic, x.name, Modifier.padding(top = if (m.text.isBlank()) 0.dp else 16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Raised).clickable(onClickLabel = "Abrir o link") { go(ctx, m.link) }.heightIn(max = if (big) 1200.dp else 420.dp), contentScale = ContentScale.Fit) } }
                 if (seen.any { it != hot }) BoxWithConstraints(Modifier.padding(top = if (m.text.isBlank()) 0.dp else 16.dp).fillMaxWidth()) { val cell = (maxWidth - 16.dp) / 3
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { seen.forEachIndexed { i, x -> if (x != hot) Thumb(account, x, Modifier.size(cell)) { show = i } } } }
                 for (x in files) Paper(account, x)
             } } } }
     show?.let { i -> Viewer(account, seen, i) { show = null } }
+    if (flash) FlashScreen(account, m) { flash = false }
 }
 
 /** Abre um endereço no navegador ou no app dele. */

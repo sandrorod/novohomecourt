@@ -178,8 +178,9 @@ class MainActivity : ComponentActivity() {
     fun ray(shots: Int?, film: Boolean) { val d = Drills.shooting.first(); store.blocked(d)?.let { block = it; after = { ray(shots, film) }; return }; store.next = null; origin = Screen.Ray()
         if (film) pickRay.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) else withCamera(Screen.Shoot(d.copy(shots = shots), listOf(store.player), xray = true)) }
     fun open(d: Drill) { screen = Screen.Intro(d) }
+    // Tocou na notificação: abre a mensagem tocada, esteja em que tela estiver. A flash abre na tela inteira, mesmo que já tenha sido vista; durante um treino, espera ele acabar.
     LaunchedEffect(tapped, account.messages, account.signedIn) { val id = tapped ?: return@LaunchedEffect; if (!account.signedIn) { tappedDone(); return@LaunchedEffect }
-        val m = account.messages.firstOrNull { it.id == id } ?: run { account.loadMessages(); account.messages.firstOrNull { it.id == id } }; if (m?.flash != true || m.opened) message = m ?: message; tappedDone() }
+        val m = account.messages.firstOrNull { it.id == id } ?: run { account.loadMessages(); account.messages.firstOrNull { it.id == id } }; if (m?.flash == true) { message = null; flash = m } else if (m != null) { flash = null; message = m }; tappedDone() }
 
     // A câmera fica sempre no escuro; fora dela vale o tema escolhido. Trocar o tema refaz as telas, mas listas e período continuam em [keep].
     val light = store.light && screen !is Screen.Shoot && screen !is Screen.Moves && screen !is Screen.Guide; Pal.light = light
@@ -229,8 +230,8 @@ class MainActivity : ComponentActivity() {
         else PlanEditor(account, p) { planning = null } }
     if (!gate && !account.mustAccept && screen !is Screen.Shoot && screen !is Screen.Moves && screen !is Screen.Guide) message?.let { MessageSheet(account, it) { message = null } }
     val calm = !gate && account.signedIn && !account.mustAccept && planning == null && message == null && block == null && !askNotify && pending == null && rival == null && (screen == Screen.Tabs || screen is Screen.Messages || screen is Screen.Workouts || screen is Screen.Shop || screen is Screen.Past || screen is Screen.Detail)
-    LaunchedEffect(calm, account.messages, flash) { if (calm && flash == null) flash = account.messages.firstOrNull { it.flash && !it.opened } }
-    if (screen !is Screen.Shoot && screen !is Screen.Moves && screen !is Screen.Guide && message == null) flash?.let { m -> key(m.key) { FlashScreen(account, m) { flash = null } } }
+    LaunchedEffect(calm, account.messages, flash, tapped) { if (calm && flash == null && tapped == null) flash = account.messages.firstOrNull { it.flash && !it.opened } }
+    if (!gate && !account.mustAccept && screen !is Screen.Shoot && screen !is Screen.Moves && screen !is Screen.Guide && message == null) flash?.let { m -> key(m.key) { FlashScreen(account, m) { flash = null } } }
     block?.let { b -> if (b.choose) ChooseDialog(b, store, { block = null }, { block = null; tab = 3; aba.value = Page.PLAYERS; screen = Screen.Tabs }) { p -> store.select(p); block = null; after?.invoke() } else BlockDialog(b, { block = null }) { block = null; screen = Screen.Plans(screen) } }
     if (account.kicked) AlertDialog({ account.kicked = false }, { TextButton({ account.kicked = false }) { Text("Entendi") } }, title = { Text("Conta aberta em outro celular") },
         text = { Text("Sua conta só fica aberta em um celular por vez. Os treinos deste aparelho continuam salvos aqui. Para voltar a usá-la neste celular, toque em “Já tenho conta”.") })

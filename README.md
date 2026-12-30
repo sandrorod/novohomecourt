@@ -6,6 +6,11 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.47
+
+- Mensagem flash pela notificação: tocar no aviso abre a mensagem tocada na tela inteira, em qualquer tela do app e mesmo que ela já tenha sido vista. Durante um treino, ela espera o treino acabar.
+- Popup da mensagem: ícone de expandir ao lado do X. A mensagem comum ocupa a tela toda e volta com o mesmo ícone; a flash abre com a imagem de ponta a ponta.
+
 ## Novidades da 0.46
 
 - Raio-X, direção dos pés: em vez de setas para cima ou para baixo, o app diz se cada pé está reto para a cesta ou virado para a esquerda ou para a direita, com um desenho visto de cima, e se isso pode pesar no arremesso (`FormReader.aims`, `Aims`). A direção da cesta vem do lugar do jogador e do aro na imagem (`Placer.aim`) e fica guardada com o arremesso. De lado para a câmera, ou com a cesta de lado, o app avisa que não dá para ver.
