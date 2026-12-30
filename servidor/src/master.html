@@ -616,7 +616,7 @@ $('#loteFim').onclick = () => { marcadas.clear(); desenharMsgs() }
 function deOnde(titulo, regra = false) {
   const c = $('#confApaga'); $('#caT').textContent = titulo
   $('#caP').textContent = regra ? 'Ela para de enviar. A mensagem pode continuar no app de quem já recebeu, ou sumir de todo mundo.' : 'Quem recebeu pode continuar com ela no app, ou ela some do app de todo mundo.'
-  c.querySelector('[data-de=painel]').textContent = regra ? 'Apagar só a regra' : 'Apagar só do painel'; c.querySelector('[data-de=todos]').textContent = regra ? 'Apagar a regra e a mensagem' : 'Apagar de todo mundo'
+  c.querySelector('[data-de=painel]').textContent = regra ? 'Excluir só a regra' : 'Apagar só do painel'; c.querySelector('[data-de=todos]').textContent = regra ? 'Excluir a regra e a mensagem' : 'Apagar de todo mundo'
   c.returnValue = ''; c.showModal(); c.querySelector('[data-de=""]').focus()
   return new Promise(ok => { c.onclick = e => { const b = e.target.closest('[data-de]'); if (b) c.close(b.dataset.de) }; c.onclose = () => ok(c.returnValue) })
 }
@@ -733,13 +733,13 @@ let regras = [], ultimaRegras = ''
 async function listarRegras() {
   const j = await api('GET', '/regras'), texto = JSON.stringify(j); if (texto === ultimaRegras) return; ultimaRegras = texto; regras = j.regras
   const usa = regras.map(r => r.gatilho), modelos = MODELOS.map((m, i) => [m, i]).filter(([m]) => !usa.includes(m.gatilho))
-  $('#regras').innerHTML = (regras.length ? `<div class="folha">${regras.map(r => `<div class="regra${r.ativa ? '' : ' pausada'}"><button class="abre" data-regra="${r.id}"><span><b>${esc(r.titulo)}</b>${r.flash ? ' <span class="eflash">Flash</span>' : ''}</span><small>${r.ativa ? '' : 'Pausada. '}${esc(quandoVai(r))}</small>${r.enviadas ? `<span class="passos">${passosDe(r).join('')}</span>` : '<small>Ninguém recebeu ainda</small>'}</button><label><input type="checkbox" role="switch" data-liga="${r.id}" aria-label="${esc(r.titulo)}: ligada"${r.ativa ? ' checked' : ''}></label></div>`).join('')}</div>` : '')
+  $('#regras').innerHTML = (regras.length ? `<div class="folha">${regras.map(r => `<div class="regra${r.ativa ? '' : ' pausada'}"><button class="abre" data-regra="${r.id}"><span><b>${esc(r.titulo)}</b>${r.flash ? ' <span class="eflash">Flash</span>' : ''}</span><small>${r.ativa ? '' : 'Pausada. '}${esc(quandoVai(r))}</small>${r.enviadas ? `<span class="passos">${passosDe(r).join('')}</span>` : '<small>Ninguém recebeu ainda</small>'}</button><label><input type="checkbox" role="switch" data-liga="${r.id}" aria-label="${esc(r.titulo)}: ligada"${r.ativa ? ' checked' : ''}></label><button class="icone" data-exclui="${r.id}" aria-label="Excluir a regra ${esc(r.titulo)}" title="Excluir regra"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg></button></div>`).join('')}</div>` : '')
     + (modelos.length ? `<div class="folha"${regras.length ? ' style="margin-top:18px"' : ''}><h2>${regras.length ? 'Outras ideias' : 'Comece por uma destas'}</h2>${modelos.map(([m, i]) => `<div class="modelo"><div><b>${m.nome}</b><p>${m.sobre}</p></div><button class="bt leve" data-modelo="${i}">Usar</button></div>`).join('')}</div>` : '')
     + '<p class="suave mini" style="margin:14px 2px 0">Cada pessoa recebe no máximo uma mensagem automática por dia, fora a de boas-vindas.</p>'
 }
 function modoMsgVai(v) { modoMsg = v; $$('[data-mm]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mm === v)); const a = v === 'automaticas'; $('#regras').hidden = !a; $('#enviadas').hidden = a; $('#novaMsgT').textContent = a ? 'Nova regra' : 'Nova mensagem'; if (a) { marcadas.clear(); desenharMsgs(); listarRegras().catch(err => aviso(err.message)) } }
 $('#msModo').onclick = e => { const b = e.target.closest('[data-mm]'); if (b) modoMsgVai(b.dataset.mm) }
-$('#regras').onclick = e => { const a = e.target.closest('[data-regra]'), m = e.target.closest('[data-modelo]'); if (a) abrirRegra(+a.dataset.regra); if (m) abrirRegra(0, MODELOS[+m.dataset.modelo]) }
+$('#regras').onclick = e => { const x = e.target.closest('[data-exclui]'); if (x) return apagarRegra(regras.find(r => r.id === +x.dataset.exclui)); const a = e.target.closest('[data-regra]'), m = e.target.closest('[data-modelo]'); if (a) abrirRegra(+a.dataset.regra); if (m) abrirRegra(0, MODELOS[+m.dataset.modelo]) }
 $('#regras').onchange = async e => { const i = e.target.closest('[data-liga]'); if (!i) return; const r = regras.find(x => x.id === +i.dataset.liga), liga = i.checked
   try { if (liga) { const p = await api('POST', '/regras/previa', r); if (p.recebem + p.depois && !await confirmar('Ligar esta regra?', vaiTexto(p, r), 'Ligar', false)) { i.checked = false; return } }
     await api('POST', `/regras/${r.id}/ativa`, { ativa: liga }); aviso(liga ? 'Regra ligada' : 'Regra pausada') } catch (err) { i.checked = !liga; aviso(err.message) }
@@ -749,6 +749,11 @@ const previaTexto = (p, r) => { const mais = p.total - p.nomes.length; return `$
 const vaiTexto = (p, r) => { const n = k => `${k} conta${k === 1 ? '' : 's'}`, q = { agora: 'nos próximos minutos', hoje: `hoje às ${r.hora}h`, amanha: `amanhã às ${r.hora}h` }[p.quando]
   if (!p.recebem && !p.depois) return 'Nenhuma vai receber agora.'
   return [p.recebem ? `A mensagem vai para ${n(p.recebem)} ${q}.` : '', p.depois ? `${p.recebem ? 'Mais ' : ''}${n(p.depois)} ${p.depois === 1 ? 'recebe' : 'recebem'} em outro dia, porque só vai uma mensagem automática por dia.` : ''].filter(Boolean).join(' ') }
+/** Exclui a regra, pela lista ou de dentro dela. Se alguém já recebeu, pergunta se a mensagem também some do app. */
+async function apagarRegra(r) {
+  const de = r.enviadas ? await deOnde('Excluir esta regra?', true) : await confirmar('Excluir esta regra?', 'Ninguém recebeu a mensagem ainda.', 'Excluir') ? 'todos' : ''; if (!de) return
+  try { await api('DELETE', `/regras/${r.id}?de=${de}`); if (M.open) M.close(); aviso('Regra excluída'); ultimaRegras = ''; await listarRegras() } catch (err) { aviso(err.message) }
+}
 /** Cria ([id] 0, com um modelo ou em branco) ou altera uma regra. */
 async function abrirRegra(id = 0, modelo = {}) {
   let r = { gatilho: 'sem_treino', dias: 7, hora: 10, repetir: 0, tipo: '', antigas: true, ativa: true, ...modelo }
@@ -761,7 +766,7 @@ async function abrirRegra(id = 0, modelo = {}) {
       <label>Tipo de conta<select id="gTipo">${opcoes(TIPOS_CONTA)}</select></label><label id="gRepL">Repetição<select id="gRep">${reps.map(n => `<option value="${n}">${n ? `Repetir a cada ${nDias(n)}` : 'Não repetir'}</option>`).join('')}</select></label></div>
       <p class="suave mini" id="gPrevia" role="status"></p>
       <label class="flash" id="gAntL"><span><b>Incluir quem já passou do prazo</b><small>Desligado, só recebe quem chegar ao prazo daqui para a frente.</small></span><input type="checkbox" role="switch" id="gAnt"></label>
-      ${CONTEUDO}${id ? '<p class="suave mini">Ao mudar a mensagem, quem já recebeu passa a ver a nova versão, sem outro aviso.</p><div class="risca"><div><button class="bt perigo" id="gApaga">Apagar regra</button></div></div>' : ''}</section>
+      ${CONTEUDO}${id ? '<p class="suave mini">Ao mudar a mensagem, quem já recebeu passa a ver a nova versão, sem outro aviso.</p><div class="risca"><div><button class="bt perigo" id="gApaga">Excluir regra</button></div></div>' : ''}</section>
       ${id ? `<section data-parte="quem" hidden><ul class="lista">${pessoas(r)}</ul></section>` : ''}</div>
     <div class="pe"><button class="bt leve" data-cancela>Cancelar</button><button class="bt" id="gSalva">${id ? 'Salvar' : 'Criar e ligar'}</button></div>`)
   if (id) ligarAbas(M.querySelector('.abas'), n => { M.querySelectorAll('[data-parte]').forEach(s => s.hidden = s.dataset.parte !== n); M.querySelector('.pe').hidden = n !== 'regra' })('regra')
@@ -781,8 +786,7 @@ async function abrirRegra(id = 0, modelo = {}) {
     try { if (r.ativa && (!id || Object.keys(v).some(k => v[k] !== r[k]))) { const p = await api('POST', '/regras/previa', { ...v, id }); if (p.recebem + p.depois && !await confirmar(id ? 'Salvar a regra?' : 'Criar e ligar a regra?', vaiTexto(p, v), nome, false)) { b.disabled = false; return } }
       b.textContent = 'Salvando…'; await api(id ? 'PUT' : 'POST', '/regras' + (id ? '/' + id : ''), { ...await conteudo.pronto(), ...v, ativa: r.ativa }); M.close(); aviso(id ? 'Regra salva' : 'Regra ligada'); ultimaRegras = ''; await listarRegras()
     } catch (err) { aviso(err.message); b.disabled = false; b.textContent = nome } }
-  if (id) $('#gApaga').onclick = async () => { const de = r.enviadas ? await deOnde('Apagar esta regra?', true) : await confirmar('Apagar esta regra?', 'Ninguém recebeu a mensagem ainda.', 'Apagar') ? 'todos' : ''; if (!de) return
-    try { await api('DELETE', `/regras/${id}?de=${de}`); M.close(); aviso('Regra apagada'); ultimaRegras = ''; await listarRegras() } catch (err) { aviso(err.message) } }
+  if (id) $('#gApaga').onclick = () => apagarRegra(r)
 }
 async function subir(f) {
   const r = await fetch(`${BASE}/midias?nome=${encodeURIComponent(f.name)}`, { method: 'POST', headers: { 'content-type': f.type, authorization: 'Bearer ' + token }, body: f }), j = await r.json().catch(() => ({}))
