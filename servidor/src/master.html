@@ -164,7 +164,7 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
     <section data-painel="contas"><div class="topo"><h1>Contas</h1><span class="suave" id="numeros"></span></div>
       <div class="barra"><input class="busca" id="busca" type="search" placeholder="Buscar por nome ou e-mail" aria-label="Buscar por nome ou e-mail"><button class="bt leve" id="atualizar">Atualizar</button></div>
       <div class="filtros" id="filtro" role="group" aria-label="Filtrar por plano"></div>
-      <div class="folha"><div class="rola"><table class="tab fixa"><thead><tr><th>Conta</th><th>Plano</th><th class="num">Jogadores</th><th class="num">Treinos</th><th>Último treino</th><th>Celular</th><th>Criada</th></tr></thead><tbody id="lista"></tbody></table></div><nav class="paginas" id="ctPag" aria-label="Páginas de contas" hidden></nav></div>
+      <div class="folha"><div class="rola"><table class="tab fixa"><thead><tr><th>Conta</th><th>Último acesso</th><th>Plano</th><th class="num">Treinos</th><th>Conta criada</th></tr></thead><tbody id="lista"></tbody></table></div><nav class="paginas" id="ctPag" aria-label="Páginas de contas" hidden></nav></div>
       <p class="suave mini" id="contagem" style="margin-top:12px"></p></section>
     <section data-painel="visitas" hidden><div class="topo"><h1>Visitas</h1><span class="suave" id="vsHora" role="status"></span></div>
       <div class="folha vivo"><div><b id="vsN">0</b><p id="vsT">pessoas na página agora</p><p class="suave mini" id="vsC"></p></div>
@@ -443,6 +443,9 @@ $('#rgTab').onclick = e => { const a = rg.parte === 'autorizacoes' && rg.linhas[
 let contas = [], total = 0, ct = { pagina: 1, paginas: 1, encontradas: 0, numeros: {} }, vezCt = 0
 const planoTexto = p => `<span class="${p.atrasado ? 'atraso' : p.tipo}">${esc(p.nome)}</span>${p.vence_em ? `<small>${p.atrasado ? 'venceu em ' + data(p.vence_em) : ate(p.vence_em)}</small>` : ''}`
 const timesDe = c => c.times.map(t => `${t.convite === 'pendente' ? 'convite de' : 'atleta de'} ${esc(t.nome)}${t.convite !== 'pendente' && !t.ativo ? ' (inativo)' : ''}`).join(', ')
+/** Última vez que a pessoa usou o app: hoje, ontem ou a data, com há quantos dias. */
+const acesso = ms => { if (!ms) return '<span class="suave">Sem registro</span>'; const dia = d => { const x = new Date(d); return Date.UTC(x.getFullYear(), x.getMonth(), x.getDate()) / 864e5 }, n = dia(Date.now()) - dia(ms)
+  return n <= 0 ? `Hoje<small>às ${horaMin(ms)}</small>` : n === 1 ? `Ontem<small>às ${horaMin(ms)}</small>` : `${data(ms)}<small>há ${n} dias</small>` }
 async function listar() {
   const v = ++vezCt, j = await api('GET', '/contas?' + new URLSearchParams({ busca: $('#busca').value, filtro, pagina: ct.pagina })); if (v !== vezCt) return
   contas = j.contas; total = j.total; ct = j; desenhar()
@@ -452,9 +455,9 @@ const FILTROS = [['', 'Todas'], ['FREE', 'Grátis'], ['PRO', 'Pro'], ['TEAM', 'T
 function desenhar() {
   $('#filtro').innerHTML = FILTROS.map(([k, v]) => `<button data-f="${k}" aria-pressed="${k === filtro}">${v}<b>${ct.numeros[k] ?? 0}</b></button>`).join('')
   $('#lista').innerHTML = contas.map(c => `<tr data-id="${c.id}"><td><div class="quem">${rosto(c.nome || c.email)}<div><button class="nome">${esc(c.nome || c.email)}</button>${c.master ? ' <span class="suave">(master)</span>' : ''}<small>${esc(c.email)}</small>${c.times.length ? `<small>${timesDe(c)}</small>` : ''}</div></div></td>
-    <td>${planoTexto(c.plano)}</td><td class="num" data-l="Jogadores:">${c.jogadores}${c.plano.tipo === 'TEAM' ? ` de ${c.plano.vagas}` : ''}${c.inativos ? `<small>${c.inativos} inativo${c.inativos > 1 ? 's' : ''}</small>` : ''}</td>
-    <td class="num" data-l="Treinos:">${c.treinos}</td><td class="so-largo">${c.ultimo_treino ? quando(c.ultimo_treino) : '<span class="suave">—</span>'}</td><td class="so-largo">${c.celular ? esc(c.celular) : '<span class="suave">desconectado</span>'}</td><td class="so-largo" style="white-space:nowrap">${data(Date.parse(c.criada_em))}<small>às ${horaMin(c.criada_em)}</small></td></tr>`).join('')
-    || '<tr><td colspan="7" class="suave">Nenhuma conta encontrada</td></tr>'
+    <td>${acesso(c.ultimo_acesso)}</td><td>${planoTexto(c.plano)}${c.plano.tipo === 'TEAM' ? `<small>${c.jogadores} de ${c.plano.vagas} jogadores</small>` : ''}</td>
+    <td class="num">${c.treinos}</td><td>${data(Date.parse(c.criada_em))}<small>às ${horaMin(c.criada_em)}</small></td></tr>`).join('')
+    || '<tr><td colspan="5" class="suave">Nenhuma conta encontrada</td></tr>'
   const de = (ct.pagina - 1) * 20 + 1
   $('#contagem').textContent = ct.paginas > 1 ? `${de} a ${de + contas.length - 1} de ${ct.encontradas} contas` : `${ct.encontradas} de ${total} conta${total === 1 ? '' : 's'}`
   desenharPaginas($('#ctPag'), ct)
@@ -472,7 +475,7 @@ let visto = {}
 async function abrir(id) {
   if (visto.id !== id || !D.open) visto = { id, aba: 'plano' }
   let c; try { c = await api('GET', '/contas/' + id) } catch (err) { return aviso(err.message) }
-  D.innerHTML = `<div class="cab">${rosto(c.nome || c.email).replace('<span', '<span id="dRosto"')}<div><h2 id="dNome">${esc(c.nome || c.email)}</h2><div class="suave mini">${esc(c.email)}<br>Conta criada em ${quando(Date.parse(c.criada_em))}</div></div><button class="icone" id="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  D.innerHTML = `<div class="cab">${rosto(c.nome || c.email).replace('<span', '<span id="dRosto"')}<div><h2 id="dNome">${esc(c.nome || c.email)}</h2><div class="suave mini">${esc(c.email)}<br>${c.ultimo_acesso ? `Último acesso em ${quando(c.ultimo_acesso)}<br>` : ''}Conta criada em ${quando(Date.parse(c.criada_em))}</div></div><button class="icone" id="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <nav class="abas" role="tablist" aria-label="Conta">${[['plano', 'Plano'], ['pagar', 'Pagamentos'], ['treinos', 'Treinos'], ['time', 'Jogadores'], ['conta', 'Conta']].map(([k, v]) => `<button role="tab" data-aba="${k}">${v}</button>`).join('')}</nav>
   <div class="corpo">
   <section data-parte="plano"><p>${planoTexto(c.plano)}${c.plano.origem === 'time' ? '<small class="suave">Pago pelo time</small>' : ''}</p>

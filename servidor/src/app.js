@@ -550,6 +550,7 @@ export function criarApp(db, opcoes = {}) {
   async function contaMaster(c) {
     const plano = await planoDaConta(c.id)
     const login = await um('SELECT aparelho, criado_em FROM chua_logins WHERE conta_id=$1 AND ativo=true ORDER BY criado_em DESC LIMIT 1', [c.id])
+    const entrou = await um('SELECT criado_em FROM chua_logins WHERE conta_id=$1 ORDER BY criado_em DESC LIMIT 1', [c.id])
     const t = await timeDe(c.id)
     const ms = t ? await q('SELECT ativo, convite FROM chua_membros WHERE time_id=$1', [t.id]) : []
     const atletas = ms.length; const dentro = ms.filter(m => m.convite === 'aceito')
@@ -557,13 +558,13 @@ export function criarApp(db, opcoes = {}) {
     const daqui = plano.tipo === 'TEAM' || dentro.length > 0
     const tr = await um(`SELECT COUNT(*)::int AS n, MAX(inicio) AS ultimo FROM chua_treinos WHERE ${DO_TIME}`, [c.id, t?.id ?? 0])
     const times = await q("SELECT t.nome, m.ativo, m.convite FROM chua_membros m JOIN chua_times t ON t.id=m.time_id WHERE m.conta_id=$1", [c.id])
-    return { id: c.id, email: c.email, nome: c.nome, criada_em: c.criada_em, plano, treinos: tr?.n ?? 0, ultimo_treino: tr?.ultimo ? Number(tr.ultimo) : null,
+    return { id: c.id, email: c.email, nome: c.nome, criada_em: c.criada_em, ultimo_acesso: Math.max(Number(c.usou_em ?? 0), entrou ? new Date(entrou.criado_em).getTime() : 0) || null, plano, treinos: tr?.n ?? 0, ultimo_treino: tr?.ultimo ? Number(tr.ultimo) : null,
       jogadores: daqui ? dentro.length : 1, inativos: daqui ? dentro.filter(m => !m.ativo).length : 0,
       foto: await fotoDe(c.id), celular: login ? login.aparelho || 'celular' : null, time: t ? { nome: t.nome, atletas } : null, times, master: masters.has(c.email), raiox: !!c.raiox }
   }
   painel.get('/contas', master(async (req, res) => {
     const busca = limpa(req.query.busca), filtro = String(req.query.filtro ?? ''), POR = 20
-    const todas = await q('SELECT id, email, nome, criada_em, raiox FROM chua_contas ORDER BY id DESC'), achadas = todas.filter(c => !busca || c.email.toLowerCase().includes(busca) || c.nome.toLowerCase().includes(busca))
+    const todas = await q('SELECT id, email, nome, criada_em, raiox, usou_em FROM chua_contas ORDER BY id DESC'), achadas = todas.filter(c => !busca || c.email.toLowerCase().includes(busca) || c.nome.toLowerCase().includes(busca))
     const grupos = await gruposDasContas(), no = f => achadas.filter(c => !f || grupos(c.id).includes(f)), l = no(filtro)
     const paginas = Math.max(1, Math.ceil(l.length / POR)), pagina = Math.min(paginas, Math.max(1, parseInt(req.query.pagina) || 1)) // só as contas da página são lidas por inteiro
     res.json({ total: todas.length, encontradas: l.length, pagina, paginas, numeros: Object.fromEntries(['', 'FREE', 'PRO', 'TEAM', 'ATLETA'].map(f => [f, no(f).length])), contas: await Promise.all(l.slice((pagina - 1) * POR, pagina * POR).map(contaMaster)) })
@@ -575,7 +576,7 @@ export function criarApp(db, opcoes = {}) {
     for (const m of await q('SELECT m.conta_id, m.convite, m.ativo, t.admin_id FROM chua_membros m JOIN chua_times t ON t.id=m.time_id WHERE m.conta_id IS NOT NULL')) { atletas.add(m.conta_id); if (m.convite === 'aceito' && m.ativo && tipo(m.admin_id) === 'TEAM') pagos.add(m.conta_id) }
     return id => [tipo(id) ?? (pagos.has(id) ? null : 'FREE'), atletas.has(id) ? 'ATLETA' : null].filter(Boolean)
   }
-  const contaOu404 = async id => { const c = await um('SELECT id, email, nome, criada_em, raiox FROM chua_contas WHERE id=$1', [id]); if (!c) throw new Erro(404, 'sem_conta', 'Conta não encontrada'); return c }
+  const contaOu404 = async id => { const c = await um('SELECT id, email, nome, criada_em, raiox, usou_em FROM chua_contas WHERE id=$1', [id]); if (!c) throw new Erro(404, 'sem_conta', 'Conta não encontrada'); return c }
   painel.get('/contas/:id', master(async (req, res) => {
     const c = await contaOu404(req.params.id)
     const assinaturas = (await assinaturasDe(c.id)).map(a => ({ id: a.id, origem: a.codigo.startsWith('vip:') ? 'vip' : a.codigo.startsWith('manual:') ? 'manual' : 'greenn', plano: a.plano, vagas: a.vagas, status: a.status, vence_em: Number(a.vence_em) }))
@@ -1095,7 +1096,7 @@ export function criarApp(db, opcoes = {}) {
     res.json({ ok: true })
   }))
   // Só o app aberto chama /eu; a busca de mensagens com ele fechado não passa por aqui. É a última vez que a pessoa usou o app.
-  const vista = conta => q('UPDATE chua_contas SET vista_em=$2 WHERE id=$1 AND (vista_em IS NULL OR vista_em<$3)', [conta, agora(), agora() - 10 * 60_000])
+  const vista = conta => q('UPDATE chua_contas SET vista_em=$2, usou_em=$2 WHERE id=$1 AND (vista_em IS NULL OR vista_em<$3)', [conta, agora(), agora() - 10 * 60_000])
   app.get('/eu', rota(async (req, res) => { await vista(req.conta); const r = await eu(req.conta); res.json(r.plano.tipo === 'FREE' ? { ...r, usos_aparelho: await usosDoAparelho(aparelhoDe(req)) } : r) }))
   // Foto do perfil; na conta de time, a foto do time. O app já manda recortada e pequena.
   const fotoDe = async id => { const f = await um('SELECT em FROM chua_fotos WHERE conta_id=$1', [id]); return f ? Number(f.em) : null }

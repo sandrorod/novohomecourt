@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import { newDb } from 'pg-mem'
 import { criarApp, bancoOcupado } from '../src/app.js'
-import { migrate, quemCriou, SCHEMA } from '../src/db.js'
+import { migrate, quemCriou, usoDeVerdade, SCHEMA } from '../src/db.js'
 import { DIA, LIMITES, vagasPeloValor, vitrine, fimDoVip, VITALICIO, vigente, avisoDeVencimento } from '../src/regras.js'
 import { codigoTotp, passoTotp, senhaVazada, limitador, rede } from '../src/seguranca.js'
 import { criarPush } from '../src/push.js'
@@ -2045,5 +2045,18 @@ test('master: contas em páginas de 20, com busca e filtros valendo para todas',
     let t = (await S.db.query('SELECT id FROM chua_times WHERE admin_id=$1', [tec])).rows[0]?.id ?? (await S.db.query("INSERT INTO chua_times(nome, admin_id) VALUES('T',$1) RETURNING id", [tec])).rows[0].id
     for (const [x, convite] of [[a, 'aceito'], [c, 'pendente']]) await S.db.query('INSERT INTO chua_membros(time_id, conta_id, nome, convite, ativo, criado_em) VALUES($1,$2,$3,$4,true,$5)', [t, x, 'x', convite, S.relogio.t])
     const r = await ver({ filtro: 'TEAM' }); assert.deepEqual(r.contas.map(x => x.id), [tec]); assert.deepEqual(r.numeros, { '': 45, FREE: 42, PRO: 1, TEAM: 1, ATLETA: 2 }); assert.equal((await ver({ filtro: 'ATLETA' })).contas.length, 2)
+  } finally { S.fechar() }
+})
+
+test('master: último acesso é uso de verdade, e a data da atualização não conta como acesso', async () => {
+  const S = await servidor()
+  try {
+    let m = (await S.chamar('POST', '/master/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json.token, ver = async () => Object.fromEntries((await S.chamar('GET', '/master/contas', undefined, m)).json.contas.map(c => [c.email, c.ultimo_acesso]))
+    for (const [e, v] of [['a@x.com', 1000], ['b@x.com', 1000], ['c@x.com', 2000]]) await S.db.query('INSERT INTO chua_contas(email, senha, nome, vista_em) VALUES($1,$2,$3,$4)', [e, 'x', 'n', v])
+    await usoDeVerdade(S.db)
+    let v = await ver(); assert.deepEqual([v['a@x.com'], v['b@x.com'], v['c@x.com']], [null, null, 2000])
+    const z = await conta(S, 'z@x.com'); assert.ok((await ver())['z@x.com'] > 0) // entrou agora
+    S.relogio.t = Date.now() + DIA; await S.chamar('GET', '/eu', undefined, z.token); m = (await S.chamar('POST', '/master/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json.token; assert.equal((await ver())['z@x.com'], S.relogio.t)
+    assert.equal((await ver())['a@x.com'], null)
   } finally { S.fechar() }
 })
