@@ -46,8 +46,8 @@ sealed interface Ev {
  * então dá para testar sem câmera. Driblar mais rápido faz aparecer mais alvos e tocar
  * mais rápido vale mais; sem drible os alvos ainda vêm, devagar e valendo pouco.
  */
-class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular girar. */ ratio: Float, private val heightCm: Int = 170, seed: Int = Random.nextInt(), /** Show de drible: o rosto de quem olha para a frente, medido na contagem. */ level: Float? = null) {
-    /** As regras do Show de drible, só nesse modo. */ val show = if (mode == Mode.SHOW) Show(level) else null
+class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular girar. */ ratio: Float, private val heightCm: Int = 170, seed: Int = Random.nextInt(), /** Show de drible: o rosto de quem olha para a frente, medido na contagem. */ level: Float? = null, /** Tempo do Show de drible, em segundos. */ seconds: Int = 30) {
+    /** As regras do Show de drible, só nesse modo. */ val show = if (mode == Mode.SHOW) Show(level, seconds * 1000L) else null
     var ratio = ratio; set(v) { if (kotlin.math.abs(v - field) > .05f) { field = v; targets.clear(); hurdles = listOf(); floor = 0f; arms.values.forEach { it.clear() }; lastAt = null; legs.reset(); ground.reset(); beam = null; zone = -1; passed = null
         spots = emptyList(); order = emptyList(); flash = null; held = null; if (current == Mode.MEMORY) prompt = "" } }
     val legs: Legs = Legs(); val ground = Floor(); var beam: Beam? = null; private set

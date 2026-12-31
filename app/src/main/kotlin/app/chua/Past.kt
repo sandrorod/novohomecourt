@@ -43,8 +43,10 @@ fun Drill.measure() = when {
 fun List<Session>.of(d: Drill) = filter { it.drill == d.id && (d.makes == null || it.made >= d.makes) }
 
 /** Histórico de um exercício: recorde, evolução e cada vez que foi feito. */
-@Composable fun PastScreen(store: Store, d: Drill, scroll: androidx.compose.foundation.ScrollState, back: () -> Unit, open: (Long) -> Unit) {
-    val every = remember(store.version, d) { store.sessions(store.player.id).of(d) }; val m = d.measure()
+@Composable fun PastScreen(store: Store, asked: Drill, scroll: androidx.compose.foundation.ScrollState, back: () -> Unit, open: (Long) -> Unit) {
+    val every = remember(store.version, asked) { store.sessions(store.player.id).of(asked) }
+    // O Show tem um recorde para cada tempo: aqui, o do tempo jogado por último.
+    val d = if (asked.id == Drills.show.id) every.firstOrNull()?.played() ?: asked else asked; val m = d.measure()
     var from by remember { mutableStateOf<java.time.LocalDate?>(null) }; var to by remember { mutableStateOf<java.time.LocalDate?>(null) }; var more by remember { mutableIntStateOf(10) }
     val list = every.within(from, to)
     // Dez de cada vez: perto do fim da página, entram mais dez.
@@ -58,7 +60,7 @@ fun List<Session>.of(d: Drill) = filter { it.drill == d.id && (d.makes == null |
     if (list.isEmpty()) { Text("Nenhum treino nesse período.", Modifier.padding(top = 14.dp), Soft); return }
     val fair = list.filter { it.fair(d) }.ifEmpty { list }; val v = fair.map(m.of); val week = list.count { it.day > java.time.LocalDate.now().minusDays(7) }
     val top = m.best(v); val record = fair.filter { m.of(it) == top }.maxByOrNull { it.made }
-    PastSummary(m.text(top), if (m.unit == "tempo") (if (m.less) "Menor tempo" else "Maior tempo") else "Recorde", (if (m.unit == "pontos" || m.unit == "cestas") "${m.unit}, " else "") + "em " + (record ?: fair[0]).day.format(DAY).lowercase(),
+    PastSummary(m.text(top), if (m.unit == "tempo") (if (m.less) "Menor tempo" else "Maior tempo") else if (d.id == Drills.show.id) "Recorde em ${d.length}" else "Recorde", (if (m.unit == "pontos" || m.unit == "cestas") "${m.unit}, " else "") + "em " + (record ?: fair[0]).day.format(DAY).lowercase(),
         listOf("Média" to m.text(v.average().toFloat()), "Última vez" to m.text(m.of(list[0])), (if (list.size == 1) "Treino" else "Treinos") to "${list.size}", "Últimos 7 dias" to "$week"))
     if (fair.size >= 2) { Text("Evolução", Modifier.padding(top = 28.dp, bottom = 4.dp), style = MaterialTheme.typography.titleLarge); Trend(d, fair.take(20).reversed(), m) }
     Text("Todas as vezes", Modifier.padding(top = 28.dp), style = MaterialTheme.typography.titleLarge)

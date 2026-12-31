@@ -246,8 +246,7 @@ class MessageJob : JobService() {
     override fun onStartJob(p: JobParameters): Boolean { val app = application as ChuaApp
         if (!app.account.signedIn) { cancel(this); return false }
         // As próximas ficam marcadas antes de trabalhar: se o Android encerrar o app no meio, a corrente continua.
-        chain(this, app.account, p.jobId)
-        works[p.jobId] = App.scope.launch { runCatching { app.account.loadMessages(); announce(app, app.account) }; jobFinished(p, false) }; return true }
+        works[p.jobId] = App.scope.launch { runCatching { chain(this@MessageJob, app.account, p.jobId) }; runCatching { app.account.loadMessages(); announce(app, app.account) }; jobFinished(p, false) }; return true }
     override fun onStopJob(p: JobParameters): Boolean { works.remove(p.jobId)?.cancel(); return true }
 
     companion object {

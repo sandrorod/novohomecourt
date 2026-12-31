@@ -217,7 +217,7 @@ private fun DrawScope.shootProps(d: Drill, done: Int, hold: Boolean, u: Float, f
         "minuto" -> txt("${done % 14}", under + Offset(0f, u * .14f), .30f, Lime)
         "vinte" -> { txt("${done % 20}/20", under + Offset(0f, u * .12f), .22f, Lime) }
         "sem_errar" -> { val n = done % 9 + 1; txt(if (n == 1) "1 SEGUIDA" else "$n SEGUIDAS", under + Offset(0f, u * .12f), .16f, if (n >= 3) Ball else Color.White) }
-        "duelo" -> { txt("${(done + 1) / 2}", under + Offset(-u * .21f, u * .12f), .28f, Lime); txt("${done / 2}", under + Offset(u * .21f, u * .12f), .28f, Cyan) }
+        "duelo" -> { val done = done % 21; txt("${(done + 1) / 2}", under + Offset(-u * .21f, u * .12f), .28f, Lime); txt("${done / 2}", under + Offset(u * .21f, u * .12f), .28f, Cyan) }
     }
 }
 

@@ -311,18 +311,17 @@ private val kept = LinkedHashMap<List<Any?>, Any>()
 private const val ESTIMATE = "As medidas são estimativas feitas pela imagem, em duas dimensões. Mudar o celular de lugar muda os números: para comparar treinos, filme sempre do mesmo ponto."
 
 /** Entrada do Raio-X: como posicionar, quantos arremessos, câmera ou vídeo, e o que já foi medido. */
-@Composable fun ColumnScope.XRayHome(store: Store, back: () -> Unit, open: (Long) -> Unit, video: () -> Unit, start: (Int?) -> Unit) {
-    var goal by remember { mutableStateOf(store.text("raiox_meta")?.toIntOrNull() ?: 10) }; val side = wide(); val pl = store.player
+@Composable fun ColumnScope.XRayHome(store: Store, back: () -> Unit, open: (Long) -> Unit, video: () -> Unit, start: () -> Unit) {
+    val side = wide(); val pl = store.player
     val runs = loaded(store, pl.id) { c -> if (!XRays.any(c)) emptyList() else store.sessions(pl.id).filter { it.drill == Drills.shooting.first().id }.map { Run(it, XRays.of(c, it, store.shots(it.id))) }.filter { it.seen.isNotEmpty() } }
     Head("Raio-X do arremesso", back)
     val art = @Composable { m: Modifier -> Column(m.clip(RoundedCornerShape(20.dp)).background(Color(0xFF17191C)).padding(16.dp)) { Row(Modifier.fillMaxWidth().height(150.dp)) { for (p in Phase.entries) Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) { Stick(SAMPLE, p, Modifier.fillMaxWidth().weight(1f)); Text(p.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) } }
         Text("A cada arremesso, até oito fotos suas com os ângulos do corpo, uma nota e o que melhorar.", Modifier.padding(top = 16.dp), color = Color.White.copy(alpha = .8f), fontSize = 16.sp, lineHeight = 24.sp) } }
-    val go = @Composable { Column { Text("Quantos arremessos?", Modifier.padding(start = 4.dp, bottom = 8.dp), color = Soft, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { for ((n, t) in listOf(5 to "5", 10 to "10", 15 to "15", 25 to "25", 0 to "LIVRE")) Chip(t, goal == n) { goal = n; store.putText("raiox_meta", "$n") } }
-        BigButton("Começar com a câmera", Modifier.fillMaxWidth().padding(top = 16.dp)) { start(goal.takeIf { it > 0 }) }; BigButton("Analisar um vídeo", Modifier.fillMaxWidth().padding(top = 8.dp), strong = false) { video() } } }
+    val go = @Composable { Column { BigButton("Gravar com a câmera", Modifier.fillMaxWidth()) { start() }; BigButton("Analisar um vídeo", Modifier.fillMaxWidth().padding(top = 8.dp), strong = false) { video() }
+        Text("A câmera grava o treino primeiro, sem analisar nada. Quando você para, o app analisa o vídeo quadro a quadro.", Modifier.padding(start = 4.dp, top = 16.dp), color = Soft, fontSize = 14.sp, lineHeight = 20.sp) } }
     if (side) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { art(Modifier.weight(1f)); Box(Modifier.weight(1f)) { go() } } else { art(Modifier.fillMaxWidth()); Spacer(Modifier.height(16.dp)); go() }
     var liveBody by remember { mutableStateOf(store.text(XRAY_LIVE) != "0") }
-    Pack("Na câmera") { SwitchLine(Ic.BODY, "Corpo ao vivo", liveBody, { liveBody = it; store.putText(XRAY_LIVE, if (it) null else "0") }, note = "Marca o corpo e os ângulos em tempo real, enquanto você se move.", last = true) }
+    Pack("Durante a análise") { SwitchLine(Ic.BODY, "Mostrar o corpo", liveBody, { liveBody = it; store.putText(XRAY_LIVE, if (it) null else "0") }, note = "Desenha os ossos e os ângulos por cima do vídeo.", last = true) }
     Fold("posicao", "Como posicionar o celular", null) { Line(Ic.SIDE, "Fique de lado para o celular", note = "O braço que arremessa vira para a câmera. É assim que os ângulos saem certos.", end = {}, click = null)
         Line(Ic.FRAME, "Corpo inteiro e aro na imagem", note = "Da cabeça aos pés, com espaço em cima para a bola subir.", end = {}, click = null); Line(Ic.TRIPOD, "Celular parado", note = "Apoiado ou num tripé, na altura da cintura, a uns 4 a 6 metros.", last = true, end = {}, click = null) }
     runs?.takeIf { it.isNotEmpty() }?.let { l -> val all = l.flatMap { it.seen }; fun avg(id: String) = all.mapNotNull { it[id]?.value }.let { if (it.isEmpty()) "–" else "${it.average().roundToInt()}°" }

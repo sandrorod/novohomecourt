@@ -19,7 +19,7 @@ import { tmpdir } from 'node:os'
 import { execFileSync } from 'node:child_process'
 import net from 'node:net'
 import tls from 'node:tls'
-import { criarCorreio, CARTAS, mensagem, primeiroNome } from '../src/correio.js'
+import { criarCorreio, CARTAS, cartaDaMensagem, mensagem, primeiroNome } from '../src/correio.js'
 import { configurarGreenn, PLANOS_GREENN, LINKS_GREENN } from '../src/greenn.js'
 import { vagasPeloValor as vagasDe, vitrine as vitrineDe, PRECO_TIME as TIME } from '../src/regras.js'
 
@@ -2072,4 +2072,88 @@ test('master: último acesso é uso de verdade, e a data da atualização não c
     S.relogio.t = Date.now() + DIA; await S.chamar('GET', '/eu', undefined, z.token); m = (await S.chamar('POST', '/master/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json.token; assert.equal((await ver())['z@x.com'], S.relogio.t)
     assert.equal((await ver())['a@x.com'], null)
   } finally { S.fechar() }
+})
+
+// ---------- mensagens por e-mail
+/** Pedidos ao painel; se o relógio andou e a sessão venceu, entra de novo. */
+const doPainel = S => { let t; const entrar = async () => { t = (await S.chamar('POST', '/lps/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json.token }; return async (m, c, b) => { if (!t) await entrar(); let r = await S.chamar(m, '/lps' + c, b, t); if (r.status === 401) { await entrar(); r = await S.chamar(m, '/lps' + c, b, t) } return r } }
+test('mensagem por e-mail: canal, limite do plano, fila que espera renovar e link para parar', async () => {
+  const C = caixa(), S = await servidor({}, { correio: C.correio, endereco: 'https://api.exemplo.com' })
+  try {
+    const ps = []; for (const n of ['a', 'b', 'c', 'd', 'e']) ps.push(await conta(S, `${n}@x.com`))
+    const P = doPainel(S), espera = async f => { for (let i = 0; i < 200 && !await f(); i++) await new Promise(r => setTimeout(r, 5)); assert.ok(await f()) }
+    await espera(() => C.cartas.length === 5); C.cartas.length = 0 // as cartas de conta criada também contam no limite
+    let e = (await P('GET', '/emails')).json; assert.equal(e.limite, 300); assert.equal(e.usados, 5); assert.equal(e.reserva, 30); assert.equal(e.livres, 265)
+    assert.equal((await P('POST', '/emails/plano', { limite: 0, periodo: 'dia' })).status, 400)
+    e = (await P('POST', '/emails/plano', { limite: 9, periodo: 'dia' })).json; assert.equal(e.livres, 3) // 9 - 5 usados - 1 de reserva
+    assert.equal((await P('POST', '/mensagens', { titulo: 'x', texto: 'y', canal: 'zap', para: 'todos' })).status, 400)
+    const para = ps.map(p => p.conta.conta.id), r = await P('POST', '/mensagens', { titulo: 'Treino <aberto>', texto: 'Venha em https://exemplo.com.br/a?b=1&c=2.\n\nAté lá', canal: 'email', flash: true, para })
+    assert.equal(r.status, 201); assert.deepEqual([r.json.saida.agora, r.json.saida.depois, r.json.flash, r.json.canal], [3, 2, false, 'email'])
+    await espera(() => C.cartas.length === 3); await new Promise(r => setTimeout(r, 30)); assert.equal(C.cartas.length, 3)
+    assert.match(C.cartas[0].html, /Treino &#60;aberto&#62;/); assert.match(C.cartas[0].html, /href="https:\/\/exemplo\.com\.br\/a\?b=1&#38;c=2"/); assert.match(C.cartas[0].texto, /Até lá/)
+    assert.equal((await S.chamar('GET', '/mensagens', undefined, ps[0].token)).json.mensagens.length, 0) // só e-mail não aparece no app
+    let m = (await P('GET', '/mensagens/' + r.json.id)).json; assert.deepEqual(m.emails, { enviados: 3, espera: 2, falhas: 0, recusou: 0 }); assert.equal(m.contas.filter(c => c.por_email.situacao === 'espera').length, 2)
+    // Código de senha sai mesmo com as mensagens esperando.
+    await S.chamar('POST', '/senha/esqueci', { email: 'a@x.com' }); await espera(() => C.cartas.length === 4)
+    e = (await P('GET', '/emails')).json; assert.equal(e.livres, 0); assert.equal(e.fila, 2); assert.ok(e.proximo > S.relogio.t && e.proximo <= S.relogio.t + DIA)
+    assert.equal(await S.app.enviarEmails(), 0)
+    // Quem está na fila pede para parar: abrir o link não muda nada, só o botão.
+    const link = C.cartas[0].sair; assert.match(link, /^https:\/\/api\.exemplo\.com\/emails\/[\w-]{32}$/); const chave = link.split('/').at(-1), quem = C.cartas[0].para
+    assert.match((await S.chamar('GET', '/emails/' + chave)).json.texto, /Parar de receber/)
+    assert.equal((await S.db.query('SELECT COUNT(*)::int AS n FROM chua_contas WHERE sem_emails=true')).rows[0].n, 0)
+    const f = await fetch(`${S.base}/emails/${chave}`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'List-Unsubscribe=One-Click' }); assert.equal(f.status, 200)
+    assert.equal((await S.db.query('SELECT email FROM chua_contas WHERE sem_emails=true')).rows[0].email, quem); assert.equal((await S.chamar('GET', '/emails/' + 'x'.repeat(32))).status, 404)
+    S.relogio.t += DIA + 1000; assert.equal(await S.app.enviarEmails(), 2) // o plano renovou
+    m = (await P('GET', '/mensagens/' + r.json.id)).json; assert.equal(m.emails.enviados, 5); assert.equal(m.emails.espera, 0)
+    // Nos dois: aparece no app de todos e o e-mail não vai para quem pediu para parar.
+    S.relogio.t += DIA + 1000; C.cartas.length = 0; const d = (await P('POST', '/mensagens', { titulo: 'Oi', texto: 'Tudo certo', canal: 'ambos', para })).json
+    assert.equal(d.saida.recusou, 1); await espera(() => C.cartas.length === 4); assert.ok(!C.cartas.some(c => c.para === quem))
+    assert.equal((await S.chamar('GET', '/mensagens', undefined, ps[0].token)).status, 200)
+    for (const p of ps) assert.equal((await S.chamar('GET', '/mensagens', undefined, p.token)).json.mensagens[0].titulo, 'Oi')
+    await fetch(`${S.base}/emails/${chave}`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'receber=1' }); assert.equal((await S.db.query('SELECT COUNT(*)::int AS n FROM chua_contas WHERE sem_emails=true')).rows[0].n, 0)
+  } finally { S.fechar() }
+})
+
+test('mensagem por e-mail: sem correio é recusada, correio fora do ar espera, endereço ruim desiste, saldo do provedor manda', async () => {
+  const semCorreio = await servidor()
+  try { const t = (await semCorreio.chamar('POST', '/lps/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json.token; assert.equal((await semCorreio.chamar('POST', '/lps/mensagens', { titulo: 'x', texto: 'y', canal: 'email', para: 'todos' }, t)).json.erro, 'sem_correio') } finally { semCorreio.fechar() }
+  const cartas = []; let erro = null, resta = null, chama = 0
+  const S = await servidor({}, { endereco: 'https://api.exemplo.com', saldo: async () => { chama++; return resta }, correio: { enviar: async c => { if (erro) throw new Error(erro); cartas.push(c) } } })
+  try {
+    const P = doPainel(S), pausa = () => new Promise(r => setTimeout(r, 40))
+    const a = await conta(S, 'a@x.com'), id = a.conta.conta.id; await pausa(); cartas.length = 0
+    erro = 'o servidor de e-mail demorou demais'; const m = (await P('POST', '/mensagens', { titulo: 'x', texto: 'y', canal: 'email', para: [id] })).json; await pausa()
+    assert.deepEqual((await P('GET', '/mensagens/' + m.id)).json.emails, { enviados: 0, espera: 1, falhas: 0, recusou: 0 })
+    erro = null; assert.equal(await S.app.enviarEmails(), 0); S.relogio.t += 11 * 60_000; assert.equal(await S.app.enviarEmails(), 1); assert.equal(cartas.length, 1)
+    erro = 'destinatário: o servidor de e-mail respondeu 550'; await P('POST', `/mensagens/${m.id}/reenviar`, { para: [id] }); await pausa(); for (let i = 0; i < 3; i++) { S.relogio.t += 7 * 3600_000; await S.app.enviarEmails() }
+    assert.equal((await P('GET', '/mensagens/' + m.id)).json.emails.falhas, 1)
+    // O Brevo diz quanto resta: vale mais que a nossa conta.
+    erro = null; resta = 30; S.relogio.t += 11 * 60_000; const e = (await P('GET', '/emails')).json; assert.equal(e.provedor, 30); assert.equal(e.livres, 0); assert.ok(chama > 0)
+    // Regra automática por e-mail: vai uma vez só e não aparece no app.
+    resta = null; S.relogio.t = Date.parse('2026-12-28T15:00:00Z'); cartas.length = 0
+    const r = await P('POST', '/regras', { gatilho: 'conta_nova', dias: 0, titulo: 'Oi', texto: 'Bem-vindo', canal: 'email', para: [] }); assert.equal(r.status, 201); assert.equal(r.json.canal, 'email')
+    const b = await conta(S, 'b@x.com'); await pausa(); await S.app.enviarEmails(); await pausa(); await S.app.enviarRegras()
+    assert.equal(cartas.filter(c => c.para === 'b@x.com' && c.assunto === 'Oi').length, 1); assert.equal((await S.chamar('GET', '/mensagens', undefined, b.token)).json.mensagens.length, 0)
+  } finally { S.fechar() }
+})
+
+test('mensagem por e-mail: regra pausada segura a fila, trocar para o app entrega a quem esperava e recusa conta uma vez', async () => {
+  const C = caixa(), S = await servidor({}, { correio: C.correio, endereco: 'https://api.exemplo.com' })
+  try {
+    S.relogio.t = Date.parse('2026-12-28T15:00:00Z'); const P = doPainel(S), pausa = () => new Promise(r => setTimeout(r, 60)), doApp = async c => (await S.chamar('GET', '/mensagens', undefined, c.token)).json.mensagens.length
+    const base = { gatilho: 'conta_nova', dias: 0, titulo: 'Oi', texto: 'Bem-vindo', para: [] }
+    await P('POST', '/emails/plano', { limite: 1, periodo: 'dia' }); const r = (await P('POST', '/regras', { ...base, canal: 'email' })).json
+    const a = await conta(S, 'a@x.com'); await pausa(); await S.app.enviarRegras(); await pausa(); assert.equal((await P('GET', '/emails')).json.fila, 1); C.cartas.length = 0
+    await P('POST', `/regras/${r.id}/ativa`, { ativa: false }); await P('POST', '/emails/plano', { limite: 300, periodo: 'dia' }); assert.equal(await S.app.enviarEmails(), 0); assert.equal(C.cartas.length, 0)
+    await P('POST', '/emails/plano', { limite: 1, periodo: 'dia' }); await P('POST', `/regras/${r.id}/ativa`, { ativa: true }); assert.equal(await doApp(a), 0)
+    assert.equal((await P('PUT', `/regras/${r.id}`, { ...base, canal: 'app' })).status, 200); assert.equal(await doApp(a), 1); assert.equal((await P('GET', '/emails')).json.fila, 0)
+    await S.db.query('UPDATE chua_contas SET sem_emails=true'); const id = a.conta.conta.id, m = (await P('POST', '/mensagens', { titulo: 'x', texto: 'y', canal: 'email', para: [id] })).json; await P('POST', `/mensagens/${m.id}/reenviar`, { para: [id] })
+    assert.equal((await P('GET', '/mensagens/' + m.id)).json.emails.recusou, 1)
+  } finally { S.fechar() }
+})
+
+test('e-mail da mensagem: imagem no corpo, PDF anexado e botão de sair', () => {
+  const c = cartaDaMensagem({ titulo: 'Jogo', texto: 'Oi', link: 'https://x.com/', canal: 'ambos', midias: [{ tipo: 'image/png', nome: 'a "b".png', dados: 'QUJD' }, { tipo: 'application/pdf', nome: 'tabela.pdf', dados: 'REVG' }, { tipo: 'video/mp4', nome: 'v.mp4', dados: 'R0hJ' }] }, 'https://api.x/emails/k')
+  const t = mensagem({ de: 'labs@x.com', nome: 'LABS', para: 'a@x.com', ...c })
+  assert.match(t, /Content-ID: <foto0@labs>/); assert.match(t, /multipart\/mixed/); assert.match(t, /attachment; filename="tabela\.pdf"/); assert.match(t, /List-Unsubscribe: <https:\/\/api\.x\/emails\/k>/); assert.ok(!t.includes('v.mp4')); assert.match(c.texto, /tem um vídeo/); assert.match(c.html, /<a href="https:\/\/x\.com\/"><img/)
 })

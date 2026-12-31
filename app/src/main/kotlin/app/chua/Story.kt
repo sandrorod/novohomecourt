@@ -68,8 +68,8 @@ private class Tale(val d: Drill, val name: String, val day: String, val big: Str
     /** Os três números do modelo sobre foto: rótulo e valor. */ val trio: List<Pair<String, String>>)
 
 private fun tale(store: Store, id: Long): Tale? {
-    val p = store.players().firstOrNull { p -> store.sessions(p.id).any { it.id == id } } ?: return null; val all = store.sessions(p.id); val s = all.first { it.id == id }; val d = Drills.byId(s.drill); val shots = store.shots(id); val m = d.measure()
-    val before = all.of(d).filter { it.start < s.start }.map(m.of); val mine = m.of(s); val record = before.isNotEmpty() && (if (m.less) mine < before.min() else mine > before.max())
+    val p = store.players().firstOrNull { p -> store.sessions(p.id).any { it.id == id } } ?: return null; val all = store.sessions(p.id); val s = all.first { it.id == id }; val d = if (s.drill == Drills.show.id) s.played() else Drills.byId(s.drill); val shots = store.shots(id); val m = d.measure()
+    val before = all.of(d).filter { it.start < s.start && (d.id != Drills.show.id || it.fair(d)) }.map(m.of); val mine = m.of(s); val record = before.isNotEmpty() && (if (m.less) mine < before.min() else mine > before.max())
     val made = shots.count { it.made }; var r = 0; val run = shots.maxOfOrNull { r = if (it.made) r + 1 else 0; r } ?: 0; val time = "%d:%02d".format(s.seconds / 60, s.seconds % 60)
     val facts = if (shots.isEmpty()) s.detail.split(";").mapNotNull { x -> x.split("|").takeIf { it.size == 2 }?.let { it[1] to it[0] } }.take(3) else listOf("$made de ${shots.size}" to "cestas", "$run" to if (run == 1) "seguida" else "seguidas", time to "de treino")
     val v = s.score ?: 0f; val pts = "%.0f".format(v)

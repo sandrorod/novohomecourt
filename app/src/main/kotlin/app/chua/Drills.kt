@@ -27,11 +27,12 @@ enum class Spot(val label: String, val points: Int, val x: Float, val y: Float) 
 }
 
 enum class Group(val title: String, val about: String) {
-    WARM("Aquecimento", "Comece por aqui. O boneco mostra e conta com você, sem câmera"),
+    SHOOT("Arremesso", "A câmera conta cada cesta e cada erro"),
+    WARM("Aquecimento", "Antes de treinar. O boneco mostra e conta com você, sem câmera"),
     CONTROL("Controle de bola", "Assista ao boneco e repita sozinho, sem câmera"),
     DUEL("Desafios", "Dois jogadores, um contra o outro"),
     HARD("Treino intenso", "Corpo inteiro e abdominais. Só mexer os braços não conta"),
-    FALL("Objetos em movimento", "Corra, agache e salte para pegar com a mão"), BALL("Drible", "Toque nos alvos sem parar de driblar"), SHOOT("Arremesso", "Conta acertos e erros sozinho"),
+    FALL("Objetos em movimento", "Corra, agache e salte para pegar com a mão"), BALL("Drible", "Toque nos alvos sem parar de driblar"),
     MOVE("Agilidade e reação", "Pernas rápidas, sem bola"), MIND("Mente rápida", "Pense enquanto corre de um lado ao outro")
 }
 
@@ -62,7 +63,7 @@ data class Drill(
         if (warm != null) { val work = warm.work(); val counted = warm.parts.any { it.reps > 0 }
             return listOfNotNull(if (counted) work else time, if (counted) time else work, if (warm.rank.isNotEmpty()) null else if (warm.stage > 0) "${warm.stage} de 4" to "Etapa" else "4" to "Etapas",
                 warm.rank.ifEmpty { grade } to "Nível") }
-        val goal = when { contest -> "$shots" to "Bolas"; seconds != null -> null; makes != null -> "$makes" to "Cestas"; mode == Mode.JUMP -> "$shots" to "Saltos"; mode == Mode.SURVIVE -> "3" to "Vidas"; target != null -> "$target" to "Pontos"
+        val goal = when { contest -> "$shots" to "Bolas"; seconds != null -> null; makes != null -> "$makes" to "Cestas"; mode == Mode.JUMP -> "$shots" to "Saltos"; mode == Mode.SURVIVE -> "3" to "Vidas"; versus -> "Você escolhe" to "Pontos ou tempo"
             shots != null -> (if (duel) "2 × ${shots / 2}" else "$shots") to "Arremessos"; endOnMiss -> "No 1º erro" to "Termina"; else -> "Livre" to "Duração" }
         return listOfNotNull(goal, time, level to "Nível") }
     /** Em que são contadas as metas das estrelas. */
@@ -223,7 +224,7 @@ object Drills {
     )
     val all = shooting + body + Warms.all + Controls.all
     /** Em teste: só aparecem nas contas liberadas no painel, em destaque na área de cada uma. Ficam fora das listas, das estrelas e dos treinos montados. */
-    val show = move("show_drible", "Show de drible", "Drible livre por 30 segundos. A câmera dá pontos a cada movimento e uma nota no fim.", Group.BALL, Mode.SHOW, 30, listOf(80, 180, 320), 2,
+    val show = move("show_drible", "Show de drible", "Drible livre pelo tempo que você escolher. A câmera dá pontos a cada movimento e uma nota no fim.", Group.BALL, Mode.SHOW, 30, listOf(80, 180, 320), 2,
         "Apoie bem o celular e apareça da cabeça aos pés, com a bola na mão.", "Cada drible vale 1 ponto. Trocar de mão e acelerar valem 2, e duas trocas seguidas valem 3.", "Sem parar de driblar, tudo é multiplicado, até 4 vezes. Parou, volta ao começo.", "O técnico faz pedidos no meio. Atenda e ganhe bônus.", "Joelhos dobrados e cabeça erguida contam na nota.")
     val versus = Drill("um_contra_um", "1 contra 1", "Uma bola, dois jogadores. A câmera sabe quem arremessou, de onde e se estava marcado.", Group.DUEL, duel = true, both = true, versus = true, target = 11, hard = 2,
         steps = listOf("Apoie o celular firme, de frente para a cesta, com o aro e os dois jogadores inteiros na imagem.", "Fique um de cada lado do aro por alguns segundos. O app decora as cores dos uniformes: quanto mais diferentes, melhor.",
@@ -235,13 +236,16 @@ object Drills {
 }
 
 /** Feito num treino com mais tempo que o normal: não disputa recorde com as outras vezes. */
-fun Session.fair(d: Drill) = d.seconds == null || seconds <= d.seconds + 5
+fun Session.fair(d: Drill) = if (d.id == Drills.show.id) round15(seconds) == d.seconds /* cada tempo do Show tem o seu recorde */ else d.seconds == null || d.versus || seconds <= d.seconds + 5
+private fun round15(s: Int) = (s + 7) / 15 * 15
 /** O exercício como foi feito nesta vez: num treino com outro tempo, as metas são as daquele tempo. */
-fun Session.played(): Drill { val d = Drills.byId(drill); val std = d.seconds; return if (work == null || d.mode == null || std == null || kotlin.math.abs(seconds - std) <= 5) d else d.at(seconds) }
+fun Session.played(): Drill { val d = Drills.byId(drill); val std = d.seconds; if (d.id == Drills.show.id) return d.at(round15(seconds).coerceAtLeast(15)); return if (work == null || d.mode == null || std == null || kotlin.math.abs(seconds - std) <= 5) d else d.at(seconds) }
 
+/** O Show como está gravado na voz do Técnico; na tela, o texto diz que o tempo é escolhido. */
+private const val SHOW_SAID = "Drible livre por 30 segundos. A câmera dá pontos a cada movimento e uma nota no fim."
 /** O que a voz conta na tela do exercício: para que serve e, passo a passo, o que o boneco está fazendo. */
 fun Drill.spoken(): String { fun dot(t: String) = t.trim().let { if (it.endsWith(".") || it.endsWith("!") || it.endsWith("?")) it else "$it." }
     val how = steps.ifEmpty { listOf("Apoie o celular firme, com o aro e o jogador na imagem.", "Arremesse. Os acertos e os erros são contados sozinhos.") }
-    return buildString { append(dot(name)); append(' '); append(dot(about)); warm?.let { append(" Comece assim: "); append(dot(it.start.replaceFirstChar { c -> c.lowercase() })) }
+    return buildString { append(dot(name)); append(' '); append(dot(if (id == Drills.show.id) SHOW_SAID else about)); warm?.let { append(" Comece assim: "); append(dot(it.start.replaceFirstChar { c -> c.lowercase() })) }
         append(" Veja no desenho. "); how.forEachIndexed { i, s -> append(listOf("Primeiro: ", "Depois: ", "Em seguida: ").getOrElse(i) { if (i == how.lastIndex) "Por fim: " else "" }); append(dot(s)); append(' ') }
         warm?.care?.takeIf { it.isNotEmpty() }?.let { append("Cuidados. "); it.forEach { c -> append(dot(c)); append(' ') } } }.trim() }

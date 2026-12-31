@@ -4,6 +4,7 @@ import { migrate } from './db.js'
 import { criarPush } from './push.js'
 import { criarIdentidade } from './identidade.js'
 import { criarCorreio } from './correio.js'
+import { saldoDoBrevo } from './fila.js'
 import { configurarGreenn } from './greenn.js'
 import { senhaVazada } from './seguranca.js'
 
@@ -25,11 +26,12 @@ const masters = String(process.env.MASTER_EMAILS ?? '').split(/[,;\s]+/).map(sem
 const json = nome => { const t = String(process.env[nome] ?? '').trim().replace(/^'+|'+$/g, ''); if (!t) return null; try { return JSON.parse(t) } catch { console.error(`${nome} não é um JSON válido`); return null } }
 const firebase = [json('FIREBASE_CONTA'), json('FIREBASE_APP')], push = criarPush(...firebase)
 console.log(push ? 'Avisos na hora: ligados (Firebase)' : firebase.some(Boolean) ? 'Avisos na hora: desligados. Confira FIREBASE_CONTA e FIREBASE_APP: os dois precisam ser do mesmo projeto, com o app app.chua.basquete' : 'Avisos na hora: desligados (faltam FIREBASE_CONTA e FIREBASE_APP)')
-const identidade = criarIdentidade({ clientes: { google: semAspas(process.env.GOOGLE_CLIENT_ID), apple: semAspas(process.env.APPLE_SERVICE_ID) }, url: semAspas(process.env.URL_PUBLICA) || 'https://dominios-chua-api.ijtffp.easypanel.host' })
+const endereco = (semAspas(process.env.URL_PUBLICA) || 'https://dominios-chua-api.ijtffp.easypanel.host').replace(/\/+$/, '')
+const identidade = criarIdentidade({ clientes: { google: semAspas(process.env.GOOGLE_CLIENT_ID), apple: semAspas(process.env.APPLE_SERVICE_ID) }, url: endereco })
 const correio = criarCorreio({ servidor: semAspas(process.env.SMTP_SERVIDOR), porta: semAspas(process.env.SMTP_PORTA), usuario: semAspas(process.env.SMTP_USUARIO), senha: semAspas(process.env.SMTP_SENHA), remetente: semAspas(process.env.SMTP_REMETENTE) })
 if (correio) correio.conferir().then(() => console.log('E-mail: ligado e a senha funciona'), e => console.error('E-mail: configurado, mas não funcionou.', e.message))
 else console.log('E-mail: desligado (faltam SMTP_SERVIDOR, SMTP_USUARIO e SMTP_SENHA). Sem ele não há confirmação de e-mail nem "Esqueci a senha"')
-const app = criarApp(db, { greennSegredo, greennPlanos, greennLinks, masters, push, senhaVazada, identidade, correio })
+const app = criarApp(db, { greennSegredo, greennPlanos, greennLinks, masters, push, senhaVazada, identidade, correio, endereco, saldo: saldoDoBrevo(semAspas(process.env.BREVO_CHAVE_API)) })
 console.log(`Entrar com Google: ${identidade.ligado('google') ? 'ligado' : 'desligado (GOOGLE_CLIENT_ID)'}. Com Apple: ${identidade.ligado('apple') ? 'ligado' : 'desligado (APPLE_SERVICE_ID)'}`)
 console.log(masters.length ? `Master: ${masters.map(e => e.replace(/^(.).*(@.*)$/, '$1***$2')).join(', ')}` : 'Master: nenhum e-mail em MASTER_EMAILS')
 console.log(greennSegredo.length >= 16 ? `Greenn: ligada, ${Object.keys(greennPlanos).length} produto(s)` : 'Greenn: desligada (GREENN_SEGREDO precisa de 16 caracteres ou mais)')
@@ -43,6 +45,9 @@ setTimeout(varrer, 30_000).unref(); setInterval(varrer, 5 * 60_000).unref()
 // Mensagens automáticas: confere as regras a cada 5 minutos e envia para quem chegou no dia.
 const automaticas = () => app.enviarRegras().catch(e => console.error('mensagens automáticas:', e.message))
 setTimeout(automaticas, 45_000).unref(); setInterval(automaticas, 5 * 60_000).unref()
+// E-mails das mensagens: a cada minuto sai o que cabe no plano do provedor.
+const emails = () => app.enviarEmails().catch(e => console.error('fila de e-mail:', e.message))
+setTimeout(emails, 20_000).unref(); setInterval(emails, 60_000).unref()
 // Preços da lojinha: relidos na página de cada produto a cada 6 horas.
 setTimeout(app.relerLoja, 60_000).unref(); setInterval(app.relerLoja, 6 * 3600_000).unref()
 // Parcelamento do Pro Anual: relido no checkout da Greenn a cada 10 minutos.

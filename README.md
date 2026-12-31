@@ -6,6 +6,18 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.49
+
+- Contagem do 1 contra 1 refeita a partir de um vídeo com 6 lances conferidos à mão: bola longe do aro, tabela que não entra, arremesso logo depois de outro. A 30 quadros por segundo, os 6 saem certos e com o dono certo; com menos quadros por segundo ainda há perda. Quem continua com uma bola na mão enquanto a outra voa não é o arremessador (`Versus.own`).
+- Figuras pintadas no muro, cartazes e manequins não são mais tomados por jogador (`Statues`). Em vídeo da galeria, o app conhece os dois jogadores antes de começar a contar.
+- Pino em cima da cabeça de cada jogador (`Pins`, `Chase`), na tela e no vídeo gravado: nome, J1 e J2 ou só a cor. Vale no 1 contra 1, no OnFire e nos duelos de arremesso.
+- Antes do 1 contra 1 (`MatchSheet`): atleta do time ou convidado com nome, fim por pontos ou por tempo. Nada começa sozinho. O Show de drible também deixa escolher o tempo (`ShowSheet`).
+- Gravação do treino: só os lances ou o vídeo inteiro, sem corte, também no arremesso livre.
+- Raio-X com a câmera (`Film`): grava o vídeo primeiro, em Full HD quando o celular permite, e analisa depois.
+- Início: Raio-X em cima, depois Arremesso, com o arremesso livre em destaque, e as outras áreas.
+- Painel: mensagens e regras saem no app, no app e por e-mail, ou só por e-mail. A fila (`servidor/src/fila.js`) respeita o limite do plano, guarda uma reserva para códigos e compras e manda o resto quando houver espaço. Todo e-mail tem link para parar de receber.
+- Achado pelos agentes de teste e corrigido: a bola solta no último segundo vale mesmo quando o modelo ainda não confirmou o lance; jogador parado com mais gente na imagem não é tomado por figura; o pino não some antes de um corte do vídeo; pouco espaço no celular para a gravação e salva o que já foi gravado; pausar uma regra segura os e-mails dela na fila, e trocar a regra para "no app" entrega a quem ainda esperava o e-mail.
+
 ## Novidades da 0.48
 
 Duas funções em teste. Só aparecem nas contas liberadas no painel (`/lps`, conta, Conta, Funções em teste); no banco, `show_drible` e `um_contra_um`, como o `raiox`.

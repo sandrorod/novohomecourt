@@ -15,7 +15,9 @@ CREATE TABLE IF NOT EXISTS chua_contas (
   show_drible BOOLEAN NOT NULL DEFAULT false,
   um_contra_um BOOLEAN NOT NULL DEFAULT false,
   vista_em BIGINT,
-  usou_em BIGINT
+  usou_em BIGINT,
+  sem_emails BOOLEAN NOT NULL DEFAULT false,
+  chave_email TEXT
 );
 CREATE TABLE IF NOT EXISTS chua_avisos_plano (
   chave TEXT PRIMARY KEY,
@@ -238,8 +240,27 @@ CREATE TABLE IF NOT EXISTS chua_mensagens (
   origem TEXT NOT NULL DEFAULT 'master',
   oculta BOOLEAN NOT NULL DEFAULT false,
   flash BOOLEAN NOT NULL DEFAULT false,
-  link TEXT NOT NULL DEFAULT ''
+  link TEXT NOT NULL DEFAULT '',
+  canal TEXT NOT NULL DEFAULT 'app'
 );
+CREATE TABLE IF NOT EXISTS chua_ajustes (chave TEXT PRIMARY KEY, valor TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS chua_emails_uso (
+  id SERIAL PRIMARY KEY,
+  em BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS chua_emails_uso_em ON chua_emails_uso (em);
+CREATE TABLE IF NOT EXISTS chua_emails_fila (
+  id SERIAL PRIMARY KEY,
+  mensagem_id INTEGER NOT NULL,
+  conta_id INTEGER NOT NULL,
+  situacao TEXT NOT NULL,
+  tentativas INTEGER NOT NULL DEFAULT 0,
+  criado_em BIGINT NOT NULL,
+  tentar_em BIGINT NOT NULL,
+  enviado_em BIGINT
+);
+CREATE INDEX IF NOT EXISTS chua_emails_fila_vez ON chua_emails_fila (situacao, tentar_em);
+CREATE INDEX IF NOT EXISTS chua_emails_fila_mensagem ON chua_emails_fila (mensagem_id);
 CREATE TABLE IF NOT EXISTS chua_mensagens_contas (
   id SERIAL PRIMARY KEY,
   mensagem_id INTEGER NOT NULL,
@@ -247,7 +268,8 @@ CREATE TABLE IF NOT EXISTS chua_mensagens_contas (
   enviada_em BIGINT NOT NULL,
   envios INTEGER NOT NULL DEFAULT 1,
   aberta_em BIGINT,
-  lida_em BIGINT
+  lida_em BIGINT,
+  no_app BOOLEAN NOT NULL DEFAULT true
 );
 CREATE INDEX IF NOT EXISTS chua_mensagens_contas_conta ON chua_mensagens_contas (conta_id);
 CREATE INDEX IF NOT EXISTS chua_mensagens_contas_mensagem ON chua_mensagens_contas (mensagem_id);
@@ -379,7 +401,7 @@ export async function migrate(db) {
   // Treinos do técnico de antes da 0.20: sem limite de vezes, ativos; os feitos não diziam de qual treino eram.
   for (const [tabela, coluna, tipo] of [['chua_times', 'uniforme', 'TEXT'], ['chua_planos_treino', 'vezes', 'INTEGER NOT NULL DEFAULT 0'], ['chua_planos_treino', 'cor', 'INTEGER'], ['chua_planos_treino', 'autor_id', 'INTEGER'], ['chua_planos_treino', 'dono_id', 'INTEGER'], ['chua_planos_treino', 'dono_membro', 'INTEGER'], ['chua_planos_treino', 'tempos', "TEXT NOT NULL DEFAULT '{}'"], ['chua_planos_treino', 'dias', 'INTEGER NOT NULL DEFAULT 0'], ['chua_planos_treino', 'ativo', 'BOOLEAN NOT NULL DEFAULT true'],
     ['chua_loja_produtos', 'descricao', 'TEXT'], ['chua_loja_produtos', 'mostra_nome', 'BOOLEAN NOT NULL DEFAULT true'], ['chua_loja_produtos', 'mostra_preco', 'BOOLEAN NOT NULL DEFAULT true'], ['chua_loja_produtos', 'mostra_descricao', 'BOOLEAN NOT NULL DEFAULT true'],
-    ['chua_contas', 'sem_senha', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_contas', 'email_confirmado_em', 'BIGINT'], ['chua_contas', 'criada_por', 'INTEGER'], ['chua_contas', 'raiox', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_contas', 'show_drible', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_contas', 'um_contra_um', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_contas', 'vista_em', 'BIGINT'], ['chua_contas', 'usou_em', 'BIGINT'], ['chua_mensagens', 'origem', "TEXT NOT NULL DEFAULT 'master'"], ['chua_mensagens', 'oculta', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_mensagens', 'flash', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_mensagens', 'link', "TEXT NOT NULL DEFAULT ''"],
+    ['chua_contas', 'sem_senha', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_contas', 'email_confirmado_em', 'BIGINT'], ['chua_contas', 'criada_por', 'INTEGER'], ['chua_contas', 'raiox', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_contas', 'show_drible', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_contas', 'um_contra_um', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_contas', 'vista_em', 'BIGINT'], ['chua_contas', 'usou_em', 'BIGINT'], ['chua_mensagens', 'origem', "TEXT NOT NULL DEFAULT 'master'"], ['chua_mensagens', 'oculta', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_mensagens', 'flash', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_mensagens', 'link', "TEXT NOT NULL DEFAULT ''"], ['chua_mensagens', 'canal', "TEXT NOT NULL DEFAULT 'app'"], ['chua_mensagens_contas', 'no_app', 'BOOLEAN NOT NULL DEFAULT true'], ['chua_contas', 'sem_emails', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_contas', 'chave_email', 'TEXT'],
     ['chua_consentimentos', 'responsavel', 'TEXT'], ['chua_consentimentos', 'tipo', "TEXT NOT NULL DEFAULT 'termos'"], ['chua_consentimentos', 'texto', "TEXT NOT NULL DEFAULT ''"], ['chua_consentimentos', 'permitiu', 'BOOLEAN NOT NULL DEFAULT true'],
     ['chua_consentimentos', 'menor', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_consentimentos', 'email', 'TEXT'], ['chua_consentimentos', 'nome', 'TEXT'], ['chua_consentimentos', 'aparelho', 'TEXT'], ['chua_consentimentos', 'por', 'TEXT'], ['chua_consentimentos', 'apagada_em', 'BIGINT'],
     ['chua_treinos', 'plano_id', 'INTEGER'], ['chua_treinos', 'plano_titulo', 'TEXT'], ['chua_treinos', 'plano_total', 'INTEGER'], ['chua_treinos', 'rodada', 'TEXT']]) {

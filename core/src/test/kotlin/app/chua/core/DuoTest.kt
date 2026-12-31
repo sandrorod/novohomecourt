@@ -9,7 +9,8 @@ import kotlin.random.Random
 class DuoTest {
     private class Look(val top: Triple<Int, Int, Int>, val low: Triple<Int, Int, Int>)
     private class Truth(val who: Int, val made: Boolean, val t: Long, val gap: Double = 9.0)
-    private class Court(seed: Int, val looks: List<Look>, val rimPx: Double = 0.0, val together: Boolean = false, val swap: Boolean = false, val visionMs: Int = 130, /** De vez em quando a câmera perde um dos dois por um instante, mais quem está com a bola. */ val blink: Boolean = false, /** 1 contra 1: uma bola só, quem ataca muda a cada lance e o outro marca de perto ou larga. */ val solo: Boolean = false) {
+    private class Court(seed: Int, val looks: List<Look>, val rimPx: Double = 0.0, val together: Boolean = false, val swap: Boolean = false, val visionMs: Int = 130, /** De vez em quando a câmera perde um dos dois por um instante, mais quem está com a bola. */ val blink: Boolean = false, /** 1 contra 1: uma bola só, quem ataca muda a cada lance e o outro marca de perto ou larga. */ val solo: Boolean = false,
+        /** Parte das bolas sai curta, longa ou para o lado e nem chega perto do aro; e de vez em quando os dois trocam passe. */ val wild: Boolean = false) {
         var gapNow = 9.0
         val r = Random(seed); val w = 640; val h = 360; val rim = if (rimPx > 0) rimPx else r.nextDouble(17.0, 27.0); val k = rim / .457; val hx = w * r.nextDouble(.45, .55); val hy = h * .36; val hoop = Hoop(hx.toFloat(), hy.toFloat(), rim.toFloat())
         val fps = 30; var n = 0; val noise = 4; val truth = ArrayList<Truth>()
@@ -17,8 +18,11 @@ class DuoTest {
         /** Bola: x para a direita, y para cima (0 = aro), z para longe da câmera. */
         inner class Ball(var who: Int) { var x = 0.0; var y = 0.0; var z = 0.0; var vx = 0.0; var vy = 0.0; var vz = 0.0; var fly = false; var inside = false; var done: Boolean? = null; var hit = false; var wait = if (together) 1.0 else r.nextDouble(.6, 2.2); var after = 0.0; var rimT = 0L
             fun hold(p: Man) { x = p.x + (if (who == 0) .25 else -.25); y = -3.05 + 1.35; z = p.z; vx = 0.0; vy = 0.0; vz = 0.0 }
-            fun launch(p: Man) { x = p.x; y = -3.05 + 2.25; z = p.z; val ang = Math.toRadians(r.nextDouble(48.0, 60.0)); val tx = gauss() * .11; val tz = gauss() * .13; val d = hypot(tx - x, tz - z)
+            fun launch(p: Man) { x = p.x; y = -3.05 + 2.25; z = p.z; val ang = Math.toRadians(r.nextDouble(48.0, 60.0)); val far = wild && r.nextInt(100) < 45; val dir = if (x < 0) 1 else -1; val tx = if (far) dir * (if (r.nextBoolean()) -r.nextDouble(.9, 1.5) else r.nextDouble(.9, 1.6)) else gauss() * .11; val tz = if (far) -r.nextDouble(.2, .5) else gauss() * .13; toss = 0.0; val d = hypot(tx - x, tz - z)
                 val v = sqrt(9.81 * d * d / (2 * cos(ang).pow(2) * (d * tan(ang) + y))); vx = v * cos(ang) * (tx - x) / d; vz = v * cos(ang) * (tz - z) / d; vy = v * sin(ang); fly = true; inside = false; done = null; hit = false; after = 0.0; rimT = 0L }
+            /** Passe de peito: vai do peito de um ao do outro, quase reto. */ var toss = 0.0; private var x0 = 0.0; private var dur = 1.0
+            fun pass(p: Man, q: Man) { x0 = p.x; dur = max(.25, abs(q.x - p.x) / 7.0); toss = 1e-6; y = -1.7; z = p.z }
+            fun passing(p: Man, q: Man, dt: Double) { toss += dt; val a = min(1.0, toss / dur); x = x0 + (q.x - x0) * a; z = p.z + (q.z - p.z) * a; y = -1.7 + 9.81 / 2 * (a * dur) * (dur - a * dur); vx = (q.x - x0) / dur; if (a >= 1.0) { toss = 0.0; vx = 0.0; who = 1 - who; wait = r.nextDouble(.9, 1.5) } }
             fun step(dt: Double) { vy -= 9.81 * dt; val oy = y; x += vx * dt; y += vy * dt; z += vz * dt; val q = hypot(x, z)
                 if (oy > 0 && y <= .15 && vy < 0 && rimT == 0L) rimT = 1000L * n / fps; if (oy > 0 && y <= 0) { if (q < .2285 && vy < 0) inside = true else if (!inside && q < 2) hit = true }
                 if (inside && y > .02) inside = false
@@ -43,7 +47,7 @@ class DuoTest {
             if (swap && t > 14 && men[0].goal < 0) { val a = men[0].goal; men[0].goal = men[1].goal; men[1].goal = a }
             if (solo) { val q = men[1 - balls[0].who]; if (abs(q.goal - q.x) > .1) q.x += sign(q.goal - q.x) * 3.4 / fps }
             for (b in balls) { val p = men[b.who]; val walk = abs(p.goal - p.x) > .1 || solo && abs(men[1 - b.who].goal - men[1 - b.who].x) > .1; if (abs(p.goal - p.x) > .1) p.x += sign(p.goal - p.x) * (if (solo) 3.4 else 2.6) / fps
-                if (!b.fly) { b.hold(p); b.wait -= 1.0 / fps; if (b.wait <= 0 && !walk) b.launch(p) } else { repeat(16) { b.step(1.0 / fps / 16) }; if (b.done != null) { b.after += 1.0 / fps; if (b.after > .9) { b.fly = false; if (solo) next(b) else b.wait = if (together) 1.6 else r.nextDouble(.7, 2.4) } } } }
+                if (b.toss > 0) b.passing(p, men[1 - b.who], 1.0 / fps) else if (!b.fly) { b.hold(p); b.wait -= 1.0 / fps; if (b.wait <= 0 && !walk) { if (wild && r.nextInt(100) < 35) b.pass(p, men[1 - b.who]) else b.launch(p) } } else { repeat(16) { b.step(1.0 / fps / 16) }; if (b.done != null) { b.after += 1.0 / fps; if (b.after > .9) { b.fly = false; if (solo) next(b) else b.wait = if (together) 1.6 else r.nextDouble(.7, 2.4) } } } }
             val y = y0.copyOf(); val u = u0.copyOf(); val v = v0.copyOf(); val seen = ArrayList<Seen>()
             if (blink && n >= hideEnd && q.nextInt(100) < 5) { hidden = if (q.nextInt(4) > 0) balls[0].who else 1 - balls[0].who; hideEnd = n + 6 + q.nextInt(10) }
             for ((i, p) in men.withIndex()) { val cx = hx + p.x * k; val foot = floor - p.z * 3; val hh = 1.85 * k; 
@@ -85,5 +89,7 @@ class DuoTest {
     @Test fun umContraUmBrancoEPreto() = good(versus("1 contra 1, branco e preto", listOf(white, black)), .85)
     @Test fun umContraUmCelularLento() = good(versus("1 contra 1, celular lento", listOf(red, blue), 330), .8)
     @Test fun umContraUmSumindo() = good(versus("1 contra 1, câmera perde um dos dois", listOf(red, blue), blink = true), .85)
-    @Test fun umaSemente() { val e = System.getenv("CHUA_DUO") ?: return; val (s, k) = e.split(","); println(play(Court(s.toInt(), listOf(red, blue), together = k == "1", swap = k == "2", visionMs = if (k == "3") 330 else 130, solo = k == "4"), log = true)) }
+    /** Bola que passa longe do aro é erro de quem arremessou; passe de um para o outro não é nada. */
+    @Test fun umContraUmBolaLonge() = good(many("1 contra 1, bolas longe do aro e passes", 1..10) { Court(it, listOf(red, blue), solo = true, wild = true) }, .85)
+    @Test fun umaSemente() { val e = System.getenv("CHUA_DUO") ?: return; val (s, k) = e.split(","); println(play(Court(s.toInt(), listOf(red, blue), together = k == "1", swap = k == "2", visionMs = if (k == "3") 330 else 130, solo = k == "4" || k == "5", wild = k == "5"), log = true)) }
 }

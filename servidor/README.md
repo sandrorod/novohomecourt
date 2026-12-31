@@ -91,7 +91,9 @@ SMTP_SENHA=<a senha desse e-mail>
 
 Salve, clique em **Deploy** e confira o registro do servidor: "E-mail: ligado e a senha funciona". Em `/lps`, Segurança, aparece **Ligado** e o último erro, se houver.
 
-**O que o servidor envia:** código de confirmação e de senha, conta criada, senha trocada, e-mail trocado, compra ou renovação confirmada e os avisos de vencimento. Todos contam no limite diário do provedor.
+**O que o servidor envia:** código de confirmação e de senha, conta criada, senha trocada, e-mail trocado, compra ou renovação confirmada e os avisos de vencimento. Todos contam no limite do provedor.
+
+**Mensagens por e-mail:** no painel, cada mensagem ou regra pode ir pelo app, pelos dois ou só por e-mail. O servidor conta tudo o que envia e não passa do limite do plano (Segurança, **Limite de e-mails do plano**; começa em 300 por dia). Uma parte fica guardada para códigos, senha e compras. O que não cabe espera na fila e sai sozinho quando o plano renova. Se quiser que o número venha direto do Brevo, crie uma **chave de API** (é outra, diferente da chave SMTP) e coloque em `BREVO_CHAVE_API`; sem ela, vale a contagem do servidor, que não enxerga e-mails enviados por fora do LABS.
 
 **Vencimento:** todo dia às 6h (Brasília) o servidor olha todas as assinaturas e escreve na véspera, no dia e nos 3 dias depois do vencimento, uma vez por dia. Se o correio falhar, tenta de novo de hora em hora. No quarto dia a conta passa para o grátis. Se o servidor estava parado às 6h, a varredura sai quando ele volta, até as 21h. Assinatura cancelada e VIP recebem só o aviso da véspera e o do dia.
 

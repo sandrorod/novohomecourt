@@ -34,7 +34,7 @@ import java.util.Locale
  * [cut]: só guarda os arremessos, de 1 segundo antes de a bola sair da mão até 1,5 segundo depois de ela cair.
  * Os sons e a voz do app entram numa trilha de áudio, nos mesmos cortes da imagem.
  */
-class Recorder(private val ctx: Context, fw: Int, fh: Int, private val cut: Boolean = false) {
+class Recorder(private val ctx: Context, fw: Int, fh: Int, val cut: Boolean = false) {
     // Até 1280 no lado maior, sempre par (exigência do codificador).
     private val k = minOf(1f, 1280f / maxOf(fw, fh))
     val w = (fw * k).toInt() and 1.inv(); val h = (fh * k).toInt() and 1.inv()
@@ -93,12 +93,16 @@ class Recorder(private val ctx: Context, fw: Int, fh: Int, private val cut: Bool
     private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val waiting = java.util.concurrent.atomic.AtomicInteger()
     @Volatile var failed = false; private set
+    /** O espaço do celular está acabando: a gravação para e o que já foi gravado fica salvo. */ @Volatile var full = false; private set
+    private var checked = 0L
+    private fun room() { if (now - checked < 5000) return; checked = now; val dir = file?.parentFile ?: android.os.Environment.getExternalStorageDirectory()
+        if (runCatching { android.os.StatFs(dir.path).availableBytes }.getOrDefault(Long.MAX_VALUE) < 80L shl 20) { full = true; failed = true } }
     fun frame(f: Frame, st: EngineState?) = post(f.tMs, 6) { draw(f.toBitmap(bmp).also { bmp = it }, f.w, f.h, f.tMs, st) }
     fun frame(b: Bitmap, tMs: Long, st: EngineState?) = post(tMs, 12) { draw(b, b.width, b.height, tMs, st) }
     private fun post(t: Long, most: Int, job: () -> Unit) {
         if (failed) return; if (first < 0) first = t; now = t - first; off = SystemClock.elapsedRealtime() - t
         if (waiting.get() >= most) return; waiting.incrementAndGet()
-        worker.execute { try { job() } catch (_: Throwable) { failed = true } finally { waiting.decrementAndGet() } }
+        worker.execute { try { room(); job() } catch (_: Throwable) { failed = true } finally { waiting.decrementAndGet() } }
     }
     /** Um arremesso saiu da mão em [start] e foi decidido em [end], no relógio dos quadros. */
     fun shot(start: Long, end: Long) { if (cut && !failed) worker.execute { runCatching { reel.shot((start - first) * 1000, (end - first) * 1000) }.onFailure { failed = true } } }
@@ -288,10 +292,11 @@ class Recorder(private val ctx: Context, fw: Int, fh: Int, private val cut: Bool
     fun finish(): Boolean = runCatching { worker.submit<Boolean> { close() }.get() }.getOrDefault(false).also { worker.shutdown() }
     private fun close(): Boolean {
         var ok = false
-        try { codec.signalEndOfInputStream(); drain(true); ok = wrote } catch (_: Throwable) {}
+        try { codec.signalEndOfInputStream(); drain(true) } catch (_: Throwable) {}
+        ok = wrote // o fim pode falhar com o resto já escrito: quem decide é o fechamento do arquivo
         if (ok) audio?.close(now * 1000 + 300_000) else runCatching { audio?.close(0) }
         runCatching { codec.stop() }; runCatching { codec.release() }; runCatching { surface.release() }
-        runCatching { if (wrote) muxer?.stop() }; runCatching { muxer?.release() }; muxer = null
+        if (wrote) runCatching { muxer!!.stop() }.onFailure { ok = false }; runCatching { muxer?.release() }; muxer = null
         runCatching { pfd?.close() }
         uri?.let { u -> if (ok) ctx.contentResolver.update(u, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null) else ctx.contentResolver.delete(u, null, null) }
         if (!ok) file?.delete()

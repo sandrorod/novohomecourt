@@ -14,8 +14,8 @@ android {
         applicationId = "app.chua.basquete"
         minSdk = 26
         targetSdk = 36
-        versionCode = 48
-        versionName = "0.48"
+        versionCode = 49
+        versionName = "0.49"
     }
     buildTypes {
         // "prova": rápida como a final, mas abre um treino direto com um vídeo no lugar da câmera.
@@ -51,6 +51,7 @@ dependencies {
     implementation("androidx.camera:camera-camera2:$camerax")
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
+    implementation("androidx.camera:camera-video:$camerax")
     // Esqueleto do jogador; o modelo vai dentro do APK e roda sem internet.
     implementation("com.google.mlkit:pose-detection:18.0.0-beta5")
     // O mesmo leitor, com o modelo maior: mede com calma cada arremesso do Raio-X.

@@ -14,16 +14,20 @@ const quebra = s => s.replace(/.{76}(?=.)/g, '$&\r\n'), linhas = s => quebra(b64
 const LOGO = readFileSync(new URL('./logo-email.png', import.meta.url)).toString('base64')
 const titulo = s => { const l = []; let p = ''; for (const c of String(s).replace(/[\r\n]/g, ' ')) { if (Buffer.byteLength(p + c) > 42) { l.push(p); p = '' } p += c } l.push(p); return l.map(x => `=?UTF-8?B?${b64(x)}?=`).join('\r\n ') }
 
-export function mensagem({ de, nome, para, assunto, texto, html, agora = Date.now() }) {
+/** [fotos]: aparecem no corpo, pelo endereço cid:foto0@labs, foto1... [anexos]: arquivos. [sair]: o link para parar de receber, que o leitor de e-mail mostra num botão. */
+export function mensagem({ de, nome, para, assunto, texto, html, agora = Date.now(), fotos = [], anexos = [], sair = '' }) {
   const corte = crypto.randomBytes(16).toString('hex'), dentro = crypto.randomBytes(16).toString('hex')
   const parte = (c, tipo, t) => `--${c}\r\nContent-Type: ${tipo}; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${linhas(t)}\r\n`
   // O logo vai junto da carta: aparece sem a pessoa ter de liberar imagens da internet, e ninguém fica sabendo quando ela abriu.
+  const junto = crypto.randomBytes(16).toString('hex'), limpo = n => String(n).normalize('NFD').replace(/[^\w.-]+/g, '-').slice(0, 60) || 'anexo'
+  const foto = (f, i) => `--${dentro}\r\nContent-Type: ${f.tipo}; name="${limpo(f.nome)}"\r\nContent-Transfer-Encoding: base64\r\nContent-ID: <foto${i}@labs>\r\nContent-Disposition: inline; filename="${limpo(f.nome)}"\r\n\r\n${quebra(f.dados)}\r\n`
   const comLogo = html.includes('cid:logo@labs')
   const pagina = !comLogo ? parte(corte, 'text/html', html) : `--${corte}\r\nContent-Type: multipart/related; boundary="${dentro}"\r\n\r\n` + parte(dentro, 'text/html', html) +
-    `--${dentro}\r\nContent-Type: image/png; name="labs.png"\r\nContent-Transfer-Encoding: base64\r\nContent-ID: <logo@labs>\r\nContent-Disposition: inline; filename="labs.png"\r\n\r\n${quebra(LOGO)}\r\n--${dentro}--\r\n`
+    `--${dentro}\r\nContent-Type: image/png; name="labs.png"\r\nContent-Transfer-Encoding: base64\r\nContent-ID: <logo@labs>\r\nContent-Disposition: inline; filename="labs.png"\r\n\r\n${quebra(LOGO)}\r\n${fotos.map(foto).join('')}--${dentro}--\r\n`
+  const alternativa = `Content-Type: multipart/alternative; boundary="${corte}"\r\n\r\n` + parte(corte, 'text/plain', texto) + pagina + `--${corte}--\r\n`
+  const corpo = !anexos.length ? alternativa : `Content-Type: multipart/mixed; boundary="${junto}"\r\n\r\n--${junto}\r\n${alternativa}` + anexos.map(a => `--${junto}\r\nContent-Type: ${a.tipo}; name="${limpo(a.nome)}"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename="${limpo(a.nome)}"\r\n\r\n${quebra(a.dados)}\r\n`).join('') + `--${junto}--\r\n`
   return [`From: ${titulo(nome)} <${de}>`, `To: <${para}>`, `Subject: ${titulo(assunto)}`, `Date: ${new Date(agora).toUTCString().replace('GMT', '+0000')}`,
-    `Message-ID: <${crypto.randomUUID()}@${de.split('@')[1]}>`, 'Auto-Submitted: auto-generated', 'MIME-Version: 1.0', `Content-Type: multipart/alternative; boundary="${corte}"`, '', ''].join('\r\n') +
-    parte(corte, 'text/plain', texto) + pagina + `--${corte}--\r\n`
+    `Message-ID: <${crypto.randomUUID()}@${de.split('@')[1]}>`, 'Auto-Submitted: auto-generated', ...(sair ? [`List-Unsubscribe: <${sair}>`, 'List-Unsubscribe-Post: List-Unsubscribe=One-Click'] : []), 'MIME-Version: 1.0', corpo].join('\r\n')
 }
 
 export function criarCorreio({ servidor, porta = 465, usuario, senha, remetente, nome = 'LABS Mais Basquete', prazo = 20_000, tlsExtra = {} } = {}) {
@@ -79,15 +83,15 @@ const SITE = 'labs.maisbasquete.com.br', F = 'font-family:Arial,Helvetica,sans-s
 export const primeiroNome = n => { const p = String(n ?? '').trim().split(/\s+/)[0] ?? ''; return /^\p{L}[\p{L}'’-]{1,19}$/u.test(p) ? p : '' }
 const ola = nome => { const n = primeiroNome(nome); return n ? `Olá, ${n}!` : 'Olá!' }
 /** A carta inteira, em tabelas e com o estilo em cada parte, porque é o que os leitores de e-mail entendem. [resumo]: a linha que aparece na lista de mensagens. */
-const pagina = ({ titulo, resumo, meio, fim }) => `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${titulo}</title></head><body style="margin:0;padding:0;background:#eceef1">
+const pagina = ({ titulo, resumo, meio, fim, nota = 'Mensagem automática sobre a sua conta. Precisa de ajuda? Responda este e-mail.' }) => `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${titulo}</title></head><body style="margin:0;padding:0;background:#eceef1">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0">${resumo}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eceef1"><tr><td align="center" style="padding:28px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:16px;overflow:hidden">
 <tr><td bgcolor="#0d0f12" style="background:#0d0f12;padding:24px 32px 20px"><img src="cid:logo@labs" width="210" height="37" alt="LABS Mais Basquete" style="display:block;border:0;color:#ffffff;${F};font-size:20px;font-weight:bold"></td></tr>
 <tr><td bgcolor="#ff6a16" style="background:#ff6a16;height:4px;line-height:4px;font-size:0">&nbsp;</td></tr>
 <tr><td style="padding:32px 32px 8px;${F};color:#14161a"><h1 style="margin:0 0 18px;font-size:24px;line-height:1.25;font-weight:bold">${titulo}</h1>${meio}</td></tr>
-<tr><td style="padding:8px 32px 28px;${F}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="#f5f6f8" style="background:#f5f6f8;border-radius:10px;padding:14px 16px;font-size:14px;line-height:1.5;color:#4b515b">${fim}</td></tr></table></td></tr>
-<tr><td style="padding:18px 32px 24px;border-top:1px solid #e4e6ea;${F};font-size:13px;line-height:1.6;color:#6a707b"><b style="color:#14161a">LABS Mais Basquete</b><br>Treino de basquete pela câmera do celular<br><a href="https://${SITE}" style="color:#b9430a">${SITE}</a><br><br>Mensagem automática sobre a sua conta. Precisa de ajuda? Responda este e-mail.</td></tr>
+${fim ? `<tr><td style="padding:8px 32px 28px;${F}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="#f5f6f8" style="background:#f5f6f8;border-radius:10px;padding:14px 16px;font-size:14px;line-height:1.5;color:#4b515b">${fim}</td></tr></table></td></tr>` : ''}
+<tr><td style="padding:18px 32px 24px;border-top:1px solid #e4e6ea;${F};font-size:13px;line-height:1.6;color:#6a707b"><b style="color:#14161a">LABS Mais Basquete</b><br>Treino de basquete pela câmera do celular<br><a href="https://${SITE}" style="color:#b9430a">${SITE}</a><br><br>${nota}</td></tr>
 </table></td></tr></table></body></html>`
 const reais = c => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }).replace(/\s/g, ' '), data = t => new Date(t).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })
 const P = t => `<p style="margin:0 0 14px;font-size:16px;line-height:1.55">${t}</p>`
@@ -99,6 +103,17 @@ const RODAPE = `LABS Mais Basquete\nhttps://${SITE}\nMensagem automática sobre 
 const carta = ({ assunto, titulo = assunto, nome, resumo, frases, codigo, dados = [], acao, itens = [], fim }) => ({ assunto,
   texto: [titulo, ola(nome), ...frases, ...(codigo ? [codigo] : []), ...(dados.length ? [dados.map(([k, v]) => `${k}: ${v}`).join('\n')] : []), ...(acao ? [`${acao.texto}: ${acao.link}`] : []), ...itens.map(i => `- ${i}`), fim, RODAPE].join('\n\n'),
   html: pagina({ titulo, resumo: resumo ?? frases[0], meio: P(ola(nome)) + frases.map(P).join('') + (codigo ? caixa(codigo) : '') + (dados.length ? tabela(dados) : '') + (acao ? botao(acao) : '') + (itens.length ? lista(itens) : ''), fim }) })
+const seguro = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
+/** O texto que o master escreveu, com os links clicáveis e os parágrafos dele. */
+const paragrafos = t => t.split(/\n{2,}/).map(p => P(p.split(/((?:https?:\/\/|www\.)[^\s<>"']+)/i).map((x, i) => { if (!(i % 2)) return seguro(x); const fim = x.match(/[.,;:!?)\]]+$/)?.[0] ?? '', u = x.slice(0, x.length - fim.length); return `<a href="${seguro(/^http/i.test(u) ? u : 'https://' + u)}" style="color:#b9430a">${seguro(u)}</a>${seguro(fim)}` }).join('').replace(/\n/g, '<br>'))).join('')
+/** A mensagem do painel como e-mail: o mesmo título, texto, imagens e PDF. Vídeo não vai por e-mail; quem recebe também no app fica sabendo onde ver. */
+export function cartaDaMensagem({ titulo, texto, link, canal, midias = [] }, sair) {
+  const fotos = midias.filter(m => m.tipo.startsWith('image/')), anexos = midias.filter(m => m.tipo === 'application/pdf'), video = canal === 'ambos' && midias.some(m => m.tipo.startsWith('video/')) ? 'Esta mensagem tem um vídeo. Para ver, abra o sininho no app.' : ''
+  const img = fotos.map((f, i) => { const x = `<img src="cid:foto${i}@labs" width="456" alt="" style="display:block;width:100%;height:auto;border:0;border-radius:10px">`; return `<div style="margin:0 0 16px">${link && !i ? `<a href="${seguro(link)}">${x}</a>` : x}</div>` }).join('')
+  return { assunto: titulo, fotos, anexos, sair,
+    texto: [titulo, texto, link, video, `LABS Mais Basquete\nhttps://${SITE}\nVocê recebeu porque tem conta no app. Para parar de receber: ${sair}`].filter(Boolean).join('\n\n'),
+    html: pagina({ titulo: seguro(titulo), resumo: seguro(texto.replace(/\s+/g, ' ').slice(0, 110)), meio: (texto ? paragrafos(texto) : '') + img + (video ? P(video) : ''), nota: `Você recebeu porque tem conta no app. <a href="${seguro(sair)}" style="color:#6a707b">Parar de receber</a>` }) }
+}
 const VALE = 'O código vale por 15 minutos. Não passe este código para ninguém: nós nunca pedimos por telefone nem por mensagem.'
 const ESQUECI = 'abra o app, toque em "Já tenho conta" e depois em "Esqueci a senha" para criar outra'
 /** Do que a pessoa escreveu, só o primeiro nome entra, e filtrado (primeiroNome): a carta não serve para levar recado de terceiros. */

@@ -137,7 +137,7 @@ private fun needs(d: Drill) = d.mode in MoveGame.FEET
         if (!seen && !(floor && count > 0)) { delay(350); count = -1; return@LaunchedEffect }
         if (count < 0) count = if (floor) 8 else 3 // no chão, dá tempo de se deitar
         while (count > 0) { coach.tick(); delay(1000); count-- }
-        seats.forEach { it.game = MoveGame(drill.mode!!, it.ratio, player.heightCm, level = synchronized(face) { face.sorted() }.let { l -> if (l.size < 8) null else l[l.size / 2] }) }
+        seats.forEach { it.game = MoveGame(drill.mode!!, it.ratio, player.heightCm, level = synchronized(face) { face.sorted() }.let { l -> if (l.size < 8) null else l[l.size / 2] }, seconds = drill.seconds ?: 30) }
         coach.go(); live = true
     }
     LaunchedEffect(live) {
@@ -147,7 +147,7 @@ private fun needs(d: Drill) = d.mode in MoveGame.FEET
             if (drill.seconds != null && left != was && left in 1..3) coach.tick() }
         val best = Progress(store, player).best(drill); live = false; over = true; coach.end(); if (recording) { recording = false; rec.want = false; stopRec() }
         val score = g.score; val jump = drill.mode == Mode.JUMP
-        record = !two && (drill.chosen == null || drill.chosen <= (Drills.byId(drill.id).seconds ?: Int.MAX_VALUE)) && score > 0 && best != null && score > best
+        record = !two && (drill.chosen == null || drill.mode == Mode.SHOW || drill.chosen <= (Drills.byId(drill.id).seconds ?: Int.MAX_VALUE)) && score > 0 && best != null && score > best
         coach.say(if (two) verdict(seats) else if (jump) "Melhor salto, %.0f centímetros".format(score) else "Fim. ${score.toInt()} pontos${if (record) ". Novo recorde!" else ""}")
         if (score > 0) { val id = store.startSession(player.id, drill.id); store.endSession(id, ((clock().coerceAtMost(end) - t0) / 1000).toInt(), score, facts(drill, g).joinToString(";") { "${it.first}|${it.second}" }); if (!two) saved = id }
     }
@@ -194,7 +194,7 @@ private fun needs(d: Drill) = d.mode in MoveGame.FEET
                     if (two) (if (ready(seats[0]) && !ready(seats[1])) "Falta quem fica à direita. " else if (!ready(seats[0]) && ready(seats[1])) "Falta ${player.name}, à esquerda. " else "${player.name} fica à esquerda e o adversário, à direita. ") + (if (!wide) "Deite o celular para caberem os dois. " else "") + "Começa sozinho." else if (floor) "Deite o celular e apareça da cabeça aos pés, de lado para ele. Depois há 8 segundos para se posicionar." else if (needs(drill)) "${if (!wide) "Vire o celular na horizontal: sobra mais espaço. " else ""}Afaste-se até os pés entrarem na imagem. Começa sozinho." else if (!wide) "Vire o celular na horizontal, apoie bem e afaste-se uns 2 metros. Começa sozinho." else "Apoie bem o celular e afaste-se uns 2 metros. Começa sozinho.", Modifier.align(Alignment.Center))
             }
             if (!over) Column(Modifier.align(Alignment.BottomStart), Arrangement.spacedBy(8.dp)) { if (store.mini && !two && error == null) Mini(drill); GlassButton("Sair") { leave() } }
-            if (!over && video == null && error == null) RecButton(recording, if (recording) recSec else null, Modifier.align(Alignment.BottomEnd).padding(bottom = 96.dp), ::toggleRec)
+            if (!over && video == null && error == null) RecButton(recording, if (recording) recSec else null, Modifier.align(Alignment.BottomEnd).padding(bottom = 96.dp), click = ::toggleRec)
             error?.let { Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) { Note("Câmera indisponível", it); BigButton("Voltar", Modifier.padding(top = 14.dp)) { done() } } }
         }
         if (over) Result(drill, seats, record, again, past, saved?.let { id -> { story(id) } }, done)

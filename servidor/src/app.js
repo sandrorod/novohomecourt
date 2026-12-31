@@ -10,6 +10,7 @@ import { rotasLoja } from './loja.js'
 import { rotasVozes } from './vozes.js'
 import { criarVisitas } from './visitas.js'
 import { CARTAS } from './correio.js'
+import { criarFila, paginaSair, CANAIS } from './fila.js'
 import { GATILHOS, ULTIMA_HORA, encaixa, jaFoi, aEnviar } from './regrasmsg.js'
 import { descartavel, descartavelPeloMx, dominioDe } from './descartaveis.js'
 import { promises as dnsP } from 'node:dns'
@@ -23,7 +24,7 @@ const PAGINA_MASTER = readFileSync(new URL('./master.html', import.meta.url), 'u
 /** Funções fechadas do app, liberadas conta a conta no painel. */
 const EM_TESTE = ['raiox', 'show_drible', 'um_contra_um']
 
-export const VERSAO_TERMOS = '6'
+export const VERSAO_TERMOS = '7'
 const COMUNS = new Set(['123456', '1234567', '12345678', '123456789', 'senha123', 'password', 'qwerty', 'qwerty123', '11111111', '00000000', 'basquete'])
 const sha = s => crypto.createHash('sha256').update(s).digest('hex')
 const limpa = e => typeof e === 'string' ? e.trim().toLowerCase() : ''
@@ -65,12 +66,13 @@ export function criarApp(db, opcoes = {}) {
   const planosGreenn = opcoes.greennPlanos ?? {}
   const identidade = opcoes.identidade ?? criarIdentidade()
   /** Envio de e-mail. Sem ele, não há confirmação nem "Esqueci a senha", e a compra liga pelo e-mail da conta, como antes. */
-  const correio = opcoes.correio ?? null
+  const correio = !opcoes.correio ? null : { enviar: async c => { await opcoes.correio.enviar(c); await fila.usou() } }
   /** Para onde cada domínio entrega e-mail (DNS). Nos testes vem de fora; false desliga. */
   const resolverMx = opcoes.mx === false ? null : (opcoes.mx ?? (d => dnsP.resolveMx(d)))
   const masters = new Set((opcoes.masters ?? []).map(e => String(e).trim().toLowerCase()).filter(Boolean))
   const q = async (sql, p = []) => (await db.query(sql, p)).rows
   const um = async (sql, p) => (await q(sql, p))[0]
+  const fila = criarFila({ q, um, agora, correio, saldo: opcoes.saldo, falhou: e => falhaCorreio(e), endereco: opcoes.endereco ?? '' })
   const app = express()
 
   app.disable('x-powered-by')
@@ -151,7 +153,7 @@ export function criarApp(db, opcoes = {}) {
   app.limpar = async () => {
     const t = agora()
     await q('DELETE FROM chua_acessos WHERE em<$1', [t - 183 * DIA])
-    await visitas.apagarVelhos()
+    await visitas.apagarVelhos(); await fila.limpar()
     await q('DELETE FROM chua_downloads_ips WHERE dia<$1', [diaDe(t - 183 * DIA)])
     await q('DELETE FROM chua_master_acoes WHERE em<$1', [t - 366 * DIA])
     await q('DELETE FROM chua_master_sessoes WHERE expira_em<$1', [t])
@@ -164,7 +166,7 @@ export function criarApp(db, opcoes = {}) {
     await q('DELETE FROM chua_midias WHERE mensagem_id IS NULL AND criada_em<$1', [t - DIA]) // anexo de mensagem que não foi enviada
     // Aviso de treino novo é recado do momento: depois de 180 dias sai do sininho.
     // Recado de treino dura 180 dias. A mensagem que o master tirou só do painel dura 1 ano no app, para os anexos não ocuparem espaço para sempre.
-    for (const m of await q("SELECT id FROM chua_mensagens WHERE (origem='treino' AND criada_em<$1) OR (oculta=true AND criada_em<$2)", [t - 180 * DIA, t - 365 * DIA])) { await q('DELETE FROM chua_midias WHERE mensagem_id=$1', [m.id]); await q('DELETE FROM chua_mensagens_contas WHERE mensagem_id=$1', [m.id]); await q('DELETE FROM chua_mensagens WHERE id=$1', [m.id]) }
+    for (const m of await q("SELECT id FROM chua_mensagens WHERE (origem='treino' AND criada_em<$1) OR (oculta=true AND criada_em<$2)", [t - 180 * DIA, t - 365 * DIA])) { await q('DELETE FROM chua_midias WHERE mensagem_id=$1', [m.id]); await q('DELETE FROM chua_mensagens_contas WHERE mensagem_id=$1', [m.id]); await fila.cancelar(m.id, true); await q('DELETE FROM chua_mensagens WHERE id=$1', [m.id]) }
     await q('DELETE FROM chua_regras_envios WHERE em<$1 AND regra_id NOT IN (SELECT id FROM chua_regras)', [t - 2 * DIA]) // de regra apagada
     await q('DELETE FROM chua_logins WHERE ativo=false AND criado_em<$1', [new Date(t - 183 * DIA)])
   }
@@ -482,7 +484,7 @@ export function criarApp(db, opcoes = {}) {
     await q('DELETE FROM chua_planos_treino WHERE dono_id=$1', [id])
     // O uso grátis do aparelho fica pelos 8 dias, sem ligação com a conta: excluir e criar outra não recomeça a semana.
     await q('DELETE FROM chua_usos WHERE conta_id=$1 AND aparelho IS NULL', [id]); await q('UPDATE chua_usos SET conta_id=NULL WHERE conta_id=$1', [id])
-    for (const tabela of ['chua_codigos', 'chua_fotos', 'chua_vozes_uso', 'chua_identidades', 'chua_aparelhos', 'chua_mensagens_contas', 'chua_regras_envios', 'chua_mudancas_plano', 'chua_membros', 'chua_treinos', 'chua_logins', 'chua_master_sessoes', 'chua_master_2fa']) await q(`DELETE FROM ${tabela} WHERE conta_id=$1`, [id])
+    for (const tabela of ['chua_codigos', 'chua_fotos', 'chua_vozes_uso', 'chua_identidades', 'chua_aparelhos', 'chua_mensagens_contas', 'chua_emails_fila', 'chua_regras_envios', 'chua_mudancas_plano', 'chua_membros', 'chua_treinos', 'chua_logins', 'chua_master_sessoes', 'chua_master_2fa']) await q(`DELETE FROM ${tabela} WHERE conta_id=$1`, [id])
     await q('UPDATE chua_consentimentos SET conta_id=NULL, apagada_em=$2 WHERE conta_id=$1', [id, agora()])
     // Plano dado pelo master é da pessoa: acaba com a conta. O comprado fica pelo e-mail, para quem pagou poder voltar.
     await q("DELETE FROM chua_assinaturas WHERE conta_id=$1 AND (codigo LIKE 'vip:%' OR codigo LIKE 'manual:%')", [id])
@@ -827,9 +829,10 @@ export function criarApp(db, opcoes = {}) {
     const dentro = new Set(contas), ps = (await q('SELECT conta_id, push FROM chua_aparelhos')).filter(a => dentro.has(a.conta_id)).map(a => a.push); if (!ps.length) return
     for (const p of await opcoes.push.avisar(ps, mensagem)) await q('DELETE FROM chua_aparelhos WHERE push=$1', [p])
   }
-  /** Uma mensagem numa conta. Se já estava lá, volta a ficar como nova. */
-  async function guardar(mensagem, conta) {
-    if (!(await q('UPDATE chua_mensagens_contas SET enviada_em=$3, envios=envios+1, aberta_em=NULL, lida_em=NULL WHERE mensagem_id=$1 AND conta_id=$2 RETURNING id', [mensagem, conta, agora()])).length)
+  /** Uma mensagem numa conta. Se já estava lá, volta a ficar como nova. A que vai só por e-mail fica anotada, mas não aparece no app; se a pessoa já a tinha no app, nada muda lá. */
+  async function guardar(mensagem, conta, noApp = true) {
+    if (!noApp) { if (!(await q('UPDATE chua_mensagens_contas SET enviada_em=$3 WHERE mensagem_id=$1 AND conta_id=$2 RETURNING id', [mensagem, conta, agora()])).length) await q('INSERT INTO chua_mensagens_contas(mensagem_id, conta_id, enviada_em, no_app) VALUES($1,$2,$3,false)', [mensagem, conta, agora()]); return }
+    if (!(await q('UPDATE chua_mensagens_contas SET enviada_em=$3, envios=envios+1, aberta_em=NULL, lida_em=NULL, no_app=true WHERE mensagem_id=$1 AND conta_id=$2 RETURNING id', [mensagem, conta, agora()])).length)
       await q('INSERT INTO chua_mensagens_contas(mensagem_id, conta_id, enviada_em) VALUES($1,$2,$3)', [mensagem, conta, agora()])
   }
   /** Põe a mensagem na conta. Se já estava lá, volta a ficar como nova. */
@@ -842,6 +845,19 @@ export function criarApp(db, opcoes = {}) {
     avisarCelulares(mensagem, contas).catch(e => console.error('aviso no celular:', e.message)) // a resposta não espera o aviso
     return contas.length
   }
+  /** Manda pelos canais da mensagem. Devolve quantos e-mails saem agora e quantos esperam o plano renovar. */
+  async function despachar(m, contas) {
+    if (m.canal !== 'email') await entregar(m.id, contas); else for (const c of contas) await guardar(m.id, c, false)
+    if (m.canal === 'app') return null
+    const r = await fila.porNaFila(m.id, contas); mandarFila(); return r
+  }
+  app.enviarEmails = () => fila.passar()
+  const mandarFila = () => { fila.passar().catch(e => console.error('fila de e-mail:', e.message)) }
+  painel.get('/emails', master(async (_req, res) => res.json(await fila.resumo())))
+  painel.post('/emails/plano', master(async (req, res) => {
+    const limite = Number(req.body?.limite), periodo = req.body?.periodo; if (!Number.isInteger(limite) || limite < 1 || limite > 1_000_000 || !['dia', 'mes'].includes(periodo)) throw new Erro(400, 'limite_invalido', 'Escreva quantos e-mails o plano permite, por dia ou por mês')
+    await fila.mudarPlano({ limite, periodo }); await anotar(req, `mudou_limite_de_emails ${limite} por ${periodo}`); mandarFila(); res.json(await fila.resumo())
+  }))
   async function destino(para) {
     if (para === 'todos') return (await q('SELECT id FROM chua_contas ORDER BY id')).map(c => c.id)
     if (Array.isArray(para)) {
@@ -858,13 +874,14 @@ export function criarApp(db, opcoes = {}) {
   async function mensagensMaster(ms) {
     if (!ms.length) return []
     const desde = Math.min(...ms.map(m => m.id))
-    const n = new Map((await q('SELECT mensagem_id, COUNT(*)::int AS enviadas, COUNT(aberta_em)::int AS abertas, COUNT(lida_em)::int AS lidas FROM chua_mensagens_contas WHERE mensagem_id>=$1 GROUP BY mensagem_id', [desde])).map(r => [r.mensagem_id, r]))
+    const n = new Map((await q('SELECT mensagem_id, COUNT(*)::int AS enviadas, SUM(CASE WHEN no_app THEN 1 ELSE 0 END)::int AS no_app, COUNT(aberta_em)::int AS abertas, COUNT(lida_em)::int AS lidas FROM chua_mensagens_contas WHERE mensagem_id>=$1 GROUP BY mensagem_id', [desde])).map(r => [r.mensagem_id, r]))
+    const porEmail = await fila.contagem(desde)
     const anexos = await q('SELECT id, tipo, nome, tamanho, mensagem_id FROM chua_midias WHERE mensagem_id>=$1 ORDER BY id', [desde])
     // Mensagem para uma pessoa mostra o nome dela.
     const so = ms.filter(m => !m.para_todos && n.get(m.id)?.enviadas === 1).map(m => m.id), quem = new Map()
     if (so.length) for (const r of await q('SELECT mc.mensagem_id, c.nome, c.email FROM chua_mensagens_contas mc JOIN chua_contas c ON c.id=mc.conta_id WHERE mc.mensagem_id>=$1', [desde])) quem.set(r.mensagem_id, r.nome || r.email)
-    return ms.map(m => { const { enviadas = 0, abertas = 0, lidas = 0 } = n.get(m.id) ?? {}
-      return { id: m.id, titulo: m.titulo, texto: m.texto, flash: m.flash, link: m.link, para_todos: m.para_todos, para: so.includes(m.id) ? quem.get(m.id) ?? null : null, em: Number(m.criada_em), enviadas, abertas, lidas, midias: anexos.filter(a => a.mensagem_id === m.id).map(({ mensagem_id, ...a }) => ({ ...a, mostra: ANEXOS[a.tipo] })) } })
+    return ms.map(m => { const { enviadas = 0, no_app = 0, abertas = 0, lidas = 0 } = n.get(m.id) ?? {}
+      return { id: m.id, titulo: m.titulo, texto: m.texto, flash: m.flash, link: m.link, para_todos: m.para_todos, para: so.includes(m.id) ? quem.get(m.id) ?? null : null, em: Number(m.criada_em), canal: m.canal, emails: porEmail.get(m.id) ?? null, enviadas, no_app, abertas, lidas, midias: anexos.filter(a => a.mensagem_id === m.id).map(({ mensagem_id, ...a }) => ({ ...a, mostra: ANEXOS[a.tipo] })) } })
   }
   const mensagemMaster = async m => (await mensagensMaster([m]))[0]
   painel.post('/midias', (req, res, next) => master(async (req, res) => {
@@ -905,36 +922,41 @@ export function criarApp(db, opcoes = {}) {
     if (!texto && !achadas.length) throw new Erro(400, 'sem_conteudo', 'Escreva a mensagem ou junte um anexo')
     const link = linkDaImagem(b.link)
     if (link && !achadas.some(x => ANEXOS[x.tipo] === 'imagem')) throw new Erro(400, 'link_sem_imagem', 'Escolha uma imagem para pôr o link')
-    return { titulo, texto, midias: achadas.map(x => x.id), link, flash: b.flash === true }
+    const canal = b.canal ?? 'app'; if (!CANAIS.includes(canal)) throw new Erro(400, 'canal_invalido', 'Escolha por onde enviar')
+    if (canal !== 'app' && !correio) throw new Erro(409, 'sem_correio', 'O envio de e-mail está desligado. Configure o SMTP no Easypanel.')
+    if (canal === 'email' && achadas.some(x => ANEXOS[x.tipo] === 'video')) throw new Erro(400, 'video_no_email', 'Vídeo não vai por e-mail. Tire o vídeo ou envie também no app.')
+    return { titulo, texto, midias: achadas.map(x => x.id), link, canal, flash: b.flash === true && canal !== 'email' }
   }
   async function criarMensagem(c, { todos = false, origem = 'master' } = {}) {
-    const m = await um('INSERT INTO chua_mensagens(titulo, texto, para_todos, criada_em, flash, link, origem) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *', [c.titulo, c.texto, todos, agora(), c.flash, c.link, origem])
+    const m = await um('INSERT INTO chua_mensagens(titulo, texto, para_todos, criada_em, flash, link, origem, canal) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *', [c.titulo, c.texto, todos, agora(), c.flash, c.link, origem, c.canal])
     for (const id of c.midias) await q('UPDATE chua_midias SET mensagem_id=$1 WHERE id=$2 AND mensagem_id IS NULL', [m.id, id])
     return m
   }
   painel.post('/mensagens', master(async (req, res) => {
     const b = req.body ?? {}, conteudo = await conteudoDe(b), contas = await destino(b.para)
     const m = await criarMensagem(conteudo, { todos: b.para === 'todos' })
-    await entregar(m.id, contas)
+    const emails = await despachar(m, contas)
     await anotar(req, `enviou_mensagem ${m.id}${m.flash ? ' flash' : ''}${b.para === 'todos' ? ' para todos' : ''}`, b.para === 'todos' ? null : contas[0])
-    res.status(201).json(await mensagemMaster(m))
+    res.status(201).json({ ...await mensagemMaster(m), saida: emails })
   }))
   painel.get('/mensagens/:id', master(async (req, res) => {
     const m = await mensagemOu404(req.params.id)
     res.json({ ...(await mensagemMaster(m)), contas: await quemRecebeu(m.id) })
   }))
-  const quemRecebeu = async id => (await q('SELECT mc.conta_id, mc.enviada_em, mc.envios, mc.aberta_em, mc.lida_em, c.email, c.nome FROM chua_mensagens_contas mc JOIN chua_contas c ON c.id=mc.conta_id WHERE mc.mensagem_id=$1 ORDER BY c.nome, c.email', [id]))
-      .map(r => ({ conta_id: r.conta_id, nome: r.nome, email: r.email, envios: r.envios, enviada_em: Number(r.enviada_em), aberta_em: r.aberta_em == null ? null : Number(r.aberta_em), lida_em: r.lida_em == null ? null : Number(r.lida_em) }))
+  const quemRecebeu = async id => { const porEmail = await fila.porConta(id); return (await q('SELECT mc.no_app, mc.conta_id, mc.enviada_em, mc.envios, mc.aberta_em, mc.lida_em, c.email, c.nome FROM chua_mensagens_contas mc JOIN chua_contas c ON c.id=mc.conta_id WHERE mc.mensagem_id=$1 ORDER BY c.nome, c.email', [id]))
+      .map(r => ({ conta_id: r.conta_id, no_app: r.no_app, por_email: porEmail.get(r.conta_id) ?? null, nome: r.nome, email: r.email, envios: r.envios, enviada_em: Number(r.enviada_em), aberta_em: r.aberta_em == null ? null : Number(r.aberta_em), lida_em: r.lida_em == null ? null : Number(r.lida_em) })) }
   painel.post('/mensagens/:id/reenviar', master(async (req, res) => {
-    const m = await mensagemOu404(req.params.id), contas = await destino(req.body?.para), n = await entregar(m.id, contas)
+    const m = await mensagemOu404(req.params.id), contas = await destino(req.body?.para)
+    if (m.canal !== 'app' && !correio) throw new Erro(409, 'sem_correio', 'O envio de e-mail está desligado. Configure o SMTP no Easypanel.')
+    const saida = await despachar(m, contas)
     if (req.body.para === 'todos') await q('UPDATE chua_mensagens SET para_todos=true WHERE id=$1', [m.id])
     await anotar(req, `reenviou_mensagem ${m.id}${req.body.para === 'todos' ? ' para todos' : ''}`, req.body.para === 'todos' ? null : contas[0])
-    res.json({ ok: true, enviadas: n })
+    res.json({ ok: true, enviadas: contas.length, saida })
   }))
   // Apagar de todo mundo tira a mensagem e os anexos do app de quem recebeu. Só do painel, quem recebeu continua com ela.
   async function apagarMensagem(req, id, soPainel = false) {
     if (soPainel) { await q('UPDATE chua_mensagens SET oculta=true WHERE id=$1', [id]); await anotar(req, `apagou_mensagem_do_painel ${id}`); return }
-    const contas = (await q('SELECT conta_id FROM chua_mensagens_contas WHERE mensagem_id=$1', [id])).map(r => r.conta_id)
+    const contas = (await q('SELECT conta_id FROM chua_mensagens_contas WHERE mensagem_id=$1', [id])).map(r => r.conta_id); await fila.cancelar(id, true)
     await q('DELETE FROM chua_midias WHERE mensagem_id=$1', [id]); await q('DELETE FROM chua_mensagens_contas WHERE mensagem_id=$1', [id]); await q('DELETE FROM chua_mensagens WHERE id=$1', [id])
     await anotar(req, `apagou_mensagem ${id}`); acordar(contas)
   }
@@ -983,12 +1005,13 @@ export function criarApp(db, opcoes = {}) {
       const envios = await enviosDasRegras(so), lista = aEnviar(regras, await contasDasRegras(regras, so), envios, t); let n = 0
       for (const r of regras) {
         // Marca antes de entregar: dois servidores no ar ao mesmo tempo (troca de versão) não mandam em dobro.
-        const contas = []
-        try { for (const { conta, antes } of lista.filter(x => x.regra === r)) {
+        const contas = [], daVez = lista.filter(x => x.regra === r); if (!daVez.length) continue
+        const canal = (await um('SELECT canal FROM chua_mensagens WHERE id=$1', [r.mensagem_id]))?.canal ?? 'app'
+        try { for (const { conta, antes } of daVez) {
           const foi = antes == null ? await q('INSERT INTO chua_regras_envios(regra_id, conta_id, em) VALUES($1,$2,$3) ON CONFLICT (regra_id, conta_id) DO NOTHING RETURNING conta_id', [r.id, conta, t])
             : await q('UPDATE chua_regras_envios SET em=$3 WHERE regra_id=$1 AND conta_id=$2 AND em=$4 RETURNING conta_id', [r.id, conta, t, antes])
-          if (foi.length) { await guardar(r.mensagem_id, conta); contas.push(conta) }
-        } } finally { if (contas.length) avisarCelulares(r.mensagem_id, contas).catch(e => console.error('aviso no celular:', e.message)) }
+          if (foi.length) { await guardar(r.mensagem_id, conta, canal !== 'email'); if (canal !== 'app') await fila.porNaFila(r.mensagem_id, [conta]); contas.push(conta) }
+        } } finally { if (contas.length && canal !== 'email') avisarCelulares(r.mensagem_id, contas).catch(e => console.error('aviso no celular:', e.message)); if (contas.length && canal !== 'app') mandarFila() }
         n += contas.length
       }
       if (envios.some(e => e.pendente)) regrasFeitas = ''
@@ -1036,10 +1059,15 @@ export function criarApp(db, opcoes = {}) {
   painel.put('/regras/:id', master(async (req, res) => {
     const b = req.body ?? {}, antes = await regraOu404(req.params.id), r = regraOk(b), c = await conteudoDe(b, antes.mensagem_id), ativa = typeof b.ativa === 'boolean' ? b.ativa : antes.ativa
     const desde = valeDesde(r, antes, ativa)
-    await q('UPDATE chua_mensagens SET titulo=$2, texto=$3, flash=$4, link=$5 WHERE id=$1', [antes.mensagem_id, c.titulo, c.texto, c.flash, c.link])
+    await q('UPDATE chua_mensagens SET titulo=$2, texto=$3, flash=$4, link=$5, canal=$6 WHERE id=$1', [antes.mensagem_id, c.titulo, c.texto, c.flash, c.link, c.canal])
+    // Passou a ir só no app: quem ainda esperava o e-mail recebe no app. Com a regra pausada, fica como se não tivesse sido enviada.
+    const trocar = c.canal === 'app' ? await fila.esperam(antes.mensagem_id) : []; if (c.canal === 'app') await fila.cancelar(antes.mensagem_id)
     for (const m of await midiasDe(antes.mensagem_id)) if (!c.midias.includes(m.id)) await q('DELETE FROM chua_midias WHERE id=$1', [m.id])
     for (const id of c.midias) await q('UPDATE chua_midias SET mensagem_id=$1 WHERE id=$2 AND mensagem_id IS NULL', [antes.mensagem_id, id])
     const nova = await um('UPDATE chua_regras SET gatilho=$2, dias=$3, tipo=$4, hora=$5, repetir=$6, antigas=$7, ativa=$8, valendo_desde=$9 WHERE id=$1 RETURNING *', [antes.id, r.gatilho, r.dias, r.tipo, r.hora, r.repetir, r.antigas, ativa, desde])
+    const soEmail = new Set(trocar.length ? (await q('SELECT conta_id FROM chua_mensagens_contas WHERE mensagem_id=$1 AND no_app=false', [antes.mensagem_id])).map(x => x.conta_id) : []), sem = trocar.filter(x => soEmail.has(x))
+    if (ativa && sem.length) { for (const x of sem) await guardar(antes.mensagem_id, x); avisarCelulares(antes.mensagem_id, sem).catch(e => console.error('aviso no celular:', e.message)) }
+    else for (const x of sem) await q('DELETE FROM chua_mensagens_contas WHERE mensagem_id=$1 AND conta_id=$2', [antes.mensagem_id, x])
     await anotar(req, `editou_regra_de_mensagem ${antes.id}`); res.json((await regrasMaster([regraDe(nova)]))[0])
   }))
   painel.post('/regras/:id/ativa', master(async (req, res) => {
@@ -1050,7 +1078,7 @@ export function criarApp(db, opcoes = {}) {
   // de=todos: some também do app de quem recebeu. Senão, quem recebeu continua com ela por mais um ano.
   painel.delete('/regras/:id', master(async (req, res) => {
     const r = await regraOu404(req.params.id), todos = req.query.de === 'todos'
-    await q('DELETE FROM chua_regras WHERE id=$1', [r.id])
+    await q('DELETE FROM chua_regras WHERE id=$1', [r.id]); await fila.cancelar(r.mensagem_id, todos)
     // As marcas de hoje ficam até a limpeza: apagar a regra não libera outra mensagem no mesmo dia.
     if (r.gatilho === 'conta_nova' && r.dias === 0) await q('DELETE FROM chua_regras_envios WHERE regra_id=$1', [r.id])
     const contas = (await q('SELECT conta_id FROM chua_mensagens_contas WHERE mensagem_id=$1', [r.mensagem_id])).map(x => x.conta_id)
@@ -1063,6 +1091,13 @@ export function criarApp(db, opcoes = {}) {
   const relerLoja = rotasLoja({ app, painel, q, um, master, rota, anotar, agora, Erro, barra, ipDe, ler: opcoes.lerLink })
   app.relerLoja = () => relerLoja().catch(e => console.error('lojinha:', e.message))
   app.use('/master', painel); app.use('/lps', painel)
+
+  // Link "parar de receber", no fim de cada mensagem que vai por e-mail. O botão do próprio leitor de e-mail manda o POST sem corpo.
+  const contaDoLink = async req => { barra(`sair:${redeDe(req)}`, 60, 3600_000); const c = /^[\w-]{32}$/.test(req.params.chave) ? await um('SELECT id, sem_emails FROM chua_contas WHERE chave_email=$1', [req.params.chave]) : null; if (!c) throw new Erro(404, 'link_invalido', 'Este link não vale mais'); return c }
+  const paginaDeSair = (res, ...x) => res.type('html').set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'").send(paginaSair(...x))
+  app.get('/emails/:chave', rota(async (req, res) => paginaDeSair(res, (await contaDoLink(req)).sem_emails)))
+  app.post('/emails/:chave', express.urlencoded({ extended: false, limit: '1kb' }), rota(async (req, res) => { const c = await contaDoLink(req), para = req.body?.receber !== '1'
+    await q('UPDATE chua_contas SET sem_emails=$2 WHERE id=$1', [c.id, para]); if (para) await q("UPDATE chua_emails_fila SET situacao='recusou' WHERE conta_id=$1 AND situacao='espera'", [c.id]); paginaDeSair(res, para, true) }))
 
   // Excluir a conta sem ter o app instalado (pedido da Play Store e da LGPD).
   app.get('/excluir-conta', (_req, res) => {
@@ -1132,7 +1167,7 @@ export function criarApp(db, opcoes = {}) {
   // Mensagens do master para esta conta, das mais novas para as mais antigas.
   // Com ?marca= (a da última resposta), o pedido espera até mudar alguma coisa: a mensagem chega na hora com o app aberto.
   async function caixa(conta) {
-    const l = await q('SELECT m.id, m.titulo, m.texto, m.flash, m.link, mc.enviada_em, mc.envios, mc.aberta_em FROM chua_mensagens_contas mc JOIN chua_mensagens m ON m.id=mc.mensagem_id WHERE mc.conta_id=$1 ORDER BY mc.enviada_em DESC, m.id DESC LIMIT 100', [conta])
+    const l = await q('SELECT m.id, m.titulo, m.texto, m.flash, m.link, mc.enviada_em, mc.envios, mc.aberta_em FROM chua_mensagens_contas mc JOIN chua_mensagens m ON m.id=mc.mensagem_id WHERE mc.conta_id=$1 AND mc.no_app=true ORDER BY mc.enviada_em DESC, m.id DESC LIMIT 100', [conta])
     return { l, marca: sha('2' + l.map(r => `${r.id}:${r.envios}:${r.aberta_em != null}`).join()).slice(0, 16) }
   }
   app.get('/mensagens', rota(async (req, res) => {
@@ -1154,13 +1189,13 @@ export function criarApp(db, opcoes = {}) {
   app.post('/mensagens/:id/:passo', rota(async (req, res) => {
     const coluna = { aberta: 'aberta_em', lida: 'lida_em' }[req.params.passo]; if (!coluna) throw new Erro(404, 'nao_existe', 'Não existe')
     const id = parseInt(req.params.id) || 0
-    await q('UPDATE chua_mensagens_contas SET aberta_em=COALESCE(aberta_em,$3) WHERE mensagem_id=$1 AND conta_id=$2', [id, req.conta, agora()])
-    if (coluna === 'lida_em') await q('UPDATE chua_mensagens_contas SET lida_em=COALESCE(lida_em,$3) WHERE mensagem_id=$1 AND conta_id=$2', [id, req.conta, agora()])
+    await q('UPDATE chua_mensagens_contas SET aberta_em=COALESCE(aberta_em,$3) WHERE mensagem_id=$1 AND conta_id=$2 AND no_app=true', [id, req.conta, agora()])
+    if (coluna === 'lida_em') await q('UPDATE chua_mensagens_contas SET lida_em=COALESCE(lida_em,$3) WHERE mensagem_id=$1 AND conta_id=$2 AND no_app=true', [id, req.conta, agora()])
     res.json({ ok: true })
   }))
   // Só quem recebeu a mensagem baixa o anexo dela.
   app.get('/mensagens/midias/:id', rota(async (req, res) => {
-    const m = await um('SELECT d.tipo, d.dados FROM chua_midias d JOIN chua_mensagens_contas mc ON mc.mensagem_id=d.mensagem_id WHERE d.id=$1 AND mc.conta_id=$2', [parseInt(req.params.id) || 0, req.conta])
+    const m = await um('SELECT d.tipo, d.dados FROM chua_midias d JOIN chua_mensagens_contas mc ON mc.mensagem_id=d.mensagem_id WHERE d.id=$1 AND mc.conta_id=$2 AND mc.no_app=true', [parseInt(req.params.id) || 0, req.conta])
     if (!m) throw new Erro(404, 'sem_anexo', 'Anexo não encontrado')
     mandarMidia(res, m)
   }))

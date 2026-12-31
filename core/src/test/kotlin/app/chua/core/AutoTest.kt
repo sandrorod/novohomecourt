@@ -79,15 +79,18 @@ class AutoTest {
             val real = truth(c.drop(3), 0) + truth(right.trim().split(" "), 1)
             fun boxes(ext: String) = File(dir, c[0].replace(".yuv", ext)).readLines().associate { r -> val q = r.split(" "); q[0].toInt() to q.drop(1).filter { it.isNotBlank() }.map { b -> val v = b.split(","); Seen(when (v[0]) { "b" -> Kind.BALL; "j" -> Kind.PLAYER; else -> Kind.RIM }, v[1].toFloat(), v[2].toFloat(), v[3].toFloat(), v[4].toFloat(), v[5].toFloat()) } }
             val det = boxes(".det"); val roi = boxes(".roi"); fun frame(i: Int) = Frame(w, h, src[i][0], src[i][1], src[i][2], i * 1000L / 30)
-            val auto = AutoHoop(); var hoop: Hoop? = null; val men = Players()
+            val auto = AutoHoop(); var hoop: Hoop? = null; val men = Players(System.getenv("CHUA_X1") != null)
             for (i in det.keys.sorted().filter { it % every == 0 }) { val s = Sight(frame(i), det[i]!!); if (hoop == null) hoop = auto.see(s); men.see(s, hoop ?: s.rim?.hoop()); if (hoop != null && men.ready) break }
-            val e = Duo(hoop!!, frame(0), true, men) { if (log && "bola?" !in it) println("   $it") }; val got = ArrayList<Shot>(); var near = false
+            val say = { m: String -> if (log && (System.getenv("CHUA_BOLA") != null || "bola?" !in m)) println("   $m") }
+            // CHUA_X1: uma bola só, no 1 contra 1.
+            val e: Counter = if (System.getenv("CHUA_X1") != null) Versus(hoop!!, frame(0), true, men, say) else Duo(hoop!!, frame(0), true, men, say); val got = ArrayList<Shot>(); var near = false
             // Como no app ([Looks]): recorte em volta do aro, mais rápido, quando há bola no ar; imagem inteira no resto.
-            val looks = Looks(); var busy = false; var wait = -1; var free = 0
-            for (i in src.indices) { if (wait >= 0 && i >= free) { e.see(if (near) Sight(frame(wait), roi[wait].orEmpty(), true) else Sight(frame(wait), det[wait].orEmpty())); wait = -1 }
+            val looks = Looks(); var busy = false; var wait = -1; var free = 0; val skip = System.getenv("CHUA_PULA")?.toInt() ?: 1; val phase = System.getenv("CHUA_FASE")?.toInt() ?: 0
+            for (i in src.indices) { if (i % skip != phase % skip) continue; if (wait >= 0 && i >= free) { e.see(if (near) Sight(frame(wait), roi[wait].orEmpty(), true) else Sight(frame(wait), det[wait].orEmpty())); wait = -1 }
                 val st = e.process(frame(i)); busy = st.busy; st.finished?.let { got += it }
                 if (wait < 0) { val t = i * 1000L / 30; val q = looks.next(t, busy)
-                    if (q == Looks.What.FULL && i % 3 == 0 || q == Looks.What.NEAR && i % 2 == 0) { near = q == Looks.What.NEAR; wait = i; looks.did(t, q); free = i + max(1, if (near) every * 2 / 5 else every) } } }
+                    val z = if (skip == 1) i else if (q == Looks.What.FULL) i / 3 * 3 else i / 2 * 2 // com menos quadros, a caixa pronta mais próxima
+                    if (q == Looks.What.FULL && z % 3 == 0 || q == Looks.What.NEAR && z % 2 == 0) { near = q == Looks.What.NEAR; wait = z; looks.did(t, q); free = i + max(1, if (near) every * 2 / 5 else every) } } }
             got += e.close(src.size * 1000L / 30 + 1500)
             val left = got.toMutableList(); var ok = 0; var who = 0; var res = 0; var lost = 0
             for (t in real.sortedBy { it.first }) { val m = left.filter { kotlin.math.abs((it.rimAt ?: it.endMs) / 1000f - t.first) < 1.1f }.minByOrNull { kotlin.math.abs((it.rimAt ?: it.endMs) / 1000f - t.first) + if (it.who == t.third) 0f else 1f }
@@ -96,4 +99,13 @@ class AutoTest {
             println("@@ cada $every ${c[0]}: ${real.size} lances, certos $ok, jogador trocado $who, resultado trocado $res, perdidos $lost, a mais ${left.map { "j${it.who} ${it.result} ${it.rimAt}" }}")
         }
     }
+
+    /** Figuras paradas no fundo: quem é tirado e em quem fica o pino. */
+    @Test fun muro() {
+        val dir = System.getenv("CHUA_MURO").orEmpty(); assumeTrue(dir.isNotEmpty())
+        for (l in File(dir, "dois.txt").readLines().filter { it.isNotBlank() }) { val c = l.split(" "); val w = c[1].toInt(); val h = c[2].toInt(); val src = FilmedTest.load(dir, c[0], w, h)
+            val det = File(dir, c[0].replace(".yuv", ".det")).readLines().associate { r -> val q = r.split(" "); q[0].toInt() to q.drop(1).filter { it.isNotBlank() }.map { b -> val v = b.split(","); Seen(when (v[0]) { "b" -> Kind.BALL; "j" -> Kind.PLAYER; else -> Kind.RIM }, v[1].toFloat(), v[2].toFloat(), v[3].toFloat(), v[4].toFloat(), v[5].toFloat()) } }
+            val st = Statues { println("@@S $it") }; val men = Players(true)
+            for (i in det.keys.sorted().filter { it % 15 == 0 }) { val s = Sight(Frame(w, h, src[i][0], src[i][1], src[i][2], i * 1000L / 30), det[i]!!); val m = s.players.filter { it.score >= .35f }; val k = st.drop(s.f, m, s.rim?.hoop(), m.size > 2); men.see(s, s.rim?.hoop())
+                println("@@P ${s.f.tMs} todos=${m.map { it.cx.toInt() }} ficam=${k.map { it.cx.toInt() }} pronto=${men.ready} pinos=${men.now.map { "J${it.who + 1}:${it.box.cx.toInt()}" }}") } } }
 }

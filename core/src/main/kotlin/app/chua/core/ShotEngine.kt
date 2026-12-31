@@ -102,6 +102,8 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
         var gone = false
         /** Último ponto visto acima do aro e onde a bola de fato cruzou a altura dele (em larguras de aro, do centro). */
         var up: Triple<Float, Float, Long>? = null; var crossDx: Float? = null
+        /** Última vez que a bola foi vista rente ao aro, por cima ou ao lado: depois da tabela a previsão de onde ela cruzaria já não vale. */ var brim = -1L
+        /** Quando encostou no aro pela primeira vez. */ var since = -1L
         /** Pontos da bola descendo perto do aro, para comparar com a queda livre. */
         val above = ArrayList<ArcPoint>(); val below = ArrayList<ArcPoint>()
     }
@@ -142,7 +144,8 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
         // Parada e, de um quadro para o outro, em outro lugar: é corte no vídeo, ninguém gira a câmera assim.
         if (guided && cams.size > 3) { val c = cams.toList().takeLast(3); fun step(p: Cam, q: Cam) = hypot(q.x - p.x, q.y - p.y) / w
             if (c[2].t - c[1].t < 60 && step(c[1], c[2]) > .45f && step(c[0], c[1]) < .12f) { jumpAt = f.tMs; log?.invoke("${f.tMs} pulo de cena") } }
-        buffer.addLast(Slot(f, camX, camY))
+        // Quadro repetido (vídeo que passou pelo WhatsApp, celular que engasgou): nada se mexe nele, e comparar com ele apagaria a bola.
+        if (buffer.isEmpty() || !same(buffer.last().f, f)) buffer.addLast(Slot(f, camX, camY)) else echoes++
         while (buffer.size > 2 && f.tMs - buffer.first().f.tMs > 420) buffer.removeFirst()
         if (buffer.size > 1) pace += .1f * ((f.tMs - buffer[buffer.size - 2].f.tMs).coerceAtMost(150) - pace)
         var shot: Shot? = null
@@ -150,7 +153,7 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
         // saído do lugar. Escolhe pelo relógio: nem todo celular entrega 30 quadros por segundo.
         for (k in 1 until buffer.size - 1) {
             val b = buffer[k]; if (b.f.tMs <= done) continue
-            if (f.tMs - b.f.tMs < GAP) break
+            if (buffer.last().f.tMs - b.f.tMs < GAP) break
             val a = (k - 1 downTo 0).firstOrNull { b.f.tMs - buffer[it].f.tMs >= GAP }?.let { buffer[it] } ?: buffer[0]
             val c = (k + 1 until buffer.size).first { buffer[it].f.tMs - b.f.tMs >= GAP }.let { buffer[it] }
             done = b.f.tMs
@@ -161,14 +164,19 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
             track(found, b.f.tMs)
             judge(found, b.f.tMs)?.let { shot = it }; follow(found, b.f.tMs)
         }
-        if (shot != null && guided) { held = shot; heldAt = f.tMs; endWas = lastEnd; lastEnd = shot!!.endMs; shot = null }
+        if (shot != null && guided) { val n = shot!!; val firm = proof
+            // Veio outro lance antes de o anterior ser confirmado: o anterior é decidido agora, com o que já se viu dele.
+            shot = held?.let { proof = heldProof; settle(it) }
+            held = n; heldProof = firm; heldAt = f.tMs; endWas = lastEnd; lastEnd = n.endMs }
         held?.let { h ->
             // Física e modelo já dizem a mesma coisa: não espera mais nada.
             val sure = sightAt > heldSeen && verdict(h.startMs, h.endMs + 600, false).let { it == 2 || it == -1 && h.result == ShotResult.MISS }; heldSeen = sightAt
-            if (sure || (sightAt >= h.endMs + 200 || f.tMs - heldAt > 600) && !(onRim() && (f.tMs - h.endMs < 1000 || f.tMs - h.endMs < 1800 && f.tMs - spots.last { abs(it.x - hx) < 3f * w }.t < 600 /* a física adiantou a hora: conta de quando a bola chegou */)) && !(f.tMs - h.endMs < 1600 && coming(f.tMs))) { held = null; shot = settle(h)
+            if (sure || (sightAt >= h.endMs + 200 || f.tMs - heldAt > 600) && !(onRim() && (f.tMs - h.endMs < 1000 || f.tMs - h.endMs < 1800 && f.tMs - spots.last { abs(it.x - hx) < 3f * w }.t < 600 /* a física adiantou a hora: conta de quando a bola chegou */)) && !(f.tMs - h.endMs < 1600 && coming(f.tMs))) { held = null; proof = heldProof; val old = shot; shot = settle(h); if (old != null) { shot?.let(ready::addLast); shot = old }
                 // Não era arremesso. Se há bola no alto chegando ao aro, o verdadeiro vem agora: nada de descanso.
                 if (shot == null) { if (spots.lastOrNull()?.let { f.tMs - it.t < 500 && it.y < hy - .1f * w && abs(it.x - hx) < 3f * w } == true) lastEnd = endWas else quietUntil = f.tMs + 300 } } }
         if (shot == null && held == null && guided) shot = ghost(f.tMs)
+        if (guided) { shot?.let { s -> wide?.let { if (abs(it.rimMs - (s.rimAt ?: s.endMs)) < 1100) wide = null } }; val far = air(f.tMs); if (shot == null) shot = far else far?.let(ready::addLast) }
+        if (shot == null) shot = ready.removeFirstOrNull()
         val at = attempt
         // Antes de o lance abrir no aro: a bola que saiu da mão numa parábola que passa acima do aro, indo para ele.
         val rising = if (at != null) null else tracks.filter { tr -> val f = tr.fit
@@ -181,6 +189,9 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
         // O arco do lance que o corte fechou foi medido no aro da cena antiga: passa para o desta, que é onde quem desenha se apoia.
         return EngineState(Hoop(hx + camX, hy + camY, w), trail.lastOrNull(), trail, at != null, early?.let { e -> val n = Hoop(hx + camX, hy + camY, w); e.copy(arc = e.arc.map { ArcPoint(n.cx + (it.x - was.cx) / was.w * n.w, n.cy + (it.y - was.cy) / was.w * n.w, it.tMs) }) } ?: shot, tracker.locked, rising != null, cuts, at != null || rising != null || held != null || high)
     }
+
+    private var echoes = 0
+    private fun same(a: Frame, b: Frame): Boolean { if (a.y.size != b.y.size) return false; var d = 0; var n = 0; var i = 11; while (i < a.y.size) { d += abs((a.y[i].toInt() and 255) - (b.y[i].toInt() and 255)); n++; i += 53 }; return d * 20 < n }
 
     // ---------------------------------------------------------------- cortes do vídeo
 
@@ -257,7 +268,7 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
         // O que o modelo ainda estava olhando da cena que acabou conta para ela.
         pending?.invoke()?.filter { it.f.tMs < t }?.forEach { see(it) }
         cutting = true; val quiet = quietUntil
-        var open = held?.let { settle(it) } ?: attempt?.takeIf { it.touched }?.let { settle(finish(it, if (it.make >= 1 && throughNet(it)) ShotResult.MAKE else ShotResult.MISS, t)) }
+        wide = null; var open = held?.let { proof = heldProof; settle(it) } ?: attempt?.takeIf { it.touched }?.let { settle(finish(it, if (it.make >= 1 && throughNet(it)) ShotResult.MAKE else ShotResult.MISS, t)) }
         // O que a física seguia não era o arremesso: vale o que o modelo viu.
         if (open == null) { held = null; attempt = null; quietUntil = quiet; open = ghost(t, true) }
         cutting = false
@@ -356,6 +367,12 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
     /** Última vez que o aro pulou de lugar (corte no vídeo ou câmera virando depressa). */ private var jumpAt = -10_000L
     /** Como a física viu a bola chegar ao aro no último lance: quando, a que distância do centro e com que velocidade (aros/s). */
     private var rim: Triple<Long, Float, Float>? = null
+    /** O último lance da física foi visto junto do aro (cruzando a altura dele, na rede ou saindo pelo lado): existiu, mesmo que o modelo não tenha visto. */ private var proof = false
+    private var heldProof = false
+    /** O último voo foi seguido por tempo bastante, sem falhas, caindo com a gravidade certa: era uma bola, mesmo que o modelo não a tenha visto. */ private var clean = false
+    private var counted = -1L
+    /** No último lance, a bola inteira foi vista do lado de fora do aro, abaixo dele. */ private var left = false
+    /** Lances já decididos que esperam a vez: sai um por quadro. */ private val ready = ArrayDeque<Shot>()
     private var held: Shot? = null; private var heldAt = 0L; private var heldSeen = -1L; private var lastEnd = -10_000L; /** O [lastEnd] de antes do lance em espera. */ private var endWas = -10_000L
     private fun camAt(t: Long) = cam(t)
 
@@ -419,18 +436,19 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
         // Se o modelo viu a bola junto do aro durante o lance, o arremesso existiu mesmo que depois ela tenha ido longe.
         // Com duas bolas, a minha foi seguida quadro a quadro até o aro: o modelo pode ter visto só a outra.
         val atRim = lane != 0 && flow.count { it.tMs in h.startMs..h.endMs && hypot((it.x - hx) / w, (it.y - hy) / w) < 1.1f } >= 2 || spots.any { it.t in h.startMs - 200..h.endMs + 300 && hypot((it.x - hx) / w, (it.y - hy) / w + .3f) < 1.6f }
-        if (v == 0 && !atRim && far.isNotEmpty() && far.all { it > 2.5f } && (far.size >= 2 || far[0] > 12f)) { log?.invoke("descartado: bola longe"); return null }
+        if (v == 0 && !atRim && !proof && far.isNotEmpty() && far.all { it > 2.5f } && (far.size >= 2 || far[0] > 12f)) { log?.invoke("descartado: bola longe"); return null }
         // O modelo olhou várias vezes e não viu bola nenhuma: o que se mexeu era outra coisa.
-        if (v == 0 && h.result == ShotResult.MISS && spots.none { it.t in h.startMs - 300..h.endMs + 600 } && sights.count { it.f.tMs in h.startMs - 300..h.endMs + 100 } >= 3) { log?.invoke("descartado: nenhuma bola vista"); return null }
+        if (v == 0 && h.result == ShotResult.MISS && spots.none { it.t in h.startMs - 300..min(h.endMs + 600, (h.rimAt ?: h.endMs) + 900) } && sights.count { it.f.tMs in h.startMs - 300..h.endMs + 100 } >= (if (proof && clean) 9 else 3)) { log?.invoke("descartado: nenhuma bola vista"); return null }
         // Durante o lance inteiro a bola esteve longe e baixa (quicando, na mão): não houve arremesso.
         val whole = spots.filter { it.t in h.startMs..h.endMs + 300 && !still(it) }
-        if (v == 0 && !atRim && h.result == ShotResult.MISS && whole.size >= 4 && whole.all { abs(it.x - hx) > 2.5f * w && it.y > hy + w }) { log?.invoke("descartado: bola baixa e longe"); return null }
-        val r = when { v == 2 -> ShotResult.MAKE; v == -1 -> ShotResult.MISS
+        if (v == 0 && !atRim && !proof && h.result == ShotResult.MISS && whole.size >= 4 && whole.all { abs(it.x - hx) > 2.5f * w && it.y > hy + w }) { log?.invoke("descartado: bola baixa e longe"); return null }
+        // A física viu a bola inteira do lado de fora, abaixo do aro: só vira cesta se o modelo a viu dentro ou embaixo da rede.
+        val r = when { v == 2 -> ShotResult.MAKE; v == -1 -> ShotResult.MISS; v == 0 && left && h.result == ShotResult.MISS -> ShotResult.MISS
             v == 0 && (cutting && heading(h.startMs, h.endMs) || netted(spots.filter { it.t in h.startMs - 1200..h.endMs + 600 }) != null) -> ShotResult.MAKE
             v == 0 && (straight(h.startMs, max(h.endMs + 600, (arrive(h.startMs - 300, h.endMs + 500) ?: 0L) + 600)) || through(h) || below(h.startMs - 1500, h.endMs + 900) != null) || v == 1 && (center() || dropped(h.startMs, h.endMs + 1000)) -> ShotResult.MAKE; v == 0 && h.result == ShotResult.MAKE && beside(h) || v < 2 && h.result == ShotResult.MAKE && bounced(h) -> ShotResult.MISS; else -> h.result }.let { if (it == ShotResult.MISS && slid(h)) ShotResult.MAKE else it }
-        if (r == ShotResult.MISS && v != -1 && unseen(h.startMs, h.endMs)) { log?.invoke("descartado: ninguém viu o fim"); return null }
+        if (r == ShotResult.MISS && v != -1 && !proof && unseen(h.startMs, h.endMs)) { log?.invoke("descartado: ninguém viu o fim"); return null }
         // A física perdeu a bola e o modelo a viu chegar ao aro em outra hora: a hora e o arco são os que ele viu.
-        val due = h.rimAt; val end = arrive(h.startMs - 300, h.endMs + 500); if (due != null && end != null && abs(end - due) > 230) { val pts = spots.filter { it.t in end - 1700..end + 400 }.map { ArcPoint(it.x, it.y, it.t) }
+        val due = h.rimAt; val end = arrive(h.startMs - 300, h.endMs + 500); if (due != null && end != null && end > h.startMs /* antes disso era outra bola */ && abs(end - due) > 230) { val pts = spots.filter { it.t in end - 1700..end + 400 }.map { ArcPoint(it.x, it.y, it.t) }
             log?.invoke("chegou ao aro em $end, não em $due"); val redo = trace(pts, end, r == ShotResult.MAKE)
             if (redo.isNotEmpty() || abs(end - due) > 600) return withArc(h.copy(result = r, startMs = pts.first().tMs, arc = redo, releaseAngle = null, entryAngle = null, peakAboveRimM = null, from = shooter(pts, end) ?: h.from, rimAt = end), pts, end) }
         return if (r == h.result) h else h.copy(result = r)
@@ -592,10 +610,42 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
         return null
     }
 
+    // ---------------------------------------------------------------- bola longe do aro
+
+    private class Wide(val shot: Shot, val rimMs: Long, val due: Long)
+    /** Saiu da mão para a cesta e não chegou perto do aro: espera um instante, para o caso de o lance ser reconhecido de outro jeito. */ private var wide: Wide? = null
+    private val judged = HashSet<Int>()
+
+    /**
+     * Arremesso é a bola que saiu da mão, subiu acima da cabeça e foi para a cesta, mesmo curta ou longa demais para passar
+     * pelo aro. Passe e drible não sobem; quem devolve a bola joga para longe da cesta; rebote não sai da mão de ninguém.
+     */
+    private fun air(t: Long): Shot? {
+        val few = if (pace > 60f) 5 else 7
+        if (attempt == null && held == null && t >= quietUntil) for (tr in tracks) { val f = tr.fit ?: continue; if (tr.id in judged || tr.pts.size < few || f.a <= 0f || !mine(tr)) continue
+            val first = tr.pts.first(); val top = apex(f); val peak = f.t0 - (1000 * f.vy / (2 * f.a)).toLong()
+            // Já passou do alto e voltou à altura do aro (ou caiu bastante, se nem chegou nela).
+            val level = max(hy, top + .8f * w); if (tr.last.tMs != done || tr.last.tMs <= peak || tr.last.y < level || peak - first.tMs < 120) continue
+            judged += tr.id; if (judged.size > 400) judged.clear()
+            val (ball, tall) = giver(first.tMs + 140) ?: continue; val dx = (tr.last.x - hx) / w; val dx0 = (ball.x - hx) / w
+            log?.invoke("$t bola solta da mão: alto %.1f sai de %.1f chega em %.1f, mão %d ms antes".format((top - hy) / w, dx0, dx, first.tMs - ball.tMs))
+            if (first.tMs - ball.tMs > 520 || abs(first.x - ball.x) > max(2.5f * w, .8f * tall)) continue
+            if (top > hy + 1.2f * w || ball.y - top < max(1.3f * w, .3f * tall)) continue
+            if (abs(dx) > 5f || abs(dx) > 1.5f && abs(dx) > .75f * abs(dx0)) continue
+            // Na subida a parábola vale para trás até a mão; o arco é o que foi visto, sem ligar ao aro.
+            val pts = rewind(tr.pts, tr.u, tr.v); if ((lastEnd > 0 || cutAt > 0) && first.tMs < lastEnd - 900) continue
+            wide = Wide(Shot(ShotResult.MISS, pts.first().tMs, t, pts.map { it.toImage() }, null, null, ((hy - top) / w * .457f).takeIf { it > 0 }, shooter(pts, done), done), done, t + 500) }
+        val z = wide ?: return null; if (t < z.due) return null
+        wide = null; if (attempt != null || held != null || lastEnd > z.shot.startMs + 300) return null
+        endWas = lastEnd; lastEnd = z.rimMs; log?.invoke("arremesso longe do aro em ${z.rimMs}"); return z.shot
+    }
+    /** A última vez, antes de [t], em que a bola foi vista com um jogador, e a altura dele na imagem. */
+    private fun giver(t: Long): Pair<ArcPoint, Float>? = sights.lastOrNull { s -> s.f.tMs in t - 1200..t && s.holder(.3f) != null }?.let { s -> val (b, p) = s.holder(.3f)!!; cam(s.f.tMs)?.let { c -> ArcPoint(b.cx - c.x, (b.y0 + b.y1) / 2 - c.y, s.f.tMs) to p.h } }
+
     /** Fim do vídeo ou do treino: fecha o que ainda esperava confirmação. */
-    override fun close(now: Long) = listOfNotNull(flush(now))
+    override fun close(now: Long) = ready.toList().also { ready.clear() } + listOfNotNull(flush(now))
     fun flush(now: Long): Shot? {
-        held?.let { held = null; return settle(it) }
+        held?.let { held = null; proof = heldProof; return settle(it) }
         return if (guided) ghost(now, final = true) else null
     }
 
@@ -698,11 +748,54 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
         for ((i, b) in found.withIndex()) if (!used[i]) tracks += Track(nextId++).apply {
             pts += ArcPoint(b.x, b.y, t); size = b.size; u = b.u; v = b.v
         }
+        if (guided) sweep(t)
+        if (log != null && DIAG) log.invoke("$t manchas " + found.filter { abs(it.x - hx) < 9 * w && it.y < hy + 5 * w }.joinToString(" ") { "%.1f,%.1f(%.0f,%.0f/%.0f)".format((it.x - hx) / w, (it.y - hy) / w, it.size, it.u, it.v) })
+        if (log != null && DIAG) for (tr in tracks) if (tr.pts.size >= 3 && tr.last.tMs == t) log.invoke("$t rastro ${tr.id} n=${tr.pts.size} em %.2f,%.2f tam %.1f fit=%s".format((tr.last.x - hx) / w, (tr.last.y - hy) / w, tr.size, tr.fit?.let { "g%.2f e%.2f topo%.1f".format(2 * it.a / gravity, it.error / w, (apex(it) - hy) / w) }))
         val dead = tracks.filter { t - it.last.tMs > if (it.pts.size < 3) max(70L, (2.2f * pace).toLong()) else if (coasting(it)) 1100 else max(260L, (3.5f * pace).toLong()) }
         flights += dead.filter { it.fit != null }
         flights.removeAll { t - it.last.tMs > 2500 }
         tracks.removeAll(dead.toSet())
         if (tracks.size > 60) tracks.sortedBy { it.pts.size }.take(tracks.size - 60).let { tracks.removeAll(it.toSet()) }
+    }
+
+    /**
+     * Procura, em tudo que se mexeu no último segundo, uma curva que obedeça à gravidade. O rastro quadro a quadro se perde
+     * quando a câmera está na mão ou faltam quadros; a curva inteira, não: dois pontos e a gravidade dizem onde todos os
+     * outros têm de estar, e o fundo tremendo não cai certinho em cima dela.
+     */
+    private fun sweep(t: Long) {
+        val l = seen.filter { t - it.first <= 1000 }; if (l.size < 5 || l.last().first != t) return
+        fun ball(b: Blob) = b.size in .5f * ballPx..1.7f * ballPx && abs(b.x - hx) < 11f * w && b.y < hy + 7f * w
+        val known = tracks.filter { it.fit != null && it.last.tMs == t }
+        val tips = l.last().second.filter { b -> ball(b) && known.none { hypot(it.last.x - b.x, it.last.y - b.y) < .3f * w } }.sortedByDescending { it.size }.take(6)
+        for (b in tips) {
+            var best: List<Pair<Long, Blob>> = emptyList(); var cost = 0f
+            for (gap in GAPS) { val (ta, back) = l.minBy { abs(t - it.first - gap.toLong()) }; val s = (t - ta) / 1000f; if (s < .2f) continue
+                for (a in back) { if (!ball(a) || a.size / b.size !in .5f..2f || hypot(a.u - b.u, a.v - b.v) > 34f) continue
+                    val vx = (b.x - a.x) / s; if (abs(vx) > 14f * w / .457f) continue
+                    for (gr in PULLS) { val g = gr * gravity / 2; val vy = (b.y - a.y) / s + g * s // velocidade em t
+                        if (abs(vy) > 15f * w / .457f) continue
+                        val hits = ArrayList<Pair<Long, Blob>>(); var miss = 0; var all = 0; var err = 0f; var gone = t
+                        for (i in l.indices.reversed()) { val (q, m) = l[i]; val d = (t - q) / 1000f; val px = b.x - vx * d; val py = b.y - vy * d + g * d * d
+                            var near: Blob? = null; var nd = .3f * w
+                            for (c in m) { val e = hypot(c.x - px, c.y - py); if (e < nd && c.size / b.size in .45f..2.2f && hypot(c.u - b.u, c.v - b.v) < 36f) { nd = e; near = c } }
+                            // No alto do arco a bola quase para e o detector de movimento não a vê: ali a falta não conta contra.
+                            if (near == null) { if (gone - q > max(300f, 3.2f * pace)) break; if (hypot(vx, vy - 2 * g * d) * max(pace, 60f) / 1000f > .7f * ballPx) miss++ } else { hits += q to near; err += nd / w; all += miss; miss = 0; gone = q } }
+                        val v = hits.size - 1.2f * all - 1.5f * err; if (hits.size >= 5 && v > cost) { cost = v; best = hits } } } }
+            val least = if (pace > 60f) 5 else 7; if (best.size !in least..999 || cost < .38f * best.size) continue
+            val pts = best.reversed().map { (q, c) -> ArcPoint(c.x, c.y, q) }; if (t - pts.first().tMs < 300) continue
+            val fit = Parabola.fit(pts) ?: continue; val moved = hypot(pts.last().x - pts.first().x, pts.maxOf { it.y } - pts.minOf { it.y })
+            if (2 * fit.a / gravity !in .5f..1.9f || fit.error > .13f * w + .6f || moved < 1.1f * w) continue
+            val sizes = best.map { it.second.size }.sorted(); if (sizes[sizes.size / 2] < .68f * ballPx) continue // número de placar piscando e rede balançando são pedaços menores que a bola
+            tracks.removeAll { it.fit == null && it.last.tMs == t && hypot(it.last.x - b.x, it.last.y - b.y) < 1f }
+            // O mesmo voo que outro rastro já conhecia e perdeu: continua sendo ele.
+            val old = tracks.firstOrNull { o -> o.fit != null && o.last.tMs < t && o.last.tMs >= pts.first().tMs - 200 && hypot(o.last.x - fit.x(o.last.tMs), o.last.y - fit.y(o.last.tMs)) < .5f * w }
+            val tr = old ?: Track(nextId++).also { tracks += it }
+            if (old != null) { val z = old.last.tMs; tr.pts += pts.filter { it.tMs > z } } else tr.pts += pts
+            tr.fit = fit; tr.size = sizes[sizes.size / 2]; tr.u = best.map { it.second.u }.average().toFloat(); tr.v = best.map { it.second.v }.average().toFloat()
+            if (log != null && DIAG) log.invoke("$t curva achada: ${pts.size} pontos desde ${pts.first().tMs}")
+            return
+        }
     }
 
     /**
@@ -783,11 +876,14 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
             val fit = tr.fit
             if (fit != null && tr.last.y < hy - 0.25f * w) { at.fit = fit; crossing(at, t) }
         }
-        if (t >= at.crossMs - 40 || hypot(tr.last.x - hx, tr.last.y - hy) < 0.8f * w) at.touched = true
+        if (t >= at.crossMs - 40 || hypot(tr.last.x - hx, tr.last.y - hy) < 0.8f * w) { at.touched = true; if (at.since < 0) at.since = t }
         if (!at.touched) {
             if (t > at.deadline) return finish(at, ShotResult.MISS, t)
             return null
         }
+        // Seguida sem interrupção numa queda livre que passou por fora do aro e já está abaixo dele: não encostou em nada, errou.
+        if (tr.last.tMs == t && at.below.isEmpty() && tr.pts.size >= 7 && (tr.last.y - hy) / w in .5f..3f && abs(tr.last.x - hx) > .95f * w && tr.fit.let { it != null && it.error < .12f * w && it.speedY(t) > 0f && abs(it.x(at.crossMs) - hx) > .8f * w }) {
+            at.gone = true; log?.invoke("$t passou por fora do aro"); return finish(at, ShotResult.MISS, t) }
         // Uma bola só por quadro: a maior que pode ser ela. Um pedaço laranja pequeno dentro do aro, quando a bola de
         // verdade está ao lado, é a rede ou o próprio aro (a bola bateu e saiu).
         val ok = found.filter { b -> val dx = (b.x - hx) / w; val dy = (b.y - hy) / w
@@ -804,6 +900,7 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
             if (dy in 0.2f..1.6f && abs(dx) > 1.1f && b.size >= 0.8f * ballPx && at.below.isEmpty() && !at.gone) { at.gone = true; log?.invoke("$t saiu pelo lado") }
             log?.invoke("$t bola? dx=%.2f dy=%.2f tam=%.1f/%.1f laranja=%.2f".format(dx, dy, b.size, ballPx, b.orange))
             at.seen++
+            if (abs(dx) < 1.2f && dy in -1.6f..-.1f && b.size >= .7f * ballPx) at.brim = t
             when {
                 abs(dx) < 0.62f && dy in -1.1f..0.25f -> {
                     at.mouthMs = t; at.deadline = max(at.deadline, t + 800)
@@ -817,7 +914,8 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
                 }
                 dy > 0.25f && dy < 1.9f && abs(dx) < 0.62f || at.below.isNotEmpty() && dy > 0.25f && follows(at.below.last(), b, t) -> {
                     if (at.gone) continue
-                    val entered = (at.mouthMs in (t - 450)..(t - 1)) || (t >= at.crossMs && abs(at.crossX - hx) < 0.5f * w)
+                    val entered = (at.mouthMs in (t - 450)..(t - 1)) || (t >= at.crossMs && abs(at.crossX - hx) < 0.5f * w) ||
+                        abs(dx) < .45f && at.brim in t - 600..t - 1
                     // Da boca do aro até aqui a bola não anda a mais de 11 m/s: mais que isso é outra coisa se mexendo.
                     val from = at.above.lastOrNull()
                     if (at.below.isEmpty() && from != null && t - from.tMs in 1..200 && hypot(b.x - from.x, b.y - from.y) > .25f * w + 11f * w / .457f * (t - from.tMs) / 1000f) continue
@@ -840,6 +938,8 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
             if (depth > 1.35f || (since > 270 && at.make >= 2) || (at.make >= 2 && depth > 0.6f && lost > 130))
                 return finish(at, if (throughNet(at)) ShotResult.MAKE else ShotResult.MISS, t)
         }
+        // A rede e a tabela balançando não seguram o lance: a bola não fica no aro mais do que isto, e outra pode estar vindo.
+        if (at.since >= 0) at.deadline = min(at.deadline, at.since + 2200)
         if (t > at.deadline && at.seen == 0 && t - tr.last.tMs > 1200) {
             attempt = null // a previsão dizia que chegaria ao aro, mas ninguém viu a bola lá
             return null
@@ -971,9 +1071,9 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
             if (at.crossMs - t > 330) continue
             // A bola pode ter saído por cima da imagem: junta a subida com a descida.
             val first = tr.pts.first()
-            (flights + tracks.filter { it !== tr && coasting(it) }).filter { it.last.tMs < first.tMs && mine(it) }.maxByOrNull { it.last.tMs }?.let { up ->
+            (flights + tracks.filter { it !== tr && coasting(it) }).filter { it.last.tMs < first.tMs && mine(it) && it.pts.first().tMs > counted /* o voo de um lance já contado não vira começo de outro */ }.maxByOrNull { it.last.tMs }?.let { up ->
                 val f = up.fit!!
-                if (abs(f.x(first.tMs) - first.x) < 2.5f * w && up.last.y < hy + 2 * w) at.arc.addAll(0, up.pts)
+                if (abs(f.x(first.tMs) - first.x) < 2.5f * w && abs(f.y(first.tMs) - first.y) < 3.5f * w && up.last.y < hy + 2 * w) at.arc.addAll(0, up.pts)
             }
             log?.invoke("$t arremesso aberto: cruza x=%.2f em %d ms, pts=%d".format((at.crossX - hx) / w, at.crossMs - t, tr.pts.size))
             attempt = at
@@ -994,6 +1094,9 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
 
     private fun finish(at: Attempt, outcome: ShotResult, t: Long): Shot {
         attempt = null
+        left = at.gone
+        counted = t; clean = at.track.pts.let { p -> val g = Parabola.fit(p.filter { it.tMs <= at.crossMs + 60 }); p.size >= 8 && g != null && p.last().tMs - p.first().tMs >= 380 && g.error < .1f * w + .8f && 2 * g.a / gravity in .6f..1.6f }
+        proof = at.arc.size >= 6 && (at.crossDx != null || at.gone || at.below.size >= 2 || at.above.size >= 3)
         // Cruzou a altura do aro, ou foi vista tão baixa que já estava entre os ferros.
         rim = (at.crossDx ?: at.up?.takeIf { it.second > -.25f }?.first)?.let { Triple(at.up!!.third, it, at.fit.speedY(at.crossMs) / w) }
         aimed = Triple(at.crossMs, (at.crossX - hx) / w, (at.track.last.y - hy) / w)
@@ -1011,5 +1114,5 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
         return withArc(Shot(result, at.arc.first().tMs, t, trace(at.arc, at.crossMs, result == ShotResult.MAKE), release,
             (-at.fit.angle(at.crossMs)).takeIf { it > 5f }, peak?.let { (hy - it) / w * 0.457f }, shooter(at.arc, at.crossMs), at.crossMs), at.arc, at.crossMs)
     }
-    private companion object { val NONE = ByteArray(0); const val GAP = 48L; const val TW = 32; const val TH = 32 }
+    private companion object { val NONE = ByteArray(0); const val GAP = 48L; val DIAG = System.getenv("CHUA_RASTRO") != null; val GAPS = longArrayOf(260, 430, 620); val PULLS = floatArrayOf(.85f, 1.15f); const val TW = 32; const val TH = 32 }
 }

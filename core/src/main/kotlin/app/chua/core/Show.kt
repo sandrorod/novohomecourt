@@ -11,13 +11,13 @@ object Head {
 }
 
 /**
- * Show de drible: 30 segundos de drible livre, com nota no fim.
+ * Show de drible: drible livre por um tempo escolhido, com nota no fim.
  *
  * Cada drible vale 1. Trocar de mão, acelerar e emendar duas trocas valem mais, e a sequência sem parar multiplica tudo.
  * De tempos em tempos sai um pedido do técnico, escolhido pelo que está faltando; atender dá bônus.
  * Só mede o que a câmera mostra: o que não apareceu fica sem nota.
  */
-class Show(/** Rosto de quem olha para a frente, medido na contagem; sem ele, um valor comum. */ private val level: Float? = null) {
+class Show(/** Rosto de quem olha para a frente, medido na contagem; sem ele, um valor comum. */ private val level: Float? = null, /** Tempo de exercício. */ private val length: Long = LENGTH) {
     enum class Move(val text: String, val points: Int) { PLAIN("", 1), FAST("Rápido", 2), SWAP("Troca", 2), DOUBLE("Dupla", 3) }
     /** O pedido na tela e o que a voz diz. */
     enum class Ask(val text: String, val voice: String) {
@@ -84,7 +84,7 @@ class Show(/** Rosto de quem olha para a frente, medido na contagem; sem ele, um
 
     private fun coach(t: Long, pace: Int, legs: Legs, dt: Long) {
         val a = ask
-        if (a == null) { if (t < restAt || beats < 3 || t - t0 > LENGTH - 4500) return
+        if (a == null) { if (t < restAt || beats < 3 || t - t0 > length - 4500) return
             val need = buildList { if (t - swapAt > 4000) add(Ask.SWAP); if (legs.seen && lowAvg < .35f) add(Ask.LOW); if (up != null && upAvg < .4f) add(Ask.HEAD); if (pace in 1..129) add(Ask.FAST); if (t - swapAt < 4000) add(Ask.DOUBLE) }
             // Nunca o mesmo pedido duas vezes seguidas, a não ser que só ele faça falta.
             val pick = need.firstOrNull { it != before } ?: need.firstOrNull() ?: return

@@ -60,6 +60,8 @@ class Store(private val ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 7
     var sideView get() = sideP.v; set(v) = sideP.set(v)
     private val recVoiceP = flag("grava_voz", true); private val recNetP = flag("grava_cesta", true); private val recFireP = flag("grava_fogo", true); private val recCallP = flag("grava_apito", true)
     /** Na gravação do treino: o que entra no vídeo, à parte do que toca durante o treino. */
+    private val recAllP = flag("grava_tudo", false); /** O vídeo guarda o treino inteiro, sem corte; senão, só os lances. */ var recAll get() = recAllP.v; set(v) = recAllP.set(v)
+    private var pinV by mutableStateOf(PinStyle.entries.firstOrNull { it.id == prefs.getString("pino", null) } ?: PinStyle.NAME); /** O que vai em cima da cabeça de cada jogador. */ var pin get() = pinV; set(v) { pinV = v; prefs.edit().putString("pino", v.id).apply() }
     var recVoice get() = recVoiceP.v; set(v) = recVoiceP.set(v)
     var recNet get() = recNetP.v; set(v) = recNetP.set(v)
     var recFire get() = recFireP.v; set(v) = recFireP.set(v)
@@ -332,7 +334,7 @@ class Progress(store: Store, player: Player) {
     }
     /** Melhor marca de cada treino: pontos, ou cestas no arremesso. */
     private val bests: Map<String, Float> = sessions.filter { s -> Drills.byIdOrNull(s.drill)?.let(s::fair) != false }.groupBy { it.drill }.mapValues { e -> e.value.maxOf { it.score ?: it.made.toFloat() } }
-    fun best(d: Drill): Float? = bests[d.id]
+    fun best(d: Drill): Float? = if (d.id == Drills.show.id) sessions.filter { it.drill == d.id && it.fair(d) }.maxOfOrNull { it.score ?: 0f } else bests[d.id]
     /** Exercícios diferentes, sessões e segundos praticados de uma categoria. */
     fun practice(g: Group): Triple<Int, Int, Int> { val l = sessions.filter { Drills.byIdOrNull(it.drill)?.group == g }; return Triple(l.map { it.drill }.distinct().size, l.size, l.sumOf { it.seconds }) }
     fun stars(d: Drill) = best(d)?.let { d.starsFor(it) } ?: 0

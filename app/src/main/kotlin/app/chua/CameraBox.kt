@@ -49,7 +49,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * analisada é a mesma fração da tela. [onFrame] roda numa thread própria, um quadro por vez.
  */
 @OptIn(ExperimentalCamera2Interop::class)
-@Composable fun CameraBox(front: Boolean, zoom: Float, rotation: Int, onZoomMax: (Float) -> Unit, onError: (String) -> Unit, /** Distância focal em fração do lado maior da imagem, quando o aparelho informa. */ onLens: (Float) -> Unit = {}, /** Recebe antes a imagem no tamanho original, na linha da câmera. */ raw: ((List<FrameMaker.Plane>, android.graphics.Rect, Int, Long) -> Unit)? = null, onFrame: (Frame) -> Unit) {
+@Composable fun CameraBox(front: Boolean, zoom: Float, rotation: Int, onZoomMax: (Float) -> Unit, onError: (String) -> Unit, /** Distância focal em fração do lado maior da imagem, quando o aparelho informa. */ onLens: (Float) -> Unit = {}, /** Recebe antes a imagem no tamanho original, na linha da câmera. */ raw: ((List<FrameMaker.Plane>, android.graphics.Rect, Int, Long) -> Unit)? = null, /** Só gravar: a imagem vai para o vídeo e nada é analisado. */ film: androidx.camera.video.VideoCapture<androidx.camera.video.Recorder>? = null, onFrame: (Frame) -> Unit) {
     val ctx = LocalContext.current; val owner = LocalLifecycleOwner.current
     val view = remember { PreviewView(ctx).apply { scaleType = PreviewView.ScaleType.FIT_CENTER; implementationMode = PreviewView.ImplementationMode.COMPATIBLE } }
     var camera by remember { mutableStateOf<Camera?>(null) }
@@ -86,8 +86,8 @@ import java.util.concurrent.atomic.AtomicInteger
                 }
                 val tall = rotation == Surface.ROTATION_0 || rotation == Surface.ROTATION_180
                 val port = ViewPort.Builder(if (tall) Rational(9, 16) else Rational(16, 9), rotation).build()
-                p.unbindAll(); mine = listOf(preview, an)
-                camera = p.bindToLifecycle(owner, pick, UseCaseGroup.Builder().setViewPort(port).addUseCase(preview).addUseCase(an).build())
+                film?.targetRotation = rotation; val second: androidx.camera.core.UseCase = film ?: an; p.unbindAll(); mine = listOf(preview, second)
+                camera = p.bindToLifecycle(owner, pick, UseCaseGroup.Builder().setViewPort(port).addUseCase(preview).addUseCase(second).build())
                 onZoomMax(camera!!.cameraInfo.zoomState.value?.maxZoomRatio?.coerceAtMost(5f) ?: 1f)
             } catch (t: Throwable) { onError("Não consegui abrir a câmera. Feche outros apps que a estejam usando e tente de novo.") }
         }, ContextCompat.getMainExecutor(ctx))
