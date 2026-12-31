@@ -3,6 +3,7 @@ package app.chua
 import app.chua.core.Cue
 import app.chua.core.Hand
 import app.chua.core.MoveGame
+import app.chua.core.Show
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
@@ -22,7 +23,8 @@ class FalasTest {
         val alturas = listOf(Hand.R, Hand.L).flatMap { h -> (0..2).map { Beat(h, it, false, 0).name } }
         alturas.forEach { add("$it. Joelhos dobrados. Vai!") }; alturas.forEach { add("Descanse. Depois, ${it.lowercase()}") }
         add("Empate")
-        for (d in Drills.all) add(d.spoken())
+        for (d in Drills.all + Drills.closed) add(d.spoken())
+        Show.Ask.entries.forEach { add(it.voice) }; ShootGame.TALK.forEach(::add)
         for (n in 5..90) add("$n centímetros"); for (n in 5..90) add("Melhor salto, $n centímetros")
         return f.toList() }
 

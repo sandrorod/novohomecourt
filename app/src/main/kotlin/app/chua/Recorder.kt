@@ -53,7 +53,7 @@ class Recorder(private val ctx: Context, fw: Int, fh: Int, private val cut: Bool
     @Volatile var fire = false
     /** Desenho a mais por cima da imagem, em pixels do quadro (Raio-X). */ @Volatile var over: ((Canvas, Int, Int, Long) -> Unit)? = null
     @Volatile var made = 0; @Volatile var total = 0; @Volatile var goal: Int? = null; @Volatile var spot: String? = null
-    /** Com dois jogadores: nome, cestas e arremessos de cada um. */ @Volatile var duo: List<Triple<String, Int, Int>>? = null
+    /** Com dois jogadores: nome, número grande e o que vai ao lado dele. */ @Volatile var duo: List<Triple<String, Int, String>>? = null
     /** Último arremesso: arco em larguras de aro a partir do aro, se entrou e quando (relógio do aparelho). */
     @Volatile var last: Triple<List<Pair<Float, Float>>, Boolean, Long>? = null
     /** Arcos de todos os arremessos (histórico ligado) ou nulo. */
@@ -214,9 +214,9 @@ class Recorder(private val ctx: Context, fw: Int, fh: Int, private val cut: Bool
             fill.color = 0xB80A0B0D.toInt(); c.drawRoundRect(RectF(m, m, m + maxOf(bw, nw) + 2 * m, m + 58 * s), 12 * s, 12 * s, fill)
             text.textSize = 30 * s; text.color = green; c.drawText(big, 2 * m, m + 32 * s, text)
             text.textSize = 12 * s; text.color = 0xB8FFFFFF.toInt(); c.drawText(note, 2 * m, m + 49 * s, text); return }
-        duo?.let { l -> val wide = l.map { (n, _, _) -> text.textSize = 12 * s; maxOf(text.measureText(n.take(14)), 52 * s) }
+        duo?.let { l -> val wide = l.map { (n, _, _) -> text.textSize = 12 * s; maxOf(text.measureText(n.take(14)), (if (l.any { it.third.length > 4 }) 84 else 52) * s) }
             fill.color = 0xB80A0B0D.toInt(); c.drawRoundRect(RectF(m, m, m + wide.sum() + 44 * s, m + 58 * s), 12 * s, 12 * s, fill); var x = 2 * m
-            for ((i, p) in l.withIndex()) { val k = if (i == 0) green else 0xFF4FB3FF.toInt(); text.color = k; text.textSize = 26 * s; c.drawText("${p.second}", x, m + 27 * s, text); text.color = 0xB8FFFFFF.toInt(); val q = text.measureText("${p.second}"); text.textSize = 14 * s; c.drawText("/${p.third}", x + q + 2 * s, m + 27 * s, text)
+            for ((i, p) in l.withIndex()) { val k = if (i == 0) green else 0xFF4FB3FF.toInt(); text.color = k; text.textSize = 26 * s; c.drawText("${p.second}", x, m + 27 * s, text); text.color = 0xB8FFFFFF.toInt(); val q = text.measureText("${p.second}"); text.textSize = 14 * s; c.drawText(p.third, x + q + 2 * s, m + 27 * s, text)
                 text.color = k; text.textSize = 12 * s; c.drawText(p.first.take(14), x, m + 46 * s, text); x += wide[i] + 18 * s }
             said(c, s, m); return }
         // Placar compacto no canto, no mesmo estilo da tela.

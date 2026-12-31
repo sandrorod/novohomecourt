@@ -6,6 +6,7 @@ O app só fala em voz natural as frases que estão gravadas em `servidor/vozes/a
 
 1. Atualize a lista: rode `./gradlew :app:testDebugUnitTest --tests app.chua.FalasTest`. O `grava.py` lê direto de `app/build/falas.txt`.
 2. Abra o estúdio no Kaggle (grátis, 30 h de placa por semana): notebook com **Settings > Accelerator > GPU T4 x2** e internet ligada, e rode a célula do audio.cpp, a do notebook `colab_audio_cpp.ipynb` do projeto. O endereço `https://….trycloudflare.com` muda a cada vez.
+   Se aparecer "CUDA::cuda_driver ... not found", a versão mais nova do audio.cpp não traz o pacote CUDA 12.8 que a célula procura. Fixe a última que traz, trocando no texto da célula `0xShug0/audio.cpp/releases/latest` por `0xShug0/audio.cpp/releases/tags/v0.9.9` (só esse endereço: o do `cloudflared` continua em `latest`).
 3. Na pasta `ferramentas/vozes`, com `REFS` = pasta das amostras da voz (fica só no Drive, não vai para o GitHub):
 
        python3 grava.py grava   URL "$REFS" trabalho amigo-agil

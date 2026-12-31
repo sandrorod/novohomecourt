@@ -20,6 +20,9 @@ const scrypt = promisify(crypto.scrypt)
 const PAGINA_EXCLUIR = readFileSync(new URL('./excluir.html', import.meta.url), 'utf8')
 const PAGINA_MASTER = readFileSync(new URL('./master.html', import.meta.url), 'utf8')
 /** Mudou o texto dos termos ou da privacidade: mude a versão, e o app pede um novo aceite. */
+/** Funções fechadas do app, liberadas conta a conta no painel. */
+const EM_TESTE = ['raiox', 'show_drible', 'um_contra_um']
+
 export const VERSAO_TERMOS = '6'
 const COMUNS = new Set(['123456', '1234567', '12345678', '123456789', 'senha123', 'password', 'qwerty', 'qwerty123', '11111111', '00000000', 'basquete'])
 const sha = s => crypto.createHash('sha256').update(s).digest('hex')
@@ -560,11 +563,11 @@ export function criarApp(db, opcoes = {}) {
     const times = await q("SELECT t.nome, m.ativo, m.convite FROM chua_membros m JOIN chua_times t ON t.id=m.time_id WHERE m.conta_id=$1", [c.id])
     return { id: c.id, email: c.email, nome: c.nome, criada_em: c.criada_em, ultimo_acesso: Math.max(Number(c.usou_em ?? 0), entrou ? new Date(entrou.criado_em).getTime() : 0) || null, plano, treinos: tr?.n ?? 0, ultimo_treino: tr?.ultimo ? Number(tr.ultimo) : null,
       jogadores: daqui ? dentro.length : 1, inativos: daqui ? dentro.filter(m => !m.ativo).length : 0,
-      foto: await fotoDe(c.id), celular: login ? login.aparelho || 'celular' : null, time: t ? { nome: t.nome, atletas } : null, times, master: masters.has(c.email), raiox: !!c.raiox }
+      foto: await fotoDe(c.id), celular: login ? login.aparelho || 'celular' : null, time: t ? { nome: t.nome, atletas } : null, times, master: masters.has(c.email), raiox: !!c.raiox, show_drible: !!c.show_drible, um_contra_um: !!c.um_contra_um }
   }
   painel.get('/contas', master(async (req, res) => {
     const busca = limpa(req.query.busca), filtro = String(req.query.filtro ?? ''), POR = 20
-    const todas = await q('SELECT id, email, nome, criada_em, raiox, usou_em FROM chua_contas ORDER BY id DESC'), achadas = todas.filter(c => !busca || c.email.toLowerCase().includes(busca) || c.nome.toLowerCase().includes(busca))
+    const todas = await q('SELECT id, email, nome, criada_em, raiox, show_drible, um_contra_um, usou_em FROM chua_contas ORDER BY id DESC'), achadas = todas.filter(c => !busca || c.email.toLowerCase().includes(busca) || c.nome.toLowerCase().includes(busca))
     const grupos = await gruposDasContas(), no = f => achadas.filter(c => !f || grupos(c.id).includes(f)), l = no(filtro)
     const paginas = Math.max(1, Math.ceil(l.length / POR)), pagina = Math.min(paginas, Math.max(1, parseInt(req.query.pagina) || 1)) // só as contas da página são lidas por inteiro
     res.json({ total: todas.length, encontradas: l.length, pagina, paginas, numeros: Object.fromEntries(['', 'FREE', 'PRO', 'TEAM', 'ATLETA'].map(f => [f, no(f).length])), contas: await Promise.all(l.slice((pagina - 1) * POR, pagina * POR).map(contaMaster)) })
@@ -576,7 +579,7 @@ export function criarApp(db, opcoes = {}) {
     for (const m of await q('SELECT m.conta_id, m.convite, m.ativo, t.admin_id FROM chua_membros m JOIN chua_times t ON t.id=m.time_id WHERE m.conta_id IS NOT NULL')) { atletas.add(m.conta_id); if (m.convite === 'aceito' && m.ativo && tipo(m.admin_id) === 'TEAM') pagos.add(m.conta_id) }
     return id => [tipo(id) ?? (pagos.has(id) ? null : 'FREE'), atletas.has(id) ? 'ATLETA' : null].filter(Boolean)
   }
-  const contaOu404 = async id => { const c = await um('SELECT id, email, nome, criada_em, raiox, usou_em FROM chua_contas WHERE id=$1', [id]); if (!c) throw new Erro(404, 'sem_conta', 'Conta não encontrada'); return c }
+  const contaOu404 = async id => { const c = await um('SELECT id, email, nome, criada_em, raiox, show_drible, um_contra_um, usou_em FROM chua_contas WHERE id=$1', [id]); if (!c) throw new Erro(404, 'sem_conta', 'Conta não encontrada'); return c }
   painel.get('/contas/:id', master(async (req, res) => {
     const c = await contaOu404(req.params.id)
     const assinaturas = (await assinaturasDe(c.id)).map(a => ({ id: a.id, origem: a.codigo.startsWith('vip:') ? 'vip' : a.codigo.startsWith('manual:') ? 'manual' : 'greenn', plano: a.plano, vagas: a.vagas, status: a.status, vence_em: Number(a.vence_em) }))
@@ -697,11 +700,11 @@ export function criarApp(db, opcoes = {}) {
     if (c.id !== req.master) await q('DELETE FROM chua_master_sessoes WHERE conta_id=$1', [c.id])
     res.json({ ok: true })
   }))
-  // Função em teste: o Raio-X do arremesso só aparece no app das contas liberadas aqui.
-  painel.post('/contas/:id/raiox', master(async (req, res) => {
+  // Funções em teste: só aparecem no app das contas liberadas aqui. O nome da coluna sai desta lista, nunca do pedido.
+  for (const f of EM_TESTE) painel.post(`/contas/:id/${f}`, master(async (req, res) => {
     const c = await contaOu404(req.params.id); if (typeof req.body?.liberar !== 'boolean') throw new Erro(400, 'dados_invalidos', 'Diga se é para liberar ou tirar')
-    await q('UPDATE chua_contas SET raiox=$2 WHERE id=$1', [c.id, req.body.liberar]); await anotar(req, req.body.liberar ? 'liberou_raiox' : 'tirou_raiox', c.id)
-    res.json({ ok: true, raiox: req.body.liberar })
+    await q(`UPDATE chua_contas SET ${f}=$2 WHERE id=$1`, [c.id, req.body.liberar]); await anotar(req, `${req.body.liberar ? 'liberou' : 'tirou'}_${f}`, c.id)
+    res.json({ ok: true, [f]: req.body.liberar })
   }))
   painel.post('/contas/:id/desconectar', master(async (req, res) => {
     const c = await contaOu404(req.params.id)
@@ -714,7 +717,7 @@ export function criarApp(db, opcoes = {}) {
     res.json({ autorizacoes: await autorizacoesDe(b ? "(lower(COALESCE(email,'')) LIKE $1 OR lower(COALESCE(nome,'')) LIKE $1 OR lower(COALESCE(responsavel,'')) LIKE $1)" : '$1=$1', [`%${b}%`]) })
   }))
   // A página Registros: 20 por página, com busca e tipo. parte = autorizacoes, painel (o que o master fez) ou greenn.
-  const GRUPOS = { conta: ['editou_conta', 'trocou_senha', 'liberou_raiox', 'tirou_raiox', 'desconectou', 'apagou_conta', 'tirou_foto', 'criou_conta'], plano: ['definiu_plano', 'deu_plano', 'tirou_plano'], pagamento: ['incluiu_pagamento', 'editou_pagamento', 'apagou_pagamento'], mensagem: ['enviou_mensagem', 'reenviou_mensagem', 'apagou_mensagem', 'criou_regra_de_mensagem', 'editou_regra_de_mensagem', 'ligou_regra_de_mensagem', 'pausou_regra_de_mensagem', 'apagou_regra_de_mensagem'], acesso: ['entrou', 'ligou_2fa'] }
+  const GRUPOS = { conta: ['editou_conta', 'trocou_senha', ...EM_TESTE.flatMap(f => [`liberou_${f}`, `tirou_${f}`]), 'desconectou', 'apagou_conta', 'tirou_foto', 'criou_conta'], plano: ['definiu_plano', 'deu_plano', 'tirou_plano'], pagamento: ['incluiu_pagamento', 'editou_pagamento', 'apagou_pagamento'], mensagem: ['enviou_mensagem', 'reenviou_mensagem', 'apagou_mensagem', 'criou_regra_de_mensagem', 'editou_regra_de_mensagem', 'ligou_regra_de_mensagem', 'pausou_regra_de_mensagem', 'apagou_regra_de_mensagem'], acesso: ['entrou', 'ligou_2fa'] }
   // ---------- bloqueios: IPs que tentaram e-mail temporário e domínios a mais que o master bloqueou
   const bloqueio = r => ({ id: r.id, ip: r.ip, email: r.email, motivo: r.motivo, em: Number(r.em), liberado_em: r.liberado_em == null ? null : Number(r.liberado_em), liberado_por: r.liberado_por, ativo: r.liberado_em == null && Number(r.em) > agora() - DIA })
   painel.get('/bloqueios', master(async (_req, res) => {
@@ -1310,7 +1313,7 @@ export function criarApp(db, opcoes = {}) {
   const pagamentosDe = async contaId => (await q('SELECT * FROM chua_pagamentos WHERE conta_id=$1 ORDER BY pago_em DESC, id DESC LIMIT 100', [contaId])).map(r => pagamentoPublico(r))
 
   async function eu(id) {
-    const c = await um('SELECT id, email, nome, altura, visual, criada_em, sem_senha, email_confirmado_em, raiox FROM chua_contas WHERE id=$1', [id]); c.foto = await fotoDe(id)
+    const c = await um('SELECT id, email, nome, altura, visual, criada_em, sem_senha, email_confirmado_em, raiox, show_drible, um_contra_um FROM chua_contas WHERE id=$1', [id]); c.foto = await fotoDe(id)
     c.criada_em = new Date(c.criada_em).getTime()
     // Sem envio de e-mail não há o que confirmar. Compra esperando: foi paga com este e-mail e só é liberada depois da confirmação.
     c.confirmar_email = !!correio && c.email_confirmado_em == null; delete c.email_confirmado_em

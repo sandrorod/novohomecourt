@@ -86,6 +86,10 @@ class Players {
     /** Quem está agora deste lado do aro. */
     fun side(lane: Int, hoop: Hoop): Int = now.filter { (it.box.cx - hoop.cx) * lane > 0 }.singleOrNull()?.who ?: if (lane < 0) 0 else 1
 
+    /** Com uma bola só: quem é o jogador que estava em [f]. Nulo na dúvida. */
+    fun at(f: Feet): Int? { var v = 0f; for (p in past) if (abs(p.t - f.tMs) <= 450 && abs(p.box.cx - f.x) < .3f * p.box.h) { val k = 1f - abs(p.box.cx - f.x) / (.3f * p.box.h); v += k * if (ready) p.edge else if (p.who == 0) .2f else -.2f }
+        return if (abs(v) < .1f) null else if (v > 0) 0 else 1 }
+
     /** De quem é o arremesso que saiu de [f]; [lane] = lado do aro de onde a bola veio. */
     fun owner(f: Feet?, lane: Int): Int { val side = past.filter { f == null || abs(it.t - f.tMs) < 1500 }
         if (f != null && ready && !twins) { var v = 0f

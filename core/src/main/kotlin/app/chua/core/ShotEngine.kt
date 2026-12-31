@@ -25,6 +25,7 @@ data class Shot(
     /** De onde saiu, se o modelo de visão viu o arremessador. */ val from: Feet? = null,
     /** Chegada ao aro, para quando não há arco. */ val rimAt: Long? = null,
     /** Com dois jogadores ao mesmo tempo: de quem é (0 ou 1). */ val who: Int = -1,
+    /** No 1 contra 1: a que distância, em metros, estava quem marcava. */ val gap: Float? = null,
 ) {
     /** Quando a bola chegou à altura do aro [h], descendo. */
     fun rimMs(h: Hoop): Long { if (arc.size < 2) return rimAt ?: endMs; val k = arc.indices.minBy { arc[it].y }
@@ -410,7 +411,8 @@ class ShotEngine(hoop: Hoop, model: Frame? = null, private val guided: Boolean =
         log?.invoke("modelo diz $v sobre ${h.result}")
         // Na hora em que a bola deveria estar no aro o modelo a viu longe dele: era outra coisa se mexendo.
         // (objetos parados que parecem bola não contam; com duas bolas em quadra não dá para afirmar nada)
-        fun still(p: Spot) = spots.any { q -> abs(q.t - p.t) > 600 && hypot(q.x - p.x, q.y - p.y) < .15f * w }
+        // Se a física acompanhou a bola até a rede, basta um quarto de segundo parado no chão: tênis, segunda bola, mochila.
+        fun still(p: Spot): Boolean { val rest = if (h.result == ShotResult.MAKE && p.y > hy + 3 * w) 240 else 600; return spots.any { q -> abs(q.t - p.t) > rest && hypot(q.x - p.x, q.y - p.y) < .15f * w } }
         val mid = spots.filter { it.t in h.startMs + (h.endMs - h.startMs) * 2 / 5..h.endMs + 300 && !still(it) }
         log?.invoke("meio: " + mid.joinToString(" ") { "%d:%.1f,%.1f".format(it.t, (it.x - hx) / w, (it.y - hy) / w) })
         val far = mid.map { hypot((it.x - hx) / w, (it.y - hy) / w) }

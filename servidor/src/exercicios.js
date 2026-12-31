@@ -112,7 +112,9 @@ export const EXERCICIOS = {
     soletrar: 'Soletrar',
   },
 }
-const ACHA = Object.fromEntries(Object.entries(EXERCICIOS).flatMap(([tipo, l]) => Object.entries(l).map(([id, nome]) => [id, { nome, tipo }])))
+/** Em teste, só em contas liberadas: têm nome no histórico do painel, mas não entram na lista dos exercícios. */
+export const FECHADOS = { 'Em teste': { show_drible: 'Show de drible', um_contra_um: '1 contra 1' } }
+const ACHA = Object.fromEntries(Object.entries({ ...EXERCICIOS, ...FECHADOS }).flatMap(([tipo, l]) => Object.entries(l).map(([id, nome]) => [id, { nome, tipo }])))
 export const exercicio = id => Object.hasOwn(ACHA, id) ? ACHA[id] : null
 
 const lista = l => l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} e ${l.at(-1)}`

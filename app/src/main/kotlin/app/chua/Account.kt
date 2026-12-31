@@ -72,6 +72,8 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
     var kicked by mutableStateOf(false)
     val signedIn get() = token != null
     /** Função em teste: o Raio-X do arremesso, liberado conta a conta no painel. */ private var lab by mutableStateOf(false); val canLab get() = signedIn && lab
+    /** Show de drible e 1 contra 1, também em teste e liberadas conta a conta no painel. */ private var closed by mutableStateOf(setOf<String>())
+    fun can(d: Drill) = Drills.closed.none { it.id == d.id } || signedIn && d.id in closed
     val admin get() = store.plan.tierAt() == Tier.TEAM
 
     private suspend fun call(method: String, path: String, body: Any? = null, auth: Boolean = true, wait: Int = 15000): Reply = withContext(Dispatchers.IO) {
@@ -213,7 +215,7 @@ class Account(private val store: Store, private val base: String = BuildConfig.A
 
     /** O que as telas mostram da conta. Fica guardado no aparelho: abre na hora, mesmo sem internet ou depois de atualizar o app. */
     private fun show(eu: JSONObject) {
-        eu.optJSONObject("conta")?.let { noPassword = it.optBoolean("sem_senha"); unconfirmed = it.optBoolean("confirmar_email"); boughtWaiting = it.optBoolean("compra_esperando"); lab = it.optBoolean("raiox"); photoAt = if (it.isNull("foto")) 0L else it.optLong("foto") }
+        eu.optJSONObject("conta")?.let { noPassword = it.optBoolean("sem_senha"); unconfirmed = it.optBoolean("confirmar_email"); boughtWaiting = it.optBoolean("compra_esperando"); lab = it.optBoolean("raiox"); closed = buildSet { if (it.optBoolean("show_drible")) add(Drills.show.id); if (it.optBoolean("um_contra_um")) add(Drills.versus.id) }; photoAt = if (it.isNull("foto")) 0L else it.optLong("foto") }
         invites = eu.optJSONArray("convites")?.let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o -> Invite(o.getLong("id"), o.getString("time")) } } }.orEmpty()
         joined = eu.optJSONArray("times")?.let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o -> o.getLong("id") to o.optString("nome") } } }.orEmpty()
         fun pays(k: String) = eu.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o ->

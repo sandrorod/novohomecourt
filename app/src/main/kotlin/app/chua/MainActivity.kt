@@ -106,7 +106,7 @@ class MainActivity : ComponentActivity() {
         if (BuildConfig.TEST) TestFlags.cut = intent.hasExtra("corte"); if (BuildConfig.TEST) TestFlags.rec = intent.hasExtra("grava")
         // Só na versão de teste: abre um treino direto, com um vídeo no lugar da câmera.
         val test = if (BuildConfig.TEST) intent.getStringExtra("treino")?.let { d -> val v = intent.getStringExtra("video")?.let(Uri::parse); val k = Drills.byId(d); if (k.warm != null) Screen.Guide(k) else if (intent.hasExtra("raiox")) Screen.Shoot(k, listOf(store.player), v, xray = true) else if (k.mode == null) Screen.Shoot(k, if (k.duel) (listOf(store.player) + store.trainers().filter { it.id != store.player.id } + Player(GUEST, "Convidado", 170)).take(2) else listOf(store.player), v) else Screen.Moves(k, v) } else null
-        if (BuildConfig.TEST) Drills.all.forEach { it.demo() } // um treino novo sem demonstração própria para o app aqui, na versão de teste
+        if (BuildConfig.TEST) (Drills.all + Drills.closed).forEach { it.demo() } // um treino novo sem demonstração própria para o app aqui, na versão de teste
         if (BuildConfig.TEST && intent.hasExtra("exemplos")) { val rnd = kotlin.random.Random(4); fun one(id: String, n: Int, rate: Float): Long { val d = Drills.byId(id); val ses = store.startSession(store.player.id, id); val l = List(n) { rnd.nextFloat() < rate }
                 l.forEachIndexed { i, m -> val sp = if (d.route.isNotEmpty()) d.route[i / (d.perSpot ?: 5) % d.route.size] else Spot.entries[rnd.nextInt(Spot.entries.size)]; val w = 9f + rnd.nextFloat() * 3; val end = if (m) 0f else .6f; val top = 4f + rnd.nextFloat() * 1.6f; val x = (.5f - sp.x) * 14.2f + rnd.nextFloat() * .5f; val y = sp.y * 11f - 1f + rnd.nextFloat() * .4f
                     val sid = store.addShot(ses, SavedShot(0, i * 2600L, m, sp, 50f, 44f, 3.9f, List(15) { k -> val q = k / 14f; (-w * (1 - q) + end * q) to (3.4f * (1 - q) - top * 4 * q * (1 - q)) }, x, y)); store.setPlace(sid, sp, x, y) }
@@ -165,16 +165,19 @@ class MainActivity : ComponentActivity() {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> asked = false; if (ok) pending?.let { screen = it } else denied = true; pending = null }
     fun withCamera(s: Screen) { if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) screen = s else pending = s }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) screen = Screen.Shoot(Drills.shooting.first(), listOf(store.player), u) }
+    /** 1 contra 1 por um vídeo da galeria: primeiro o vídeo, depois quem são os dois. */ var clip by remember { mutableStateOf<Uri?>(null) }
+    val pickDuel = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) { clip = u; rival = Drills.versus } }
     /** Raio-X do arremesso: vale e gasta como o arremesso livre. */
     val pickRay = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) { origin = Screen.Ray(); screen = Screen.Shoot(Drills.shooting.first(), listOf(store.player), u, xray = true) } }
     /** O que fazer depois de escolher o atleta no aviso. */
     var after by remember { mutableStateOf<(() -> Unit)?>(null) }
-    fun start(asked: Drill, plan: CoachPlan? = null) { var d = asked; origin = (screen as? Screen.Intro)?.from ?: Screen.Tabs; store.blocked(d)?.let { block = it; after = { start(d, plan) }; return }; store.next = null
+    fun start(asked: Drill, plan: CoachPlan? = null) { var d = asked; if (!account.can(d) && !BuildConfig.TEST) { screen = Screen.Tabs; return }; clip = null; origin = (screen as? Screen.Intro)?.from ?: Screen.Tabs; store.blocked(d)?.let { block = it; after = { start(d, plan) }; return }; store.next = null
         // O treino pode ter mudado enquanto a apresentação estava aberta: vale o de agora.
         plan?.let { p -> val now = account.plansFor(store.player).firstOrNull { it.id == p.id }; if (now != null && d.id in now.drills) { val (w, no) = account.work(now, d, store.player); if (no != null) { block = no; return }; store.next = w?.let { d.id to it }; d = now.drill(d.id) } }
         val rec = plan != null && plan.id in store.recPlans
         if (d.warm != null) screen = Screen.Guide(d) else if (d.mode != null) withCamera(Screen.Moves(d, rec = rec)) else if (d.duel) rival = d else withCamera(Screen.Shoot(d, listOf(store.player), rec = rec)) }
     fun video() { store.blocked(Drills.shooting.first())?.let { block = it; after = { video() }; return }; origin = Screen.Tabs; pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
+    fun duelVideo() { val d = Drills.versus; store.blocked(d)?.let { block = it; after = { duelVideo() }; return }; store.next = null; origin = Screen.Tabs; pickDuel.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
     fun ray(shots: Int?, film: Boolean) { val d = Drills.shooting.first(); store.blocked(d)?.let { block = it; after = { ray(shots, film) }; return }; store.next = null; origin = Screen.Ray()
         if (film) pickRay.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) else withCamera(Screen.Shoot(d.copy(shots = shots), listOf(store.player), xray = true)) }
     fun open(d: Drill) { screen = Screen.Intro(d) }
@@ -201,7 +204,7 @@ class MainActivity : ComponentActivity() {
         is Screen.Intro -> { BackHandler { screen = s.from }; IntroScreen(store, coach, s.drill, { screen = s.from }, { screen = Screen.Past(s.drill, s) }) { start(s.drill, s.plan) } }
         is Screen.Guide -> key(s) { WarmScreen(s.drill, store.player, store, coach) { screen = origin } }
         is Screen.Messages -> { LaunchedEffect(account.signedIn) { if (!account.signedIn) screen = Screen.Tabs }; BackHandler { screen = Screen.Tabs }; Box(Modifier.fillMaxSize().background(Ground).safeDrawingPadding()) { TabPage({ TopBar("Mensagens", { screen = Screen.Tabs }) }) { MessagesScreen(account) { message = it } } } }
-        is Screen.Moves -> key(s) { BodyScreen(s.drill, store.player, s.video, store, coach, s.rec, { val no = store.blocked(s.drill); if (no != null) { block = no; screen = origin } else screen = s.copy(round = s.round + 1) }, { screen = Screen.Past(s.drill, origin) }, { screen = Screen.Story(it, origin) }) { screen = origin } }
+        is Screen.Moves -> key(s) { BodyScreen(s.drill, store.player, s.video, store, coach, s.rec, { val no = store.blocked(s.drill); if (!account.can(s.drill) && !BuildConfig.TEST) screen = Screen.Tabs else if (no != null) { block = no; screen = origin } else screen = s.copy(round = s.round + 1) }, { screen = Screen.Past(s.drill, origin) }, { screen = Screen.Story(it, origin) }) { screen = origin } }
         is Screen.Detail -> { BackHandler { screen = s.from }; val tip = remember { mutableStateOf(false) }; Page(foot = { Tip(tip.value, "Toque num arco para ver só ele") }) { DetailScreen(store, s.id, { tip.value = it }, { screen = Screen.Story(s.id, s) }) { screen = s.from } } }
         is Screen.Shop -> { BackHandler { screen = Screen.Tabs }; Box(Modifier.fillMaxSize().background(Ground).safeDrawingPadding()) { TabPage({ TopBar("Lojinha", { screen = Screen.Tabs }) }) { ShopScreen(account) } } }
         is Screen.Workouts -> { BackHandler { screen = Screen.Tabs }; Page(keep.workScroll) { Head("Treinos", { screen = Screen.Tabs }); BigButton("Montar treino", Modifier.fillMaxWidth().padding(bottom = 10.dp), strong = false, click = make); CoachPlansCard(account, store, store.player, { d, p -> screen = Screen.Intro(d, p, Screen.Workouts) }, null, full = true, edit = { planning = it }, spot = keep.work, picked = { screen = Screen.Tabs; tab = 0 }) } }
@@ -220,7 +223,7 @@ class MainActivity : ComponentActivity() {
                 // Cada item com um quarto da altura: o menu ocupa a lateral inteira.
                 Box(Modifier.weight(1f), Alignment.Center) { NavigationRailItem(tab == i, { choose(i) }, { TabIcon(i, tab == i) }, label = { Fit(t, 12f, min = 7f, weight = FontWeight.Medium) }, colors = NavigationRailItemDefaults.colors(indicatorColor = Raised, selectedTextColor = Ink, unselectedTextColor = Soft)) } } }
             when (tab) {
-            0 -> TrainTab(store, account, make, keep, ::open, { d, p -> screen = Screen.Intro(d, p) }, { screen = Screen.Messages }, { start(Drills.shooting.first()) }, { screen = Screen.Ray() }, { screen = Screen.Past(Drills.shooting.first()) }, { screen = Screen.Shop }, { if (account.signedIn && account.admin && store.player == NOBODY) { tab = 3; aba.value = Page.PLANS } else screen = Screen.Workouts }, { planning = it }) { video() }
+            0 -> TrainTab(store, account, make, keep, ::open, { d, p -> screen = Screen.Intro(d, p) }, { screen = Screen.Messages }, { start(Drills.shooting.first()) }, { screen = Screen.Ray() }, { screen = Screen.Past(Drills.shooting.first()) }, { screen = Screen.Shop }, { if (account.signedIn && account.admin && store.player == NOBODY) { tab = 3; aba.value = Page.PLANS } else screen = Screen.Workouts }, { planning = it }, ::start, ::duelVideo, { screen = Screen.Past(it) }) { video() }
             1 -> HistoryTab(store, keep) { screen = Screen.Detail(it) }
             2 -> ProgressTab(store); else -> SettingsTab(store, account, aba, { screen = Screen.Plans() }) { planning = it } } } } }
     }
@@ -244,11 +247,11 @@ class MainActivity : ComponentActivity() {
         dismissButton = { TextButton({ denied = false }) { Text("Agora não") } }, title = { Text("O app precisa da câmera") }, text = { Text("É por ela que o app conta os arremessos e os movimentos. As imagens não saem do celular.") })
     rival?.let { d -> val others = store.trainers().filter { it.id != store.player.id }
         var guest by remember { mutableStateOf("") }
-        fun play(o: Player) { rival = null; withCamera(Screen.Shoot(d, listOf(store.player, o))) }
-        AlertDialog({ rival = null }, { TextButton({ play(Player(GUEST, guest.trim().ifEmpty { "Convidado" }, 170)) }) { Text("Jogar com convidado") } }, dismissButton = { TextButton({ rival = null }) { Text("Cancelar") } }, title = { Text("Contra quem?") }, text = { Column {
+        fun play(o: Player) { rival = null; val v = clip; clip = null; val s = Screen.Shoot(d, listOf(store.player, o), v); if (v != null) screen = s else withCamera(s) }
+        AlertDialog({ rival = null; clip = null }, { TextButton({ play(Player(GUEST, guest.trim().ifEmpty { "Convidado" }, 170)) }) { Text("Jogar com convidado") } }, dismissButton = { TextButton({ rival = null; clip = null }) { Text("Cancelar") } }, title = { Text("Contra quem?") }, text = { Column {
             if (others.isNotEmpty()) { PickPlayer(others, null) { play(it) }; Spacer(Modifier.height(12.dp)) }
             OutlinedTextField(guest, { guest = it.take(20) }, Modifier.fillMaxWidth(), label = { Text("Nome do convidado") }, singleLine = true)
-            Text("O placar do convidado aparece no jogo, mas não fica guardado.", Modifier.padding(top = 8.dp), color = Soft, fontSize = 13.sp) } }) }
+            Text(if (d.versus) "O placar fica no seu histórico. O convidado não precisa de conta." else "O placar do convidado aparece no jogo, mas não fica guardado.", Modifier.padding(top = 8.dp), color = Soft, fontSize = 13.sp) } }) }
     } }
 }
 
@@ -366,7 +369,7 @@ fun shortName(n: String): String { val w = n.trim().split(Regex("\\s+")).filter 
     }
 }
 
-@Composable private fun TrainTab(store: Store, account: Account, plan: () -> Unit, keep: Keep, open: (Drill) -> Unit, work: (Drill, CoachPlan) -> Unit, messages: () -> Unit, shoot: () -> Unit, ray: () -> Unit, past: () -> Unit, shop: () -> Unit, allPlans: () -> Unit, edit: (Planning) -> Unit, video: () -> Unit) {
+@Composable private fun TrainTab(store: Store, account: Account, plan: () -> Unit, keep: Keep, open: (Drill) -> Unit, work: (Drill, CoachPlan) -> Unit, messages: () -> Unit, shoot: () -> Unit, ray: () -> Unit, past: () -> Unit, shop: () -> Unit, allPlans: () -> Unit, edit: (Planning) -> Unit, begin: (Drill) -> Unit, duelVideo: () -> Unit, pastOf: (Drill) -> Unit, video: () -> Unit) {
     val pl = store.player; val p = remember(store.version, pl) { Progress(store, pl) }; val free = Drills.shooting.first(); val side = wide()
     val greet = @Composable { m: Modifier -> Row(m, verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { Fit(LocalDate.now().format(if (side) DAY else TODAY).replaceFirstChar { it.uppercase() }, 14f, color = Soft, min = 7f); Who(store) }
@@ -385,11 +388,22 @@ fun shortName(n: String): String { val w = n.trim().split(Regex("\\s+")).filter 
             Row(Modifier.fillMaxWidth().padding(top = if (side) 8.dp else 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { BigButton("Arremessar", Modifier.weight(1.15f), click = shoot); BigButton(if (side) "Vídeo" else "Usar vídeo", Modifier.weight(1f), strong = false, click = video)
                 Surface(past, Modifier.size(56.dp), shape = RoundedCornerShape(14.dp), color = Raised) { Box(Modifier.semantics { contentDescription = "Histórico do arremesso livre" }, Alignment.Center) { Glyph(Ic.HISTORY) } } }
         } } }
+    // Funções em teste, só nas contas liberadas: cartão largo no começo da área a que pertencem.
+    val star = @Composable { d: Drill, m: Modifier -> Column(m.clip(RoundedCornerShape(20.dp)).background(Card)) {
+        Scene(d, Modifier.fillMaxWidth().height(if (side) 184.dp else 212.dp).clickable(onClickLabel = "Ver como funciona: ${d.name}") { open(d) }, run = true, foot = .93f, scale = .86f)
+        Column(Modifier.padding(horizontal = 18.dp).padding(top = 12.dp, bottom = 18.dp)) {
+            Text(d.name, color = Ink, fontWeight = FontWeight.Bold, fontSize = 22.sp, letterSpacing = (-.2).sp)
+            Fit(if (d.versus) "Uma bola, pontos e erros de cada jogador" else "30 segundos: cada movimento vale ponto", 16f, Modifier.padding(top = 2.dp), color = Soft)
+            Row(Modifier.fillMaxWidth().padding(top = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { BigButton(if (d.versus) "Jogar" else "Driblar", Modifier.weight(1.15f)) { begin(d) }
+                if (d.versus) BigButton("Usar vídeo", Modifier.weight(1f), strong = false, click = duelVideo) else BigButton("Como é", Modifier.weight(1f), strong = false) { open(d) }
+                Surface({ pastOf(d) }, Modifier.size(56.dp), shape = RoundedCornerShape(14.dp), color = Raised) { Box(Modifier.semantics { contentDescription = "Histórico: ${d.name}" }, Alignment.Center) { Glyph(Ic.HISTORY) } } }
+        } } }
     val coach = @Composable { m: Modifier, pad: androidx.compose.ui.unit.Dp -> CoachPlansCard(account, store, pl, work, if (account.signedIn && (account.admin || pl != NOBODY)) plan else null, m, all = allPlans, edit = edit, spot = keep.plans, pad = pad) }
     var set by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }; val scope = rememberCoroutineScope()
     val lists = @Composable { pad: androidx.compose.ui.unit.Dp -> for ((i, g) in Group.entries.withIndex()) {
         Column(Modifier.padding(start = pad, end = pad, top = if (side && i == 0) 4.dp else 28.dp, bottom = 12.dp)) { Text(g.title, style = MaterialTheme.typography.titleLarge); Text(g.about, color = Soft, fontSize = 14.sp); if (g == Group.CONTROL) ControlDone(p) }
         if (g == Group.CONTROL) ControlSets(set, pad) { set = it; scope.launch { keep.rows.getValue(g).scrollToItem(0) } }
+        Drills.closed.firstOrNull { it.group == g && account.can(it) }?.let { star(it, Modifier.padding(start = pad, end = pad, bottom = 12.dp).fillMaxWidth()) }
         LazyRow(state = keep.rows.getValue(g), contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(Drills.all.filter { it.group == g && it.id != free.id && (g != Group.CONTROL || set == null || it.warm?.set == set) }, { it.id }) { d -> Poster(d, p.stars(d)) { open(d) } } } } }
     // Com um treino escolhido, só os exercícios dele, na ordem do treino e com os de hoje marcados.
     val chosen = account.plansFor(pl).firstOrNull { it.id == store.chosenPlan(pl.id) }
@@ -461,7 +475,12 @@ private val TODAY = DateTimeFormatter.ofPattern("EEEE, d 'de' MMMM", Locale("pt"
 /** Dia e hora em que o treino começou. */
 val Session.moment: String get() = day.format(DAY).replaceFirstChar { it.uppercase() } + " às " + java.time.Instant.ofEpochMilli(start).atZone(java.time.ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
 val DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, d 'de' MMM", Locale("pt", "BR"))
-fun Session.headline() = when { Drills.byId(drill).warm != null -> clock(seconds); Drills.byId(drill).contest -> "%.0f pts".format(score ?: 0f); total > 0 -> "$made/$total"; drill == "salto" -> "%.0f cm".format(score); else -> "%.0f".format(score ?: 0f) }
+/** Placar de um 1 contra 1, do lado de quem é o treino: "11 a 8". */
+fun Session.versus() = detail.split(";").firstOrNull { it.startsWith("placar|") }?.substringAfter("|")
+fun Session.rival() = detail.split(";").firstOrNull { it.startsWith("erros de ") }?.removePrefix("erros de ")?.substringBefore("|")
+/** "Vitória", "Derrota" ou "Empate", para quem é o treino. */
+fun Session.outcome() = versus()?.split(" a ")?.map { it.toIntOrNull() ?: 0 }?.let { val b = it.getOrElse(1) { 0 }; if (it[0] > b) "Vitória" else if (it[0] < b) "Derrota" else "Empate" }.orEmpty()
+fun Session.headline() = when { versus() != null -> versus()!!; Drills.byId(drill).warm != null -> clock(seconds); Drills.byId(drill).contest -> "%.0f pts".format(score ?: 0f); total > 0 -> "$made/$total"; drill == "salto" -> "%.0f cm".format(score); else -> "%.0f".format(score ?: 0f) }
 
 /** Acertos e erros numa barra só. */
 @Composable private fun Split(made: Int, total: Int, modifier: Modifier = Modifier) = Canvas(modifier.fillMaxWidth().height(10.dp).semantics { contentDescription = "$made acertos e ${total - made} erros" }) {
@@ -477,7 +496,7 @@ fun Session.headline() = when { Drills.byId(drill).warm != null -> clock(seconds
     val made = shots.count { it.made }; var r = 0; val best = shots.maxOfOrNull { r = if (it.made) r + 1 else 0; r } ?: 0
     var share by remember { mutableStateOf(false) }
     fun text() { val d = Drills.byId(s.drill)
-        val t = if (d.contest) "${d.name}: ${s.headline()}, $made de ${shots.size} bolas. Treinei com o LABS Mais Basquete." else if (shots.isEmpty()) "${d.name}: ${s.headline()}. Treinei com o LABS Mais Basquete." else "${d.name}: $made de ${shots.size} (${pct(made, shots.size)}%), melhor sequência de $best. Treinei com o LABS Mais Basquete."
+        val t = if (s.versus() != null) "${d.name}${s.rival()?.let { " contra $it" }.orEmpty()}: ${s.outcome()} por ${s.headline()}. Acertei $made de ${shots.size} arremessos. Treinei com o LABS Mais Basquete." else if (d.contest) "${d.name}: ${s.headline()}, $made de ${shots.size} bolas. Treinei com o LABS Mais Basquete." else if (shots.isEmpty()) "${d.name}: ${s.headline()}. Treinei com o LABS Mais Basquete." else "${d.name}: $made de ${shots.size} (${pct(made, shots.size)}%), melhor sequência de $best. Treinei com o LABS Mais Basquete."
         ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t), null)) }
     Head(Drills.byId(s.drill).name, back) { Box { TextButton({ share = true }) { Text("Compartilhar") }
         DropdownMenu(share, { share = false }) { DropdownMenuItem({ Text("Story com o resultado") }, { share = false; story() }); DropdownMenuItem({ Text("Só o texto") }, { share = false; text() }) } } }
@@ -493,13 +512,17 @@ fun Session.headline() = when { Drills.byId(drill).warm != null -> clock(seconds
         if (side.size > 5) Pack("Mais números") { side.drop(5).forEachIndexed { i, (k, x) -> Line(null, k, x, last = i == side.size - 6, end = {}, click = null) } } }
     else {
     val d = Drills.byId(s.drill)
-    PastSummary("${pct(made, shots.size)}%", "Acerto", "$made de ${shots.size} arremessos", listOf("Acertos" to "$made", "Erros" to "${shots.size - made}", "Seguidas" to "$best", "Duração" to clock(s.seconds)), Ink)
+    // No 1 contra 1 o que importa é o placar e contra quem; o acerto vem ao lado.
+    val rival = s.rival(); val score = s.versus()?.takeIf { rival != null }
+    if (score != null) PastSummary(score, s.outcome(), "contra $rival", listOf("Cestas" to "$made de ${shots.size}", "Acerto" to "${pct(made, shots.size)}%", "Seguidas" to "$best", "Duração" to clock(s.seconds)), Ink)
+    else PastSummary("${pct(made, shots.size)}%", "Acerto", "$made de ${shots.size} arremessos", listOf("Acertos" to "$made", "Erros" to "${shots.size - made}", "Seguidas" to "$best", "Duração" to clock(s.seconds)), Ink)
     Split(made, shots.size, Modifier.padding(top = 16.dp))
     val each = @Composable { Pack("Arremesso por arremesso", pad = true) {
         // Bolinhas juntas: 5 dp entre uma e outra, nas duas direções.
         BoxWithConstraints(Modifier.fillMaxWidth()) { val n = ((maxWidth + 5.dp) / 21.dp).toInt().coerceAtLeast(6)
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) { shots.chunked(n).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { row.forEach { x -> Canvas(Modifier.size(16.dp).clickable(onClickLabel = "Trocar") { store.setMade(x.id, !x.made); if (d.contest) store.rescore(id); tick++ }.semantics { contentDescription = if (x.made) "Acerto" else "Erro" }) { mark(x.made, center, 7.dp.toPx()) } } } } } }
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) { shots.chunked(n).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { row.forEach { x -> Canvas(Modifier.size(16.dp).clickable(enabled = !d.versus, onClickLabel = "Trocar") { store.setMade(x.id, !x.made); if (d.contest) store.rescore(id); tick++ }.semantics { contentDescription = if (x.made) "Acerto" else "Erro" }) { mark(x.made, center, 7.dp.toPx()) } } } } } }
         Legend(Modifier.padding(top = 8.dp)) } }
+    if (d.versus) { val l = s.detail.split(";").mapNotNull { x -> x.split("|").takeIf { it.size == 2 && (score == null || it[0] != "placar") } }; if (l.isNotEmpty()) { Pack("1 contra 1") { l.forEachIndexed { i, (k, v) -> Line(null, k.replaceFirstChar { it.uppercase() }, v, last = i == l.lastIndex, end = {}, click = null) } } } }
     if (d.contest) Duo({ ContestCard(store, shots, s.player) }, { each() }) else each()
     PlaceMap(shots)
     if (shots.any { it.arc.size >= 4 }) Pack("Arcos", pad = true) { ArcBoard(shots, hint) }

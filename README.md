@@ -6,6 +6,14 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.48
+
+Duas funções em teste. Só aparecem nas contas liberadas no painel (`/lps`, conta, Conta, Funções em teste); no banco, `show_drible` e `um_contra_um`, como o `raiox`.
+
+- Show de drible, em destaque na área Drible (`Show`, `Bounce`, `Mode.SHOW`): 30 segundos de drible livre. Conta o quique da bola, vista pelo `Vision` num recorte em volta do corpo, e a mão que a recebe; o movimento do braço fica de reserva para celular lento ou bola escondida. Pontos por drible, troca de mão, rapidez e duas trocas seguidas, multiplicador até 4 vezes, pedidos do técnico e nota no fim (ritmo, troca de mão, joelhos, cabeça). O que a câmera não mostrou fica sem nota.
+- 1 contra 1, em destaque em Desafios (`Versus`): uma bola e dois jogadores reconhecidos pelo uniforme. O placar mostra os pontos e os erros de cada um; cada arremesso sai com o dono e com a distância do marcador (livre a partir de 1,6 m). Vai a 11 pontos, também com vídeo da galeria. Corrigir depois do fim refaz o resultado guardado e, se ninguém ficou com 11, o jogo continua. O histórico mostra placar, vitória ou derrota, contra quem e os erros dos dois; a gravação termina no placar final.
+- `ShowTest` usa juntas e bola tiradas de um vídeo livre com uma pessoa de verdade ("Basketball-Basic Types of Dribbling", Wikimedia Commons, CC BY-SA 3.0): só os números, sem imagem.
+
 ## Novidades da 0.47
 
 - Mensagem flash pela notificação: tocar no aviso abre a mensagem tocada na tela inteira, em qualquer tela do app e mesmo que ela já tenha sido vista. Durante um treino, ela espera o treino acabar.

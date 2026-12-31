@@ -12,6 +12,8 @@ CREATE TABLE IF NOT EXISTS chua_contas (
   email_confirmado_em BIGINT,
   criada_por INTEGER,
   raiox BOOLEAN NOT NULL DEFAULT false,
+  show_drible BOOLEAN NOT NULL DEFAULT false,
+  um_contra_um BOOLEAN NOT NULL DEFAULT false,
   vista_em BIGINT,
   usou_em BIGINT
 );
@@ -354,6 +356,9 @@ export async function quemCriou(db) {
       && !(await db.query('SELECT id FROM chua_assinaturas WHERE conta_id=$1 LIMIT 1', [c.conta_id])).rows.length && !(await db.query("SELECT id FROM chua_acessos WHERE conta_id=$1 AND acao IN ('trocou_senha','recuperou_senha','trocou_email') LIMIT 1", [c.conta_id])).rows.length) await db.query('UPDATE chua_contas SET criada_por=$2 WHERE id=$1', [c.conta_id, c.tecnico])
 }
 
+/** As outras funções em teste chegam a quem já testava o Raio-X, uma vez só, na criação das colunas. Vale apenas se for uma conta única: com mais de uma, quem libera é o painel. */
+export async function herdarTestes(db) { const l = (await db.query('SELECT id FROM chua_contas WHERE raiox')).rows; if (l.length === 1) await db.query('UPDATE chua_contas SET show_drible=true, um_contra_um=true WHERE id=$1', [l[0].id]) }
+
 /** usou_em é só uso de verdade, para mostrar no painel. O vista_em repetido em várias contas é o dia em que a coluna nasceu, não um acesso. */
 export async function usoDeVerdade(db) {
   const n = new Map(), l = (await db.query('SELECT id, vista_em FROM chua_contas WHERE vista_em IS NOT NULL')).rows; for (const c of l) n.set(String(c.vista_em), (n.get(String(c.vista_em)) ?? 0) + 1)
@@ -370,11 +375,11 @@ export async function migrate(db) {
   // Pagamentos de antes da 0.19 não diziam como foram feitos.
   const pgs = (await db.query("SELECT column_name FROM information_schema.columns WHERE table_name='chua_pagamentos'")).rows.map(r => r.column_name)
   if (pgs.length && !pgs.includes('forma')) await db.query('ALTER TABLE chua_pagamentos ADD COLUMN forma TEXT')
-  const contas = (await db.query("SELECT column_name FROM information_schema.columns WHERE table_name='chua_contas'")).rows.map(r => r.column_name), semCriador = contas.length > 0 && !contas.includes('criada_por'), semVista = contas.length > 0 && !contas.includes('vista_em'), semUso = contas.length > 0 && !contas.includes('usou_em')
+  const contas = (await db.query("SELECT column_name FROM information_schema.columns WHERE table_name='chua_contas'")).rows.map(r => r.column_name), semCriador = contas.length > 0 && !contas.includes('criada_por'), semShow = contas.length > 0 && !contas.includes('show_drible'), semVista = contas.length > 0 && !contas.includes('vista_em'), semUso = contas.length > 0 && !contas.includes('usou_em')
   // Treinos do técnico de antes da 0.20: sem limite de vezes, ativos; os feitos não diziam de qual treino eram.
   for (const [tabela, coluna, tipo] of [['chua_times', 'uniforme', 'TEXT'], ['chua_planos_treino', 'vezes', 'INTEGER NOT NULL DEFAULT 0'], ['chua_planos_treino', 'cor', 'INTEGER'], ['chua_planos_treino', 'autor_id', 'INTEGER'], ['chua_planos_treino', 'dono_id', 'INTEGER'], ['chua_planos_treino', 'dono_membro', 'INTEGER'], ['chua_planos_treino', 'tempos', "TEXT NOT NULL DEFAULT '{}'"], ['chua_planos_treino', 'dias', 'INTEGER NOT NULL DEFAULT 0'], ['chua_planos_treino', 'ativo', 'BOOLEAN NOT NULL DEFAULT true'],
     ['chua_loja_produtos', 'descricao', 'TEXT'], ['chua_loja_produtos', 'mostra_nome', 'BOOLEAN NOT NULL DEFAULT true'], ['chua_loja_produtos', 'mostra_preco', 'BOOLEAN NOT NULL DEFAULT true'], ['chua_loja_produtos', 'mostra_descricao', 'BOOLEAN NOT NULL DEFAULT true'],
-    ['chua_contas', 'sem_senha', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_contas', 'email_confirmado_em', 'BIGINT'], ['chua_contas', 'criada_por', 'INTEGER'], ['chua_contas', 'raiox', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_contas', 'vista_em', 'BIGINT'], ['chua_contas', 'usou_em', 'BIGINT'], ['chua_mensagens', 'origem', "TEXT NOT NULL DEFAULT 'master'"], ['chua_mensagens', 'oculta', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_mensagens', 'flash', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_mensagens', 'link', "TEXT NOT NULL DEFAULT ''"],
+    ['chua_contas', 'sem_senha', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_contas', 'email_confirmado_em', 'BIGINT'], ['chua_contas', 'criada_por', 'INTEGER'], ['chua_contas', 'raiox', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_contas', 'show_drible', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_contas', 'um_contra_um', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_contas', 'vista_em', 'BIGINT'], ['chua_contas', 'usou_em', 'BIGINT'], ['chua_mensagens', 'origem', "TEXT NOT NULL DEFAULT 'master'"], ['chua_mensagens', 'oculta', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_mensagens', 'flash', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_mensagens', 'link', "TEXT NOT NULL DEFAULT ''"],
     ['chua_consentimentos', 'responsavel', 'TEXT'], ['chua_consentimentos', 'tipo', "TEXT NOT NULL DEFAULT 'termos'"], ['chua_consentimentos', 'texto', "TEXT NOT NULL DEFAULT ''"], ['chua_consentimentos', 'permitiu', 'BOOLEAN NOT NULL DEFAULT true'],
     ['chua_consentimentos', 'menor', 'BOOLEAN NOT NULL DEFAULT false'], ['chua_consentimentos', 'email', 'TEXT'], ['chua_consentimentos', 'nome', 'TEXT'], ['chua_consentimentos', 'aparelho', 'TEXT'], ['chua_consentimentos', 'por', 'TEXT'], ['chua_consentimentos', 'apagada_em', 'BIGINT'],
     ['chua_treinos', 'plano_id', 'INTEGER'], ['chua_treinos', 'plano_titulo', 'TEXT'], ['chua_treinos', 'plano_total', 'INTEGER'], ['chua_treinos', 'rodada', 'TEXT']]) {
@@ -386,6 +391,7 @@ export async function migrate(db) {
   await db.query('UPDATE chua_contas SET email_confirmado_em=0 WHERE sem_senha=true AND email_confirmado_em IS NULL')
   if (semCriador) await quemCriou(db)
   // Antes desta coluna ninguém sabia quando a pessoa abriu o app: a contagem começa agora, para não dizer "sumiu" a quem usou ontem.
+  if (semShow) await herdarTestes(db)
   if (semVista) await db.query('UPDATE chua_contas SET vista_em=$1 WHERE vista_em IS NULL', [Date.now()])
   if (semUso && !semVista) await usoDeVerdade(db)
   // A autorização continua guardada depois que a conta é excluída.

@@ -3,14 +3,14 @@ import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import { newDb } from 'pg-mem'
 import { criarApp, bancoOcupado } from '../src/app.js'
-import { migrate, quemCriou, usoDeVerdade, SCHEMA } from '../src/db.js'
+import { migrate, quemCriou, usoDeVerdade, herdarTestes, SCHEMA } from '../src/db.js'
 import { DIA, LIMITES, vagasPeloValor, vitrine, fimDoVip, VITALICIO, vigente, avisoDeVencimento } from '../src/regras.js'
 import { codigoTotp, passoTotp, senhaVazada, limitador, rede } from '../src/seguranca.js'
 import { criarPush } from '../src/push.js'
 import { aEnviar } from '../src/regrasmsg.js'
 import { medidas, semRastro, pdfPerigoso, ladoDoVideo } from '../src/midia.js'
 import { criarIdentidade } from '../src/identidade.js'
-import { EXERCICIOS, resumoDoTreino } from '../src/exercicios.js'
+import { EXERCICIOS, FECHADOS, resumoDoTreino } from '../src/exercicios.js'
 import { enderecoInterno, linkOk, centavos, lerPagina, buscar, semSite, proximoLink, acharLink, dadosDoTexto, direto, nomeDoLink, resumo } from '../src/loja.js'
 import { readFileSync, readdirSync, mkdirSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { arquivoFala } from '../src/vozes.js'
@@ -928,7 +928,7 @@ test('aviso de treino chega a quem aceita depois e o técnico sabe quem não rec
 test('os exercícios do servidor são os mesmos do app', () => {
   const le = f => readFileSync(new URL(`../../app/src/main/kotlin/app/chua/${f}`, import.meta.url), 'utf8'), d = le('Drills.kt'), w = le('Warm.kt') + le('Control.kt')
   const doApp = [...[...d.matchAll(/(?:Drill|move)\("(\w+)", "([^"]+)", "(?:[^"\\]|\\.)*", Group/g)], ...w.matchAll(/(?:one|Drill)\("((?:aq|cb)_\w+)", "([^"]+)"/g)].map(x => [x[1], x[2]]).sort()
-  assert.deepEqual(Object.values(EXERCICIOS).flatMap(Object.entries).sort(), doApp)
+  assert.deepEqual([...Object.values(EXERCICIOS), ...Object.values(FECHADOS)].flatMap(Object.entries).sort(), doApp)
   assert.ok(resumoDoTreino({ titulo: 'x', exercicios: ['__proto__', 'nao_existe'], vezes: 0, dias: 0 }, 'T').includes('Tipo: variado'))
 })
 
@@ -1886,20 +1886,30 @@ test('vozes gravadas: toda frase da lista tem o áudio nas vozes entregues', () 
   for (const v of vozes) { const tem = new Set(readdirSync(new URL(`${v}/`, raiz))), falta = falas.filter(f => !tem.has(arquivoFala(f))); assert.deepEqual(falta.slice(0, 5), [], `${v}: faltam ${falta.length}`) }
 })
 
-test('raio-x do arremesso: fechado para todos, liberado só na conta escolhida no painel', async () => {
+for (const funcao of ['raiox', 'show_drible', 'um_contra_um']) test(`${funcao}: fechado para todos, liberado só na conta escolhida no painel`, async () => {
   const S = await servidor()
   try {
     const m = (await S.chamar('POST', '/master/entrar', { email: 'chefe@exemplo.com', senha: 'segredo1' })).json.token
     const a = await conta(S, 'raiox1@exemplo.com'), b = await conta(S, 'raiox2@exemplo.com'), id = (await S.chamar('GET', '/eu', undefined, a.token)).json.conta.id
-    assert.equal((await S.chamar('GET', '/eu', undefined, a.token)).json.conta.raiox, false)
-    assert.equal((await S.chamar('POST', `/master/contas/${id}/raiox`, { liberar: true }, a.token)).status, 401)
-    assert.equal((await S.chamar('POST', `/master/contas/${id}/raiox`, { liberar: 'sim' }, m)).status, 400)
-    assert.equal((await S.chamar('POST', `/master/contas/${id}/raiox`, { liberar: true }, m)).status, 200)
-    assert.equal((await S.chamar('GET', '/eu', undefined, a.token)).json.conta.raiox, true)
-    assert.equal((await S.chamar('GET', '/eu', undefined, b.token)).json.conta.raiox, false)
-    assert.equal((await S.chamar('GET', `/master/contas/${id}`, undefined, m)).json.raiox, true)
-    await S.chamar('POST', `/master/contas/${id}/raiox`, { liberar: false }, m)
-    assert.equal((await S.chamar('GET', '/eu', undefined, a.token)).json.conta.raiox, false)
+    assert.equal((await S.chamar('GET', '/eu', undefined, a.token)).json.conta[funcao], false)
+    assert.equal((await S.chamar('POST', `/master/contas/${id}/${funcao}`, { liberar: true }, a.token)).status, 401)
+    assert.equal((await S.chamar('POST', `/master/contas/${id}/${funcao}`, { liberar: 'sim' }, m)).status, 400)
+    assert.equal((await S.chamar('POST', `/master/contas/${id}/${funcao}`, { liberar: true }, m)).status, 200)
+    assert.equal((await S.chamar('GET', '/eu', undefined, a.token)).json.conta[funcao], true)
+    assert.equal((await S.chamar('GET', '/eu', undefined, b.token)).json.conta[funcao], false)
+    assert.equal((await S.chamar('GET', `/master/contas/${id}`, undefined, m)).json[funcao], true)
+    await S.chamar('POST', `/master/contas/${id}/${funcao}`, { liberar: false }, m)
+    assert.equal((await S.chamar('GET', '/eu', undefined, a.token)).json.conta[funcao], false)
+  } finally { S.fechar() }
+})
+
+test('funções em teste passam para quem testava o Raio-X só se for uma conta única', async () => {
+  const S = await servidor()
+  try {
+    await conta(S, 'h1@exemplo.com'); await conta(S, 'h2@exemplo.com'); const quem = async () => (await S.db.query('SELECT email FROM chua_contas WHERE show_drible AND um_contra_um')).rows.map(r => r.email)
+    await herdarTestes(S.db); assert.deepEqual(await quem(), [])
+    await S.db.query("UPDATE chua_contas SET raiox=true WHERE email IN ('h1@exemplo.com', 'h2@exemplo.com')"); await herdarTestes(S.db); assert.deepEqual(await quem(), [])
+    await S.db.query("UPDATE chua_contas SET raiox=false WHERE email='h2@exemplo.com'"); await herdarTestes(S.db); assert.deepEqual(await quem(), ['h1@exemplo.com'])
   } finally { S.fechar() }
 })
 

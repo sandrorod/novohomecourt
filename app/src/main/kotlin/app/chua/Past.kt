@@ -34,6 +34,7 @@ fun Drill.measure() = when {
     mode == Mode.JUMP -> Measure("cm", false) { it.score ?: 0f }
     mode != null -> Measure("pontos", false) { it.score ?: 0f }
     warm != null -> Measure("tempo", false) { it.score ?: 0f }
+    versus -> Measure("pontos", false) { it.versus()?.substringBefore(" ")?.toFloatOrNull() ?: it.made.toFloat() }
     makes != null -> Measure("tempo", true) { it.seconds.toFloat() }
     shots != null || id == "livre" -> Measure("%", false) { if (it.total == 0) 0f else it.made * 100f / it.total }
     else -> Measure("cestas", false) { it.made.toFloat() }

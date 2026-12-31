@@ -8,7 +8,7 @@ import kotlin.random.Random
 enum class Mode { SINGLE, DOUBLE, CONTROL, CROSS, HESITATE, MIX, RHYTHM, REACT, SLIDE, SPLIT, HURDLE, JUMP, MATH, SPELL, CATCH, SURVIVE, RAIN, COLORS, SLICE, DODGE, BOUNCE, SUMS,
     JACKS, KNEES, QUICK, SQUATJUMP, BURPEE, SHUTTLE, SHADOW, FOUR, LASER, SKATER, REBOUND, CORNERS, CIRCUIT, BURST, LEVELS, HEIGHTS,
     SITUP, BICYCLE, VUP, CLIMBER, PLANK, CORE, PUSHUP,
-    PARITY, COUNT, SEQUENCE, STROOP, MEMORY, BRAIN, STARTER, BASIC }
+    PARITY, COUNT, SEQUENCE, STROOP, MEMORY, BRAIN, STARTER, BASIC, SHOW }
 /** Um trecho de "Ritmo em três alturas": a mão, a altura (0 baixo, 1 cintura, 2 acima), se é descanso e quantos segundos faltam. */
 data class Part(val hand: Hand, val height: Int, val rest: Boolean, val left: Int) {
     val name get() = (if (hand == Hand.R) "Mão direita, " else "Mão esquerda, ") + listOf("baixo", "na cintura", "acima da cintura")[height] }
@@ -30,7 +30,7 @@ class Target(val id: Int, at: Pt, val r: Float, val born: Long, val life: Long, 
     fun age(t: Long) = ((t - born).toFloat() / life).coerceIn(0f, 1f)
 }
 sealed interface Ev {
-    class Hit(val at: Pt, val points: Int, val tint: Tint) : Ev
+    class Hit(val at: Pt, val points: Int, val tint: Tint, /** Nome do movimento, quando ele tem um. */ val name: String = "") : Ev
     class Bad(val at: Pt, val points: Int) : Ev
     class Gone(val at: Pt) : Ev
     class Bounce(val hand: Hand) : Ev
@@ -46,7 +46,8 @@ sealed interface Ev {
  * então dá para testar sem câmera. Driblar mais rápido faz aparecer mais alvos e tocar
  * mais rápido vale mais; sem drible os alvos ainda vêm, devagar e valendo pouco.
  */
-class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular girar. */ ratio: Float, private val heightCm: Int = 170, seed: Int = Random.nextInt()) {
+class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular girar. */ ratio: Float, private val heightCm: Int = 170, seed: Int = Random.nextInt(), /** Show de drible: o rosto de quem olha para a frente, medido na contagem. */ level: Float? = null) {
+    /** As regras do Show de drible, só nesse modo. */ val show = if (mode == Mode.SHOW) Show(level) else null
     var ratio = ratio; set(v) { if (kotlin.math.abs(v - field) > .05f) { field = v; targets.clear(); hurdles = listOf(); floor = 0f; arms.values.forEach { it.clear() }; lastAt = null; legs.reset(); ground.reset(); beam = null; zone = -1; passed = null
         spots = emptyList(); order = emptyList(); flash = null; held = null; if (current == Mode.MEMORY) prompt = "" } }
     val legs: Legs = Legs(); val ground = Floor(); var beam: Beam? = null; private set
@@ -143,6 +144,7 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
             Mode.SEQUENCE -> sequence(t, b)
             Mode.STROOP -> stroop(t, b)
             Mode.MEMORY -> memory(t, b)
+            Mode.SHOW -> show(t, b, beat)
             Mode.MIX, Mode.CIRCUIT, Mode.CORE, Mode.BRAIN, Mode.STARTER, Mode.BASIC -> Unit
         }
         talk(t); expire(t); return ev.toList()
@@ -546,6 +548,15 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
         if (when (p.height) { 1 -> y > .42f; 2 -> y > -.08f; else -> false }) { fix("MAIS ALTO"); return }
         prompt = ""; hits++; streak++; best = max(best, streak); score++; grow(60) }
 
+    /** Drible livre: cada movimento aparece na mão que empurrou a bola. */
+    private fun show(t: Long, b: Pose, beat: Hand?) { val s = show!!; val old = s.ask; val paid = s.done; val was = s.times; val got = s.step(t, b, beat, legs); pace = s.pace(t)
+        if (got != null) { hits++; streak = s.chain; best = s.bestChain; val at = s.hand?.let(b::hand) ?: b.hips!!
+            ev += Ev.Hit(at, got.points, when (got.move) { Show.Move.PLAIN -> Tint.WHITE; Show.Move.FAST -> Tint.AMBER; Show.Move.SWAP -> Tint.LIME; Show.Move.DOUBLE -> Tint.CYAN }, got.move.text) } else streak = s.chain
+        if (s.done > paid) ev += Ev.Hit(over(b), s.bonus, Tint.LIME, "Isso")
+        if (s.times > was) ev += Ev.Level(s.times)
+        s.ask?.let { if (it != old) ev += Ev.Cue(it.voice) }
+        score = s.points.toFloat() }
+
     // ---------------------------------------------------------------- abdominais
 
     /** Deita e senta. Meia subida não conta. */
@@ -669,7 +680,7 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
         /** Contam movimentos inteiros. */
         private val REPS = setOf(Mode.JACKS, Mode.KNEES, Mode.QUICK, Mode.SQUATJUMP, Mode.BURPEE, Mode.SKATER, Mode.SITUP, Mode.VUP, Mode.BICYCLE, Mode.CLIMBER, Mode.PUSHUP)
         /** Precisam dos pés na imagem. */
-        val FEET = setOf(Mode.SLIDE, Mode.JUMP, Mode.HURDLE, Mode.JACKS, Mode.KNEES, Mode.QUICK, Mode.SQUATJUMP, Mode.BURPEE, Mode.SHUTTLE, Mode.SHADOW, Mode.FOUR, Mode.LASER, Mode.SKATER, Mode.REBOUND, Mode.CORNERS, Mode.CIRCUIT, Mode.LEVELS, Mode.HEIGHTS, Mode.STARTER) + FLOOR
+        val FEET = setOf(Mode.SLIDE, Mode.JUMP, Mode.HURDLE, Mode.JACKS, Mode.KNEES, Mode.QUICK, Mode.SQUATJUMP, Mode.BURPEE, Mode.SHUTTLE, Mode.SHADOW, Mode.FOUR, Mode.LASER, Mode.SKATER, Mode.REBOUND, Mode.CORNERS, Mode.CIRCUIT, Mode.LEVELS, Mode.HEIGHTS, Mode.STARTER, Mode.SHOW) + FLOOR
         val NAMES = mapOf(Mode.SINGLE to "Alvo único", Mode.DOUBLE to "Alvo duplo", Mode.CONTROL to "Controle de bola", Mode.CROSS to "Crossover", Mode.HESITATE to "Hesitação",
             Mode.JACKS to "Polichinelo", Mode.SKATER to "Patinador", Mode.SQUATJUMP to "Agacha e salta", Mode.KNEES to "Joelhos altos", Mode.SHUTTLE to "Vai e volta", Mode.BURPEE to "Burpee",
             Mode.RHYTHM to "Ritmo", Mode.QUICK to "Pés rápidos", Mode.PARITY to "Par ou ímpar", Mode.COUNT to "Conte e toque", Mode.SEQUENCE to "Sequência", Mode.STROOP to "Cor certa",

@@ -188,7 +188,7 @@ fun DrawScope.courtArt(o: Offset, w: Float, l: List<SavedShot>) = inset(o.x, o.y
 
 /** Meia quadra vista de cima. [stats] = acertos e total por ponto; [dots] = cada arremesso no seu lugar. */
 @Composable fun CourtMap(stats: Map<Spot, Pair<Int, Int>>, selected: Spot?, modifier: Modifier = Modifier, dots: List<SavedShot> = emptyList(), onPick: ((Spot) -> Unit)? = null) {
-    val desc = if (dots.isNotEmpty()) "Quadra com ${dots.size} arremessos" else if (stats.isEmpty()) "Meia quadra" else stats.entries.joinToString { "${it.key.label}: ${it.value.first} de ${it.value.second}" }
+    val desc = if (dots.isNotEmpty()) "Quadra com ${dots.size} ${if (dots.size == 1) "arremesso" else "arremessos"}" else if (stats.isEmpty()) "Meia quadra" else stats.entries.joinToString { "${it.key.label}: ${it.value.first} de ${it.value.second}" }
     BoxWithConstraints(modifier.widthIn(max = artWidth(1.15f)).aspectRatio(1.15f).clip(RoundedCornerShape(12.dp)).background(Court).semantics { contentDescription = desc }
         .then(if (onPick == null) Modifier else Modifier.pointerInput(Unit) {
             detectTapGestures { o -> onPick(Spot.entries.minBy { hypot(it.x * size.width - o.x, it.y * size.height - o.y) }) }
@@ -280,7 +280,7 @@ private fun DrawScope.arcEnd(z: Offset, color: Color, width: Float, miss: Boolea
         .pointerInput(list) { detectTapGestures { o -> val (k, ox, oy) = place(size.width.toFloat(), size.height.toFloat(), 18.dp.toPx())
             val near = list.map { a -> a to a.third.minOf { (x, y) -> kotlin.math.hypot(ox + x * k - o.x, oy + y * k - o.y) } }.minByOrNull { it.second }
             pick = near?.takeIf { it.second < 28.dp.toPx() && it.first.first != pick }?.first?.first } }
-        .semantics { contentDescription = "Trajetória de ${list.size} arremessos até o aro" }) {
+        .semantics { contentDescription = "Trajetória de ${list.size} ${if (list.size == 1) "arremesso" else "arremessos"} até o aro" }) {
         val (k, ox, oy) = place(size.width, size.height, 18.dp.toPx()); fun at(p: Pair<Float, Float>) = Offset(ox + p.first * k, oy + p.second * k)
         // Muitos arcos juntos: cada um mais leve, e onde eles se repetem a cor acumula.
         val faint = if (sel != null) .16f else when { list.size <= 8 -> .85f; list.size <= 20 -> .6f; else -> .4f }; val w = if (list.size <= 20) 2.2.dp.toPx() else 1.8.dp.toPx()

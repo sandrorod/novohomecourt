@@ -46,6 +46,7 @@ data class Drill(
     val route: List<Spot> = emptyList(), val perSpot: Int = 0, val duel: Boolean = false,
     val steps: List<String> = emptyList(), val stars: List<Int> = emptyList(), val hard: Int = 1,
     /** Os dois jogadores arremessam ao mesmo tempo, cada um com a sua bola. */ val both: Boolean = false,
+    /** 1 contra 1: uma bola para os dois. Cesta de dentro vale 1 e de fora do arco, 2. */ val versus: Boolean = false, /** Pontos que encerram o 1 contra 1; nulo = até parar. */ val target: Int? = null,
     /** Desafio de 3 pontos: vale a soma dos carrinhos, com a bola de ouro valendo 2. */ val contest: Boolean = false,
     /** Aquecimento guiado: sem câmera e sem pontos. */ val warm: Warm? = null,
     /** Tempo que um treino montado definiu para este exercício, em segundos. Nulo: o tempo normal. */ val chosen: Int? = null,
@@ -55,13 +56,13 @@ data class Drill(
     val level get() = warm?.let { if (it.rank.isNotEmpty()) it.rank else if (it.stage == 0) "As 4 etapas" else "Etapa ${it.stage}" } ?: grade
     /** A mesma dificuldade das estrelas, em palavras. */
     val grade get() = listOf("Iniciante", "Intermediário", "Avançado")[hard - 1]
-    val length get() = when { warm != null -> span(chosen ?: warm.seconds); contest -> "$shots bolas, ${span(seconds!!)}"; seconds != null -> span(seconds); makes != null -> "$makes cestas"; mode == Mode.JUMP -> "$shots saltos"; mode == Mode.SURVIVE -> "3 vidas"; shots != null -> if (duel) "10 + 10" else "$shots bolas"; endOnMiss -> "Até errar"; else -> "Livre" }
+    val length get() = when { warm != null -> span(chosen ?: warm.seconds); contest -> "$shots bolas, ${span(seconds!!)}"; seconds != null -> span(seconds); makes != null -> "$makes cestas"; mode == Mode.JUMP -> "$shots saltos"; mode == Mode.SURVIVE -> "3 vidas"; target != null -> "Até $target"; shots != null -> if (duel) "10 + 10" else "$shots bolas"; endOnMiss -> "Até errar"; else -> "Livre" }
     /** Os números do exercício, cada um com o seu nome, sem repetir: o que fazer, quanto dura e, no aquecimento, a etapa. O nível vai por escrito; embaixo do boneco, em estrelas. */
     fun facts(): List<Pair<String, String>> { val time = (if (warm != null) chosen ?: warm.seconds else seconds)?.let { span(it) to "Duração" }
         if (warm != null) { val work = warm.work(); val counted = warm.parts.any { it.reps > 0 }
             return listOfNotNull(if (counted) work else time, if (counted) time else work, if (warm.rank.isNotEmpty()) null else if (warm.stage > 0) "${warm.stage} de 4" to "Etapa" else "4" to "Etapas",
                 warm.rank.ifEmpty { grade } to "Nível") }
-        val goal = when { contest -> "$shots" to "Bolas"; seconds != null -> null; makes != null -> "$makes" to "Cestas"; mode == Mode.JUMP -> "$shots" to "Saltos"; mode == Mode.SURVIVE -> "3" to "Vidas"
+        val goal = when { contest -> "$shots" to "Bolas"; seconds != null -> null; makes != null -> "$makes" to "Cestas"; mode == Mode.JUMP -> "$shots" to "Saltos"; mode == Mode.SURVIVE -> "3" to "Vidas"; target != null -> "$target" to "Pontos"
             shots != null -> (if (duel) "2 × ${shots / 2}" else "$shots") to "Arremessos"; endOnMiss -> "No 1º erro" to "Termina"; else -> "Livre" to "Duração" }
         return listOfNotNull(goal, time, level to "Nível") }
     /** Em que são contadas as metas das estrelas. */
@@ -221,9 +222,16 @@ object Drills {
             "A palavra é falada em voz alta.", "Corra até a próxima letra: nas pontas ou embaixo.", "Completar a palavra dá 10 pontos de bônus."),
     )
     val all = shooting + body + Warms.all + Controls.all
-    fun shoots(id: String) = shooting.any { it.id == id }
-    fun byId(id: String) = all.firstOrNull { it.id == id } ?: shooting.first()
-    fun byIdOrNull(id: String) = all.firstOrNull { it.id == id }
+    /** Em teste: só aparecem nas contas liberadas no painel, em destaque na área de cada uma. Ficam fora das listas, das estrelas e dos treinos montados. */
+    val show = move("show_drible", "Show de drible", "Drible livre por 30 segundos. A câmera dá pontos a cada movimento e uma nota no fim.", Group.BALL, Mode.SHOW, 30, listOf(80, 180, 320), 2,
+        "Apoie bem o celular e apareça da cabeça aos pés, com a bola na mão.", "Cada drible vale 1 ponto. Trocar de mão e acelerar valem 2, e duas trocas seguidas valem 3.", "Sem parar de driblar, tudo é multiplicado, até 4 vezes. Parou, volta ao começo.", "O técnico faz pedidos no meio. Atenda e ganhe bônus.", "Joelhos dobrados e cabeça erguida contam na nota.")
+    val versus = Drill("um_contra_um", "1 contra 1", "Uma bola, dois jogadores. A câmera sabe quem arremessou, de onde e se estava marcado.", Group.DUEL, duel = true, both = true, versus = true, target = 11, hard = 2,
+        steps = listOf("Apoie o celular firme, de frente para a cesta, com o aro e os dois jogadores inteiros na imagem.", "Fique um de cada lado do aro por alguns segundos. O app decora as cores dos uniformes: quanto mais diferentes, melhor.",
+            "Joguem à vontade. O nome acompanha cada um, mesmo quando vocês trocam de lado.", "Cesta de dentro do arco vale 1 e de fora vale 2.", "O placar mostra os pontos e os erros de cada jogador. No fim, veja quanto cada um acertou livre e marcado."))
+    val closed = listOf(show, versus)
+    fun shoots(id: String) = id == versus.id || shooting.any { it.id == id }
+    fun byId(id: String) = byIdOrNull(id) ?: shooting.first()
+    fun byIdOrNull(id: String) = all.firstOrNull { it.id == id } ?: closed.firstOrNull { it.id == id }
 }
 
 /** Feito num treino com mais tempo que o normal: não disputa recorde com as outras vezes. */

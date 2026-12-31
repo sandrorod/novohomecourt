@@ -30,6 +30,8 @@ class BodyTracker(private val watchBall: Boolean = false, private val onBody: (B
     @Volatile private var moved = false
     private var prev: Frame? = null
 
+    /** Espera o quadro anterior terminar, por no máximo [maxMs]. */
+    fun rest(maxMs: Long) { val end = android.os.SystemClock.elapsedRealtime() + maxMs; while (busy.get() && !closed && android.os.SystemClock.elapsedRealtime() < end) Thread.sleep(3) }
     fun offer(f: Frame) {
         if (closed) return
         if (watchBall) { val p = prev; if (p != null && p.w == f.w && p.h == f.h && moving(p, f)) moved = true; prev = f }

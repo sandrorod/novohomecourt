@@ -50,11 +50,12 @@ fun Mode.demo(): Demo = when (this) {
     Mode.SHUTTLE -> Demo("vai_volta", "toques no chão", 2); Mode.SKATER -> Demo("patinador", "saltos", 2); Mode.REBOUND -> Demo("rebote", "rebotes", 1); Mode.CORNERS -> Demo("cantos", "cantos", 4); Mode.CIRCUIT -> Demo("polichinelo", "exercícios", 1)
     Mode.SITUP -> Demo("abdominal", "abdominais", 1); Mode.BICYCLE -> Demo("bicicleta", "pedaladas", 2); Mode.VUP -> Demo("canivete", "canivetes", 1); Mode.CLIMBER -> Demo("escalador", "joelhos", 2); Mode.PLANK -> Demo("prancha", "segundos", 2); Mode.PUSHUP -> Demo("flexao", "flexões", 1); Mode.CORE -> Demo("canivete", "exercícios", 1)
     Mode.PARITY -> Demo("toque", "respostas", 2); Mode.COUNT -> Demo("drible", "dribles", 2); Mode.SEQUENCE -> Demo("conta", "sequências", 1); Mode.STROOP -> Demo("duplo", "cores certas", 2); Mode.MEMORY -> Demo("toque", "luzes", 2)
-    Mode.BRAIN -> Demo("toque", "desafios", 1); Mode.STARTER -> Demo("polichinelo", "exercícios", 1); Mode.BASIC -> Demo("drible", "desafios", 1)
+    Mode.BRAIN -> Demo("toque", "desafios", 1); Mode.STARTER -> Demo("polichinelo", "exercícios", 1); Mode.BASIC -> Demo("drible", "desafios", 1); Mode.SHOW -> Demo("crossover", "trocas", 2)
 }
 fun Drill.demo(): Demo = mode?.demo() ?: if (warm != null) Demo(warm.parts.first().clip, "", 1) else when (id) {
     "livre", "duelo" -> Demo("arremesso", "arremessos", 1)
     "onfire" -> Demo("arremesso", "cestas", 2)
+    "um_contra_um" -> Demo("arremesso", "arremessos", 1)
     "vinte" -> Demo("arremesso", "cestas", 1)
     "minuto" -> Demo("rapido", "arremessos", 1)
     "tres_pontos" -> Demo("rack", "arremessos", 1)
@@ -110,6 +111,9 @@ private fun DrawScope.scene(mode: Mode, t: Float, cx: Float, scale: Float, foot:
         Mode.BURST -> for (q in intArrayOf(1, -1)) { val on = (q > 0) == (t < 1.2f); tubeAt(m(q * .84f, 0f).x, m(0f, 1.33f).y, m(0f, .1f).y, k, if (on) Cyan else Off, if (on) (t % 1.2f) / 1.2f else 0f); if (on) for (i in 0..2) { val x = q * (.1f + .18f * i); arrowAt(m(x, -.07f), k * .5f, q, Cyan.copy(alpha = .3f + .25f * i)) } }
         Mode.LEVELS -> { val low = t >= 1.2f; for ((y, on, s) in listOf(Triple(.78f, !low, "ALTO"), Triple(.46f, low, "BAIXO"))) { dash(m(-.95f, y), m(.75f, y), if (on) Lime else Off, k * .2f); txt(s, m(.72f, y + .1f), .13f, if (on) Lime else Color.White, if (on) 1f else .5f) } }
         Mode.HEIGHTS -> { val now = if (t < 1.08f) 0 else if (t < 2.08f) 1 else 2; listOf(.36f to "BAIXO", .60f to "CINTURA", .86f to "ACIMA").forEachIndexed { i, (y, s) -> val on = i == now; dash(m(-.98f, y), m(-.62f, y), if (on) Lime else Off, k * .2f); dash(m(.62f, y), m(.98f, y), if (on) Lime else Off, k * .2f); txt(s, m(.82f, y + .09f), .11f, if (on) Lime else Color.White, if (on) 1f else .5f) } }
+        // Cada troca vale mais do que a anterior: os pontos saem da mão e o multiplicador cresce.
+        Mode.SHOW -> { val n = if (still) 3 else 1 + (loop * 2 + (if (t > .7f) 1 else 0)) % 8 / 2; for ((due, q) in listOf(.35f to 1, 1.05f to -1)) { val z = ((t - due + 1.4f) % 1.4f) / .7f; if (still && q > 0 || !still && z < 1f) { val a = if (still) 0f else z; val p = m(q * .62f, .62f + .34f * a); txt("+${2 * n}", p, .15f, Lime, 1 - a * a); if (!still) drawCircle(Lime, k * (.8f + 1.6f * a), m(q * .5f, .3f), 1 - a, Stroke(k * .22f)) } }
+            txt("×$n", m(0f, 2.12f), .24f, if (n == 4) Lime else Color.White); for (i in 0..3) drawRoundRect(if (i < n) Lime else Off, m(-.36f + i * .185f, 1.93f), Size(.16f * u, .035f * u), CornerRadius(k)) }
         // ---- reação e pernas
         Mode.REACT -> { hit(.68f, 1.84f, .48f, 3f, Lime); hit(-.88f, 1.16f, 1.48f, 3f, Lime); hit(.16f, .24f, 2.48f, 3f, Lime); val ms = 300 + (loop * 37 % 160); if (t % 1f in .48f..0.95f) txt("0,${ms / 10} S", m(0f, 2.15f), .15f, Color.White) }
         Mode.CORNERS -> for ((i, p) in listOf(Offset(-.64f, .12f), Offset(.70f, 1.98f), Offset(.64f, .12f), Offset(-.70f, 1.98f)).withIndex()) hit(p.x, p.y, i * .8f + .08f, 3.2f, if (i % 2 == 0) Cyan else Lime, 1.2f, "${i + 1}")
@@ -248,6 +252,36 @@ private fun other(l: Look): Look { fun far(a: Int, b: Int) = abs((a shr 16 and 2
     }
 }
 
+/** 1 contra 1: um arremessa, o outro marca, ora longe, ora colado. O placar e o aviso dizem o que a câmera mede. */
+@Composable private fun VersusScene(modifier: Modifier, run: Boolean, scale: Float, foot: Float) {
+    val ctx = LocalContext.current; val tm = rememberTextMeasurer(); val t = rememberClock(run); val clips = listOf("arremesso", "defensiva"); val m = remember { clips.map { Athlete.meta(ctx, it) } }
+    val rel = m[0].release ?: 20; val cycle = maxOf(m[0].n, rel + 26); val looks = Athlete.look.let { listOf(it, other(it)) }; val frame = (t.value * m[0].fps).toInt()
+    val f = if (run) frame % cycle else rel + 8; val loop = if (run) frame / cycle else 1
+    var px by remember { mutableIntStateOf(0) }; val img = remember { mutableStateListOf<ImageBitmap?>(null, null) }
+    for (i in 0..1) { val cur by rememberUpdatedState(if (i == 0) f.coerceAtMost(m[0].n - 1) else if (run) (t.value * m[1].fps).toInt() % m[1].n else m[1].still); LaunchedEffect(px, looks[i]) { if (px > 0) snapshotFlow { cur }.conflate().collect { q -> withContext(Dispatchers.IO) { Athlete.frame(ctx, clips[i], q, px, looks[i]) }?.let { img[i] = it } } } }
+    /** Nas voltas pares o marcador larga; nas ímpares, chega junto. */ fun tight(l: Int) = l % 2 == 1
+    fun made(l: Int) = l % 4 != 1
+    val court = LocalCourt.current
+    Canvas(modifier) { val fy = size.height * foot; backdrop(foot, court); val u = size.height * .62f * scale / 1.9f; val rw = minOf(size.width * .11f, size.height * .13f)
+        // Num desenho estreito, a tabela inteira cabe antes da borda.
+        val hoop = Offset(minOf(size.width * .84f, size.width - rw * 2f), size.height * .40f * foot / .9f); hoopArt(hoop, rw)
+        val want = (u * m[0].ortho).toInt().coerceIn(120, 900); if (want != px && (px == 0 || abs(want - px) > 60)) px = want
+        // Chega ou larga durante a primeira parte da volta, antes de a bola sair.
+        val z = if (run) (f / (rel * .7f)).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) } else 1f; fun spot(l: Int) = if (tight(l)) .40f else .60f
+        val dx = if (run) spot(loop + 1) + (spot(loop) - spot(loop + 1)) * z else spot(loop)
+        val at = listOf(.17f, dx); for (i in 1 downTo 0) { val hh = u * m[i].ortho; val ww = hh * .8f; val x = size.width * at[i]; val top = fy - hh * m[i].floor; img[i]?.let { b -> val draw = { drawImage(b, dstOffset = IntOffset((x - ww / 2).toInt(), top.toInt()), dstSize = IntSize(ww.toInt(), hh.toInt()), filterQuality = FilterQuality.High) }
+            if (i == 0) draw() else scale(-1f, 1f, Offset(x, 0f)) { draw() } }
+            // A mesma marca que segue cada um durante o jogo.
+            val c = if (i == 0) Lime else Cyan; val h = Offset(x, fy - 2.18f * u); val q = .075f * u; drawPath(Path().apply { moveTo(h.x - q, h.y - q * 1.1f); lineTo(h.x + q, h.y - q * 1.1f); lineTo(h.x, h.y); close() }, c) }
+        val k = if (f > rel) (f - rel) / 14f else 0f; val hh = u * m[0].ortho; val ww = hh * .8f; val from = Offset(size.width * .17f + (m[0].x - .5f) * ww, fy - hh * m[0].floor + m[0].y * hh); flight(foot, from, k, t.value * -160, !made(loop), hoop, rw, 1)
+        // Livre ou marcado: a linha entre os dois mede a distância.
+        val gy = fy + .06f * u; val a = Offset(size.width * .17f, gy); val b = Offset(size.width * dx, gy); val hot = tight(loop); if (z > .9f) { val c = if (hot) Red else Lime; drawLine(c, a, b, u * .03f, StrokeCap.Round); for (e in listOf(a, b)) drawCircle(c, u * .045f, e)
+            words(tm, if (hot) "MARCADO" else "LIVRE", Offset((a.x + b.x) / 2, gy - .16f * u), letter(.15f) * u / density / fontScale, Color.White) }
+        val first = loop - loop % 6; var n = 0; for (l in first until loop + if (k >= 1f) 1 else 0) if (made(l)) n++; if (!run) n = 7
+        words(tm, "$n", Offset(hoop.x - u * .2f, hoop.y + rw * 2.1f), letter(.34f) * u / density / fontScale, Lime); words(tm, "5", Offset(hoop.x + u * .2f, hoop.y + rw * 2.1f), letter(.34f) * u / density / fontScale, Cyan)
+        if (run && k in 1f..1.8f && made(loop)) drawRect(Lime, style = Stroke(u * .07f), alpha = (1.8f - k).coerceIn(0f, 1f)) }
+}
+
 /** Duelo com a tela dividida: um jogador em cada metade, cada um com os seus alvos e o seu placar. O da direita é um pouco mais lento. */
 @Composable private fun SplitScene(mode: Mode, modifier: Modifier, run: Boolean, scale: Float, foot: Float) {
     val ctx = LocalContext.current; val tm = rememberTextMeasurer(); val t = rememberClock(run); val demo = mode.demo(); val m = remember(mode) { Athlete.meta(ctx, demo.clip) }; val looks = Athlete.look.let { listOf(it, other(it)) }
@@ -282,6 +316,7 @@ private fun Mode.top() = when (this) { Mode.REBOUND -> 2.6f; Mode.JUMP -> 2.36f;
 internal fun DrawScope.fitted(high: Float, half: Float, foot: Float, free: Float, ax: Float = .5f) = minOf((size.height * foot - free) / high, size.width * ax * .97f / half).coerceAtLeast(1f) * 1.9f / (size.height * .72f)
 @Composable fun Scene(d: Drill, modifier: Modifier = Modifier, run: Boolean = false, cx: Float = .5f, scale: Float = 1f, foot: Float = .9f, full: Boolean = false, /** Miniatura sobre a câmera: metade dos quadros e em tamanho menor, para não pesar. */ small: Boolean = false,
     /** Enquadrar: o boneco e o que há em volta ocupam toda a altura, sem cortar, deixando [fit] livre em cima. Ignora [scale]. */ fit: androidx.compose.ui.unit.Dp? = null) {
+    if (d.versus) { VersusScene(modifier, run, if (fit != null) 1f else scale, foot); return }
     if (d.both) { TwoScene(modifier, run, if (fit != null) 1f else scale, foot, full); return }
     if (d.duel && d.mode != null) { SplitScene(d.mode, modifier, run, if (fit != null) .9f else scale, foot); return }
     if (d.warm != null) { WarmDemo(d, modifier, run, scale, foot, fit); return }
@@ -318,6 +353,6 @@ internal fun DrawScope.fitted(high: Float, half: Float, foot: Float, free: Float
             d.seconds?.let { n -> Canvas(if (shot) Modifier.size(62.dp, 70.dp) else Modifier.size(76.dp, 84.dp)) { stopwatch(Offset(size.width / 2, size.height - size.width * .44f), size.width * .40f, n, t.value % (n + 1f), tm) } }
         }
         // A contagem fica embaixo, do lado oposto ao das estrelas: perto do cronômetro ela cobria os alvos.
-        if (full && run && tour == null && (!shot || d.id == "livre")) { val per = (t.value * m.fps / cycle * demo.per).toInt(); if (per > 1) Tag("$per ${demo.unit}", Modifier.align(Alignment.BottomStart).then(if (wide()) Modifier.navigationBarsPadding().padding(start = 18.dp, bottom = 10.dp) else Modifier.padding(start = 20.dp, bottom = 20.dp))) }
+        if (full && run && tour == null && (!shot || d.id == "livre")) { /* Zera junto com o relógio. */ val per = ((d.seconds?.let { t.value % (it + 1f) } ?: t.value) * m.fps / cycle * demo.per).toInt(); if (per > 1) Tag("$per ${demo.unit}", Modifier.align(Alignment.BottomStart).then(if (wide()) Modifier.navigationBarsPadding().padding(start = 18.dp, bottom = 10.dp) else Modifier.padding(start = 20.dp, bottom = 20.dp))) }
     }
 }

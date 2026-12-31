@@ -410,3 +410,12 @@ Melhor salto, 87 centímetros
 Melhor salto, 88 centímetros
 Melhor salto, 89 centímetros
 Melhor salto, 90 centímetros
+Show de drible. Drible livre por 30 segundos. A câmera dá pontos a cada movimento e uma nota no fim. Veja no desenho. Primeiro: Apoie bem o celular e apareça da cabeça aos pés, com a bola na mão. Depois: Cada drible vale 1 ponto. Trocar de mão e acelerar valem 2, e duas trocas seguidas valem 3. Em seguida: Sem parar de driblar, tudo é multiplicado, até 4 vezes. Parou, volta ao começo. O técnico faz pedidos no meio. Atenda e ganhe bônus. Por fim: Joelhos dobrados e cabeça erguida contam na nota.
+1 contra 1. Uma bola, dois jogadores. A câmera sabe quem arremessou, de onde e se estava marcado. Veja no desenho. Primeiro: Apoie o celular firme, de frente para a cesta, com o aro e os dois jogadores inteiros na imagem. Depois: Fique um de cada lado do aro por alguns segundos. O app decora as cores dos uniformes: quanto mais diferentes, melhor. Em seguida: Joguem à vontade. O nome acompanha cada um, mesmo quando vocês trocam de lado. Cesta de dentro do arco vale 1 e de fora vale 2. Por fim: O placar mostra os pontos e os erros de cada jogador. No fim, veja quanto cada um acertou livre e marcado.
+levante a cabeça
+mais rápido
+duas trocas seguidas
+Estava livre. Marque mais perto.
+Livre demais. Chegue junto.
+Marcado e entrou.
+Boa marcação.

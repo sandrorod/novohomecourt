@@ -37,7 +37,7 @@ val Session.hour: String get() = Instant.ofEpochMilli(start).atZone(ZoneId.syste
 val Session.month: YearMonth get() = YearMonth.from(day)
 /** O resultado em duas partes: o número grande e o que ele é. */
 fun Session.result(): Pair<String, String> { val d = Drills.byId(drill)
-    return when { d.warm != null -> clock(seconds) to "tempo"; d.contest -> "%.0f".format(score ?: 0f) to "pontos"; total > 0 -> "${pct(made, total)}%" to "$made de $total"; d.mode == app.chua.core.Mode.JUMP -> "%.0f".format(score ?: 0f) to "cm"; else -> "%.0f".format(score ?: 0f) to "pontos" } }
+    return when { versus() != null -> versus()!! to outcome().lowercase(); d.warm != null -> clock(seconds) to "tempo"; d.contest -> "%.0f".format(score ?: 0f) to "pontos"; total > 0 -> "${pct(made, total)}%" to "$made de $total"; d.mode == app.chua.core.Mode.JUMP -> "%.0f".format(score ?: 0f) to "cm"; else -> "%.0f".format(score ?: 0f) to "pontos" } }
 
 /** Largura da coluna do dia: as linhas do mesmo dia ficam embaixo de uma data só, como numa agenda. */
 private val RAIL = 54.dp
