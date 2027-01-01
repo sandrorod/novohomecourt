@@ -17,7 +17,7 @@ import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.unit.dp
 
 /** Os ícones do app, todos no mesmo traço e numa grade de 24. */
-enum class Ic { BELL, HISTORY, EDIT, TRASH, POWER, PLUS, PEOPLE, LIST, TUNE, CAMERA, THEME, CARD, USER, SHIELD, HELP, INFO, GRIP, NEXT, DOWN, RESEND, CLOSE, CHECK, FILE, OUT, KEY, SEND, BACK, ARC, ARCS, BODY, VOICE, MUTE, NET, FIRE, WHISTLE, SIDE, DOWN_FILE, PHOTO, MAIL, GOOGLE, APPLE, CHIP, TRIPOD, FRAME, SUN, PLAY, BAG, ALL, SEARCH, CLOCK, SHIRT, PAUSE, EXPAND, SHRINK }
+enum class Ic { BELL, HISTORY, EDIT, TRASH, POWER, PLUS, PEOPLE, LIST, TUNE, CAMERA, THEME, CARD, USER, SHIELD, HELP, INFO, GRIP, NEXT, DOWN, RESEND, CLOSE, CHECK, FILE, OUT, KEY, SEND, BACK, ARC, ARCS, BODY, VOICE, MUTE, NET, FIRE, WHISTLE, SIDE, DOWN_FILE, PHOTO, MAIL, GOOGLE, APPLE, CHIP, TRIPOD, FRAME, SUN, PLAY, BAG, ALL, SEARCH, CLOCK, SHIRT, PAUSE, EXPAND, SHRINK, SPEED }
 
 fun DrawScope.glyph(i: Ic, c: Color) {
     val u = size.minDimension / 24f; val st = Stroke(1.8f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -29,6 +29,7 @@ fun DrawScope.glyph(i: Ic, c: Color) {
     when (i) {
         Ic.EXPAND -> { l(14.2f, 5f, 19f, 5f, 19f, 9.8f); l(19f, 5f, 13.4f, 10.6f); l(9.8f, 19f, 5f, 19f, 5f, 14.2f); l(5f, 19f, 10.6f, 13.4f) }
         Ic.SHRINK -> { l(18.6f, 10.2f, 13.8f, 10.2f, 13.8f, 5.4f); l(13.8f, 10.2f, 19.4f, 4.6f); l(5.4f, 13.8f, 10.2f, 13.8f, 10.2f, 18.6f); l(10.2f, 13.8f, 4.6f, 19.4f) }
+        Ic.SPEED -> { arc(12f, 14f, 8.2f, 160f, 220f); l(12f, 14f, 15.8f, 9.6f); dot(12f, 14f, 1.6f) }
         Ic.PAUSE -> { l(9f, 6f, 9f, 18f); l(15f, 6f, 15f, 18f) }
         Ic.BELL -> { drawPath(Path().apply { moveTo(5 * u, 17 * u); lineTo(19 * u, 17 * u); cubicTo(17.2f * u, 15 * u, 17.2f * u, 13 * u, 17.2f * u, 10.4f * u); cubicTo(17.2f * u, 3.4f * u, 6.8f * u, 3.4f * u, 6.8f * u, 10.4f * u); cubicTo(6.8f * u, 13 * u, 6.8f * u, 15 * u, 5 * u, 17 * u); close() }, c, style = st); arc(12f, 18.4f, 2.2f, 10f, 160f) }
         Ic.HISTORY -> { arc(12.5f, 12f, 8f, -150f, 300f); l(4.6f, 4.6f, 5.2f, 8.4f, 9f, 7.8f); l(12.5f, 7.6f, 12.5f, 12.4f, 15.8f, 14.2f) }

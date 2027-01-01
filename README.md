@@ -6,6 +6,18 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.50
+
+- Raio-X só do movimento (`MoveScreen`, `Motion`): filma ou abre um vídeo só do jogador, com ou sem bola, sem a cesta. Cada arremesso é achado pelo corpo (mãos juntas perto do peito ou do rosto e, em seguida, um braço que sobe e estica) e passa pela mesma medida do Raio-X (`FormReader`). Mão que continua com a bola depois de esticar é finta ou rebote e não conta.
+- Essa análise não tem acertos nem erros: não entra no histórico nem nas estatísticas, fica só no Raio-X e pode ser apagada ali. Para onde os pés apontam depende da cesta, então não é dito; a abertura entre eles, sim. Gasta a mesma vez da semana do plano grátis.
+- Câmera lenta do Raio-X: Preparação, Soltura, Finalização, velocidade e corpo numa linha só, com velocidade e corpo em ícones.
+- Cartão do Raio-X no início: o corpo anda só até onde os números dos ângulos não encostam no texto.
+- No modo só do movimento, de frente para a câmera o joelho fica sem número e sem nota: a estimativa pelo encurtamento da perna lia dobra em quem chegava andando.
+- Altura do salto só aparece se os pés voltam ao chão no tempo da queda; antes, a câmera que se mexia virava salto.
+- O resumo diz quais arremessos vale rever. Nomes das fases e botões cabem com letra grande.
+- Ao abrir, a busca de mensagens atrasada é adiada (`MessageJob.calm`): num aparelho lento ela disputava a tela com a abertura e o Android fechava o app.
+- `MotionTest` com `CHUA_MOVIMENTO=<registro "Viva">` relê, no computador, os corpos lidos pelo celular.
+
 ## Novidades da 0.49
 
 - Contagem do 1 contra 1 refeita a partir de um vídeo com 6 lances conferidos à mão: bola longe do aro, tabela que não entra, arremesso logo depois de outro. A 30 quadros por segundo, os 6 saem certos e com o dono certo; com menos quadros por segundo ainda há perda. Quem continua com uma bola na mão enquanto a outra voa não é o arremessador (`Versus.own`).

@@ -202,7 +202,8 @@ object FormReader {
     /** O ponto mais baixo do quadril antes de subir, para quando a imagem não mostra a dobra do joelho. */
     private fun squat(l: List<Stance>, torso: Float): Stance? { val h = l.filter { it.mid(23, 24) != null }; if (h.size < 4) return null; val y = h.map { it.mid(23, 24)!!.y }; if (y.max() - y.min() < .2f * torso) return null
         return h.last { it.mid(23, 24)!!.y >= y.max() - .05f * torso } }
-    fun read(all: List<Stance>, leave: Long, heightCm: Int = 170, habit: Float = 0f): Form? {
+    /** [front]: de frente para a câmera, estima a dobra do joelho pelo quanto a perna encurta. Sem a cesta dá para filmar de lado, e quem chega andando de frente parece agachar: aí é falso e o joelho fica sem medida. */
+    fun read(all: List<Stance>, leave: Long, heightCm: Int = 170, habit: Float = 0f, front: Boolean = true): Form? {
         val l = calm(sane(all.sortedBy { it.tMs }.filter { it.tMs in leave - 1800..leave + 1300 }, leave)); if (l.size < 6 || l.last().tMs - l.first().tMs < 850 /* só um pedaço do movimento */) return null
         val torsos = l.mapNotNull { s -> val a = s.mid(11, 12); val b = s.mid(23, 24); if (a == null || b == null) null else a.to(b) }.filter { it > 1f }; if (torsos.size < 4) return null
         val torso = median(torsos)
@@ -239,7 +240,9 @@ object FormReader {
         val picked = (if (bent.isNotEmpty() && span >= 10f) bent.minOf { fold(it)!! }.let { m -> /* a última vez embaixo: é dali que ela sobe */ val z = bent.last { fold(it)!! <= m + 10f }.tMs; bent.filter { it.tMs in z - 220..z }.minByOrNull { fold(it)!! } } else squat(before.filter { it.tMs >= release.tMs - 900 }, torso) ?: before.filter { elbow(it, right) != null }.minByOrNull { elbow(it, right)!! }) ?: before.last()
         // De costas, a dobra do joelho treme na imagem. Num arremesso com salto, se o quadril já subiu bastante, a preparação foi antes: vale o ponto mais baixo dele.
         val deep = if (crest != null && facing(picked.p)) squat(before.filter { it.tMs >= release.tMs - 900 }, torso) else null
-        val set = deep?.takeIf { d -> (picked.mid(23, 24)?.y ?: d.mid(23, 24)!!.y) < d.mid(23, 24)!!.y - .2f * torso && d.tMs < picked.tMs } ?: picked
+        // Sem a dobra à vista, a preparação é a mão no ponto mais baixo antes de subir.
+        val dip = if (front || !facing(picked.p)) null else before.filter { it.tMs >= release.tMs - 900 && lift(it, right, torso) != null }.let { q -> q.minOfOrNull { lift(it, right, torso)!! }?.let { m -> q.last { lift(it, right, torso)!! <= m + .12f } } }
+        val set = dip ?: deep?.takeIf { d -> (picked.mid(23, 24)?.y ?: d.mid(23, 24)!!.y) < d.mid(23, 24)!!.y - .2f * torso && d.tMs < picked.tMs } ?: picked
         // Finalização: o braço que continua no alto depois de a bola sair.
         val after = l.filter { it.tMs > release.tMs }; val high = after.takeWhile { (lift(it, right, torso) ?: .3f) > .1f }
         val finish = high.filter { it.tMs - release.tMs >= 120 && elbow(it, right) != null }.minByOrNull { abs(it.tMs - release.tMs - 330) } ?: high.lastOrNull() ?: after.firstOrNull()
@@ -252,7 +255,7 @@ object FormReader {
         /** [soft]: quanto fora da faixa até a medida não valer nada. */
         fun check(id: String, name: String, v: Float?, unit: String, lo: Float, hi: Float, soft: Float, w: Int, low: String, over: String) { if (v == null) return
             val off = if (v < lo) lo - v else if (v > hi) v - hi else 0f; val pts = (1f - off / soft).coerceIn(0f, 1f); c += Check(id, name, v, unit, lo, hi, pts, w, if (pts >= .8f) null else if (v < lo) low else over) }
-        check("joelho", "Joelho na preparação", if (late || !planted(set.p) /* no meio de um passo, a perna dobrada é a do ar */) null else knees[Phase.SET], "°", 95f, 140f, 30f, 25, "Agachou demais. Desça um pouco menos para subir mais rápido.", "Dobre mais os joelhos: a força do arremesso vem das pernas.")
+        check("joelho", "Joelho na preparação", if (late || !front && facing(set.p) || !planted(set.p) /* no meio de um passo, a perna dobrada é a do ar */) null else knees[Phase.SET], "°", 95f, 140f, 30f, 25, "Agachou demais. Desça um pouco menos para subir mais rápido.", "Dobre mais os joelhos: a força do arremesso vem das pernas.")
         check("cotovelo_base", "Cotovelo na preparação", if (late || facing(set.p) /* a dobra vai para a câmera e a imagem não mostra quanto */) null else elbows[Phase.SET], "°", 45f, 105f, 35f, 10, "O braço está muito fechado. Deixe a bola um pouco à frente do rosto.", "Traga a bola mais para perto antes de subir, com o cotovelo dobrado.")
         check("cotovelo", "Cotovelo na soltura", elbows[Phase.RELEASE], "°", 155f, 180f, 35f, 25, "Estique mais o braço na hora de soltar a bola.", "")
         val sh = release.mid(11, 12); val hp = release.mid(23, 24)
@@ -276,7 +279,10 @@ object FormReader {
         val stand = l.mapNotNull { s -> val n = s[0]; val f = s.mid(27, 28); if (n == null || f == null) null else f.y - n.y }.maxOrNull(); val ground = listOf(27, 28).map { k -> before.mapNotNull { it[k]?.y }.let { if (it.size < 3) null else median(it) } }; var peak: Long? = null
         fun rise(s: Stance): Float? { val u = (ground[0] ?: return null) - (s[27]?.y ?: return null); val v = (ground[1] ?: return null) - (s[28]?.y ?: return null); return minOf(u, v) }
         val apex = l.filter { it.tMs in release.tMs - 250..release.tMs + 350 && rise(it) != null }.maxByOrNull { rise(it)!! }
-        if (stand != null && stand > 0 && apex != null) { val cm = rise(apex)!! / (stand / .9f) * heightCm; if (cm in -10f..90f) { c += Check("impulso", "Altura do salto", cm.coerceAtLeast(0f), " cm", 0f, 90f, 1f, 0, null); peak = apex.tMs } }
+        if (stand != null && stand > 0 && apex != null) { val cm = rise(apex)!! / (stand / .9f) * heightCm
+            // Quem salta volta ao chão no tempo da queda. Se os pés continuam no alto, quem se mexeu foi a câmera: melhor não dizer a altura.
+            val land = apex.tMs + (1000 * sqrt(2 * cm.coerceAtLeast(0f) / 981f)).toLong() + 120; val back = l.filter { it.tMs in land..land + 400 }.mapNotNull { rise(it) }.let { if (it.size < 3) null else median(it) / (stand / .9f) * heightCm }
+            if (cm in -10f..75f && (back == null || back <= maxOf(12f, cm / 2))) { c += Check("impulso", "Altura do salto", cm.coerceAtLeast(0f), " cm", 0f, 90f, 1f, 0, null); peak = apex.tMs } }
         return Form(right, at, elbows, knees, c, score, lean, peak)
     }
 

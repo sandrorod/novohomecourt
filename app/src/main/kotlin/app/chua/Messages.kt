@@ -264,6 +264,8 @@ class MessageJob : JobService() {
             fun arm(id: Int, ms: Long) = js.schedule(JobInfo.Builder(id, ComponentName(ctx, MessageJob::class.java)).setMinimumLatency(ms - 20_000).setOverrideDeadline(ms).setPersisted(true).build())
             val next = if (from == SOON || from == SOON + 1) SOON + 2 else SOON
             arm(next, 60_000); arm(next + 1, 180_000); if (from == SOON || from == SOON + 2) js.cancel(from + 1) }
+        /** O app está abrindo: a busca atrasada sai da frente. Num celular lento ela disputava a tela com a abertura, e o Android fechava o app por falta de resposta. Aberto, o app já busca sozinho. */
+        fun calm(ctx: Context, account: Account) { val js = ctx.getSystemService(JobScheduler::class.java); if ((SOON..SOON + 3).none { js.getPendingJob(it) != null }) return; js.cancel(SOON + 2); js.cancel(SOON + 3); chain(ctx, account, 0) }
         fun cancel(ctx: Context) = ctx.getSystemService(JobScheduler::class.java).run { cancel(ID); for (i in SOON..SOON + 3) cancel(i) }
         fun allowed(ctx: Context) = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         fun done(ctx: Context, m: Message) { ctx.getSystemService(NotificationManager::class.java).cancel(m.id.toInt()) }

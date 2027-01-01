@@ -17,7 +17,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Olha a cena em segundo plano: aro, bola e jogadores várias vezes por segundo e, com calma, as linhas da quadra. */
-class Eyes(ctx: Context, private val onCourt: () -> Unit) {
+class Eyes(ctx: Context, /** Procura as linhas da quadra: só quando importa de onde saiu a bola. */ private val lines: Boolean = true, private val onCourt: () -> Unit) {
     private val vision = Vision(ctx); private val ready = ConcurrentLinkedQueue<Sight>()
     private val fitter = Executors.newSingleThreadExecutor { Thread(it).apply { priority = 4 } }; private val fitting = AtomicBoolean(false)
     @Volatile private var closed = false; @Volatile private var fitAt = 0L; /** Descanso entre buscas das linhas: num celular lento elas não podem roubar o tempo da contagem. */ @Volatile private var rest = 1200L; @Volatile private var viewAt = 0L; @Volatile private var era = 0
@@ -53,7 +53,7 @@ class Eyes(ctx: Context, private val onCourt: () -> Unit) {
     private fun clear(f: Frame): Float { var n = 0; var m = 0L; var y = f.h / 3; while (y < f.h) { var x = 2; val o = y * f.w; while (x < f.w - 2) { m += kotlin.math.abs((f.y[o + x + 1].toInt() and 255) - (f.y[o + x - 1].toInt() and 255)); n++; x += 3 }; y += 3 }; return m / n.toFloat() }
 
     @Synchronized private fun fit(now: Sight) {
-        if (now.rim == null) return; val q = clear(now.f); if (best == null || q > bestClear) { best = now; bestClear = q }
+        if (!lines || now.rim == null) return; val q = clear(now.f); if (best == null || q > bestClear) { best = now; bestClear = q }
         val s = best!!; val rim = s.rim!!; val t = SystemClock.elapsedRealtime(); val c = court
         // Depois de bem reconhecida, confere de vez em quando se o celular não foi mudado de lugar.
         if (closed || t - fitAt < (if (c != null && c.score >= .8f) 20_000L else rest) || !fitting.compareAndSet(false, true)) return

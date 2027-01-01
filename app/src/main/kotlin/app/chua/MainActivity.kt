@@ -80,7 +80,8 @@ private sealed interface Screen {
     data class Shoot(val drill: Drill, val players: List<Player>, val video: Uri? = null, /** Treino com gravação ligada. */ val rec: Boolean = false, val xray: Boolean = false) : Screen
     /** Raio-X do arremesso: a entrada, um treino, um arremesso ou dois lado a lado. */
     data class Ray(val session: Long? = null, val shot: Long? = null, val other: Long? = null, /** A comparação foi aberta pelo resumo do treino, e volta para ele. */ val whole: Boolean = false) : Screen
-    /** Raio-X com a câmera: grava primeiro, analisa depois. */ data object Film : Screen
+    /** Raio-X com a câmera: grava primeiro, analisa depois. */ data class Film(val move: Boolean = false) : Screen
+    /** Raio-X só do movimento, sem cesta na imagem. */ data class Move(val video: Uri) : Screen
     data class Intro(val drill: Drill, /** O treino do técnico de que ele faz parte. */ val plan: CoachPlan? = null, val from: Screen = Tabs) : Screen
     data class Guide(val drill: Drill) : Screen
     data object Messages : Screen
@@ -104,9 +105,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b); enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
         val store = (application as ChuaApp).store; if (b == null) { read(intent); back(intent) }
+        if (b == null) runCatching { MessageJob.calm(this, (application as ChuaApp).account) }
         if (BuildConfig.TEST) TestFlags.cut = intent.hasExtra("corte"); if (BuildConfig.TEST) TestFlags.rec = intent.hasExtra("grava")
         // Só na versão de teste: abre um treino direto, com um vídeo no lugar da câmera.
-        val test = if (BuildConfig.TEST) intent.getStringExtra("treino")?.let { d -> val v = intent.getStringExtra("video")?.let(Uri::parse); val k = Drills.byId(d); if (k.warm != null) Screen.Guide(k) else if (intent.hasExtra("raiox")) Screen.Shoot(k, listOf(store.player), v, xray = true) else if (k.mode == null) Screen.Shoot(intent.getStringExtra("segundos")?.toInt()?.let { k.ends(null, it) } ?: k, if (k.duel) (listOf(store.player) + store.trainers().filter { it.id != store.player.id } + Player(GUEST, "Convidado", 170)).take(2) else listOf(store.player), v) else Screen.Moves(k.at(intent.getStringExtra("segundos")?.toInt()), v) } else null
+        val test = if (BuildConfig.TEST) intent.getStringExtra("treino")?.let { d -> val v = intent.getStringExtra("video")?.let(Uri::parse); val k = Drills.byId(d); if (k.warm != null) Screen.Guide(k) else if (intent.getStringExtra("raiox") == "2" && v != null) Screen.Move(v) else if (intent.hasExtra("raiox")) Screen.Shoot(k, listOf(store.player), v, xray = true) else if (k.mode == null) Screen.Shoot(intent.getStringExtra("segundos")?.toInt()?.let { k.ends(null, it) } ?: k, if (k.duel) (listOf(store.player) + store.trainers().filter { it.id != store.player.id } + Player(GUEST, "Convidado", 170)).take(2) else listOf(store.player), v) else Screen.Moves(k.at(intent.getStringExtra("segundos")?.toInt()), v) } else null
         if (BuildConfig.TEST) (Drills.all + Drills.closed).forEach { it.demo() } // um treino novo sem demonstração própria para o app aqui, na versão de teste
         if (BuildConfig.TEST && intent.hasExtra("exemplos")) { val rnd = kotlin.random.Random(4); fun one(id: String, n: Int, rate: Float): Long { val d = Drills.byId(id); val ses = store.startSession(store.player.id, id); val l = List(n) { rnd.nextFloat() < rate }
                 l.forEachIndexed { i, m -> val sp = if (d.route.isNotEmpty()) d.route[i / (d.perSpot ?: 5) % d.route.size] else Spot.entries[rnd.nextInt(Spot.entries.size)]; val w = 9f + rnd.nextFloat() * 3; val end = if (m) 0f else .6f; val top = 4f + rnd.nextFloat() * 1.6f; val x = (.5f - sp.x) * 14.2f + rnd.nextFloat() * .5f; val y = sp.y * 11f - 1f + rnd.nextFloat() * .4f
@@ -169,7 +171,8 @@ class MainActivity : ComponentActivity() {
     /** 1 contra 1 por um vídeo da galeria: primeiro o vídeo, depois quem são os dois. */ var clip by remember { mutableStateOf<Uri?>(null) }
     val pickDuel = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) { clip = u; rival = Drills.versus } }
     /** Raio-X do arremesso: vale e gasta como o arremesso livre. */
-    val pickRay = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) { origin = Screen.Ray(); screen = Screen.Shoot(Drills.shooting.first(), listOf(store.player), u, xray = true) } }
+    /** O vídeo que está sendo escolhido é só do movimento. */ var onlyMove by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val pickRay = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) { origin = Screen.Ray(); screen = if (onlyMove) Screen.Move(u) else Screen.Shoot(Drills.shooting.first(), listOf(store.player), u, xray = true) } }
     /** O que fazer depois de escolher o atleta no aviso. */
     var after by remember { mutableStateOf<(() -> Unit)?>(null) }
     fun start(asked: Drill, plan: CoachPlan? = null) { var d = asked; if (!account.can(d) && !BuildConfig.TEST) { screen = Screen.Tabs; return }; clip = null; origin = (screen as? Screen.Intro)?.from ?: Screen.Tabs; store.blocked(d)?.let { block = it; after = { start(d, plan) }; return }; store.next = null
@@ -179,15 +182,15 @@ class MainActivity : ComponentActivity() {
         if (d.warm != null) screen = Screen.Guide(d) else if (d.id == Drills.show.id) timing = d else if (d.mode != null) withCamera(Screen.Moves(d, rec = rec)) else if (d.duel) rival = d else withCamera(Screen.Shoot(d, listOf(store.player), rec = rec)) }
     fun video() { store.blocked(Drills.shooting.first())?.let { block = it; after = { video() }; return }; origin = Screen.Tabs; pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
     fun duelVideo() { val d = Drills.versus; store.blocked(d)?.let { block = it; after = { duelVideo() }; return }; store.next = null; origin = Screen.Tabs; pickDuel.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
-    fun ray(film: Boolean) { val d = Drills.shooting.first(); store.blocked(d)?.let { block = it; after = { ray(film) }; return }; store.next = null; origin = Screen.Ray()
-        if (film) pickRay.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) else withCamera(Screen.Film) }
+    fun ray(film: Boolean, move: Boolean) { val d = Drills.shooting.first(); store.blocked(d)?.let { block = it; after = { ray(film, move) }; return }; store.next = null; origin = Screen.Ray(); onlyMove = move
+        if (film) pickRay.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) else withCamera(Screen.Film(move)) }
     fun open(d: Drill) { screen = Screen.Intro(d) }
     // Tocou na notificação: abre a mensagem tocada, esteja em que tela estiver. A flash abre na tela inteira, mesmo que já tenha sido vista; durante um treino, espera ele acabar.
     LaunchedEffect(tapped, account.messages, account.signedIn) { val id = tapped ?: return@LaunchedEffect; if (!account.signedIn) { tappedDone(); return@LaunchedEffect }
         val m = account.messages.firstOrNull { it.id == id } ?: run { account.loadMessages(); account.messages.firstOrNull { it.id == id } }; if (m?.flash == true) { message = null; flash = m } else if (m != null) { flash = null; message = m }; tappedDone() }
 
     // A câmera fica sempre no escuro; fora dela vale o tema escolhido. Trocar o tema refaz as telas, mas listas e período continuam em [keep].
-    val light = store.light && screen != Screen.Film && screen !is Screen.Shoot && screen !is Screen.Moves && screen !is Screen.Guide; Pal.light = light
+    val light = store.light && screen !is Screen.Film && screen !is Screen.Move && screen !is Screen.Shoot && screen !is Screen.Moves && screen !is Screen.Guide; Pal.light = light
     val act = ctx as? ComponentActivity
     LaunchedEffect(light) { act?.enableEdgeToEdge(if (light) SystemBarStyle.light(0, 0) else SystemBarStyle.dark(0), if (light) SystemBarStyle.light(0, 0) else SystemBarStyle.dark(0)) }
     key(light) { ChuaTheme {
@@ -197,11 +200,12 @@ class MainActivity : ComponentActivity() {
     val make: () -> Unit = { planning = if (!account.admin) Planning(own = true) else if (store.player == NOBODY) Planning() else account.memberOf(store.player)?.let { m -> Planning(own = true, owner = m.id) } }
     if (gate) WelcomeScreen(store, account) else if (account.signedIn && account.mustAccept && screen == Screen.Tabs) TermsScreen(account) else when (val s = screen) {
         is Screen.Shoot -> key(s) { ShootScreen(s.drill, s.players, s.video, store, coach, s.rec, s.xray) { id -> screen = if (id == null) origin else if (s.xray) Screen.Ray(id) else Screen.Detail(id, origin) } }
-        Screen.Film -> { LaunchedEffect(account.canLab) { if (!account.canLab && !BuildConfig.TEST) screen = Screen.Tabs }; FilmScreen(coach, { screen = Screen.Ray() }) { u -> origin = Screen.Ray(); screen = Screen.Shoot(Drills.shooting.first(), listOf(store.player), u, xray = true) } }
+        is Screen.Move -> key(s) { LaunchedEffect(account.canLab) { if (!account.canLab && !BuildConfig.TEST) screen = Screen.Tabs }; MoveScreen(store, s.video, { screen = Screen.Ray() }) { screen = Screen.Ray(it) } }
+        is Screen.Film -> { LaunchedEffect(account.canLab) { if (!account.canLab && !BuildConfig.TEST) screen = Screen.Tabs }; FilmScreen(coach, s.move, { screen = Screen.Ray() }) { u -> origin = Screen.Ray(); screen = if (s.move) Screen.Move(u) else Screen.Shoot(Drills.shooting.first(), listOf(store.player), u, xray = true) } }
         is Screen.Ray -> { val back = { screen = if (s.other != null && !s.whole) Screen.Ray(s.session, s.shot) else if (s.shot != null) Screen.Ray(s.session) else if (s.session != null) Screen.Ray() else Screen.Tabs }
             LaunchedEffect(account.canLab) { if (!account.canLab && !BuildConfig.TEST) screen = Screen.Tabs }; BackHandler { back() }; val rolls = remember { mutableMapOf<Screen, ScrollState>() }
             key(s.session, s.shot, s.other != null) { Page(rolls.getOrPut(Screen.Ray(s.session, s.shot, s.other)) { ScrollState(0) }) { val ses = s.session; val one = s.shot
-                if (ses == null) XRayHome(store, back, { screen = Screen.Ray(it) }, { ray(true) }) { ray(false) } else if (one == null) XRaySession(store, ses, back, { screen = Screen.Ray(ses, it) }) { a, b -> screen = Screen.Ray(ses, a, b, true) }
+                if (ses == null) XRayHome(store, back, { screen = Screen.Ray(it) }, { ray(true, it) }) { ray(false, it) } else if (one == null) XRaySession(store, ses, back, { screen = Screen.Ray(ses, it) }) { a, b -> screen = Screen.Ray(ses, a, b, true) }
                 else XRayShot(store, ses, one, s.other, back) { a, b -> screen = Screen.Ray(ses, a, b, s.whole && b != null) } } } }
         is Screen.Intro -> { BackHandler { screen = s.from }; IntroScreen(store, coach, s.drill, { screen = s.from }, { screen = Screen.Past(s.drill, s) }) { start(s.drill, s.plan) } }
         is Screen.Guide -> key(s) { WarmScreen(s.drill, store.player, store, coach) { screen = origin } }
@@ -233,10 +237,10 @@ class MainActivity : ComponentActivity() {
     if (!gate) planning?.let { p -> if (!p.own && account.admin && store.player != NOBODY) AlertDialog({ planning = null }, { TextButton({ store.select(null) }) { Text("Continuar como Técnico") } }, dismissButton = { TextButton({ planning = null }) { Text("Cancelar") } },
         title = { Text("Só o técnico monta treinos do time") }, text = { Text("${store.player.name} está escolhido para treinar. Volte para Técnico para montar ou mudar um treino do time.") })
         else PlanEditor(account, p) { planning = null } }
-    if (!gate && !account.mustAccept && screen != Screen.Film && screen !is Screen.Shoot && screen !is Screen.Moves && screen !is Screen.Guide) message?.let { MessageSheet(account, it) { message = null } }
+    if (!gate && !account.mustAccept && screen !is Screen.Film && screen !is Screen.Move && screen !is Screen.Shoot && screen !is Screen.Moves && screen !is Screen.Guide) message?.let { MessageSheet(account, it) { message = null } }
     val calm = !gate && account.signedIn && !account.mustAccept && planning == null && message == null && block == null && !askNotify && pending == null && rival == null && timing == null && (screen == Screen.Tabs || screen is Screen.Messages || screen is Screen.Workouts || screen is Screen.Shop || screen is Screen.Past || screen is Screen.Detail)
     LaunchedEffect(calm, account.messages, flash, tapped) { if (calm && flash == null && tapped == null) flash = account.messages.firstOrNull { it.flash && !it.opened } }
-    if (!gate && !account.mustAccept && screen != Screen.Film && screen !is Screen.Shoot && screen !is Screen.Moves && screen !is Screen.Guide && message == null) flash?.let { m -> key(m.key) { FlashScreen(account, m) { flash = null } } }
+    if (!gate && !account.mustAccept && screen !is Screen.Film && screen !is Screen.Move && screen !is Screen.Shoot && screen !is Screen.Moves && screen !is Screen.Guide && message == null) flash?.let { m -> key(m.key) { FlashScreen(account, m) { flash = null } } }
     block?.let { b -> if (b.choose) ChooseDialog(b, store, { block = null }, { block = null; tab = 3; aba.value = Page.PLAYERS; screen = Screen.Tabs }) { p -> store.select(p); block = null; after?.invoke() } else BlockDialog(b, { block = null }) { block = null; screen = Screen.Plans(screen) } }
     if (account.kicked) AlertDialog({ account.kicked = false }, { TextButton({ account.kicked = false }) { Text("Entendi") } }, title = { Text("Conta aberta em outro celular") },
         text = { Text("Sua conta só fica aberta em um celular por vez. Os treinos deste aparelho continuam salvos aqui. Para voltar a usá-la neste celular, toque em “Já tenho conta”.") })

@@ -117,6 +117,9 @@ class FormTest {
         a(30.0, 30.0, true, 180f)!!.let { assertEquals("de frente, a direita da imagem é a esquerda dele", -30f, it.left, 3f) }
         assertEquals(Aims.Way.APART, a(-25.0, 25.0, false, 0f)!!.way); assertEquals(Aims.Way.FAR, a(-70.0, -70.0, false, 0f)!!.way); a(-30.0, -10.0, false, 0f)!!.spread(8f).let { assertEquals(8f, it.right - it.left, .1f); assertEquals(-20f, it.mean, 3f) }
         assertNull("cesta de lado", a(0.0, 0.0, false, 90f)); assertNull("sem a cesta", a(0.0, 0.0, false, null)); assertEquals(30, Aims.round(-28f)) }
+    /** A câmera que sobe durante o arremesso desloca o corpo inteiro e não pode virar salto. */
+    @Test fun cameraQueSeMexeNaoViraSalto() { val l = shot(); val moved = l.map { s -> val up = ((s.tMs - 700) / 400f).coerceIn(0f, 1f) * 90; Stance(s.tMs, s.p.mapValues { Pt(it.value.x, it.value.y - up) }) }
+        assertNotNull(FormReader.read(l, 1000)!!["impulso"]); assertNull(FormReader.read(moved, 1000)?.get("impulso")?.text) }
     @Test fun saltoTemOInstanteMaisAlto() { val f = FormReader.read(shot(), 1000)!!; assertTrue("${f["impulso"]?.text}", f["impulso"]!!.value > 3f); assertTrue("${f.peak}", f.peak!! in 750L..1350L) }
     /** De costas e com salto: o braço só parece esticar de todo depois da queda. A soltura continua sendo no alto. */
     @Test fun solturaNuncaEhNaQueda() { val l = (0..2000 step 40).map { t -> // quadril: em pé, agacha até 600, sobe até o alto em 1100 e cai até 1450

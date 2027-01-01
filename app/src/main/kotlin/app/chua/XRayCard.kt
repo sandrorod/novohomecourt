@@ -43,14 +43,17 @@ private fun pose(q: Float): Map<Int, Pt> { val l = listOf(Phase.SET, Phase.RELEA
     val still = remember { android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
     val time = if (still) remember { mutableFloatStateOf(.42f) } else rememberInfiniteTransition(label = "chapa").animateFloat(0f, 1f, infiniteRepeatable(tween(LOOP, easing = LinearEasing), RepeatMode.Restart), label = "chapa")
     Box(modifier.clip(RoundedCornerShape(20.dp)).background(PLATE).clickable(onClickLabel = "Abrir o Raio-X do arremesso", onClick = open)) {
-        Canvas(Modifier.fillMaxSize()) { plate(time.value, m) }
-        Column(Modifier.align(Alignment.BottomEnd).padding(16.dp).widthIn(max = 152.dp).fillMaxWidth()) {
+        val text = 132.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 1.3f)
+        Canvas(Modifier.fillMaxSize()) { plate(time.value, m, size.width - (text + 24.dp).toPx()) }
+        Column(Modifier.align(Alignment.BottomEnd).padding(16.dp).width(text)) {
             Text("Raio-X do arremesso", color = Color.White, fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold)
             Text("Grave e veja\ncada ângulo", Modifier.padding(top = 4.dp), color = BONE.copy(alpha = .76f), fontSize = 14.sp, lineHeight = 18.sp) } } }
 
-/** O corpo ocupa a altura toda da chapa, à esquerda; o aro fica no alto, à direita, por cima do nome. */
-private fun DrawScope.plate(t: Float, m: androidx.compose.ui.text.TextMeasurer) {
-    val top = 16.dp.toPx(); val k = (size.height - 32.dp.toPx()) / 254f; val step = 48.dp.toPx(); val x0 = 20.dp.toPx() - 72f * k
+/** O corpo ocupa a altura toda da chapa, à esquerda; o aro fica no alto, à direita, por cima do nome. [free]: até onde o corpo e os ângulos podem ir sem encostar no texto. */
+private fun DrawScope.plate(t: Float, m: androidx.compose.ui.text.TextMeasurer, free: Float) {
+    val top = 16.dp.toPx(); val k = (size.height - 32.dp.toPx()) / 254f; val x0 = 20.dp.toPx() - 72f * k
+    // O número do joelho é o que chega mais perto do texto: na última pose ele fica à direita da junta, e cresce com a letra do celular.
+    val room = (free - x0 - 106f * k - 48.dp.toPx() * fontScale.coerceAtLeast(1f)) / 2; val step = room.coerceIn(16.dp.toPx(), 48.dp.toPx())
     fun put(q: Float) = pose(q).mapValues { Offset(x0 + q * step + it.value.x * k, top + (it.value.y - 12f) * k) }
     val q = if (t < .12f) 0f else if (t < .36f) (t - .12f) / .24f else if (t < .48f) 1f + (t - .36f) / .12f else 2f
     // Os três momentos do arremesso, sempre na chapa; o corpo aceso passa por eles.
@@ -63,5 +66,5 @@ private fun DrawScope.plate(t: Float, m: androidx.compose.ui.text.TextMeasurer) 
     for (i in 1..21) drawCircle(Ball, 1.2.dp.toPx(), fly(i / 22f), alpha = .4f)
     val z = ((t - .36f) / .28f).coerceIn(0f, 1.25f); val ball = if (z <= 0) hand(q) else if (z < 1) fly(z) else rim + Offset(0f, (z - 1) * 90.dp.toPx())
     if (t < .7f) drawCircle(Ball, 6.dp.toPx(), ball)
-    val fade = if (t > .94f) (1 - t) / .06f else 1f; if (fade > .05f) xbody(put(q), SAMPLE.right, m, ground = false, sp = 13f, bone = BONE.copy(alpha = fade), tones = Lime to Lime)
+    val fade = if (t > .94f) (1 - t) / .06f else 1f; if (fade > .05f) xbody(put(q), SAMPLE.right, m.takeIf { room >= 16.dp.toPx() } /* sem espaço, ficam só os arcos */, ground = false, sp = 13f, bone = BONE.copy(alpha = fade), tones = Lime to Lime)
 }

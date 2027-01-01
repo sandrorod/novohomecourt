@@ -57,7 +57,7 @@ import kotlin.math.sin
 // A análise contada em cenas: uma parte do corpo por vez, a foto chega perto dela e o ideal aparece tracejado ao lado do que a pessoa fez.
 
 /** Um arremesso na análise. */
-class Take(val name: String, val made: Boolean, val x: XShot)
+class Take(val name: String, /** Nulo: só o movimento, sem cesta na imagem. */ val made: Boolean?, val x: XShot)
 
 /** Cada cena olha uma coisa só. [ids]: as medidas que ela pode mostrar, a primeira que existir. */
 private enum class Scene(val tab: String, val title: String, val ids: List<String>) {
@@ -83,7 +83,7 @@ private fun verdict(c: Check, x: XShot): String { if (c.id == "impulso") return 
     "inclinacao" -> listOf("Reto", "Reto", "Inclinado"); "cotovelo_base" -> listOf("Dobrou bem", "Muito fechado", "Muito aberto"); "cotovelo" -> listOf("Esticado", "Faltou esticar", "Esticado"); "segura" -> listOf("Mão no alto", "Baixou cedo", "Mão no alto"); else -> listOf("Bom", "Faltou", "Passou") }[i] }
 /** Como ler o desenho, quando ele não se explica sozinho; e, embaixo, por que aquilo importa, quando já está certo. */
 private fun hint(c: Check, x: XShot) = if (c.id == "joelho" && x.photos[Phase.SET]?.let { FormReader.facing(it.p) } == true) "A linha pontilhada é o quadril com a pessoa em pé. A faixa verde é até onde ele deve descer." else null
-private fun praise(c: Check) = when (c.id) { "pes_direcao" -> if (c.value > 12f) "Os pés abrem um pouco para fora, dentro do normal. O corpo sobe equilibrado." else "Os dois pés apontam para o mesmo lado. O corpo sobe equilibrado."; "base" -> "Pés na largura dos ombros: base firme para subir."; "joelho" -> "A força vem das pernas e o braço só guia a bola."
+private fun praise(c: Check) = when (c.id) { "pes_direcao" -> if (c.value > 12f) "Os pés abrem um pouco para fora, dentro do normal. O corpo sobe equilibrado." else "Os pés estão paralelos. O corpo sobe equilibrado."; "base" -> "Pés na largura dos ombros: base firme para subir."; "joelho" -> "A força vem das pernas e o braço só guia a bola."
     "inclinacao" -> "O corpo subiu reto, sem tombar para nenhum lado."; "cotovelo" -> "O braço terminou esticado e a bola ganhou altura."; "segura" -> "Você manteve a mão no alto até a bola chegar perto do aro."; else -> "Continue assim." }
 
 /** O quadro que a cena mostra e o arquivo da foto. */
@@ -166,7 +166,7 @@ private fun DrawScope.story(s: Scene, p: Map<Int, Offset>, right: Boolean, c: Ch
 
 /** Os pés vistos de cima, com a cesta em cima do desenho: cada sola vira o quanto o pé virou. */
 @Composable internal fun Soles(x: XShot, hue: Color, modifier: Modifier) { val a = x.aims
-    if (a == null) { Box(modifier.padding(horizontal = 12.dp), Alignment.CenterStart) { Text("A direção dos pés não apareceu bem neste arremesso.", color = Color.White.copy(alpha = .8f), fontSize = 13.sp, lineHeight = 18.sp) }; return }
+    if (a == null) { Box(modifier.padding(horizontal = 12.dp), Alignment.CenterStart) { Text(if (x.owner != null) "Sem a cesta na imagem, dá para medir a abertura entre os pés, mas não para onde eles apontam." else "A direção dos pés não apareceu bem neste arremesso.", color = Color.White.copy(alpha = .8f), fontSize = 13.sp, lineHeight = 18.sp) }; return }
     Column(modifier.padding(vertical = 8.dp).semantics(mergeDescendants = true) { contentDescription = "Vistos de cima. Pé esquerdo: ${toward(a.left)}. Pé direito: ${toward(a.right)}" }) {
         Canvas(Modifier.fillMaxWidth().weight(1f)) { val thin = 1.5.dp.toPx(); val long = size.height * .74f; val wide = long * .4f; val y = size.height
             // A cesta: o traço da tabela e o aro.
@@ -181,7 +181,7 @@ private fun feetTone(x: XShot, c: Check?) = if (c?.id == "pes_direcao" && way(x)
 
 /** A foto de um arremesso numa cena, com o veredito em cima dela. */
 @Composable private fun Plate(t: Take, other: Take?, s: Scene, live: Boolean, ratio: Float, label: Boolean, modifier: Modifier, open: () -> Unit) { val ctx = LocalContext.current; val st = remember(t.x.id, s, XRays.version) { still(ctx, t.x, s) }; val c = check(t.x, s, other?.x)
-    val hue = if (s == Scene.END) (if (t.made) Make else Miss) else if (c == null || c.weight == 0) Color.White else if (s == Scene.FEET) feetTone(t.x, c) else tone(c); val word = if (s == Scene.END) (if (t.made) "Cesta" else "Errou") else c?.let { verdict(it, t.x) }; val up = remember(t.x.id) { rise(t.x) }
+    val hue = if (s == Scene.END) (if (t.made == null) scoreTone(t.x.score) else if (t.made) Make else Miss) else if (c == null || c.weight == 0) Color.White else if (s == Scene.FEET) feetTone(t.x, c) else tone(c); val word = if (s == Scene.END) (if (t.made == null) "Nota ${t.x.score}" else if (t.made) "Cesta" else "Errou") else c?.let { verdict(it, t.x) }; val up = remember(t.x.id) { rise(t.x) }
     val near = remember(t.x.id, s) { Animatable(0f) }; val ink = remember(t.x.id, s) { Animatable(0f) }
     // Mostra o corpo inteiro, chega perto da parte e só então desenha: a pessoa entende o que está sendo olhado.
     LaunchedEffect(live, t.x.id, s) { if (!live) { near.snapTo(0f); ink.snapTo(0f) } else { delay(180); launch { delay(if (s == Scene.END) 0 else 420); ink.animateTo(1f, tween(520, easing = FastOutSlowInEasing)) }; near.animateTo(1f, tween(760, easing = FastOutSlowInEasing)) } }
@@ -194,7 +194,7 @@ private fun feetTone(x: XShot, c: Check?) = if (c?.id == "pes_direcao" && way(x)
         // Nos pés, o que interessa está embaixo: a etiqueta sobe.
         val high = s == Scene.FEET || s == Scene.JUMP
         if (word != null && st != null) Fit(word, if (label) 13f else 16f, Modifier.align(if (high) Alignment.TopStart else Alignment.BottomCenter).padding(if (high) PaddingValues(start = 8.dp, top = if (label) 44.dp else 8.dp) else PaddingValues(12.dp)).graphicsLayer { alpha = ink.value }.background(Color(0xE60D0E10), RoundedCornerShape(10.dp)).padding(horizontal = 14.dp, vertical = 8.dp), color = if (Pal.light && hue != Color.White) bright(hue) else hue, weight = FontWeight.Bold, min = 8f) }
-        if (s == Scene.FEET && st != null) Soles(t.x, if (Pal.light && hue != Color.White) bright(hue) else hue, Modifier.fillMaxWidth().height(if (label) 100.dp else 116.dp)) } }
+        /* sem a cesta não há direção para desenhar: a foto ocupa tudo */ if (s == Scene.FEET && st != null && (t.x.aims != null || t.x.owner == null)) Soles(t.x, if (Pal.light && hue != Color.White) bright(hue) else hue, Modifier.fillMaxWidth().height(if (label) 100.dp else 116.dp)) } }
 /** Sobre o fundo escuro da foto, no tema claro, a cor do resultado precisa ser a clara. */
 private fun bright(c: Color) = if (c == Make) Color(0xFF3DD68C) else if (c == Miss) Color(0xFFFF7A3D) else Color(0xFFE9B949)
 
@@ -211,9 +211,9 @@ private fun jumpSay(l: List<Take>): String { val v = l.map { it.x["impulso"]?.va
 
 /** O que a cena quer dizer, em uma frase. */
 private fun say(s: Scene, l: List<Take>): String { if (s == Scene.JUMP) return jumpSay(l); if (s == Scene.FEET && l.all { t -> check(t.x, s, l.firstOrNull { it !== t }?.x).let { it != null && (it.id == "pes_direcao" || it.gap == 0f) } }) feetSay(l)?.let { return it }
-    if (s == Scene.END) { if (l.size == 1) { val x = l[0].x; val w = x.checks.filter { it.tip != null }.maxByOrNull { (1 - it.points) * it.weight }; return if (w == null && !l[0].made) "O corpo fez o movimento certo. O erro foi na força ou na direção da bola." else if (w == null) "Movimento dentro do ideal do começo ao fim. Repita assim." else "Para o próximo: ${w.tip!!.replaceFirstChar { it.lowercase() }}" }
+    if (s == Scene.END) { if (l.size == 1) { val x = l[0].x; val w = x.checks.filter { it.tip != null }.maxByOrNull { (1 - it.points) * it.weight }; return if (w == null && l[0].made == false) "O corpo fez o movimento certo. O erro foi na força ou na direção da bola." else if (w == null) "Movimento dentro do ideal do começo ao fim. Repita assim." else "Para o próximo: ${w.tip!!.replaceFirstChar { it.lowercase() }}" }
         val k = FormReader.apart(l[0].x.checks, l[1].x.checks)
-        return if (k == null) "O corpo fez quase o mesmo movimento nos dois. A diferença pode estar na força ou na direção da bola." else "A maior diferença entre os dois: ${k.first.name.lowercase()}, ${k.first.text} e ${k.second.text}. O ideal é ${k.first.ideal}." }
+        return if (k == null) "O corpo fez quase o mesmo movimento nos dois." + (if (l.all { it.made == null }) " Repetir assim é o que mais ajuda." else " A diferença pode estar na força ou na direção da bola.") else "A maior diferença entre os dois: ${k.first.name.lowercase()}, ${k.first.text} e ${k.second.text}. O ideal é ${k.first.ideal}." }
     val c = l.map { t -> check(t.x, s, l.firstOrNull { it !== t }?.x) }; if (l.size == 1) { val q = c[0] ?: return ""; val t = if (q.gap == 0f) praise(q) else q.tip ?: "Quase no ideal. Falta muito pouco."; return hint(q, l[0].x)?.let { "$t $it" } ?: t }
     val (a, b) = c; if (a == null || b == null) { val i = if (a != null) 0 else 1; val q = c[i] ?: return "Esta parte não apareceu bem na imagem."; return (q.tip?.let { "${l[i].name}: ${it.replaceFirstChar { z -> z.lowercase() }}" } ?: if (q.gap == 0f) "${l[i].name}: no ideal." else "${l[i].name}: bem perto do ideal.") + " No ${l[1 - i].name.lowercase()}, não deu para medir." }; if (a.gap == 0f && b.gap == 0f) return "Os dois ficaram no ideal. A diferença não está aqui."
     // Sempre com o nome de quem precisa mudar.
@@ -262,5 +262,5 @@ private fun say(s: Scene, l: List<Take>): String { if (s == Scene.JUMP) return j
             val marks = listOfNotNull(elbow?.let { Triple("Cotovelo", it, x[if (ph == Phase.SET) "cotovelo_base" else "cotovelo"]?.takeIf { ph == Phase.SET || ph == Phase.RELEASE }) }, knee?.let { Triple("Joelho", it, x["joelho"]?.takeIf { ph == Phase.SET }) })
             if (marks.isEmpty()) Text("Daqui a câmera não mostra os ângulos", Modifier.padding(top = 4.dp), color = Color.White.copy(alpha = .8f), fontSize = 13.sp)
             for ((n, v, c) in marks) Text("$n %.0f°".format(v) + (c?.let { ", ideal ${it.ideal}" } ?: ""), Modifier.padding(top = 4.dp), color = if (c == null) Color.White.copy(alpha = .8f) else tone(c).let { if (Pal.light) bright(it) else it }, fontSize = 13.sp) } }
-        Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().safeDrawingPadding().padding(12.dp), verticalAlignment = Alignment.CenterVertically) { GlassButton("Corpo", Modifier.semantics { contentDescription = if (bones) "Esconder o corpo desenhado" else "Mostrar o corpo desenhado" }, on = bones) { bones = !bones }; Spacer(Modifier.weight(1f)); IconBtn(Ic.CLOSE, "Fechar", color = Color.White, fill = Glass, box = 48, click = close) }
+        Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().safeDrawingPadding().padding(12.dp), verticalAlignment = Alignment.CenterVertically) { IconBtn(Ic.BODY, if (bones) "Esconder o corpo desenhado" else "Mostrar o corpo desenhado", color = Color.White, fill = if (bones) Ball else Glass, box = 48) { bones = !bones }; Spacer(Modifier.weight(1f)); IconBtn(Ic.CLOSE, "Fechar", color = Color.White, fill = Glass, box = 48, click = close) }
     } }

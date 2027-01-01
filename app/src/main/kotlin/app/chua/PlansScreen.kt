@@ -78,10 +78,10 @@ private val FOR_TEAM = listOf("Plano Pro para cada jogador, no celular de cada u
 @Composable private fun Sum(what: String, value: String) = Row(Modifier.fillMaxWidth()) { Text(what, Modifier.weight(1f), color = Soft, fontSize = 14.sp); Text(value, color = Soft, fontSize = 14.sp) }
 
 /** Escolha em uma barra só: as opções dividem a largura e a escolhida fica destacada. */
-@Composable private fun Segments(options: List<String>, at: Int, modifier: Modifier = Modifier, says: (String) -> String = { it }, pick: (Int) -> Unit) =
+@Composable internal fun Segments(options: List<String>, at: Int, modifier: Modifier = Modifier, says: (String) -> String = { it }, pick: (Int) -> Unit) =
     Row(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Card).padding(4.dp).selectableGroup()) { options.forEachIndexed { i, t -> val on = i == at
         Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(9.dp)).background(if (on) Ink else Color.Transparent).selectable(on, role = Role.RadioButton) { pick(i) }.semantics { contentDescription = says(t) }, Alignment.Center) {
-            Text(t, color = if (on) Ground else Ink, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, fontSize = 15.sp, maxLines = 1) } } }
+            Fit(t, 15f, Modifier.padding(horizontal = 4.dp), if (on) Ground else Ink, if (on) FontWeight.SemiBold else FontWeight.Normal, min = 9f, align = TextAlign.Center) } } }
 
 /** Mensal ou anual: a marca de escolha, o nome e, à direita, o preço. */
 @Composable private fun Period(name: String, note: String, price: String, under: String, on: Boolean, mine: Boolean, pick: () -> Unit) =
