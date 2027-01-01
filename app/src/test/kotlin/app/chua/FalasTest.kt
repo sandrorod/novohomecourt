@@ -26,6 +26,8 @@ class FalasTest {
         for (d in Drills.all + Drills.closed) add(d.spoken())
         Show.Ask.entries.forEach { add(it.voice) }; ShootGame.TALK.forEach(::add)
         for (n in 5..90) add("$n centímetros"); for (n in 5..90) add("Melhor salto, $n centímetros")
+        // Voz de apoio: incentivo, correção e enquadramento.
+        Cheer.ALL.forEach(::add); app.chua.core.Fix.entries.forEach { add(it.voice) }; Aim.ALL.forEach { add(it.voice) }; add(Aim.READY)
         return f.toList() }
 
     @Test fun todasGravadas() { val l = frases(); File("build/falas.txt").apply { parentFile.mkdirs() }.writeText(l.joinToString("\n"))

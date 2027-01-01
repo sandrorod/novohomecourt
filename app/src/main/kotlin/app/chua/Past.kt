@@ -73,7 +73,7 @@ fun List<Session>.of(d: Drill) = filter { it.drill == d.id && (d.makes == null |
     val months = list.groupingBy { it.month }.eachCount()
     for ((mo, group) in list.take(more).groupBy { it.month }) { MonthHead(mo, months[mo] ?: group.size)
         group.forEachIndexed { i, s -> val (big, unit) = s.result(); val p = picked
-            LogRow(s.day.takeIf { i == 0 || group[i - 1].day != it }, s.hour, s.work?.let { "Treino: ${it.title}" } ?: if (d.warm != null) d.level else "${clock(s.seconds)} de treino", big, unit, if (s.total > 0) s.made / s.total.toFloat() else null,
+            LogRow(s.day.takeIf { i == 0 || group[i - 1].day != it }, s.hour, s.work?.let { "Treino: ${it.title}" } ?: if (d.warm != null) s.checked() ?: d.level else "${clock(s.seconds)} de treino", big, unit, if (s.total > 0) s.made / s.total.toFloat() else null,
                 s === record && list.size > 1, marked = p?.let { s.id in it }, first = i == 0 || group[i - 1] === record, hold = { picked = picked.orEmpty() + s.id }) { if (p != null) picked = if (s.id in p) p - s.id else p + s.id else if (s.total > 0 || s.detail.isNotEmpty()) open(s.id) } } }
     if (ask) { val n = picked.orEmpty().size; androidx.compose.material3.AlertDialog({ ask = false }, { androidx.compose.material3.TextButton({ ask = false; store.deleteSessions(picked.orEmpty()); picked = null }) { Text("Apagar", color = Miss) } }, dismissButton = { androidx.compose.material3.TextButton({ ask = false }) { Text("Manter") } },
         title = { Text(if (n == 1) "Apagar 1 treino?" else "Apagar $n treinos?") }, text = { Text("Somem do histórico e da evolução, aqui e na sua conta. Não dá para desfazer.") }) }

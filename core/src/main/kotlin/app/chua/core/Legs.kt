@@ -15,6 +15,7 @@ class Legs {
     var stand = 0f; private set
     /** 0 = em pé; 0,3 = agachado; perto de 0,5 = coxa paralela ao chão. */ var depth = 0f; private set
     var air = false; private set
+    /** Saiu do chão e os pés ainda não voltaram: o quadril desce antes deles. */ var flying = false; private set
     /** Qual joelho está alto: -1 esquerdo, 1 direito, 0 nenhum. */ var knee = 0; private set
     /** Qual pé está fora do chão. */ var step = 0; private set
     /** Distância entre os pés, em troncos. */ var spread = 0f; private set
@@ -28,7 +29,8 @@ class Legs {
     private var upAt = -1L; private var wide = 0f
     private var high = -1L; private var tall = 0f
 
-    fun reset() { size = 0f; ground = 0f; stand = 0f; tall = 0f; depth = 0f; air = false; knee = 0; step = 0; seen = false; high = -1L; landed = false; upAt = -1L; wide = 0f }
+    /** [keep] = a mesma pessoa vai continuar: a altura dela em pé, já medida, fica. */
+    fun reset(keep: Boolean = false) { size = 0f; ground = 0f; stand = 0f; if (!keep) tall = 0f; depth = 0f; air = false; flying = false; knee = 0; step = 0; seen = false; high = -1L; landed = false; upAt = -1L; wide = 0f }
 
     fun step(t: Long, b: Pose) {
         val l = b[27]; val r = b[28]; val hip = b.hips; val sh = b.shoulders; seen = l != null && r != null && hip != null && sh != null; landed = false; if (!seen) return
@@ -44,7 +46,7 @@ class Legs {
         air = lift > .12f && hip.y < ground - stand - .06f * size && (high < 0 || t - high < 1000)
         if (lift > .12f) { if (high < 0) high = t else if (t - high > 1000) { ground = low; high = -1 } } else { high = -1
             ground += (if (low > ground) .35f else .06f) * (low - ground) }
-        if (air && !flew) upAt = t else if (!air && flew) landed = lift <= .12f && t - upAt in 90..900
+        if (air && !flew && !flying) { upAt = t; flying = true } else if (!air && flying && (lift <= .12f || t - upAt > 900)) { landed = lift <= .12f && t - upAt in 90..900; flying = false }
         val leg = low - hip.y; seat = (ground - hip.y) / size
         // A altura em pé só é corrigida depressa por quem está quase em pé: minutos agachado não viram "em pé".
         if (!air) { val k = leg / size; tall = if (tall == 0f) k else if (k > tall) tall + .25f * (k - tall) else tall - (if (k > .92f * tall) .0005f else .00005f) * (tall - k); stand = tall * size; depth = (1 - leg / stand).coerceIn(0f, 1f) } else depth = 0f

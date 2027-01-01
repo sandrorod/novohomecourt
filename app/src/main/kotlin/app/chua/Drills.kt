@@ -28,8 +28,8 @@ enum class Spot(val label: String, val points: Int, val x: Float, val y: Float) 
 
 enum class Group(val title: String, val about: String) {
     SHOOT("Arremesso", "A câmera conta cada cesta e cada erro"),
-    WARM("Aquecimento", "Antes de treinar. O boneco mostra e conta com você, sem câmera"),
-    CONTROL("Controle de bola", "Assista ao boneco e repita sozinho, sem câmera"),
+    WARM("Aquecimento", "Antes de treinar. O personagem mostra, e a câmera confere cada movimento"),
+    CONTROL("Controle de bola", "O personagem mostra, e a câmera conta só o que sai certo"),
     DUEL("Desafios", "Dois jogadores, um contra o outro"),
     HARD("Treino intenso", "Corpo inteiro e abdominais. Só mexer os braços não conta"),
     FALL("Objetos em movimento", "Corra, agache e salte para pegar com a mão"), BALL("Drible", "Toque nos alvos sem parar de driblar"),
@@ -49,7 +49,7 @@ data class Drill(
     /** Os dois jogadores arremessam ao mesmo tempo, cada um com a sua bola. */ val both: Boolean = false,
     /** 1 contra 1: uma bola para os dois. Cesta de dentro vale 1 e de fora do arco, 2. */ val versus: Boolean = false, /** Pontos que encerram o 1 contra 1; nulo = até parar. */ val target: Int? = null,
     /** Desafio de 3 pontos: vale a soma dos carrinhos, com a bola de ouro valendo 2. */ val contest: Boolean = false,
-    /** Aquecimento guiado: sem câmera e sem pontos. */ val warm: Warm? = null,
+    /** Aquecimento guiado: a câmera confere cada movimento, sem pontos. */ val warm: Warm? = null,
     /** Tempo que um treino montado definiu para este exercício, em segundos. Nulo: o tempo normal. */ val chosen: Int? = null,
     /** Repetições que o técnico pediu neste treino. Nulo: as normais. */ val chosenReps: Int? = null,
 ) {

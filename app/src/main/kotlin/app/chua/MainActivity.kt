@@ -52,6 +52,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.platform.LocalContext
@@ -83,7 +84,7 @@ private sealed interface Screen {
     /** Raio-X com a câmera: grava primeiro, analisa depois. */ data class Film(val move: Boolean = false) : Screen
     /** Raio-X só do movimento, sem cesta na imagem. */ data class Move(val video: Uri) : Screen
     data class Intro(val drill: Drill, /** O treino do técnico de que ele faz parte. */ val plan: CoachPlan? = null, val from: Screen = Tabs) : Screen
-    data class Guide(val drill: Drill) : Screen
+    data class Guide(val drill: Drill, val video: Uri? = null, val round: Int = 0, val rec: Boolean = false, /** Sem câmera: o personagem conduz e nada é conferido. */ val blind: Boolean = false) : Screen
     data object Messages : Screen
     data object Shop : Screen
     data object Workouts : Screen
@@ -106,9 +107,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(b); enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
         val store = (application as ChuaApp).store; if (b == null) { read(intent); back(intent) }
         if (b == null) runCatching { MessageJob.calm(this, (application as ChuaApp).account) }
-        if (BuildConfig.TEST) TestFlags.cut = intent.hasExtra("corte"); if (BuildConfig.TEST) TestFlags.rec = intent.hasExtra("grava")
+        if (BuildConfig.TEST) TestFlags.cut = intent.hasExtra("corte"); TestFlags.calm = intent.hasExtra("calmo"); if (BuildConfig.TEST) TestFlags.rec = intent.hasExtra("grava")
         // Só na versão de teste: abre um treino direto, com um vídeo no lugar da câmera.
-        val test = if (BuildConfig.TEST) intent.getStringExtra("treino")?.let { d -> val v = intent.getStringExtra("video")?.let(Uri::parse); val k = Drills.byId(d); if (k.warm != null) Screen.Guide(k) else if (intent.getStringExtra("raiox") == "2" && v != null) Screen.Move(v) else if (intent.hasExtra("raiox")) Screen.Shoot(k, listOf(store.player), v, xray = true) else if (k.mode == null) Screen.Shoot(intent.getStringExtra("segundos")?.toInt()?.let { k.ends(null, it) } ?: k, if (k.duel) (listOf(store.player) + store.trainers().filter { it.id != store.player.id } + Player(GUEST, "Convidado", 170)).take(2) else listOf(store.player), v) else Screen.Moves(k.at(intent.getStringExtra("segundos")?.toInt()), v) } else null
+        val test = if (BuildConfig.TEST) intent.getStringExtra("treino")?.let { d -> val v = intent.getStringExtra("video")?.let(Uri::parse); val k = Drills.byId(d); if (k.warm != null) Screen.Guide(k, v, blind = v == null && intent.hasExtra("semcamera")) else if (intent.getStringExtra("raiox") == "2" && v != null) Screen.Move(v) else if (intent.hasExtra("raiox")) Screen.Shoot(k, listOf(store.player), v, xray = true) else if (k.mode == null) Screen.Shoot(intent.getStringExtra("segundos")?.toInt()?.let { k.ends(null, it) } ?: k, if (k.duel) (listOf(store.player) + store.trainers().filter { it.id != store.player.id } + Player(GUEST, "Convidado", 170)).take(2) else listOf(store.player), v) else Screen.Moves(k.at(intent.getStringExtra("segundos")?.toInt()), v) } else null
         if (BuildConfig.TEST) (Drills.all + Drills.closed).forEach { it.demo() } // um treino novo sem demonstração própria para o app aqui, na versão de teste
         if (BuildConfig.TEST && intent.hasExtra("exemplos")) { val rnd = kotlin.random.Random(4); fun one(id: String, n: Int, rate: Float): Long { val d = Drills.byId(id); val ses = store.startSession(store.player.id, id); val l = List(n) { rnd.nextFloat() < rate }
                 l.forEachIndexed { i, m -> val sp = if (d.route.isNotEmpty()) d.route[i / (d.perSpot ?: 5) % d.route.size] else Spot.entries[rnd.nextInt(Spot.entries.size)]; val w = 9f + rnd.nextFloat() * 3; val end = if (m) 0f else .6f; val top = 4f + rnd.nextFloat() * 1.6f; val x = (.5f - sp.x) * 14.2f + rnd.nextFloat() * .5f; val y = sp.y * 11f - 1f + rnd.nextFloat() * .4f
@@ -165,7 +166,7 @@ class MainActivity : ComponentActivity() {
     var origin by remember { mutableStateOf<Screen>(Screen.Tabs) }
     var pending by remember { mutableStateOf<Screen?>(null) }; var denied by remember { mutableStateOf(false) }; var rival by remember { mutableStateOf<Drill?>(null) }; /** Show de drible esperando a escolha do tempo. */ var timing by remember { mutableStateOf<Drill?>(null) }
     var asked by remember { mutableStateOf(false) }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> asked = false; if (ok) pending?.let { screen = it } else denied = true; pending = null }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> asked = false; val g = pending as? Screen.Guide; if (ok) pending?.let { screen = it } else if (g != null) screen = g.copy(blind = true) else denied = true; pending = null }
     fun withCamera(s: Screen) { if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) screen = s else pending = s }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) screen = Screen.Shoot(Drills.shooting.first(), listOf(store.player), u) }
     /** 1 contra 1 por um vídeo da galeria: primeiro o vídeo, depois quem são os dois. */ var clip by remember { mutableStateOf<Uri?>(null) }
@@ -179,7 +180,7 @@ class MainActivity : ComponentActivity() {
         // O treino pode ter mudado enquanto a apresentação estava aberta: vale o de agora.
         plan?.let { p -> val now = account.plansFor(store.player).firstOrNull { it.id == p.id }; if (now != null && d.id in now.drills) { val (w, no) = account.work(now, d, store.player); if (no != null) { block = no; return }; store.next = w?.let { d.id to it }; d = now.drill(d.id) } }
         val rec = plan != null && plan.id in store.recPlans
-        if (d.warm != null) screen = Screen.Guide(d) else if (d.id == Drills.show.id) timing = d else if (d.mode != null) withCamera(Screen.Moves(d, rec = rec)) else if (d.duel) rival = d else withCamera(Screen.Shoot(d, listOf(store.player), rec = rec)) }
+        if (d.warm != null) withCamera(Screen.Guide(d, rec = rec)) else if (d.id == Drills.show.id) timing = d else if (d.mode != null) withCamera(Screen.Moves(d, rec = rec)) else if (d.duel) rival = d else withCamera(Screen.Shoot(d, listOf(store.player), rec = rec)) }
     fun video() { store.blocked(Drills.shooting.first())?.let { block = it; after = { video() }; return }; origin = Screen.Tabs; pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
     fun duelVideo() { val d = Drills.versus; store.blocked(d)?.let { block = it; after = { duelVideo() }; return }; store.next = null; origin = Screen.Tabs; pickDuel.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
     fun ray(film: Boolean, move: Boolean) { val d = Drills.shooting.first(); store.blocked(d)?.let { block = it; after = { ray(film, move) }; return }; store.next = null; origin = Screen.Ray(); onlyMove = move
@@ -208,7 +209,7 @@ class MainActivity : ComponentActivity() {
                 if (ses == null) XRayHome(store, back, { screen = Screen.Ray(it) }, { ray(true, it) }) { ray(false, it) } else if (one == null) XRaySession(store, ses, back, { screen = Screen.Ray(ses, it) }) { a, b -> screen = Screen.Ray(ses, a, b, true) }
                 else XRayShot(store, ses, one, s.other, back) { a, b -> screen = Screen.Ray(ses, a, b, s.whole && b != null) } } } }
         is Screen.Intro -> { BackHandler { screen = s.from }; IntroScreen(store, coach, s.drill, { screen = s.from }, { screen = Screen.Past(s.drill, s) }) { start(s.drill, s.plan) } }
-        is Screen.Guide -> key(s) { WarmScreen(s.drill, store.player, store, coach) { screen = origin } }
+        is Screen.Guide -> key(s) { GuideScreen(s.drill, store.player, s.video, store, coach, s.blind, s.rec, { val no = store.blocked(s.drill); if (no != null) { block = no; screen = origin } else screen = s.copy(round = s.round + 1) }) { screen = origin } }
         is Screen.Messages -> { LaunchedEffect(account.signedIn) { if (!account.signedIn) screen = Screen.Tabs }; BackHandler { screen = Screen.Tabs }; Box(Modifier.fillMaxSize().background(Ground).safeDrawingPadding()) { TabPage({ TopBar("Mensagens", { screen = Screen.Tabs }) }) { MessagesScreen(account) { message = it } } } }
         is Screen.Moves -> key(s) { BodyScreen(s.drill, store.player, s.video, store, coach, s.rec, { val no = store.blocked(s.drill); if (!account.can(s.drill) && !BuildConfig.TEST) screen = Screen.Tabs else if (no != null) { block = no; screen = origin } else screen = s.copy(round = s.round + 1) }, { screen = Screen.Past(s.drill, origin) }, { screen = Screen.Story(it, origin) }) { screen = origin } }
         is Screen.Detail -> { BackHandler { screen = s.from }; val tip = remember { mutableStateOf(false) }; Page(foot = { Tip(tip.value, "Toque num arco para ver só ele") }) { DetailScreen(store, s.id, { tip.value = it }, { screen = Screen.Story(s.id, s) }) { screen = s.from } } }
@@ -245,7 +246,7 @@ class MainActivity : ComponentActivity() {
     if (account.kicked) AlertDialog({ account.kicked = false }, { TextButton({ account.kicked = false }) { Text("Entendi") } }, title = { Text("Conta aberta em outro celular") },
         text = { Text("Sua conta só fica aberta em um celular por vez. Os treinos deste aparelho continuam salvos aqui. Para voltar a usá-la neste celular, toque em “Já tenho conta”.") })
     // O motivo vem antes do pedido do Android.
-    if (pending != null && !asked) AlertDialog({ pending = null }, { TextButton({ asked = true; ask.launch(Manifest.permission.CAMERA) }) { Text("Continuar") } }, dismissButton = { TextButton({ pending = null }) { Text("Agora não") } },
+    if (pending != null && !asked) AlertDialog({ pending = null }, { TextButton({ asked = true; ask.launch(Manifest.permission.CAMERA) }) { Text("Continuar") } }, dismissButton = { TextButton({ val g = pending as? Screen.Guide; pending = null; if (g != null) screen = g.copy(blind = true) }) { Text(if (pending is Screen.Guide) "Fazer sem câmera" else "Agora não") } },
         title = { Text("Ligar a câmera") }, text = { Text("O app usa a câmera para ver a bola, o aro e os seus movimentos, e contar por você. A imagem é analisada no celular e não é enviada para ninguém.") })
     if (askNotify && screen == Screen.Tabs) AlertDialog({}, { TextButton({ askNotify = false; store.putText("pediu_avisos", "1"); notify.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Continuar") } }, dismissButton = { TextButton({ askNotify = false; store.putText("pediu_avisos", "1") }) { Text("Agora não") } },
         title = { Text("Avisos no celular") }, text = { Text("Avisamos quando chega uma mensagem sobre a sua conta, o seu plano ou o app. Nada de propaganda de terceiros. Dá para desligar nos Ajustes.") })
@@ -430,6 +431,12 @@ fun shortName(n: String): String { val w = n.trim().split(Regex("\\s+")).filter 
     drawRoundRect(c, Offset(w, w), androidx.compose.ui.geometry.Size(size.width - 2 * w, size.height * .74f), androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(w))
     drawCircle(c, 1.4.dp.toPx(), Offset(w + 5.dp.toPx(), w + size.height * .37f)); drawLine(c, Offset(size.width * .1f, size.height - w / 2), Offset(size.width * .9f, size.height - w / 2), w, androidx.compose.ui.graphics.StrokeCap.Round) }
 
+/** Como deixar o celular: em pé pega o corpo todo de mais perto; deitado, mais espaço para os lados. [show] = o que precisa aparecer. */
+@Composable private fun PhoneTip(up: Boolean, show: String?) = Row(Modifier.padding(top = 16.dp).fillMaxWidth().background(Card, Round).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Box(if (up) Modifier.size(44.dp).graphicsLayer { rotationZ = -90f } else Modifier, Alignment.Center) { PhoneFlat() }
+    Column(Modifier.padding(start = 14.dp)) { Text(if (up) "Celular em pé" else "Celular na horizontal", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(if (show == null) "Cabe mais espaço na imagem e o personagem fica num canto, sem cobrir você." else (if (up) "Assim ele pega você de mais perto. " else "Cabe mais espaço para os lados. ") + "Apareça $show, a uns ${if ("pés" in show || "abertos" in show) "2 metros" else "2 passos"} dele.", color = Soft, fontSize = 14.sp, lineHeight = 19.sp) } }
+
 /** Apresentação do treino antes da câmera: demonstração, como fazer e metas. */
 @Composable private fun IntroScreen(store: Store, coach: Coach, d: Drill, back: () -> Unit, past: () -> Unit, go: () -> Unit) {
     val p = remember(store.version) { Progress(store, store.player) }; val best = p.best(d); val side = wide()
@@ -448,9 +455,9 @@ fun shortName(n: String): String { val w = n.trim().split(Regex("\\s+")).filter 
         if (d.chosen != null) Text("Tempo definido para este treino. O normal é ${Drills.byId(d.id).let { x -> if (x.span == null) "sem tempo" else x.length }}." + if (d.warm != null && d.counted) " As repetições acompanham." else "", Modifier.padding(top = 8.dp), color = Soft, fontSize = 13.sp, lineHeight = 18.sp)
         if (d.stars.isNotEmpty()) Column(Modifier.padding(top = if (side) 10.dp else 18.dp).fillMaxWidth().background(Card, Round).padding(16.dp, if (side) 10.dp else 14.dp)) { Text("Metas em ${d.unit}", Modifier.padding(bottom = if (side) 4.dp else 10.dp), color = Soft, fontSize = 13.sp); Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { d.stars.forEachIndexed { i, v -> Column(horizontalAlignment = Alignment.CenterHorizontally) { Stars(i + 1, 16); Num("$v", Big.ROW, if ((best ?: -1f) >= v) Gold else Ink, Modifier.padding(top = if (side) 2.dp else 8.dp)) } } } }
         PastCard(store, d, Modifier.padding(top = 12.dp), past)
-        if (d.warm != null) { WarmFacts(d.warm, d.steps); return@Column }
+        if (d.warm != null) { PhoneTip(!d.sideways, d.warm.parts.filter { !it.rest }.maxOf { app.chua.core.Moves(it.clip).frame }.text + if (d.warm.parts.any { it.clip.startsWith("bracos") }) ", com os braços abertos" else ""); WarmFacts(d.warm, d.steps); return@Column }
         val how = d.steps.ifEmpty { listOf("Apoie o celular firme, na horizontal, com o aro e o arremessador na imagem.", "O app acha o aro sozinho e começa a contar. Com as linhas da quadra à vista, ele também marca de onde você arremessou.", "Arremesse. Acertos e erros são contados sozinhos, e o som avisa: rede quando entra, ferro quando bate no aro, vento quando passa longe.") }
-        Row(Modifier.padding(top = 16.dp).fillMaxWidth().background(Card, Round).padding(14.dp), verticalAlignment = Alignment.CenterVertically) { PhoneFlat(); Column(Modifier.padding(start = 14.dp)) { Text("Celular na horizontal", fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("Cabe mais espaço na imagem e o personagem fica num canto, sem cobrir você.", color = Soft, fontSize = 14.sp, lineHeight = 19.sp) } }
+        PhoneTip(d.mode != null && !d.sideways, if (d.mode == null) null else if (d.mode in app.chua.core.MoveGame.FEET) "da cabeça aos pés" else "da cabeça aos joelhos")
         H("Como fazer")
         how.forEachIndexed { i, t -> Row(Modifier.padding(vertical = 8.dp)) { Box(Modifier.size(26.dp).border(1.5.dp, Rule, RoundedCornerShape(13.dp)), Alignment.Center) { Text("${i + 1}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }; Text(t, Modifier.padding(start = 12.dp), fontSize = 16.sp, lineHeight = 22.sp) } } } }
     val out = @Composable { Box(Modifier.safeDrawingPadding().padding(14.dp)) { RoundIcon("Voltar", back, color = Glass) { val w = 2.5.dp.toPx(); drawLine(Color.White, Offset(size.width * .57f, size.height * .33f), Offset(size.width * .41f, size.height * .5f), w); drawLine(Color.White, Offset(size.width * .41f, size.height * .5f), Offset(size.width * .57f, size.height * .67f), w) } } }
@@ -484,6 +491,8 @@ fun Session.versus() = detail.split(";").firstOrNull { it.startsWith("placar|") 
 fun Session.rival() = detail.split(";").firstOrNull { it.startsWith("erros de ") }?.removePrefix("erros de ")?.substringBefore("|")
 /** "Vitória", "Derrota" ou "Empate", para quem é o treino. */
 fun Session.outcome() = versus()?.split(" a ")?.map { it.toIntOrNull() ?: 0 }?.let { val b = it.getOrElse(1) { 0 }; if (it[0] > b) "Vitória" else if (it[0] < b) "Derrota" else "Empate" }.orEmpty()
+/** Aquecimento e controle de bola: o que a câmera conferiu. Nulo nos treinos de antes disso. */
+fun Session.checked(): String? { val f = detail.split(";").associate { it.substringBefore("|") to it.substringAfter("|", "") }; if (f["câmera"] == "não usada") return "Sem câmera, ninguém conferiu"; val g = f["certas"]?.toIntOrNull() ?: return null; val b = f["erradas"]?.toIntOrNull() ?: 0; return "$g ${if (g == 1) "certa" else "certas"}, $b ${if (b == 1) "errada" else "erradas"}" }
 fun Session.headline() = when { versus() != null -> versus()!!; Drills.byId(drill).warm != null -> clock(seconds); Drills.byId(drill).contest -> "%.0f pts".format(score ?: 0f); total > 0 -> "$made/$total"; drill == "salto" -> "%.0f cm".format(score); else -> "%.0f".format(score ?: 0f) }
 
 /** Acertos e erros numa barra só. */
@@ -513,6 +522,7 @@ fun Session.headline() = when { versus() != null -> versus()!!; Drills.byId(dril
         val side = (f + own).ifEmpty { listOf("Duração" to clock(s.seconds)) }
         PastSummary(if (d.warm != null) clock(v.toInt()) else "%.0f".format(v), if (d.warm != null) "Tempo" else if (jump) "Altura" else "Pontos", if (d.group == Group.CONTROL) "de prática" else if (d.warm != null) "de aquecimento" else if (jump) "centímetros" else "neste treino", side.take(5), Ink)
         if (d.stars.isNotEmpty()) Stars(s.played().starsFor(v), 22, Modifier.padding(top = 14.dp))
+        Row1.read(s.detail).let { l -> if (l.isNotEmpty()) { Text(if (l.size > 1) "Resultado de cada exercício" else "O que valeu", Modifier.padding(top = 28.dp, bottom = 8.dp), style = MaterialTheme.typography.titleLarge); Rows(l) } }
         if (side.size > 5) Pack("Mais números") { side.drop(5).forEachIndexed { i, (k, x) -> Line(null, k, x, last = i == side.size - 6, end = {}, click = null) } } }
     else {
     val d = Drills.byId(s.drill)

@@ -1729,7 +1729,7 @@ export function criarApp(db, opcoes = {}) {
                  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
                  ON CONFLICT (id) DO UPDATE SET segundos=EXCLUDED.segundos, pontos=EXCLUDED.pontos, cestas=EXCLUDED.cestas, total=EXCLUDED.total, detalhe=EXCLUDED.detalhe, arremessos=EXCLUDED.arremessos`,
           [String(x.id).slice(0, 64), dono.conta, membro, String(x.exercicio).slice(0, 40), Math.round(inicio), inteiro(x.segundos, 86_400), x.pontos == null || !Number.isFinite(Number(x.pontos)) ? null : Math.min(100_000, Math.max(0, Number(x.pontos))), Math.min(inteiro(x.cestas, 5000), inteiro(x.total, 5000)), inteiro(x.total, 5000),
-            String(x.detalhe ?? '').slice(0, 2000), arremessos, req.conta, await carimbo(),
+            String(x.detalhe ?? '').slice(0, 6000), arremessos, req.conta, await carimbo(),
             parseInt(x.plano_id) || null, x.plano_id ? String(x.plano_titulo ?? '').slice(0, 60) : null, x.plano_id ? Math.min(99, parseInt(x.plano_total) || 0) : null, x.plano_id ? String(x.rodada ?? '').slice(0, 64) : null])
         salvos.push(x.id); uso.bytes += peso; if (!ja) uso.n++
       } catch (e) { recusados.push({ id: x.id, erro: e.codigo ?? 'erro' }) }

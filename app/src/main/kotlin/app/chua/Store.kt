@@ -73,6 +73,7 @@ class Store(private val ctx: Context) : SQLiteOpenHelper(ctx, "chua.db", null, 7
     private val chosen = androidx.compose.runtime.mutableStateMapOf<Long, Long>()
     fun chosenPlan(player: Long): Long? = (chosen[player] ?: prefs.getLong("treino_escolhido_$player", 0L)).takeIf { it != 0L }
     fun choosePlan(player: Long, plan: Long?) { chosen[player] = plan ?: 0L; prefs.edit().putLong("treino_escolhido_$player", plan ?: 0L).apply() }
+    private val cheerP = flag("apoio", true); /** A voz que incentiva e corrige durante o exercício. */ var cheer get() = cheerP.v; set(v) = cheerP.set(v)
     private val miniP = flag("miniatura", true); /** O boneco pequeno, no canto, durante o exercício. */ var mini get() = miniP.v; set(v) = miniP.set(v)
     /** Cores feitas à mão no personagem e guardadas para usar em qualquer jogador do time (até 16, a mais nova primeiro). */
     var teamColors by mutableStateOf(prefs.getString("cores_time", "").orEmpty().split(",").mapNotNull { it.toIntOrNull(16) }); private set

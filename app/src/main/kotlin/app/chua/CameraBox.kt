@@ -49,7 +49,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * analisada é a mesma fração da tela. [onFrame] roda numa thread própria, um quadro por vez.
  */
 @OptIn(ExperimentalCamera2Interop::class)
-@Composable fun CameraBox(front: Boolean, zoom: Float, rotation: Int, onZoomMax: (Float) -> Unit, onError: (String) -> Unit, /** Distância focal em fração do lado maior da imagem, quando o aparelho informa. */ onLens: (Float) -> Unit = {}, /** Recebe antes a imagem no tamanho original, na linha da câmera. */ raw: ((List<FrameMaker.Plane>, android.graphics.Rect, Int, Long) -> Unit)? = null, /** Só gravar: a imagem vai para o vídeo e nada é analisado. */ film: androidx.camera.video.VideoCapture<androidx.camera.video.Recorder>? = null, onFrame: (Frame) -> Unit) {
+@Composable fun CameraBox(front: Boolean, zoom: Float, rotation: Int, onZoomMax: (Float) -> Unit, onError: (String) -> Unit, /** Distância focal em fração do lado maior da imagem, quando o aparelho informa. */ onLens: (Float) -> Unit = {}, /** Recebe antes a imagem no tamanho original, na linha da câmera. */ raw: ((List<FrameMaker.Plane>, android.graphics.Rect, Int, Long) -> Unit)? = null, /** Para ver o corpo: a lente mais aberta que houver e, deitado, a imagem inteira do sensor (4:3), que pega mais altura. */ body: Boolean = false, /** Só gravar: a imagem vai para o vídeo e nada é analisado. */ film: androidx.camera.video.VideoCapture<androidx.camera.video.Recorder>? = null, onFrame: (Frame) -> Unit) {
     val ctx = LocalContext.current; val owner = LocalLifecycleOwner.current
     val view = remember { PreviewView(ctx).apply { scaleType = PreviewView.ScaleType.FIT_CENTER; implementationMode = PreviewView.ImplementationMode.COMPATIBLE } }
     var camera by remember { mutableStateOf<Camera?>(null) }
@@ -65,16 +65,17 @@ import java.util.concurrent.atomic.AtomicInteger
                 val p = fut.get(); provider = p
                 val sel = if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
                 val pick = if (p.hasCamera(sel)) sel else if (front) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
-                fun res(w: Int, h: Int) = ResolutionSelector.Builder().setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
+                val tall = rotation == Surface.ROTATION_0 || rotation == Surface.ROTATION_180; val full = body && !tall
+                fun res(w: Int, h: Int) = ResolutionSelector.Builder().setAspectRatioStrategy(if (full) AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY else AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
                     .setResolutionStrategy(ResolutionStrategy(Size(w, h), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build()
-                val pv = Preview.Builder().setResolutionSelector(res(1280, 720)).setTargetRotation(rotation)
+                val pv = Preview.Builder().setResolutionSelector(res(if (full) 960 else 1280, 720)).setTargetRotation(rotation)
                 runCatching { val info = Camera2CameraInfo.from(p.getCameraInfo(pick)); val mm = info.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull(); val sensor = info.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
                     if (mm != null && sensor != null) (mm / maxOf(sensor.width, sensor.height)).takeIf { it in .5f..1.3f }?.let(onLens) }
                 // Bola de basquete precisa de 30 quadros por segundo; no automático, ginásio escuro cai para 15.
                 val ranges = Camera2CameraInfo.from(p.getCameraInfo(pick)).getCameraCharacteristic(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
                 if (ranges?.contains(Range(30, 30)) == true) Camera2Interop.Extender(pv).setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, Range(30, 30))
                 val preview = pv.build().also { it.surfaceProvider = view.surfaceProvider }
-                val an = ImageAnalysis.Builder().setResolutionSelector(res(1280, 720)).setTargetRotation(rotation)
+                val an = ImageAnalysis.Builder().setResolutionSelector(res(if (full) 960 else 1280, 720)).setTargetRotation(rotation)
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
                 var last = 0L
                 an.setAnalyzer(exec) { img ->
@@ -84,8 +85,7 @@ import java.util.concurrent.atomic.AtomicInteger
                     } finally { img.close() }
                     if (f != null && !gone && waiting.get() < 4) { waiting.incrementAndGet(); try { work.execute { try { if (!gone) frame(f) } finally { waiting.decrementAndGet() } } } catch (_: RejectedExecutionException) { } }
                 }
-                val tall = rotation == Surface.ROTATION_0 || rotation == Surface.ROTATION_180
-                val port = ViewPort.Builder(if (tall) Rational(9, 16) else Rational(16, 9), rotation).build()
+                val port = ViewPort.Builder(if (tall) Rational(9, 16) else if (full) Rational(4, 3) else Rational(16, 9), rotation).build()
                 film?.targetRotation = rotation; val second: androidx.camera.core.UseCase = film ?: an; p.unbindAll(); mine = listOf(preview, second)
                 camera = p.bindToLifecycle(owner, pick, UseCaseGroup.Builder().setViewPort(port).addUseCase(preview).addUseCase(second).build())
                 onZoomMax(camera!!.cameraInfo.zoomState.value?.maxZoomRatio?.coerceAtMost(5f) ?: 1f)
@@ -93,5 +93,5 @@ import java.util.concurrent.atomic.AtomicInteger
         }, ContextCompat.getMainExecutor(ctx))
         onDispose { gone = true; provider?.unbind(*mine.toTypedArray()); camera = null; exec.shutdown(); work.shutdown() }
     }
-    LaunchedEffect(camera, zoom) { camera?.cameraControl?.setZoomRatio(zoom) }
+    LaunchedEffect(camera, zoom) { camera?.let { c -> c.cameraControl.setZoomRatio(if (body) (c.cameraInfo.zoomState.value?.minZoomRatio ?: 1f).coerceAtMost(1f) else zoom) } }
 }

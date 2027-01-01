@@ -81,7 +81,7 @@ fun DrawScope.backdrop(foot: Float, court: Color? = null) { val y = size.height 
 }
 
 /** Relógio das animações; parado, a cena fica num instante bom de mostrar. */
-@Composable fun rememberClock(run: Boolean = true, still: Float = .62f): State<Float> { val s = remember { mutableFloatStateOf(still) }
+@Composable fun rememberClock(move: Boolean = true, still: Float = .62f): State<Float> { val run = move && !(BuildConfig.TEST && TestFlags.calm); val s = remember { mutableFloatStateOf(still) }
     if (run) LaunchedEffect(Unit) { var z = 0L; while (true) withFrameNanos { if (z == 0L) z = it - (still * 1e9).toLong(); s.floatValue = (it - z) / 1e9f } }
     return s }
 /** Quadros do atleta renderizados no computador (ferramentas/boneco) e guardados em assets/atleta. */

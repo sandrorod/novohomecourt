@@ -13,6 +13,7 @@ class Pose(private val p: Map<Int, Pt>, /** Juntas vistas com certeza; nulo = to
     val shoulders = mid(11, 12); val hips = mid(23, 24); val feet = mid(27, 28)
     val torso = if (shoulders != null && hips != null) shoulders.to(hips) else 0f
     val ok get() = torso > .04f
+    /** O mesmo corpo com juntas a mais, estimadas. */ internal fun with(more: Map<Int, Pt>) = Pose(p + more, sure)
     /** Centro da mão: entre o punho e os nós dos dedos ou, sem eles, um pouco além do punho na direção do antebraço. */
     fun hand(s: Hand): Pt? { val k = if (s == Hand.L) 0 else 1; val w = p[15 + k] ?: return null; val e = p[13 + k]
         val i = p[19 + k]; val q = p[17 + k]; val f = if (i != null && q != null) Pt((i.x + q.x) / 2, (i.y + q.y) / 2) else i ?: q

@@ -30,7 +30,7 @@ class Floor {
         rise = (h.y - s.y) / size; val foot = Pt((l.x + r.x) / 2, (l.y + r.y) / 2)
         legs = (h.y - foot.y) / size; tall = (max(l.y, r.y) - h.y) / size; long = abs(s.x - foot.x) / size
         val a = kl.to(s) / size; val c = kr.to(s) / size; // Perto do peito de verdade, com a outra perna esticando: mexer pouco as duas não conta.
-        knee = if (a < c - .35f && a < 1.3f) -1 else if (c < a - .35f && c < 1.3f) 1 else 0
+        knee = if (a < c - .30f && a < 1.3f) -1 else if (c < a - .30f && c < 1.3f) 1 else 0
         propped = listOf(13, 14, 15, 16).any { i -> b[i]?.let { it.y - s.y > .3f * size } == true }
         elbow = listOf(Triple(11, 13, 15), Triple(12, 14, 16)).mapNotNull { (a0, e0, w0) -> val sh = b[a0]; val el = b[e0]; val wr = b[w0]; if (sh == null || el == null || wr == null) null else angle(sh, el, wr) }.maxOrNull() ?: 0f
         palms = listOf(15, 16).any { i -> b[i]?.let { it.y > s.y && abs(it.y - foot.y) < .45f * size } == true }

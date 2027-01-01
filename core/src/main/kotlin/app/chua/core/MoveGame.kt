@@ -12,6 +12,15 @@ enum class Mode { SINGLE, DOUBLE, CONTROL, CROSS, HESITATE, MIX, RHYTHM, REACT, 
 /** Um trecho de "Ritmo em três alturas": a mão, a altura (0 baixo, 1 cintura, 2 acima), se é descanso e quantos segundos faltam. */
 data class Part(val hand: Hand, val height: Int, val rest: Boolean, val left: Int) {
     val name get() = (if (hand == Hand.R) "Mão direita, " else "Mão esquerda, ") + listOf("baixo", "na cintura", "acima da cintura")[height] }
+/** O que foi feito num exercício. Num circuito, um para cada exercício. */
+class Lap(val mode: Mode) { var hits = 0; internal set
+    var wrong = 0; internal set
+    var score = 0f; internal set
+    /** Mais certas seguidas. */ var best = 0; internal set
+    /** Quanto durou, em ms. */ var ms = 0L; internal set
+    val faults = LinkedHashMap<Fix, Int>()
+    /** O que mais atrapalhou. */ val tip get() = faults.maxByOrNull { it.value }?.key
+    var run = 0; internal set }
 /** O que é o objeto: alvo parado, bola, estrela que vale mais, bomba que não se toca, bloco de que o corpo desvia. */
 enum class Thing { DOT, BALL, STAR, BOMB, BLOCK }
 enum class Tint { LIME, CYAN, RED, AMBER, GREEN, WHITE }
@@ -33,6 +42,8 @@ sealed interface Ev {
     class Hit(val at: Pt, val points: Int, val tint: Tint, /** Nome do movimento, quando ele tem um. */ val name: String = "") : Ev
     class Bad(val at: Pt, val points: Int) : Ev
     class Gone(val at: Pt) : Ev
+    /** Tentou e não valeu: [fix] é o que corrigir. */
+    class Miss(val at: Pt, val fix: Fix) : Ev
     class Bounce(val hand: Hand) : Ev
     class Level(val n: Int) : Ev
     class Jump(val cm: Float) : Ev
@@ -80,19 +91,31 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
     private val reactions = ArrayList<Long>()
     val reaction: Int? get() = if (reactions.isEmpty()) null else reactions.average().toInt()
 
+    /** Um resultado por exercício, na ordem em que apareceram. */
+    val laps = ArrayList<Lap>()
+    val lap get() = laps.firstOrNull { it.mode == current } ?: Lap(current).also { laps += it }
+    /** O que corrigir agora, para a tela; nulo quando está certo. */ var fix: Fix? = null; private set
+    private var fixedAt = -9_000L; private var missedAt = -9_000L; private var lastT = -1L
+    /** Conferem o movimento inteiro: só contam o exercício pedido. */ private var moves: Moves? = null
+
     private val ev = ArrayList<Ev>(); private var ids = 0; private var t0 = -1L; private var turn = 0
     private var beats = 0; private var nextAt = 0L; private var lastCross: Hand? = null; private var boostEnd = 0L
     private var answer = 0; private var word = ""; private var letter = 0; private var go = 0; private var lastSide = 0
 
     val usesBall get() = mode !in NO_BALL
 
-    fun step(t: Long, b: Pose?, ball: Boolean): List<Ev> {
+    fun step(t: Long, b: Pose?, ball: Boolean): List<Ev> { val h = hits; val p = score; val l = advance(t, b, ball); val q = lap; val wrong = l.count { it is Ev.Bad || it is Ev.Miss }
+        if (lastT >= 0) q.ms += (t - lastT).coerceIn(0, 1_000); lastT = t
+        if (wrong > 0) { q.wrong += wrong; q.run = 0 }; if (hits > h) { q.hits += hits - h; q.run += hits - h; q.best = max(q.best, q.run) }; q.score += score - p
+        for (e in l) if (e is Ev.Miss) { q.faults[e.fix] = (q.faults[e.fix] ?: 0) + 1; fix = e.fix; fixedAt = t }
+        if (hits > h || t - fixedAt > 1_800) fix = null; return l }
+    private fun advance(t: Long, b: Pose?, ball: Boolean): List<Ev> {
         ev.clear(); if (t0 < 0) { t0 = t; nextAt = t + 400 }
         if (mode in SPAN) { if (t == t0) ev += Ev.Say(NAMES.getValue(current)); val n = ((t - t0) / SPAN.getValue(mode)).toInt(); if (n != turn) { turn = n; targets.clear(); boost = false; fresh(); nextAt = t + 900; beats = 0; ev += Ev.Say(NAMES.getValue(current)) } }
         if (mode == Mode.HEIGHTS) clockwork(t)
         targets.forEach { it.advance(t) }
-        if (b == null || !b.ok || !same(t, b)) { if (t - goodAt > 900) half(); expire(t); return ev.toList() }
-        if (t - goodAt > 900) half(); goodAt = t
+        if (b == null || !b.ok || !same(t, b)) { if (t - goodAt > away) half(); expire(t); return ev.toList() }
+        if (t - goodAt > away) half(); goodAt = t
         watch(t, b); legs.step(t, b); if (current in FLOOR) ground.step(b)
         val beat = if (usesBall) drib.step(t, b, ball) else null; pace = drib.pace(t)
         if (beat != null) { beats++; ev += Ev.Bounce(beat) }
@@ -118,9 +141,7 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
             Mode.DODGE -> { grab(t, b); dodge(t, b) }
             Mode.BOUNCE -> { grab(t, b); bounce(t, b) }
             Mode.SUMS -> sums(t, b)
-            Mode.JACKS -> jacks(t, b)
-            Mode.KNEES -> alternate(t, b, if (legs.knee == legs.step) legs.knee else 0, 2)
-            Mode.QUICK -> alternate(t, b, legs.step, 1)
+            Mode.JACKS, Mode.KNEES, Mode.QUICK -> strict(t, b)
             Mode.SQUATJUMP -> squatJump(t, b)
             Mode.BURPEE -> burpee(t, b)
             Mode.SHUTTLE -> shuttle(t, b)
@@ -152,6 +173,7 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
 
     // ---------------------------------------------------------------- é o mesmo jogador?
 
+    /** Com as mãos no chão, de frente, o tronco some da imagem por um instante: no burpee isso não é sair de cena. */ private val away get() = if (current == Mode.BURPEE) 2_500L else 900L
     private var goodAt = 0L; private var who: Pose? = null; private var oddAt = -1L
     /** O detector às vezes pula para outra pessoa ou erra o corpo todo num quadro: isso não é movimento e não pode contar.
      *  Se o corpo novo ficar, em meio segundo ele passa a ser o jogador, sem herdar o movimento que estava pela metade. */
@@ -159,7 +181,7 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
         val o = who; val gap = t - goodAt
         if (o != null && gap < 900) { val h = o.hips!!.to(b.hips!!); val k = b.shoulders!!.to(o.shoulders!!); val s = max(o.torso, b.torso)
             // Gente correndo passa longe de 9 troncos por segundo; o tronco também não dobra de tamanho num quadro.
-            val far = min(h, k) > s * (.7f + 9f * min(gap, 200) / 1000f); val grew = b.torso > o.torso * 1.9f
+            val far = min(h, k) > s * (.7f + 9f * min(gap, 200) / 1000f); val grew = current != Mode.BURPEE && b.torso > o.torso * 1.9f
             if (far || grew) { if (oddAt < 0) oddAt = t; if (t - oddAt < 500) return false; half(); legs.reset(); ground.reset(); arms.values.forEach { it.clear() } } }
         oddAt = -1L; who = b; return true }
     /** Perdeu o jogador no meio de um movimento: o que ficou pela metade não vale. */
@@ -170,7 +192,8 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
     private var spoken = ""; private var spokeAt = -9_999L
     /** A cada mudança de fase, a ordem do próximo movimento; correção de postura, no máximo a cada 2,5 s. */
     private fun talk(t: Long) {
-        val word = when (current) { Mode.JACKS -> if (phase < 2) "abre" else "fecha"; else -> VOICE[prompt] } ?: run { spoken = ""; return }
+        val word = when (current) { Mode.JACKS -> if (lap.hits < 3) (if (legs.handsUp) "fecha" else "abre") else ""; else -> VOICE[prompt] } ?: run { spoken = ""; return }
+        if (word.isEmpty()) return
         val fix = word in FIXES; if (word == spoken && !(fix && t - spokeAt > 2500)) return
         if (t - spokeAt < if (fix) 2500 else 450) return
         spoken = word; spokeAt = t; ev += Ev.Cue(word) }
@@ -415,7 +438,7 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
     // ---------------------------------------------------------------- corpo inteiro
 
     private var phase = 0; private var since = 0L; private var lastRep = -9000L; private var tip = 0f; private var dir = 0; private var lifted = false; private var deep = 0f
-    private fun fresh() { phase = 0; since = 0; tip = 0f; dir = 0; lifted = false; deep = 0f; cue = null; beam = null; guide = null; prompt = ""; zone = -1; side = 0; ink = null; flash = null; spots = emptyList(); order = emptyList(); need = 0 }
+    private fun fresh() { phase = 0; since = 0; tip = 0f; dir = 0; lifted = false; deep = 0f; cue = null; beam = null; guide = null; prompt = ""; moves = null; fix = null; fell = 0f; zone = -1; side = 0; ink = null; flash = null; spots = emptyList(); order = emptyList(); need = 0 }
     private fun rep(t: Long, at: Pt, pts: Int, every: Int = 8, tint: Tint = Tint.LIME) { hits++; if (t - lastRep > 4000) streak = 0; streak++; best = max(best, streak); lastRep = t
         val more = if (streak >= 20) 2 else if (streak >= 10) 1 else 0; score += pts + more; ev += Ev.Hit(at, pts + more, tint); grow(every) }
     private fun fast(ms: Long) = if (ms < 900) 10 else if (ms < 1400) 8 else if (ms < 2100) 6 else 4
@@ -423,27 +446,23 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
     /** Meia largura que o corpo percorre de um lado ao outro, sem sair da imagem. */
     private fun reachX(d: Float) = min(ratio / 2 - .07f, d * 3.2f)
 
-    /** Polichinelo: braços e pernas abrem juntos e voltam a fechar. */
-    private fun jacks(t: Long, b: Pose) { if (!legs.seen) return
-        val shut = legs.handsDown && legs.spread < .72f
-        if (phase == 0) { if (shut) { phase = 1; since = t } }
-        else if (phase == 1 && legs.handsUp && legs.spread > .85f) phase = 2
-        // Só conta inteiro: fechou de novo, com as mãos embaixo e os pés juntos.
-        else if (phase == 2 && shut) { phase = 1; val ms = t - since; since = t; rep(t, over(b), if (ms < 900) 5 else if (ms < 1300) 4 else 3) } }
+    /** Não valeu: avisa o motivo, no máximo uma vez a cada 1,2 s. */
+    private fun miss(t: Long, at: Pt, f: Fix) { if (t - missedAt < 1_200) return; missedAt = t; streak = 0; ev += Ev.Miss(at, f) }
+    private var fell = 0f
 
-    /** Um lado de cada vez: joelho alto ou pé fora do chão. Repetir o mesmo lado não conta. */
-    private fun alternate(t: Long, b: Pose, now: Int, pts: Int) { if (!legs.seen) return
-        val x = b.hips!!.x; if (abs(x - spotX) > .9f * legs.size || t - spotAt > 700) { if (abs(x - spotX) > .55f * legs.size) roam = t; spotX = x; spotAt = t }
-        if (now != lift) { lift = now; if (now != 0) return } // um quadro só pode ser erro do detector
-        if (now == 0 || now == dir || t - roam < 700) return // andando pela quadra não é correr no lugar
-        dir = now; val ms = t - since; since = t; rep(t, b[if (now < 0) 25 else 26] ?: b.hips!!, pts + if (ms < 380) 1 else 0, 24) }
-
-    private var lift = 0; private var spotX = 0f; private var spotAt = -9000L; private var roam = -9000L
+    /** Polichinelo, joelhos altos e pés rápidos: as regras de [Moves], que não aceitam um no lugar do outro. */
+    private fun strict(t: Long, b: Pose) { val id = when (current) { Mode.JACKS -> "polichinelo"; Mode.KNEES -> "joelhos"; else -> "pes_rapidos" }
+        val m = moves?.takeIf { it.id == id } ?: Moves(id).also { moves = it }; val was = m.bad; val n = m.step(t, b)
+        repeat(n) { when (current) { Mode.JACKS -> rep(t, over(b), if (m.lastMs < 900) 5 else if (m.lastMs < 1300) 4 else 3)
+            Mode.KNEES -> rep(t, b.hips!!, if (m.lastMs < 380) 3 else 2, 24); else -> rep(t, b.hips!!, if (m.lastMs < 380) 2 else 1, 24) } }
+        if (m.bad > was) m.fix?.let { streak = 0; ev += Ev.Miss(over(b), it) }; prompt = m.fix?.text ?: "" }
 
     /** Agacha, salta com os dois pés e pousa: conta na hora em que os pés voltam ao chão. */
+    /** Pôs a mão no chão e ainda não ficou em pé: isso é burpee. */ private var onFloor = false
     private fun squatJump(t: Long, b: Pose) { if (!legs.seen) return
-        if (legs.air) { if (phase == 1) phase = 2 } else { if (phase == 2) { if (legs.landed) rep(t, over(b), if (deep > .42f) 8 else 6); phase = 0; deep = 0f }
-            if (legs.depth > .28f) { phase = 1; deep = max(deep, legs.depth); since = t } else if (phase == 1 && t - since > 1200) { phase = 0; deep = 0f } }
+        if (legs.flying) { if (phase == 1) phase = 2 } else { if (phase == 2) { if (legs.landed) rep(t, over(b), if (deep > .42f) 8 else 6); phase = 0; deep = 0f; missedAt = t }
+            if (legs.hand < .28f) onFloor = true else if (legs.depth < .1f) onFloor = false
+            if (onFloor) { phase = 0; deep = 0f; missedAt = t } else if (legs.depth > .28f) { phase = 1; deep = max(deep, legs.depth); since = t } else if (phase == 1 && t - since > 1200) { phase = 0; deep = 0f; if (legs.depth < .1f) miss(t, over(b), Fix.JUMP) } else if (phase == 0 && legs.landed) miss(t, over(b), Fix.DEEPER) }
         prompt = if (phase == 1) "SALTE" else "AGACHE" }
 
     /** Desce com as mãos no chão e termina saltando com os braços para cima. */
@@ -452,9 +471,10 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
         if (phase == 0 && legs.hand < .5f && legs.chest < 1.4f && legs.seat < 1.15f) { if (!lifted) { lifted = true; since = t } else if (t - since >= 100) { phase = 1; lifted = false; since = t } }
         else if (phase == 0) lifted = false
         else if (phase == 1 && legs.air && legs.handsUp) { phase = 2; deep = (t - since).toFloat() }
-        else if (phase == 2 && !legs.air) { if (legs.landed) rep(t, over(b), if (deep < 1800) 14 else if (deep < 2600) 12 else 10, 4); phase = 3; deep = 0f }
+        else if (phase == 2 && !legs.flying) { if (legs.landed) rep(t, over(b), if (deep < 1800) 14 else if (deep < 2600) 12 else 10, 4); phase = 3; deep = 0f }
         else if (phase == 3 && !legs.handsUp) phase = 0
-        else if (phase == 1 && t - since > 7000) phase = 0
+        else if (phase == 1 && t - since > 7000) { phase = 0; miss(t, over(b), Fix.JUMP) }
+        else if (phase == 0 && legs.landed) miss(t, over(b), Fix.FLOOR)
         prompt = if (phase == 1 || phase == 2) "SALTE" else "MÃOS NO CHÃO" }
 
     /** Corre de uma ponta à outra e toca no chão. */
@@ -501,10 +521,12 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
     private fun skater(t: Long, b: Pose) { if (!legs.seen) return; val x = b.hips!!.x; val d = legs.size
         if (dir == 0) { if (tip == 0f) tip = x; if (abs(x - tip) > .3f * d) { dir = if (x > tip) 1 else -1; since = t }; deep = tip }
         // Pousou num pé só, com a perna de trás no ar (ou voou de um lado ao outro).
-        if (dir != 0 && abs(x - deep) > .4f * d && (legs.air || legs.step == -dir)) lifted = true
+        val drop = (b[28]!!.y - b[27]!!.y) / d; if (abs(x - deep) > .4f * d && dir != 0 && (legs.air || dir * drop > .31f)) lifted = true
+        // Correr até o outro lado dá vários passos; o patinador, um salto só.
+        val foot = if (drop > .22f) 1 else if (drop < -.22f) -1 else 0; if (foot != 0 && foot != phase) { phase = foot; need++ }; if (legs.hand < .28f) need = 9
         if (dir * (x - tip) > 0) tip = x
         // Virou para o outro lado: o salto que terminou vale se foi largo e saiu do chão.
-        else if (dir != 0 && dir * (tip - x) > .25f * d) { val w = abs(tip - deep) / d; if (w > .8f && lifted && t - since < 1500) rep(t, Pt(tip, b.hips.y), if (w > 1.5f) 5 else if (w > 1.1f) 4 else 3, 12); deep = tip; dir = -dir; tip = x; lifted = false; since = t } }
+        else if (dir != 0 && dir * (tip - x) > .25f * d) { val w = abs(tip - deep) / d; if (w > .5f && need > 3) miss(t, over(b), Fix.SIDE_HOP) else if (w > .8f && lifted && t - since < 1500) rep(t, Pt(tip, b.hips.y), if (w > 1.5f) 5 else if (w > 1.1f) 4 else 3, 12) else if (w > .5f) miss(t, over(b), if (w <= .8f) Fix.FAR else Fix.JUMP); deep = tip; dir = -dir; tip = x; lifted = false; since = t; need = 0 } }
 
     /** Bolas no alto: só valem com os dois pés fora do chão. */
     private fun rebound(t: Long, b: Pose) { if (!legs.seen) return; val d = legs.size
@@ -561,12 +583,16 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
 
     /** Deita e senta. Meia subida não conta. */
     private fun situp(t: Long, b: Pose) { val g = ground; if (!g.down) { phase = 0; prompt = "DEITE"; return }
-        if (phase == 0 && g.rise < .38f) { phase = 1; since = t } else if (phase == 1 && g.rise > .72f) { phase = 0; rep(t, over(b), if (t - since < 1300) 8 else if (t - since < 2200) 7 else 6, 6) }
+        if (phase == 0 && g.rise < .38f) { phase = 1; since = t } else if (phase == 1 && g.rise > .72f) { phase = 0; if (tip > .42f) miss(t, over(b), Fix.LEGS_DOWN) else rep(t, over(b), if (t - since < 1300) 8 else if (t - since < 2200) 7 else 6, 6) }
+        tip = if (phase == 1) max(tip, g.legs) else 0f
+        // Subiu até a metade e deitou de novo.
+        if (phase == 1) { if (g.rise > .52f) fell = max(fell, g.rise) else if (fell > 0f && g.rise < .36f) { fell = 0f; miss(t, over(b), Fix.RISE) } } else fell = 0f
         prompt = if (phase == 1) "SUBA" else "DESÇA" }
 
     /** Tronco e pernas sobem ao mesmo tempo. */
     private fun vup(t: Long, b: Pose) { val g = ground; if (!g.down) { phase = 0; prompt = "DEITE"; return }
         if (phase == 0 && g.rise < .32f && g.legs < .25f) { phase = 1; since = t } else if (phase == 1 && g.rise > .45f && g.legs > .45f) { phase = 0; rep(t, over(b), if (t - since < 1500) 10 else 8, 5) }
+        if (phase == 1) { if (g.rise > .42f || g.legs > .4f) fell = 1f else if (fell > 0f && g.rise < .3f && g.legs < .22f) { fell = 0f; miss(t, over(b), if (g.legs > g.rise) Fix.RISE else Fix.LEGS_UP) } } else fell = 0f
         prompt = if (phase == 1) "SUBA" else "ESTIQUE" }
 
     /** Um joelho de cada vez perto do peito. Repetir o mesmo não conta. */
@@ -576,7 +602,9 @@ class MoveGame(val mode: Mode, /** Largura / altura da imagem; muda se o celular
     /** Flexão: desce até o cotovelo dobrar bem e sobe até esticar. Meia descida não conta; quadril caído avisa e não conta. */
     private fun pushup(t: Long, b: Pose) { val g = ground; if (!g.pushup || g.elbow == 0f) { if (!g.pushup) { phase = 0; prompt = "MÃOS NO CHÃO" }; return }
         val straight = g.sag in -.40f..(SAG + .08f)
-        if (phase == 0 && g.elbow < 100f) { phase = 1; since = t } else if (phase == 1 && g.elbow > 150f) { phase = 0; if (straight) rep(t, b.shoulders ?: b.hips!!, if (t - since < 1400) 8 else 7, 6) }
+        if (phase == 0 && g.elbow < 100f) { phase = 1; since = t } else if (phase == 1 && g.elbow > 150f) { phase = 0; if (straight) rep(t, b.shoulders ?: b.hips!!, if (t - since < 1400) 8 else 7, 6) else miss(t, b.shoulders ?: b.hips!!, Fix.LINE) }
+        // Desceu só um pouco e já esticou.
+        if (phase == 0) { if (g.elbow < 132f) fell = 1f else if (fell > 0f && g.elbow > 155f) { fell = 0f; miss(t, b.shoulders ?: b.hips!!, Fix.DEEPER) } } else fell = 0f
         prompt = if (!straight) "CORPO RETO" else if (phase == 1) "SUBA" else "DESÇA" }
 
     /** Prancha: pontos a cada meio segundo com o corpo reto. */

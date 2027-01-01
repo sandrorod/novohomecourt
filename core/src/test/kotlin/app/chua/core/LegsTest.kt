@@ -26,7 +26,7 @@ class LegsTest {
             var ball = false
             if (only != null) only(b, t) else if (work && t > .5f) ball = act(g, b, t)
             g.step(1000L + i * 50, b.pose(), ball); i++ }
-        println("%-10s %s: pontos=%.0f vezes=%d série=%d nível=%d".format(m, if (only != null) "outro" else if (work) "treina" else "parado", g.score, g.hits, g.best, g.level)); return g
+        println("%-10s %s: pontos=%.0f vezes=%d série=%d nível=%d ${g.laps.map { "${it.mode} ${it.hits}/${it.wrong} ${it.faults}" }}".format(m, if (only != null) "outro" else if (work) "treina" else "parado", g.score, g.hits, g.best, g.level)); return g
     }
     private fun act(g: MoveGame, b: Body, t: Float): Boolean { val c = g.current; val ph = t % 1f
         fun squat(to: Float) { b.squat += (to - b.squat).coerceIn(-.12f, .12f) }
@@ -42,7 +42,7 @@ class LegsTest {
             Mode.SHADOW -> { squat(.2f); g.guide?.let { b.walk(it, .6f) } }
             Mode.FOUR -> { val q = g.cue; squat(if (q == Cue.DOWN) .4f else 0f); if (q == Cue.UP) b.jump(); b.walk(if (q == Cue.LEFT) b.ratio / 2 - .35f else if (q == Cue.RIGHT) b.ratio / 2 + .35f else b.ratio / 2) }
             Mode.LASER -> { val m = g.beam; squat(if (m?.cue == Cue.DOWN) .35f else 0f); if (m?.cue == Cue.UP && 1f + t > m.fire / 1000f - .2f) b.jump(); if (m?.cue == Cue.LEFT) b.walk(if (m.at > b.ratio / 2) m.at - .3f else m.at + .3f) }
-            Mode.SKATER -> { squat(.1f); val k = sin(2 * PI * t / 2).toFloat(); b.x = b.ratio / 2 + .16f * k; val v = cos(2 * PI * t / 2).toFloat(); b.kneeL = if (v > .3f) .4f else 0f; b.kneeR = if (v < -.3f) .4f else 0f }
+            Mode.SKATER -> { squat(.1f); val k = sin(2 * PI * t / 2).toFloat(); b.x = b.ratio / 2 + .16f * k; val v = cos(2 * PI * t / 2).toFloat(); b.kneeL = if (v > .3f) .75f else 0f; b.kneeR = if (v < -.3f) .75f else 0f /* a perna de trás sobe uns 20 cm: menos que isso é passo lateral */ }
             Mode.REBOUND -> { squat(0f); val a = g.targets.firstOrNull(); if (a != null) { b.walk(a.at.x); grab(a.at); if (abs(b.x - a.at.x) < .06f) b.jump() } }
             Mode.BURST -> { val a = g.targets.firstOrNull(); if (a != null) b.walk(a.at.x, .7f); b.handR = Pt(b.x + .1f, .56f + .035f * sin(2 * PI * 2.2 * t).toFloat()); return true }
             Mode.LEVELS -> { val low = g.cue == Cue.DOWN; squat(if (low) .28f else 0f); b.handR = Pt(b.x + .1f, (if (low) .64f else .56f) + .035f * sin(2 * PI * 2 * t).toFloat()); return true }

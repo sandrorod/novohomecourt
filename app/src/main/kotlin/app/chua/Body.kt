@@ -35,13 +35,13 @@ class BodyTracker(private val watchBall: Boolean = false, private val onBody: (B
     fun offer(f: Frame) {
         if (closed) return
         if (watchBall) { val p = prev; if (p != null && p.w == f.w && p.h == f.h && moving(p, f)) moved = true; prev = f }
-        if (!busy.compareAndSet(false, true)) return
+        if (!busy.compareAndSet(false, true)) { if (BuildConfig.TEST) android.util.Log.d("Rastro", "P ${f.tMs}"); return }
         val w = f.w and 1.inv(); val h = f.h and 1.inv(); val ball = moved; moved = false
         try {
             det.process(InputImage.fromByteArray(f.toNv21(), w, h, 0, InputImage.IMAGE_FORMAT_NV21))
                 .addOnSuccessListener { r -> if (!closed) {
                     val m = r.allPoseLandmarks.filter { it.inFrameLikelihood > 0.5f }.associate { it.landmarkType to (it.position.x / w to it.position.y / h) }
-                    val b = if (m.size < 8) null else Body(m, r.allPoseLandmarks.filter { it.inFrameLikelihood > .8f }.map { it.landmarkType }.toSet(), f.tMs, ball); last = b; onBody(b) } }
+                    val b = if (m.size < 8) null else Body(m, r.allPoseLandmarks.filter { it.inFrameLikelihood > .8f }.map { it.landmarkType }.toSet(), f.tMs, ball); last = b; if (BuildConfig.TEST) android.util.Log.d("Rastro", "C ${f.tMs} " + r.allPoseLandmarks.joinToString(" ") { "%d:%.3f,%.3f,%.1f".format(java.util.Locale.US, it.landmarkType, it.position.x / h, it.position.y / h, it.inFrameLikelihood) }); onBody(b) } }
                 .addOnCompleteListener { busy.set(false) }
         } catch (t: Throwable) { busy.set(false) }
     }

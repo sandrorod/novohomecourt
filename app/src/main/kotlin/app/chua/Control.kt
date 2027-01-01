@@ -4,8 +4,8 @@ package app.chua
 val CONTROL_SETS = listOf("Controle parado", "Controle com drible", "Controle em movimento", "Controle e coordenação")
 
 /**
- * Controle de bola: o boneco demonstra e o jogador repete sozinho, sem câmera. Usa o mesmo motor do aquecimento guiado
- * ([Warm], [Part], [WarmScreen]): cronômetro, pausa, histórico e treinos do técnico já funcionam.
+ * Controle de bola: o boneco demonstra e a câmera confere. Usa o mesmo motor do aquecimento guiado
+ * ([Warm], [Part], [GuideScreen]): cronômetro, pausa, histórico e treinos do técnico já funcionam.
  * Só entra aqui o que o app ainda não tem: drible baixo, na cintura, alternado, andando, em níveis, crossover e de cabeça erguida já estão em Drible e Aquecimento.
  */
 object Controls {

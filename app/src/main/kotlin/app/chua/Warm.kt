@@ -232,13 +232,13 @@ private fun shown(p: Part): Float = when { p.lap >= 5f -> p.lap; p.lap >= 3f -> 
 fun List<Part>.said(i: Int): String { val p = this[i]; val was = getOrNull(i - 1); val first = was == null || was.of != p.of
     return listOfNotNull(if (p.of != null && first && was?.stage != p.stage) "Etapa ${p.stage}, ${STAGES[p.stage - 1]}." else null, if (p.of != null && first) "${p.of}." else null, p.say).joinToString(" ") }
 
-/** Aquecimento ou controle de bola guiado: o boneco faz, a contagem acompanha e a voz avisa cada troca. Não usa a câmera. */
+/** Aquecimento ou controle de bola guiado: o boneco faz, a contagem acompanha e a voz avisa cada troca. Não usa a câmera: é o que resta quando não há câmera ou permissão ([GuideScreen] é a tela normal). */
 @Composable fun WarmScreen(d: Drill, player: Player, store: Store, coach: Coach, done: () -> Unit) {
     KeepScreen(); val parts = d.warm!!.parts; val ball = d.warm.set.isNotEmpty(); val side = wide()
     var i by remember { mutableIntStateOf(0) }; val el = remember { mutableFloatStateOf(-3f) }; var paused by remember { mutableStateOf(false) }; var over by remember { mutableStateOf(false) }; var quit by remember { mutableStateOf(false) }
     var spent by remember { mutableFloatStateOf(0f) }; var saved by remember { mutableStateOf(true) }; val part = parts[i]
     fun finish() { over = true; coach.end(); coach.say(if (ball) "Exercício concluído." else "Aquecimento concluído."); saved = spent >= if (ball) 10f else d.warm.seconds * .5f; if (!saved) return; val id = store.startSession(player.id, d.id)
-        store.endSession(id, spent.toInt(), spent, if (ball) "grupo|${d.warm.set};nível|${d.warm.rank}" else listOfNotNull("etapa|" + (if (d.warm.stage == 0) "todas" else "${d.warm.stage}, ${STAGES[d.warm.stage - 1]}"), d.warm.work()?.let { (n, name) -> "${name.lowercase()}|$n" }).joinToString(";")) }
+        store.endSession(id, spent.toInt(), spent, (if (ball) "grupo|${d.warm.set};nível|${d.warm.rank}" else listOfNotNull("etapa|" + (if (d.warm.stage == 0) "todas" else "${d.warm.stage}, ${STAGES[d.warm.stage - 1]}"), d.warm.work()?.let { (n, name) -> "${name.lowercase()}|$n" }).joinToString(";")) + ";câmera|não usada") }
     fun go(n: Int) { if (n >= parts.size) finish() else { val fresh = parts[n].of != parts[i].of; i = n; el.floatValue = if (fresh) -3f else 0f } }
     LaunchedEffect(i) { coach.say(parts.said(i)); if (i > 0 && parts[i - 1].of == parts[i].of) coach.move() }
     LaunchedEffect(paused, over, quit) { if (!paused && !over && !quit) { var z = 0L; while (true) withFrameNanos { n -> val dt = if (z == 0L) 0f else ((n - z) / 1e9f).coerceAtMost(.25f); z = n; el.floatValue += dt; if (el.floatValue > 0) { val was = spent; spent += dt; if (was < GRACE && spent >= GRACE) store.spend(d.id) }
@@ -250,7 +250,7 @@ fun List<Part>.said(i: Int): String { val p = this[i]; val was = getOrNull(i - 1
     val panel = @Composable { m: Modifier -> Column(m.padding(horizontal = 20.dp, vertical = 14.dp)) {
         if (over) { Text(if (ball) "Exercício concluído" else "Aquecimento concluído", color = Ink, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 28.sp); Text(if (saved) "${d.name} em ${clock(spent.toInt())}. Já está no histórico." else if (ball) "Menos de 10 segundos de prática, então" + " esta vez não entrou no histórico." else "Você pulou mais da metade, então esta vez não entrou no histórico." + if (store.counted(d.id)) USED else "", Modifier.padding(top = 4.dp, bottom = 16.dp), color = Soft, fontSize = 15.sp); BigButton("Concluir", Modifier.fillMaxWidth(), click = done) }
         else {
-            Text(part.of?.let { "Etapa ${part.stage}: $it" } ?: d.name, color = Soft, fontSize = 14.sp)
+            Text((part.of?.let { "Etapa ${part.stage}: $it" } ?: d.name) + ".", color = Soft, fontSize = 14.sp); Text("Sem câmera: o número é o tempo, ninguém confere", color = Ball, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             Row(verticalAlignment = Alignment.CenterVertically) { Text(part.name, Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 26.sp)
                 if (part.reps > 0) { Num("${(el.floatValue.coerceAtLeast(0f) / part.lap).toInt().coerceAtMost(part.reps - 1) + if (ready) 0 else 1}", Big.LIVE, Ball); Text(" de ${part.reps}", Modifier.padding(top = 14.dp), color = Soft, fontSize = 17.sp) } else Num(clock(left), Big.LIVE, if (part.rest) Cyan else Ball) }
             Text(if (part.rest) "Respire. A próxima série começa sozinha." else part.say, Modifier.padding(top = 2.dp, bottom = 14.dp), color = Soft, fontSize = 15.sp, lineHeight = 20.sp, minLines = 2)

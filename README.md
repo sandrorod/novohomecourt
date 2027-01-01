@@ -6,6 +6,20 @@ App Android nativo (Kotlin, Compose, CameraX) que conta cestas e erros pela câm
 - `core/` também: `Sight`/`AutoHoop` usam o que o modelo de visão viu para achar o aro e o arremessador; `Courts` encaixa as linhas da quadra FIBA na imagem e diz de que lugar saiu o arremesso.
 - `app/`: câmera, telas, treinos e histórico (SQLite). `Vision` roda o modelo (`assets/visao.onnx`, ONNX Runtime) e `Eyes` distribui o que ele vê.
 
+## Novidades da 0.51
+
+- Todo exercício usa a câmera: a pessoa se vê em tela cheia e o personagem ajuda num canto. O aquecimento e o controle de bola, que eram só assistidos, agora são conferidos (`GuideScreen`, `Course`). Sem câmera ou sem permissão, continuam como antes, e a tela avisa que ninguém confere.
+- Contagem estrita (`Moves`): cada movimento tem a sua regra, com a medida que vai e volta e as condições que o separam dos outros. Joelho alto não vira polichinelo, trote não vira caminhada, passo lateral não vira patinador. Movimento pela metade entra como errado, com o que corrigir.
+- Punhos, mãos e tornozelos: a câmera confere a posição, não o giro, e o resultado diz isso.
+- Circuitos e aquecimentos mostram um resultado por exercício: certas, erradas e a correção mais pedida, também no histórico (`Lap`, `Row1`).
+- O ganho salta na tela, voa até o total e soma (`Leaps`). Voz de apoio que incentiva e corrige, sem repetir a frase (`Cheer`).
+- Dois botões na tela, e também em Ajustes, desligam o personagem e a voz de apoio.
+- Corpo inteiro de mais perto: lente mais aberta que o celular tiver, celular em pé nos exercícios parados e só cabeça até os joelhos, ou até o quadril, quando basta (`Aim`). A borda da tela fica verde quando o corpo cabe.
+- A pergunta de sair para o relógio do exercício. De frente, a câmera não distingue para que lado o giro vai, e o resultado diz isso.
+- Medidas pela própria pessoa: comprimento de perna e de coxa de cada um, então criança e adulto alto são cobrados na medida deles. Um quadro sozinho, longe dos vizinhos, é leitura ruim da câmera e não vira erro.
+- Prova com o detector real: `ferramentas/boneco/video_teste.py` monta um vídeo com os movimentos, o app de teste registra os corpos lidos ("Rastro" no logcat) e `MovesTest.rastroCruzado` cruza cada trecho com cada regra (`CHUA_RASTRO`, `CHUA_TRECHOS`, `CHUA_CADA`). O boneco não tem forma de gente: de perfil e com os braços colados o detector erra, e esses trechos não servem de prova.
+- `MovesTest` faz o personagem executar os 90 movimentos do app diante de uma câmera simulada e confere, para cada regra, que ela conta o seu e recusa os outros. As juntas saem de `ferramentas/boneco/juntas.py`.
+
 ## Novidades da 0.50
 
 - Raio-X só do movimento (`MoveScreen`, `Motion`): filma ou abre um vídeo só do jogador, com ou sem bola, sem a cesta. Cada arremesso é achado pelo corpo (mãos juntas perto do peito ou do rosto e, em seguida, um braço que sobe e estica) e passa pela mesma medida do Raio-X (`FormReader`). Mão que continua com a bola depois de esticar é finta ou rebote e não conta.
